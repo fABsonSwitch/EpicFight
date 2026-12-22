@@ -271,6 +271,41 @@ int main(){
   }
  }
  {
+  using F=weapons::Family;
+  assert(arsenal::targets("epicfight:iron_spear",F::SHIELD,0)==2);
+  assert(arsenal::targets("epicfight:iron_spear",F::unknown,0)==4);
+  assert(arsenal::targets("epicfight:iron_dagger",F::DAGGER,0)==2);
+  assert(arsenal::targets("epicfight:iron_tachi",F::unknown,0)==3);
+  innate::SweepingEdge charge;
+  assert(!charge.ready(false)&&charge.ready(true));
+  charge.credit(23.9);assert(!charge.ready(false));
+  charge.credit(4.);assert(charge.ready(false)&&charge.charge==24.);
+  for(bool skill:{false,true}){
+   state.clear();auto item=air;
+   item.kit.off=F::SWORD;assert(!state.sweepingEdge(item));
+   item.kit.off=F::unknown;item.kit.air=true;assert(!state.sweepingEdge(item));
+   item.kit.air=false;
+   assert(skill?state.sweepingEdge(item):state.begin(item));
+   unsigned targets=skill?3:2;
+   unsigned hits=0,sounds=0;
+   for(unsigned i=1;i<=(skill?18:10);++i){
+    assert(!state.sweepingEdge(item));
+    sounds+=state.startsSwingSound();
+    auto c=state.tick(attacker,item.weapon,at);
+    if(skill)assert(bool(c)==(i>=6&&i<=8));
+    if(!c)continue;
+    assert(c->limit==targets);
+    targetedsword::ThrustHit prior;
+    for(unsigned j=1;j<=targets+1;++j){
+     bool accepted=state.claim(*c,j,prior);
+     if(accepted)++hits;
+     assert(!state.claim(*c,j,prior));
+    }
+   }
+   assert(hits==targets&&sounds==1&&!state.recovering(attacker,item.weapon));
+  }
+ }
+ {
   auto req=air;req.weapon="epicfight:iron_greatsword";
   state.clear();
   assert(!state.whirlwind(req,6)&&!state.whirlwind(req,31));
@@ -292,13 +327,13 @@ int main(){
      targetedsword::ThrustHit previous;
      assert(!state.consume(*c));
      if((mask&bit)&&!(hit&bit)){
-      for(unsigned j=100;j<104;++j){
+      for(unsigned j=100;j<105;++j){
        assert(state.claim(*c,j,previous));
        if(hit)assert(previous.victim==j&&previous.timestamp);
        state.record(*c,j,200+c->phase);
        assert(!state.claim(*c,j,previous));
       }
-      assert(!state.claim(*c,104,previous));
+      assert(!state.claim(*c,105,previous));
       hit|=bit;
      }else if(hit&bit)assert(!state.claim(*c,100,previous));
     }

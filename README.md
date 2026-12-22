@@ -4,9 +4,9 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.48**
+**Combat test · 0.1.0-beta.49**
 
-Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
+Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
 [Releases](https://github.com/fABsonSwitch/EpicFight/releases) · [Changes](CHANGELOG.md) · [Compatibility](docs/compatibility.md) · [Java comparison](docs/parity.md)
 
@@ -52,11 +52,13 @@ In a local world, use **middle mouse** to lock or release. Switch with **Left Ar
 
 Use **Targeting** to change the range, indicators, health bars and snapping. **Hurt** shows bars on injured mobs and mobs with an active effect. Choose **Target** for the current focus, **Target and hurt** for both groups or **None** to hide all bars.
 
-In Creative, equip a **Longsword**. Tap left mouse for a basic attack or hold it for **Liechtenauer**. Hold again to end the stance. In Survival, land basic hits to build 40 charge. The stance changes the attack chain and prevents sprinting for up to 12 seconds. Use **Controls → Weapon innate skill** to assign a separate key.
+With a single vanilla **Sword**, tap left mouse for a basic swing or hold it for **Sweeping Edge**. A basic swing can hit two targets. The skill doubles base damage and can hit three. In Survival, build 24 charge through basic hits. To use a separate key, open **Controls → Weapon innate skill**.
+
+In Creative, equip a **Longsword**. Tap left mouse for a basic attack or hold it for **Liechtenauer**. Hold again to end the stance. In Survival, land basic hits to build 40 charge. The stance changes the attack chain and prevents sprinting for up to 12 seconds.
 
 With a single **Dagger**, the same control triggers **Eviscerate**. Build 25 charge through basic hits in Survival. The stab leads into a slash if the target survives and stays in reach.
 
-With a **Greatsword**, hold the skill to charge **Steel Whirlwind**. Release for three sweeping cuts. The charge bar fills in 1.5 seconds and the skill releases automatically after 3 seconds. In Survival, build 60 charge through basic hits first. Creative skips the requirement for all three skills.
+With a **Greatsword**, hold the skill to charge **Steel Whirlwind**. Release for three sweeping cuts. The charge bar fills in 1.5 seconds and the skill releases automatically after 3 seconds. In Survival, build 60 charge through basic hits first. Creative skips the requirement for all four skills.
 
 Press **Left Alt** on the ground to roll in the direction of movement. Without movement input the roll goes forward. The test build makes Roll available immediately. It shares stamina with Guard in Survival.
 

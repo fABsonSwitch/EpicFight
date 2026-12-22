@@ -145,3 +145,11 @@ The missing step in beta 42 followed a roll. The finished roll still intercepted
 In beta 47, a separate skill key started an iron greatsword charge in Creative. Releasing early triggered the sweep after seven ticks. The charge bar appeared above the hotbar. The first two cuts struck the same husk 500 ms apart, dropping its health from 20 to 7 to 0. The host moved 4.402 blocks forward over 51 ticks. The third cut had no surviving target in range.
 
 The iron sword chain in the same session requested a 100 ms blend for each swing. With Transition time at 300 ms, the switch to idle came 600 ms after the third swing. These are controller timings. Visual continuity across each change still needs comparison with Java.
+
+## Sweeping Edge
+
+In beta 49 a separate skill key activated Sweeping Edge with an iron sword. Three marked husks stood 1.75 to 1.90 blocks ahead. Two registered hits on tick 6 and the third on tick 7. Each went from 20 HP to 7. The player remained in place through tick 18. On this setup the overhead bars briefly appeared twice during knockback. Shared mouse input and Survival still need checks.
+
+## Dagger timing
+
+The beta 49 calibration sampled the right upper arm every 25 ms during an iron dagger opener. A 50 ms attack setting took effect on exit. The 300 ms idle setting was still contributing to the pose 277 ms into the attack, and the final pose was stable at 302 ms. The arm returned to idle between 752 and 777 ms. This indicates Bedrock applies the packet fade to the outgoing state.

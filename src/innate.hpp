@@ -65,13 +65,16 @@ inline double attackTime(unsigned tick,double rate,double link,bool spin){
  return spin?Whirlwind::time(rate,tick,link):std::max(0.,tick*rate/20.-link);
 }
 
-struct Eviscerate {
- static constexpr double capacity=25.;
+template<int Cost> struct Charge {
+ static constexpr double capacity=Cost;
  double charge{};
  void credit(double lost){
   if(lost>0.&&std::isfinite(lost))charge=std::min(capacity,charge+lost);
  }
  bool ready(bool creative)const{return creative||charge>=capacity;}
+};
+using SweepingEdge=Charge<24>;
+struct Eviscerate:Charge<25> {
  static double bonus(std::string_view item,double maxHealth,double health){
   if(!(health>0.)||!(maxHealth>health)||!std::isfinite(maxHealth))return 0.;
   int tier=item=="epicfight:netherite_dagger"?4:item=="epicfight:diamond_dagger"?3:

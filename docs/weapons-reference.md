@@ -48,9 +48,19 @@ The second greatsword and uchigatana strikes missed some close positions in this
 
 ## Coverage
 
-The registry covers 27 style records, 108 movement assignments and 65 basic attack phases. Eviscerate adds two skill strikes. The converter produces 155 source clips including the six guard reactions and two guard breaks. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
+The registry covers 27 style records, 108 movement assignments and 65 basic attack phases. Eviscerate adds two skill strikes. Sweeping Edge and Steel Whirlwind each add one. The converter produces 158 source clips including the six guard reactions and two guard breaks. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
 
-The current host checks one target per strike. Full dual-hand and multi-hit collision, special skill stances, lock-on, detailed 3D weapon models, held-item offsets, ranged transitions and the complete Java impact and armor systems are unfinished. The resource pack builds closed weapon meshes from the item art. The Java third-person display scale sets the dimensions. Each blade pivots at a measured handle pixel. Collision uses the source socket and collider, independently of how the item appears in the camera. Stone recipes use cobblestone. Bedrock pack order affects first-person visibility.
+Forge starts the player at one strike. ItemCapabilityReloadListener reads the weapon’s max_strikes value as an addition. Sweeping Edge adds one more. The local host keeps an independent list of victims for each phase and gives priority to the eligible selected target. Additional targets must be visible monsters in the swept volume.
+
+| Weapon or style | Distinct targets per phase |
+|---|---:|
+| Fists, tools, glove, single dagger | 1 |
+| Vanilla sword, dual daggers, one-handed spear, uchigatana | 2 |
+| Tachi, longsword, Sweeping Edge | 3 |
+| Two-handed spear | 4 |
+| Greatsword, Steel Whirlwind | 5 |
+
+Full dual-hand and multi-hit collision, special skill stances, lock-on, detailed 3D weapon models, held-item offsets, ranged transitions and the complete Java impact and armor systems are unfinished. The resource pack builds closed weapon meshes from the item art. The Java third-person display scale sets the dimensions. Each blade pivots at a measured handle pixel. Collision uses the source socket and collider, independently of how the item appears in the camera. Stone recipes use cobblestone. Bedrock pack order affects first-person visibility.
 
 [Java weapon presets](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/world/capabilities/item/WeaponCapabilityPresets.java) · [Weight calculation](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/world/capabilities/entitypatch/player/PlayerPatch.java) · [Host phases](../src/arsenal.hpp)
 

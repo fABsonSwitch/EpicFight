@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.49 · Sweeping Edge
+
+- Hold attack with a single vanilla sword to sweep through up to three enemies. The skill uses 24 charge in Survival and is available immediately in Creative.
+- The host now counts distinct targets across each attack phase. One arc can hit several monsters without damaging the same one twice. The number depends on the weapon and offhand.
+- Steel Whirlwind can reach five targets per turn. The previous limit left out the player's base strike.
+
 ## 0.1.0-beta.48 · Combo timing
 
 - Both views now blend into the opening pose before playing the swing. At normal speed, the iron sword can chain after 500 ms and the dagger after 300 ms. Let either opener finish to see the full 700 ms motion.

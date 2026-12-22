@@ -40,13 +40,13 @@ struct ThrustHit {
   return victim&&victim==target&&timestamp==lastHit&&ticks>0&&ticks<=10;
  }
 };
-struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};weapons::Family family{weapons::Family::SWORD};double speed{1};unsigned phase{};};
+struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};weapons::Family family{weapons::Family::SWORD};double speed{1};unsigned phase{},limit{1};};
 class State{
  Request req_;
  unsigned next_{},clip_{},age_{};
  double speed_{1.};
  unsigned chargeTicks_{},spinPhase_{};
- std::array<std::array<ThrustHit,4>,3> struck_{};
+ std::array<std::array<ThrustHit,5>,3> struck_{};
  double clockAt(unsigned tick)const{
   return innate::attackTime(tick,speed_,arsenal::phases[clip_].blend,chargeTicks_!=0);
  }
@@ -126,6 +126,17 @@ public:
   return stabVictim_&&!recovering(req_.attacker,req_.weapon)?stabVictim_:0;
  }
  void cancelFollow(){stabVictim_=0;}
+ bool sweepingEdge(Request req){
+  if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
+     !arsenal::singleSword(req.weapon,req.kit.off)||!worldsword::modelToWorld(req.pose)||
+     recovering(req.attacker,req.weapon))return false;
+  auto move=arsenal::select(req.weapon,req.kit,0,false);
+  if(!move)return false;
+  clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
+  speed_=move->speed;clip_=arsenal::edge;
+  tracking_=pending_=true;second_=false;
+  return true;
+ }
  bool whirlwind(Request req,unsigned ticks){
   if(ticks<=innate::Whirlwind::minimum||ticks>innate::Whirlwind::full||
      !req.attacker.actor||req.kit.air||req.kit.mounted||req.target||!req.sweepOnly||
@@ -152,7 +163,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||chargeTicks_)))return false;
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||chargeTicks_)))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_=std::move(req);return true;}
   if(recovering(req.attacker,req.weapon))return false;
@@ -166,7 +177,7 @@ public:
   auto move=arsenal::select(req.weapon,req.kit,next_,req.sprint);
   if(!move)return false;
   req_=std::move(req);
-  chargeTicks_=spinPhase_=0;
+  chargeTicks_=spinPhase_=0;struck_={};
   clip_=move->clip;next_=move->next;speed_=move->speed;
   invalidate();age_=0;tracking_=pending_=true;second_=false;return true;
  }
@@ -207,20 +218,22 @@ public:
   auto b=worldsword::interpolate(old,now,(hi-from)/(to-from));
   if(!a||!b){clear();return {};}
   issued_=true;
-  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),sampleSpeed,spinPhase_};
+  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),sampleSpeed,second_?1u:spinPhase_,arsenal::targets(req_.weapon,req_.kit.off,clip_)};
  }
  // A contact from an earlier tick, cancelled request, or already consumed
  // interval cannot be replayed. The last contact interval remains valid
  // even though pending_ has become false at its end.
- // A swing can touch four distinct mobs over several server ticks.
+ // A swing can touch several distinct mobs over multiple server ticks.
  // Only this action's previous hit may shorten a native hurt cooldown.
  bool claim(Contact const& c,std::uint64_t victim,ThrustHit& previous){
   previous={};
-  if(!tracking_||!issued_||!chargeTicks_||c.serial!=serial_||c.interval!=age_||
-     c.phase!=spinPhase_||c.phase>=3||c.clip!=arsenal::spin||!victim||victim==req_.attacker.actor)return false;
+  if(!tracking_||!issued_||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||
+     c.phase!=(second_?1u:spinPhase_)||c.phase>=3||c.clip!=clip_||!victim||victim==req_.attacker.actor)return false;
+  auto limit=arsenal::targets(req_.weapon,req_.kit.off,clip_);
+  if(limit<2||limit>struck_[0].size()||limit!=c.limit)return false;
   auto& list=struck_[c.phase];
   for(auto const& hit:list)if(hit.victim==victim)return false;
-  for(auto& hit:list)if(!hit.victim){
+  for(auto& hit:std::span(list).first(limit))if(!hit.victim){
    hit.victim=victim;
    for(unsigned i=0;i<c.phase;++i)for(auto const& h:struck_[i])
     if(h.victim==victim&&h.timestamp)previous=h;
@@ -234,7 +247,7 @@ public:
  }
  bool consume(Contact const& c){
   if(!tracking_||!issued_||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
-  if(chargeTicks_)return false;
+  if(chargeTicks_||clip_==arsenal::edge)return false;
   if(arsenal::phases[clip_].clip=="biped/combat/dagger_dual_auto4"&&!second_){
    second_=true;invalidate();
   }else{pending_=false;issued_=false;}
@@ -253,7 +266,7 @@ inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip
   phase.preDelay=innate::Whirlwind::start[c.phase];phase.contact=innate::Whirlwind::end[c.phase];
  }
  if(phase.clip=="biped/combat/dagger_dual_auto4"&&c.from>=.2-1e-8){phase.preDelay=.2;phase.contact=.3;}
- return sweep::collect(r,clip,tool,phase,c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA?2:0,world,scratch,boxes,c.family);
+ return sweep::collect(r,clip,tool,phase,c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA?2:c.clip==arsenal::edge?1:0,world,scratch,boxes,c.family);
 }
 inline bool overlaps(sweep::Samples const& boxes,collision::Box target){
  if(!collision::finite(target.center)||!collision::validHalf(target.half))return false;
