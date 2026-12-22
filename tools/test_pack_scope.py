@@ -1,5 +1,6 @@
 """Check animation ownership without private assets or game installations."""
 import io
+import math
 import json
 import unittest
 import zipfile
@@ -63,6 +64,35 @@ class PackScope(unittest.TestCase):
                     self.assertEqual(a["uv"]["north"]["uv"][1], b["uv"]["north"]["uv"][1]+6)
                     self.assertEqual(child["pivot"][1], b["origin"][1])
                     self.assertEqual(a["size"][0], 3 if slim and upper == "Arm" else 4)
+
+    def test_elbow_and_knee_coverage(self):
+        for slim in (False, True):
+            bones = {b["name"]: b for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
+            for side in ("right", "left"):
+                for upper, child in (("Arm", "Forearm"), ("Leg", "Shin"),
+                                     ("Sleeve", "Forearm"), ("Pants", "Shin")):
+                    base, *caps = bones[side+upper]["cubes"]
+                    pivot = bones[side+child]["pivot"]
+                    width = base["size"][0]/2 + base["inflate"]
+                    radius = 2 + base["inflate"]
+                    self.assertEqual(len(set(c["size"][0] for c in caps)), 4)
+                    for c in caps:
+                        self.assertEqual(c["pivot"], pivot)
+                        self.assertLess(c["size"][0]/2, width)
+                        self.assertLess(math.hypot(*c["size"][1:])/2, radius)
+                        for axis in range(3):
+                            self.assertAlmostEqual(c["origin"][axis]+c["size"][axis]/2, pivot[axis])
+                        for face in ("north", "south", "west", "east"):
+                            u, v = base["uv"][face]["uv"]
+                            self.assertEqual(c["uv"][face]["uv"], [u, v+5])
+                    # A disk at 91% of the radius must be solid at every
+                    # bend angle even if neither limb covers that point.
+                    for angle in range(360):
+                        def covers(c):
+                            a = math.radians(angle-c["rotation"][0])
+                            return (abs(math.sin(a))*.91*radius <= c["size"][1]/2 and
+                                    abs(math.cos(a))*.91*radius <= c["size"][2]/2)
+                        self.assertTrue(any(map(covers, caps)), (upper, angle))
 
     def test_first_person_joint_visibility(self):
         rules = controllers(first_person())["render_controllers"]
@@ -137,10 +167,47 @@ class PackScope(unittest.TestCase):
             bones = {b["name"]: b for b in rig["minecraft:geometry"][0]["bones"]}
             mesh = bones["efBlade_sword"]
             self.assertEqual(mesh["parent"], "rightItem")
-            self.assertEqual(mesh["pivot"], bones["rightItem"]["pivot"])
+            wrist = bones["rightItem"]["pivot"]
+            shift = HELD_POSES["sword"]["world"][1]
+            self.assertEqual(mesh["pivot"], [a+b for a, b in zip(wrist, shift)])
+            self.assertEqual(mesh["pivot"], mesh["cubes"][0]["origin"])
             self.assertEqual(mesh["cubes"][0]["size"], cube["size"])
             self.assertEqual(mesh["cubes"][0]["uv"]["north"]["uv"], [8, 20])
             self.assertEqual(cube["origin"], [0, 24, 0])
+
+    def test_java_display_to_wrist(self):
+        from weapon_pack import java_grip, TOOL_BIND
+
+        def rotate(point, axis, deg):
+            xyz = list(point)
+            a, b = (axis+1)%3, (axis+2)%3
+            c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+            xyz[a], xyz[b] = c*xyz[a]-s*xyz[b], s*xyz[a]+c*xyz[b]
+            return xyz
+
+        for family, handles, angles, translation, scale in (
+            ("dagger", HANDLES, [0,-90,35], [0,2,.3], .8),
+            ("dagger", NEO_HANDLES, [0,-90,45], [0,2,.3], 1),
+            ("tachi", NEO_HANDLES, [20,-90,55], [0,11.5,2.5], 1.875),
+            ("spear", NEO_HANDLES, [0,-90,35], [0,2,1.5], 2.5),
+            ("greatsword", NEO_HANDLES, [0,-90,45], [0,11.25,0], 2)):
+            width, hx, hy = handles[family]
+            model = dict(rotation=angles, translation=translation, scale=[scale, scale, 1])
+            (x,y,z), shift = java_grip(model, handles[family])
+            unit = 16*scale/width
+            for u, v in ((hx,hy), (0,0), (width,width), (width,0), (0,width)):
+                expected = [(u-width/2)*unit, (v-width/2)*unit, 0]
+                for i in (2,1,0):
+                    expected = rotate(expected, i, angles[i])
+                expected = rotate([a+b for a,b in zip(expected, translation)], 0, -90)
+                expected[2] -= .13*16
+                expected = rotate(expected, 0, TOOL_BIND)
+                expected[0] *= -1
+                actual = [(u-hx)*unit, (v-hy)*unit, 0]
+                for i, angle in enumerate((-x,y,-z)):
+                    actual = rotate(actual, i, angle)
+                for a,b,c in zip(expected, actual, shift):
+                    self.assertAlmostEqual(a, b+c, places=5, msg=family)
 
     def test_perspectives(self):
         self.assertEqual(set(HELD_POSES), set(HANDLES))

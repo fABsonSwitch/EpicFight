@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.36 · Joint and weapon alignment
+
+- Added skin, sleeve and trouser surfaces inside the elbows and knees of the optional player rig.
+- Dagger, tachi, spear, greatsword, longsword, bokken and uchigatana grips now follow the selected Java model’s display transform. Corrected the first-person pivot for the wrist mesh.
+- Added a stamina bar and a Liechtenauer indicator to the local HUD for testing.
+
 ## 0.1.0-beta.35 · Longsword stance
 
 - Test Liechtenauer by holding the attack button with a longsword. A short press attacks on release. The innate skill can also use a separate button in ModMenuBE.

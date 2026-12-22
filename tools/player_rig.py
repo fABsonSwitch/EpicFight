@@ -1,5 +1,6 @@
 """Articulated local player with continuous skin UVs and wrist sockets."""
 import json
+import math
 from pathlib import Path
 
 MODEL = "geometry.epicfight.player"
@@ -35,6 +36,26 @@ def geometry(slim=False):
                  "down": face(u+4+width, v+4, width, -4) if lower else face(u+4, y+5, width, 1)}
         return block([x, bottom+(0 if lower else 6), -2], [width, 6, 4], faces, inflate)
 
+    def hinge(pivot, width, uv, inflate):
+        # Four overlapping prisms form an octagonal cross-section. Keep
+        # the corners just inside the resting silhouette. Stagger the end
+        # faces so overlapping side texels never occupy the same plane.
+        x, y, z = pivot
+        radius = 2 + inflate - .015
+        depth = radius * math.cos(math.pi / 8)
+        height = radius * math.sin(math.pi / 8)
+        u, v = uv
+        def strip(start, span):
+            return {"uv": [start, v+9], "uv_size": [span, 2]}
+        faces = {"north": strip(u+4, width), "south": strip(u+8+width, width),
+                 "east": strip(u, 4), "west": strip(u+4+width, 4),
+                 "up": strip(u+4, width), "down": strip(u+8+width, width)}
+        for i in range(4):
+            edge = width/2 + inflate - .015 - .006*i
+            cube = block([x-edge, y-height, z-depth],
+                         [2*edge, 2*height, 2*depth], faces)
+            yield dict(cube, pivot=pivot, rotation=[i*45, 0, 0])
+
     bone("root", None, [0, 0, 0])
     bone("waist", "root", [0, 12, 0])
     bone("body", "waist", [0, 24, 0], [block([-4,12,-2], [8,12,4], [16,16])])
@@ -60,10 +81,13 @@ def geometry(slim=False):
             for half in (False, True):
                 name = lower if half else upper
                 pivot = joint if half else top
-                bone(name, upper if half else ("body" if arm else "root"), pivot,
-                     [split(x-w/2, base, w, uv, half, 0)])
-                bone(side+("Lower" if half else "")+layer, name, pivot,
-                     [split(x-w/2, base, w, outer, half, .21)])
+                skin = [split(x-w/2, base, w, uv, half, 0)]
+                clothes = [split(x-w/2, base, w, outer, half, .21)]
+                if not half:
+                    skin.extend(hinge(joint, w, uv, 0))
+                    clothes.extend(hinge(joint, w, outer, .21))
+                bone(name, upper if half else ("body" if arm else "root"), pivot, skin)
+                bone(side+("Lower" if half else "")+layer, name, pivot, clothes)
             if arm:
                 bone(side+"Item", lower, [x,15,0])
     return {"format_version": "1.16.0", "minecraft:geometry": [{

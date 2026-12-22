@@ -25,7 +25,11 @@ def add_mesh(avatar, models, poses):
         family = description["identifier"].split(".")[-1]
         angles, shift = poses[family]["world"]
         grip, = model["bones"]
-        offset = [a+b-c for a, b, c in zip(wrist, shift, grip["pivot"])]
+        # Apply display translation in the socket frame. Rotating a
+        # translated mesh around the unshifted wrist rotates that offset
+        # a second time and moves the hilt away from the palm.
+        pivot = [a+b for a, b in zip(wrist, shift)]
+        offset = [a-b for a, b in zip(pivot, grip["pivot"])]
         ratio = 64 / description["texture_width"]
         cubes = deepcopy(grip["cubes"])
         for cube in cubes:
@@ -34,7 +38,7 @@ def add_mesh(avatar, models, poses):
                 for key in ("uv", "uv_size"):
                     face[key] = [v*ratio for v in face[key]]
         bones.append({"name": "efBlade_"+family, "parent": "rightItem",
-                      "pivot": wrist, "rotation": angles, "cubes": cubes})
+                      "pivot": pivot, "rotation": angles, "cubes": cubes})
     return avatar
 
 

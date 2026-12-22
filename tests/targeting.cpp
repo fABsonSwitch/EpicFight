@@ -1,11 +1,36 @@
 #include "targeting.hpp"
 #include "health.hpp"
+#include "battle_hud.hpp"
 #include <cassert>
 #include <sstream>
 using namespace epic::targeting;
 
 int main(){
  using namespace epic::health;
+ {
+  using namespace epic::hud;
+  Frame frame{15,20,0,true,false,false};
+  assert(!frame.bar()&&frame.value()==50&&frame.progress()==.5f);
+  frame.stamina=7.5f;frame.remaining=240;
+  assert(frame.bar()&&frame.fill()==.5f&&frame.value()==12&&frame.progress()==1.f);
+  frame.remaining=0;frame.creative=true;assert(frame.progress()==1.f);
+  assert(threshold(16,0)<.01f&&threshold(31,0)==.125f&&threshold(31,31)==.375f);
+  assert(threshold(0,31)==.625f&&threshold(0,0)==.875f&&threshold(15,0)>.99f);
+  for(int charge=0;charge<=40;++charge){
+   std::array<unsigned,1024> pixels{};
+   unsigned count=0;
+   for(bool fill:{false,true})slices(charge/40.f,fill,[&](int x,int y,int w,int h){
+    assert(w>0&&h>0&&x>=0&&y>=0&&x+w<=32&&y+h<=32);
+    for(int j=y;j<y+h;++j)for(int i=x;i<x+w;++i){
+     assert((threshold(i,j)<=charge/40.f)==fill);
+     ++pixels[j*32+i];
+     if(fill)++count;
+    }
+   });
+   for(auto p:pixels)assert(p==1);
+   if(charge%10==0)assert(count==unsigned(charge/10)*256);
+  }
+ }
  Reading full{10,10,false},hurt{7,10,false},buff{10,10,true};
  assert(!full.visible(Mode::hurt,true,0));
  assert(buff.visible(Mode::hurt,false,399.99)&&!buff.visible(Mode::hurt,false,400));

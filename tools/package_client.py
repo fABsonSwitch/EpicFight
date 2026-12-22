@@ -55,7 +55,7 @@ def stance_sides(masks, event):
     return {"arms": ("right", "left"), "right_arms": ("right",), "left_arms": ("left",)}[active]
 
 
-def animation_assets(folder, jar, joints=False):
+def animation_assets(folder, jar, joints=False, visuals=None):
     exe = ROOT / "build/core/exportSword.exe"
     if not exe.exists():
         exe = ROOT / "build/baseline/exportSword.exe"
@@ -208,7 +208,7 @@ def animation_assets(folder, jar, joints=False):
         eye["blend_weight"] = "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)"
         views["animation.epicfight.view."+path] = eye
     animations.update(views)
-    animations.update(grip_animations(jar, joints))
+    animations.update(grip_animations(visuals or jar, joints))
     # Keep a separate arm layer active throughout weapon use.
     # The extra layer adds an eye-space offset only in first person.
     fp = "((v.is_first_person ?? 0) && !(v.epicfight_rig ?? 0))" if joints else "(v.is_first_person ?? 0)"
@@ -252,8 +252,8 @@ def animation_assets(folder, jar, joints=False):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 35], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 35],
+                "uuid": UUID, "version": [0, 1, 36], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 36],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -303,6 +303,10 @@ def health_effect(sheet, foreground):
 def add_targets(jar, archive):
     with zipfile.ZipFile(jar) as source:
         atlas = source.read("assets/epicfight/textures/gui/battle_icons.png")
+        skill = source.read("assets/epicfight/textures/gui/skills/weapon_innate/liechtenauer.png")
+        if skill[16:24] != (32).to_bytes(4, "big")*2:
+            raise ValueError("Unexpected Liechtenauer icon")
+        archive.writestr(PACK+"textures/epicfight/hud/liechtenauer.png", skill)
         for sheet in (1, 2):
             bars = source.read(f"assets/epicfight/textures/gui/healthbars{sheet}.png")
             if bars[16:24] != (64).to_bytes(4, "big")*2:
@@ -342,7 +346,7 @@ def sword_audio(jar, archive):
         "format_version": "1.26.60", "sound_definitions": definitions}))
 
 
-def check_player_scope(archive, player=None, slim=False):
+def check_player_scope(archive, player=None, slim=False, art=None):
     """Keep the combat pack out of the rest of the entity stack."""
     allowed_controller = "controller.render.player.first_person"
     for file in archive.namelist():
@@ -354,10 +358,10 @@ def check_player_scope(archive, player=None, slim=False):
         if player and relative in {"entity/player.entity.json", "models/entity/epicfight.player.geo.json"}:
             from player_rig import geometry, adapt_player
             from viewmodel import index_items, add_mesh
-            from weapon_pack import weapon_items, HELD_POSES
+            from weapon_pack import weapon_items, held_poses
             models = json.loads(archive.read(PACK+"models/entity/epicfight.held.geo.json"))["minecraft:geometry"]
             expected = (adapt_player(player, index_items(weapon_items(), TIERS)) if folder == "entity"
-                        else add_mesh(geometry(slim), models, HELD_POSES))
+                        else add_mesh(geometry(slim), models, held_poses(art)))
             if json.loads(archive.read(file)) != expected:
                 raise ValueError("Unexpected player override")
             continue
@@ -425,7 +429,7 @@ def package(jar, player=None, slim=False, visuals=None):
             add_weapons(jar, z, icon, UUID, player, slim, visuals)
             sword_audio(jar, z)
             add_targets(visuals or jar, z)
-            manifest_json, clips = animation_assets(stage / "resources", jar, bool(player))
+            manifest_json, clips = animation_assets(stage / "resources", jar, bool(player), visuals)
             z.writestr(PACK + "manifest.json", manifest_json)
             z.writestr(PACK + "pack_icon.png", icon)
             z.writestr(PACK + "animations/epicfight.animation.json", clips)
@@ -433,8 +437,8 @@ def package(jar, player=None, slim=False, visuals=None):
             z.writestr(prefix + "icon.png", icon)
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
-            check_player_scope(z, player, slim)
-            expected_count = (169 if player else 167) + 26 + 9 + (3 if visuals else 0)
+            check_player_scope(z, player, slim, visuals or jar)
+            expected_count = (170 if player else 168) + 26 + 9 + (3 if visuals else 0)
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()

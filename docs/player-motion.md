@@ -19,7 +19,9 @@ The Forge FirstPersonRenderer uses an armature pose, visibility settings and an 
 
 ## Rig
 
-The jointed exporter reads Arm, Hand, Thigh and Leg on each side of the Java biped. Hand is the elbow pivot. Leg is the knee pivot. The lower sleeve, lower trouser layer and weapon sockets follow the lower limbs. First-person attacks use camera-specific motion and a reduced elbow angle. Third-person attacks use the sampled joint rotations. The damage sweep always follows the original source joint.
+The jointed exporter reads Arm, Hand, Thigh and Leg on each side of the Java biped. Hand is the elbow pivot. Leg is the knee pivot. The lower sleeve, lower trouser layer and weapon sockets follow the lower limbs. With a supported weapon the optional rig uses the sampled joint rotations in both views. Its first-person camera basis and weapon texture pass are separate. The stock profile has rigid arms and a projected first-person motion.
+
+Beta 35 showed an open wedge between the limb halves at bent knees and a seam at the elbow. Beta 36 adds an inset octagonal core at each joint, with separate skin and clothing surfaces sampled from the adjacent rows. The offline check covers both arm widths and the full circle around each hinge. A dynamic skin mesh can deform differently. Check sleeve and trouser patterns in motion. The damage sweep always follows the original source joint.
 
 Build with a matching local player definition as described in the [build guide](sword-combat-quickstart.md). The local definition selects the third-person mesh through [query.is_local_player](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions). The first-person controller uses the same rig. The skin layout is 64 × 64. Custom geometry, persona skins, armor and clothing packs need visual checks. Use the stock package for those comparisons.
 

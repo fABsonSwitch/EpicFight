@@ -76,7 +76,15 @@ The [articulated profile](player-motion.md) uses a local player definition and a
 
 Beta 19 packages both the default Forge art and a separately selectable NeoForge art profile in separate builds. The 124 common biped combat clips and 65 common biped skill clips have matching JSON data between the two pinned JARs. Across the item textures, 26 of 69 shared PNG files differ. Resource equality alone says little about the camera, pose modifiers or timing. The local test installation pairs the slim rig with NeoForge art. In-game appearance and compatibility remain unverified.
 
+The Java 21.17.3.1 iron dagger showed 4 damage, 2.40 speed, 1 impact and 10% armor negation. In a first-person sample, the left arm was low at idle and the dagger rose from the lower right with its point below the crosshair. The dagger left the frame during recovery. The capture did not resolve the entire attack.
+
+All ten dagger combat clips matched between the pinned versions. The model changed from a 35-degree display rotation and 0.8 planar scale to 45 degrees and 1.0. Beta 36 uses the active art profile for display transforms and the Tool_R correction from RenderItemBase. The offline projection test compares five points on each of the two dagger profiles and the newer spear, tachi and greatsword. It does not establish camera alignment.
+
+In beta 36 on the slim rig, a close side view of a dagger strike showed continuous surfaces on the bent elbow and knee. In first person the blade appeared farther right than in the Java sample. The Bedrock sample used a netherite dagger and the Java sample used iron. Repeat with the same tier before judging the grip. The host and client each measured 0.595 blocks of travel for the first strike. Idle or walk could replace the 0.65-second clip after only 0.20–0.25 seconds.
+
 ## Targeting and controls
+
+On the regular mod stack both beta 35 and 36 logged a targeting failure on the first active input tick. Retest the camera ray before relying on lock or directional switching.
 
 In beta 20, the local client opened both new settings tabs. Assigning Left to Lock-on moved Mouse 3 to Switch left, and the settings file retained both changes. Short taps during play did not produce a lock event with animals in view. The slim profile also showed a greatsword angled down across the back at rest. Both issues need client retests.
 

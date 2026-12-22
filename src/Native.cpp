@@ -1,6 +1,15 @@
 #include "ll/api/Versions.h"
 #include "ll/api/event/EventBus.h"
 #include "ll/api/event/input/KeyInputEvent.h"
+#include "ll/api/event/render/UIRenderEvent.h"
+#include "mc/client/gui/GuiData.h"
+#include "mc/client/gui/CaretMeasureData.h"
+#include "mc/client/gui/TextMeasureData.h"
+#include "mc/deps/minecraft_renderer/renderer/TexturePtr.h"
+#include "mc/deps/minecraft_renderer/renderer/BedrockTextureData.h"
+#include "mc/deps/core/file/PathView.h"
+#include "mc/deps/core/resource/ResourceLocation.h"
+#include "battle_hud.hpp"
 #include "ll/api/event/input/MouseInputEvent.h"
 #include "ll/api/mod/NativeMod.h"
 #include "ll/api/mod/RegisterHelper.h"
@@ -333,7 +342,11 @@ static Binding bindings[]{
  {"mode_key","Switch combat mode",VK_XBUTTON1},{"settings_key","Open EpicFight settings",0},
  {"dodge_key","Dodge",VK_LMENU},{"innate_key","Weapon innate skill",VK_LBUTTON}
 };
-static ll::event::ListenerPtr keyboardListener,mouseListener;
+static ll::event::ListenerPtr keyboardListener,mouseListener,hudListener;
+static std::int64_t hudTime{};
+static unsigned hudGeneration{};
+static epic::hud::Frame hudFrame;
+static float previousStamina=15.f;
 static std::atomic<bool> inputActive{},keyEvents{},mouseEvents{};
 static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> mouseTravel{};
@@ -345,8 +358,71 @@ static void dispatchButton(int code,bool down){
  if(!code||!inputActive)return;
  for(auto& b:bindings)if(b.key==code)b.button.update(down);
 }
+static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
+ if(!enabled||!battle||!inputActive||!resourcePlayback||!activeWorld())return;
+ epic::hud::Frame frame;
+ {
+  std::unique_lock lock(previewMutex,std::try_to_lock);
+  if(!lock||hudGeneration!=generation.load())return;
+  auto age=nowMillis()-hudTime;
+  if(age<0||age>=300)return;
+  frame=hudFrame;
+  frame.stamina=std::lerp(previousStamina,frame.stamina,std::min(1.f,float(age)/50.f));
+ }
+ if(!frame.bar()&&!frame.longsword)return;
+ auto screen=event.screenView().getScreenName();
+ if(screen!="hud_screen"&&screen!="hud.hud_screen")return;
+ auto& client=event.uiRenderContext().mClient;
+ if(client.getOptions().getHideHud())return;
+ auto gui=client.getGuiData();
+ if(!gui->mScreenSizeDataValid)return;
+ auto size=*gui->mScreenSizeData->clientUIScreenSize;
+ if(!(size.x>=120&&size.y>=48))return;
+ ::UIRenderContext& ui=event.uiRenderContext();
+ ::HashedString material("ui_textured_and_glcolor");
+ ::mce::Color white(1.f,1.f,1.f,1.f);
+ if(frame.bar()){
+  auto tex=ui.getTexture(::ResourceLocation{::Core::PathView("textures/particle/epicfight_battle")},false);
+  auto* data=tex.mClientTexture.get();
+  if(data&&data->mIsMissingTexture!=::IsMissingTexture::Yes){
+   auto fraction=frame.fill();
+   auto bar=[&](float y,float fill){
+    float w=std::floor(118.f*fill);
+    if(w>0)ui.drawImage(*data->mClientTexture,{size.x-120.f,size.y-10.f},{w,4.f},
+                        {2.f/255.f,y/255.f},{std::floor(237.f*fill)/255.f,9.f/255.f},false);
+   };
+   bar(38,1);bar(47,fraction);
+   ui.flushImages(::mce::Color(1.f,fraction,.25f,1.f),1.f,material);
+  }
+ }
+ if(!frame.longsword)return;
+ auto tex=ui.getTexture(::ResourceLocation{::Core::PathView("textures/epicfight/hud/liechtenauer")},false);
+ auto* data=tex.mClientTexture.get();
+ if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes)return;
+ float x=size.x-42.f,y=size.y-48.f;
+ for(bool filled:{false,true}){
+  bool pending=false;
+  epic::hud::slices(frame.progress(),filled,[&](int u,int v,int w,int h){
+   ui.drawImage(*data->mClientTexture,{x+u,y+v},{float(w),float(h)},
+                {u/32.f,v/32.f},{w/32.f,h/32.f},false);
+   pending=true;
+  });
+  if(pending)ui.flushImages(!filled?::mce::Color(.5f,.5f,.5f,.6f):
+    frame.executable?::mce::Color(.08f,.79f,.95f,1.f):white,1.f,material);
+ }
+ if(frame.remaining||frame.progress()<1){
+  ui.drawDebugText(::RectangleArea{x,x+32,y+13,y+24},std::to_string(frame.value()),white,1.f,
+     ::ui::TextAlignment::Center,::TextMeasureData{1.f,0.f,true,false,false,::ui::TextAlignment::Center},
+     ::CaretMeasureData{-1,false});
+  ui.flushText(0.f,std::nullopt);
+ }
+}
 static void listenInput(){
  auto& bus=ll::event::EventBus::getInstance();
+ hudListener=bus.emplaceListener<ll::event::AfterUIRenderEvent>([](ll::event::AfterUIRenderEvent& event){
+  static std::atomic<bool> fault{};
+  if(!fault)try{drawBattleHud(event);}catch(...){if(!fault.exchange(true))logger().warn("Combat HUD unavailable");}
+ });
  keyboardListener=bus.emplaceListener<ll::event::KeyInputEvent>([](ll::event::KeyInputEvent& e){
   int k=e.keyCode();
   if(k==VK_MENU)k=VK_LMENU;
@@ -379,8 +455,8 @@ static bool removeInput(){
  suspendInput();
  keyEvents=false;mouseEvents=false;
  auto& bus=ll::event::EventBus::getInstance();
- for(auto* p:{&keyboardListener,&mouseListener})if(*p&&bus.removeListener(*p))p->reset();
- return !keyboardListener&&!mouseListener;
+ for(auto* p:{&keyboardListener,&mouseListener,&hudListener})if(*p&&bus.removeListener(*p))p->reset();
+ return !keyboardListener&&!mouseListener&&!hudListener;
 }
 static void sampleInput(){
  inputActive=true;
@@ -1595,6 +1671,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     attacking=attacking||dodge.active();
     auto block=guardHeld&&p&&!attacking&&!starting&&!getVehicle()?epic::guard::pose(family,gear::classify(getOffhandSlot().getTypeName())):std::string_view{};
     guardState.tick(block);
+    auto now=nowMillis();
+    previousStamina=hudGeneration==gen&&now-hudTime<200?hudFrame.stamina:float(guardState.stamina);
+    hudFrame={float(guardState.stamina),float(stance.charge),stance.remaining,wielding,isCreative(),
+              p&&battle&&!getVehicle()&&!guardHeld&&!guardState.broken&&!attacking&&!starting&&
+              (isCreative()||stance.active()||stance.charge>=40)};
+    hudGeneration=gen;hudTime=now;
     bool guarding=poses&&(guardState.blocking()||guardState.broken);
     if(guardView&&(!guarding||!arms)){
      if(!starting)viewTransition="release";
@@ -2178,7 +2260,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.35 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.36 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

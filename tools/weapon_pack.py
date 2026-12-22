@@ -1,13 +1,14 @@
 """Build Bedrock items from the authorized Forge 20.15.2 reference."""
 from contextlib import nullcontext
 import json
+import math
 import zipfile
 import zlib
 
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 35]
+VERSION = [0, 1, 36]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -127,7 +128,7 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
         entries = index_items(items, TIERS)
         rules = add_pass(controllers(rules), entries)
         archive.writestr(RP+"entity/player.entity.json", encode(adapt_player(player, entries)))
-        archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(add_mesh(geometry(slim), models, HELD_POSES)))
+        archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(add_mesh(geometry(slim), models, held_poses(visuals or jar))))
     archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(rules))
 
 def grip_animations(jar, joints=False):
@@ -138,7 +139,7 @@ def grip_animations(jar, joints=False):
             "loop": True, "animation_length": 1, "bones": {"rightitem": {"scale": [1, 1, 1]}}}
     result["animation.epicfight.grip.reset"] = {"animation_length": .05,
         "bones": {"rightitem": {"scale": [1, 1, 1]}}}
-    for family, poses in HELD_POSES.items():
+    for family, poses in held_poses(jar).items():
         for view, (angles, offset) in poses.items():
             if joints and view == "view":
                 # Epic Fight renders its first-person armature through the
@@ -178,6 +179,54 @@ HANDLES = {
 # Grip centres in the 21.17.3.1 sprites, measured from the lower left.
 NEO_HANDLES = dict(HANDLES, greatsword=(32, 7, 7), longsword=(24, 5, 5),
                    tachi=(30, 4.5, 4.5), spear=(40, 18.5, 18.5), uchigatana=(32, 3.5, 3.5))
+# Tool_R's global bind is a rotation about X. The animation exporter
+# supplies skin matrices (animated model times inverse bind), so the
+# mesh needs that bind exactly once before the Java item transform.
+TOOL_BIND = -5.2738879894829935
+
+
+def java_grip(display, handle):
+    rx, ry, rz = display["rotation"]
+    tx, ty, tz = display["translation"]
+    sx, sy, _ = display["scale"]
+    if ry != -90 or sx != sy:
+        raise ValueError("Unsupported handheld model transform")
+    width, u, v = handle
+    # RenderItemBase translates by -0.13 blocks then rotates -90 on X.
+    # The two pinned handheld profiles use Ry(-90), so the model's
+    # final Z rotation becomes an X rotation in the tool frame.
+    theta = TOOL_BIND - 90 + rx - rz
+    if not -180 < theta < 0:
+        raise ValueError("Unexpected handheld rotation branch")
+    a = math.radians(theta)
+    b = math.radians(TOOL_BIND)
+    # solid_blade starts at the measured handle. Java rotates about
+    # sprite centre. Transform the difference before rotating the bone.
+    dx = (u/width-.5)*16*sx
+    dy = (v/width-.5)*16*sy
+    h = 16*.13+ty
+    y = math.cos(b)*tz+math.sin(b)*h - math.sin(a)*dx+math.cos(a)*dy
+    z = math.sin(b)*tz-math.cos(b)*h + math.cos(a)*dx+math.sin(a)*dy
+    # Convert to the same mirrored X basis and Bedrock Euler signs as
+    # the parent animation. Reverse depth to keep the basis right-handed.
+    return [90, round(-90-theta, 6), -90], (-tx, round(y, 6), round(z, 6))
+
+
+def held_poses(jar):
+    if jar is None:
+        return HELD_POSES
+    poses = dict(HELD_POSES)
+    with zipfile.ZipFile(jar) as source:
+        handles = NEO_HANDLES if "data/epicfight/recipe/iron_dagger.json" in source.namelist() else HANDLES
+        for family in handles:
+            if family in ("glove", "sword"):
+                continue
+            model = json.loads(source.read("assets/epicfight/models/item/"+family+".json"))
+            display = model.get("base", model)["display"]["thirdperson_righthand"]
+            poses[family] = dict(poses[family], world=java_grip(display, handles[family]))
+    return poses
+
+
 OWNER = "q.is_owner_identifier_any('minecraft:player')"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
 
