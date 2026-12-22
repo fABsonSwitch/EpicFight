@@ -507,8 +507,10 @@ static void applyCombatPose(::Actor* actor,BoneMap& dest,std::vector<::BoneOrien
       std::optional<epic::adapter::Profile> automatic;
       epic::adapter::Profile const* cached=nullptr;
       static thread_local epic::stockpreview::ProfileCache profileCache;
+      // Resolve uniqueness across the entire actor bone map, even when
+      // the geometry consumer requests just one vector. Filtering before
+      // matching would let two compatible body/attachment rigs both write.
       for(auto& [key,bones]:dest){
-       if(only&&&bones!=only)continue;
        if(bones.empty()||bones.size()>epic::hierarchy::maxBones||(calibration&&bones.size()!=calibration->bones.size()))continue;
        epic::hierarchy::Parents parents{},order{};
        if(!resolvePlayerParents(key,bones,parents))continue;
@@ -537,7 +539,8 @@ static void applyCombatPose(::Actor* actor,BoneMap& dest,std::vector<::BoneOrien
        }
       }
       if(!match)trace(Trace::renderMap,"no uniquely compatible target hierarchy");
-      if(match){
+      // Only the uniquely selected vector may be mutated by this consumer.
+      if(match&&(!only||match==only)){
        auto const& p=calibration?*calibration:(cached?*cached:*automatic);
        std::array<epic::adapter::Bone,epic::rig::maxJoints> input{};
        for(std::size_t i=0;i<match->size();++i){
