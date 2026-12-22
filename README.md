@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.15**
+**Combat test · 0.1.0-beta.17**
 
 Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
 
@@ -36,7 +36,7 @@ You can also [build the test ZIP locally](docs/sword-combat-quickstart.md) with 
 
 Find the weapons under Equipment in Creative. Try **Iron Dagger**, **Iron Greatsword** and **Iron Spear** first. A shield switches the spear to a one-handed grip. Equip a second dagger in the offhand to use the dual chain where Bedrock allows it.
 
-Use the normal attack control. A vanilla sword chains three swings. Sprint and attack for a dash or strike while falling for an air slash. Clicks during recovery are discarded. Start the next swing within 16 ticks after recovery to continue a chain. During a grounded attack the clip controls forward travel. You can start an attack while walking. The strike locks walking until recovery. Direct attacks check the selected target. A swing through empty space can catch one monster in the blade path.
+Use the normal attack control. A vanilla sword chains three swings. With Everyday movement enabled, empty hands chain three punches. Sprint with an empty hand or glove to dash into a punch. Sprint and attack for a dash or strike while falling for an air slash. Clicks during recovery are discarded. Start the next swing within 16 ticks after recovery to continue a chain. During a grounded attack the clip controls forward travel. You can start an attack while walking. The strike locks walking until recovery. Direct attacks check the selected target. A swing through empty space can catch one monster in the blade path.
 
 With host combat enabled, swords and dedicated melee weapons block mining. Switch to an empty hand or a tool to break blocks.
 
@@ -49,7 +49,7 @@ Open **F8 → EpicFight** to change the following settings. Reset enables all fi
 | Host melee combat | Checks the blade at contact time in locally hosted worlds. |
 | Attack animations | Plays weapon clips on the local player. |
 | Weapon movement | Uses weapon stances, walking, running, jumping and falling. Turn this off to keep another pack's movement. |
-| Everyday movement | Uses the Java idle, walk, run, jump, fall, water, flight, climbing and item-use poses with empty hands or ordinary items. |
+| Everyday movement | Enables empty-hand combat and the Java idle, walk, run, jump, fall, water, flight, climbing and item-use poses with empty hands or ordinary items. |
 | Transition time (ms) | Sets the movement blend from 0 to 300 ms. Attack blends are capped at 65 ms. Damage and recovery timing stay the same. |
 | First-person arms | Enables the separate arm animation during melee attacks and a test body view with empty hands. |
 

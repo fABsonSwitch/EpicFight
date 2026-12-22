@@ -6,7 +6,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 15]
+VERSION = [0, 1, 17]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -30,6 +30,7 @@ def first_person():
     visible = f"({held} || q.equipped_item_any_tag('slot.weapon.mainhand','epicfight:weapon','minecraft:is_sword','minecraft:is_axe','minecraft:is_hoe','minecraft:is_pickaxe','minecraft:is_shovel')) && !(v.epicfight_hide_arms ?? 0)"
     parts = [{"*": False}]
     body = f"{main}=='' && {off}=='' && (v.epicfight_body ?? 0)"
+    visible = f"({visible}) || ({body} && !(v.epicfight_hide_arms ?? 1))"
     for piece in ("body", "jacket", "leftLeg", "rightLeg", "leftPants", "rightPants"):
         parts.append({piece: body})
     for side, default in (("right", right), ("left", left)):

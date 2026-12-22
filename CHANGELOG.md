@@ -1,5 +1,16 @@
 # Changes
 
+## 0.1.0-beta.17 · Movement transitions
+
+- Apply the saved transition duration to Bedrock animation requests. The previous two builds always sent 80 ms. Movement defaults to 160 ms and attacks use up to 65 ms. Set the slider to zero for immediate changes.
+- Keep moving while holding a bow, trident or crossbow outside aim and release. Generate 47 combinations of held poses and movement from the same registry used in game.
+- Record the requested blend duration in the playback log.
+
+## 0.1.0-beta.16 · Empty-hand combat
+
+- Add bare-handed punches to Everyday movement. Show both hands during the combo and keep block breaking available.
+- Use the original fixed speed for sprint punches with or without a glove. Play a blunt impact on contact.
+
 ## 0.1.0-beta.15 · Movement and grip adjustments
 
 - Add Everyday movement and Transition time to ModMenuBE. Existing settings keep their values.

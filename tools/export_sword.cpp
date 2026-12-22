@@ -47,6 +47,21 @@ int main(int argc,char** argv){
   names.insert(c.dash);names.insert(c.air);names.insert(c.mount);
  }
  for(auto const& m:weapons::motions)for(auto path:m.variants)names.insert(path);
+ // Export the same stance names the native player can request.
+ std::set<std::string> layers;
+ for(auto const& m:weapons::motions){
+  auto add=[&](std::string_view base){
+   auto name=weapons::living(m.family,m.style,m.event,base);
+   if(name.starts_with("layer."))layers.insert(name);
+  };
+  if(m.event=="CREATIVE_FLY"){add("creative_fly_forward");add("creative_fly_backward");}
+  else if(m.event!="CHASE"){
+   std::string base(m.event);
+   for(auto& c:base)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+   add(base);
+  }
+ }
+ for(auto const& layer:layers)std::cout<<"layer "<<layer<<"\n";
  for(auto path:names){
   if(path.empty())continue;
   auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==weapons::asset(path);});

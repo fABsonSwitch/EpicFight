@@ -55,10 +55,14 @@ def animation_assets(folder, jar):
         [exe, folder/"armatures.efrg", folder/"animations.efac"], text=True)
     animations = {}
     views = {}
+    layers = set()
     aliases = {"combat/sword_auto1":"sword_1", "combat/sword_auto2":"sword_2",
                "combat/sword_auto3":"sword_3", "combat/sword_dash":"sword_4",
                "living/walk":"walk", "living/run":"run"}
     for row in samples.splitlines():
+        if row.startswith("layer "):
+            layers.add(row.split()[1])
+            continue
         if row.startswith("clip "):
             _, path, length, count, loop = row.split()
             path = path.removeprefix("biped/")
@@ -112,14 +116,14 @@ def animation_assets(folder, jar):
                 raise ValueError("Discontinuous airborne rotation in " + key)
     # Several Java stances are upper-body layers, not replacement gaits.
     # Preserve the lower-body motion and use the stance at matching phase.
-    for stance, motions in {"tachi": ("walk","run","fall"), "dual": ("walk","fall"),
-                            "uchigatana": ("fall",), "uchigatana_sheath": ("fall",),
-                            "greatsword": ("jump",), "longsword": ("jump",),
-                            "liechtenauer": ("run","jump")}.items():
+    required = {"layer.tachi.walk", "layer.tachi.run", "layer.tachi.swim", "layer.crossbow.walk"}
+    if not required <= layers:
+        raise ValueError("Missing movement layers. Rebuild exportSword.")
+    for name in sorted(layers):
+        _, stance, event = name.split(".")
         upper = animations["animation.epicfight.living.hold_"+stance]
-        for event in motions:
-            base = animations["animation.epicfight." + (event if event in ("walk","run") else "living."+event)]
-            animations["animation.epicfight.layer."+stance+"."+event] = mix_stance(base, upper)
+        base = animations["animation.epicfight." + (event if event in ("walk","run") else "living."+event)]
+        animations["animation.epicfight."+name] = mix_stance(base, upper)
     dig = animations["animation.epicfight.living.dig_mainhand"]
     for state, key in (("idle", "living.idle"), ("walk", "walk")):
         base = animations["animation.epicfight."+key]
@@ -151,11 +155,15 @@ def animation_assets(folder, jar):
                     "rotation": ["40 * "+fp, "-20 * "+fp, "-155 * "+fp]}}}
     # Both fists use the same guard height. The left and right tool
     # tracks drive punches independently of the standing guard.
-    animations["animation.epicfight.gauntlet"] = {"loop": True, "animation_length": 1, "bones": {
-        "rightarm": {"position": ["v.epicfight_body = 0.0; v.epicfight_hide_arms = 0.0; return -1.0 * "+fp+";",
-                                  "2.25 * "+fp, "1.0 * "+fp]},
-        "leftarm": {"position": ["-12.5 * "+fp, "-7.75 * "+fp, "13 * "+fp],
-                    "rotation": ["95 * "+fp, "45 * "+fp, "-115 * "+fp]}}}
+    for guard, torso in (("gauntlet", "0.0"), ("unarmed_guard", "1.0")):
+        bones = {
+            "rightarm": {"position": [f"v.epicfight_body = {torso}; v.epicfight_hide_arms = 0.0; return -1.0 * {fp};",
+                                      "2.25 * "+fp, "1.0 * "+fp]},
+            "leftarm": {"position": ["-12.5 * "+fp, "-7.75 * "+fp, "13 * "+fp],
+                        "rotation": ["95 * "+fp, "45 * "+fp, "-115 * "+fp]}}
+        if guard == "unarmed_guard":
+            bones["body"] = {"rotation": [fp+" ? -q.target_x_rotation : 0.0", 0, 0]}
+        animations["animation.epicfight."+guard] = {"loop": True, "animation_length": 1, "bones": bones}
     # Keep the normal eye point and cancel the stock first-person
     # pitch on the torso when looking down. Leave the head hidden.
     animations["animation.epicfight.unarmed_body"] = {"loop": True, "animation_length": 1, "bones": {
@@ -166,8 +174,8 @@ def animation_assets(folder, jar):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 15], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 15],
+                "uuid": UUID, "version": [0, 1, 17], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 17],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

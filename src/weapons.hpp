@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <string>
 #include <string_view>
 #include <span>
 #include <cstddef>
@@ -177,6 +178,16 @@ inline constexpr Motion const* motion(Family f,Style s,std::string_view event){
  for(auto const& m:motions)if(m.family==f&&m.style==s&&m.event==event)return &m;
  if(s!=Style::COMMON)for(auto const& m:motions)if(m.family==f&&m.style==Style::COMMON&&m.event==event)return &m;
  return nullptr;
+}
+// A Java hold pose supplies the arms. The lower body must keep the
+// current stride, even if the source pose is longer than the stride.
+inline std::string living(Family family,Style style,std::string_view event,std::string_view base){
+ auto const* m=motion(family,style,event);
+ auto path=m&&m->count?m->variants[0]:std::string_view{};
+ constexpr std::string_view hold="biped/living/hold_";
+ if(path.empty())return "biped/living/"+std::string(base);
+ if(event=="IDLE"||!path.starts_with(hold))return std::string(path);
+ return "layer."+std::string(path.substr(hold.size()))+"."+std::string(base);
 }
 // Exact namespace, exact original item names. No suffix-only matches for TACZ
 // or arbitrary add-on items. Custom item registration is separate.

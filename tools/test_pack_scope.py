@@ -18,6 +18,12 @@ class PackScope(unittest.TestCase):
         self.check("render_controllers/arms.json", first_person())
         self.check("animations/sword.json", {"animations": {"animation.epicfight.sword_1": {}}})
 
+    def test_bare_punch_visibility(self):
+        player = first_person()["render_controllers"]["controller.render.player.first_person"]
+        parts = {name: rule for pair in player["part_visibility"] for name, rule in pair.items()}
+        for arm in ("leftArm", "leftSleeve", "rightArm", "rightSleeve"):
+            self.assertIn(parts["body"]+" && !(v.epicfight_hide_arms ?? 1)", parts[arm])
+
     def test_closed_edges(self):
         cells = {(2, 1), (2, 2), (2, 5), (3, 3)}
         columns = solid_blade("dagger", [.8, .8, 1.0], cells)

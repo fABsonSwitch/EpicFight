@@ -140,6 +140,8 @@ inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned nex
   auto rate=basis?speed/basis:phase.duration*speed;
   rate=std::round(rate*1000.)/1000.;
   if(kit.air||sprint)rate=1.+(rate-1.)*.5;
+  // FIST_DASH overrides the normal dash modifier with CONSTANT_ONE.
+  if(path=="biped/combat/fist_dash")rate=1.;
   return Move{i,kit.air||sprint||kit.mounted?0u:unsigned((next+1)%combo->count),std::clamp(rate,.1,4.)};
  }
  return {};

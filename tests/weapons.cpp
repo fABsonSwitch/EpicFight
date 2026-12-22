@@ -6,6 +6,15 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ using epic::movement::transitionSeconds;
+ static_assert(transitionSeconds(0,false)==0.f&&transitionSeconds(-1,true)==0.f);
+ static_assert(transitionSeconds(160,false)==.16f&&transitionSeconds(400,false)==.30f);
+ static_assert(transitionSeconds(160,true)==.065f&&transitionSeconds(20,true)==.02f);
+ assert(living(Family::TACHI,Style::TWO_HAND,"RUN","run")=="layer.tachi.run");
+ assert(living(Family::TACHI,Style::TWO_HAND,"SWIM","swim")=="layer.tachi.swim");
+ assert(living(Family::CROSSBOW,Style::ONE_HAND,"WALK","walk")=="layer.crossbow.walk");
+ assert(living(Family::GREATSWORD,Style::TWO_HAND,"RUN","run")=="biped/living/run_greatsword");
+ assert(living(Family::FIST,Style::ONE_HAND,"WALK","walk")=="biped/living/walk");
  static_assert(combos.size()==27&&motions.size()==108&&skills.size()==15);
  static_assert(classify("minecraft:diamond_sword")==Family::SWORD);
  static_assert(classify("minecraft:copper_axe")==Family::AXE);

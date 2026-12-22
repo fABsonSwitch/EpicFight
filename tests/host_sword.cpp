@@ -184,7 +184,16 @@ int main(){
  assert(arsenal::armor("minecraft:netherite_chestplate")==25);
  assert(arsenal::modifiedSpeed(2.4,40)==2.4);
  assert(std::abs(arsenal::modifiedSpeed(2.4,100)-2.)<1e-5);
- for(auto name:{"epicfight:iron_dagger","epicfight:wooden_tachi","epicfight:iron_longsword",
+ for(auto item:{"","minecraft:air","epicfight:glove"}){
+  assert(arsenal::combatOnly(item)==(std::string_view(item)=="epicfight:glove"));
+  auto dash=arsenal::select(item,{},0,true);
+  assert(dash&&dash->speed==1.&&arsenal::phases[dash->clip].clip=="biped/combat/fist_dash");
+  for(unsigned step=0;step<3;++step){
+   auto move=arsenal::select(item,{},step,false);
+   assert(move&&move->speed==1.25&&move->next==(step+1)%3);
+  }
+ }
+ for(auto name:{"","minecraft:air","epicfight:iron_dagger","epicfight:wooden_tachi","epicfight:iron_longsword",
                 "epicfight:diamond_spear","epicfight:netherite_greatsword","epicfight:uchigatana",
                 "epicfight:bokken","epicfight:glove","minecraft:iron_axe","minecraft:iron_hoe"}){
   for(int event=0;event<3;++event){

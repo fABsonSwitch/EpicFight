@@ -61,3 +61,9 @@ Beta 14 adds separate host and local travel measurements. Compare planned distan
 In beta 14 three spear contacts registered on tick five. Health changed from 18 to 14, 13 to 7 and 4 to 0. Four of 68 paired end-of-strike readings differed by over 0.15 blocks between the integrated host and local player. The largest gap measured 0.70 blocks. Those samples do not measure every frame of a strike. The glove and closed spear edges were visible. The spear crossed too much of the screen.
 
 Beta 15 separates grip transforms by perspective, retimes the stance tracks to the leg cycle and uses the host recovery clock to filter input. The live item registry recognized the weapon pack in the test world.
+
+In beta 15 the largest difference between paired end-of-strike readings was 0.61 blocks during a glove dash. Nine of 76 pairs differed by more than 0.15 blocks. Beta 16 corrects the fist dash speed from 2.3335× to 1×. In beta 16 the glove dash played at 1×, lasted 14 ticks through recovery, and one contact on tick four reduced the target from 17 to 14 health. Two ordinary punches still showed gaps above 0.15 blocks.
+
+## Movement checks
+
+Beta 17 packages 47 stance combinations and two digging poses. The tachi walk and sprint loops last 0.7833 and 0.5333 seconds. Their left leg pitch spans 54.8° and 93.6° respectively in the resource file. To check playback, walk and sprint on flat ground, jump, land and continue forward without releasing the movement key. Compare the same sequence with Transition time set to 0 and 160 ms. The log records the requested blend duration. Visible motion still needs an in-game check.
