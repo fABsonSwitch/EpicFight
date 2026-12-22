@@ -101,3 +101,13 @@ The first-person diamond greatsword no longer blocked the idle camera in this sa
 In beta 31, switching between the cow and sheep in rear view still showed no colored silhouette. The renderer received the target during frame generation. Its scratch list was empty after the call, so that probe could not show whether the highlight reached the shader.
 
 Beta 32 keeps the host combat setting separate from the current mode. The reference profile uses Mouse 4 for mode and leaves the EpicFight settings shortcut unbound. Earlier Bedrock control files keep all six assignments. If Mouse 4 was already in use, the new mode shortcut starts unbound. Migration tests cover the health setting that follows the old bindings, duplicate keys and truncated input. In-game checks of the new shortcuts are pending.
+
+## Roll
+
+Beta 33 uses Forge 20.15.2 for the Roll skill. The NeoForge control profile supplies the Left Alt binding. The direction comes from movement input. Backward and backward-diagonal inputs choose the backward clip. Sideways input rotates the travel direction by 90 degrees. Each of the two body clips and its corresponding first-person clip lasts 0.6333 seconds. The converter samples 38 intervals and both endpoints.
+
+The rig test measures 3.5192 blocks forward and 3.4996 backward from the source root. It checks that horizontal displacement is removed from the rendered pose. The host uses the same curves for movement. These numbers describe the source files. In-game displacement, collision, speed effects, rotated poses and first-person alignment still need measurement.
+
+The base cost is four stamina at weight 40. In Survival the local test shares a 15-point pool with Guard and applies the default weight penalty. The host checks for ground, a valid player state and attack recovery. During a roll it rejects melee and projectile damage. The Java bounding box change to 0.6 by 0.8, projectile pass-through, full damage tags, skill unlocks and network synchronization remain open.
+
+Test on a level surface. Press Left Alt once without a direction, then repeat with backward and sideways input. Compare the two views. Repeat while attacking, airborne, mounted and in water. Check recovery against an attacker and repeat in Survival until exhausted. Compare the host and client roll-end logs to the observed movement.

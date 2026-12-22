@@ -81,6 +81,13 @@ int main(){
   std::istringstream bad(invalid);
   assert(!readKeys(bad,6,keys,known)&&keys==keep);
  }
+ std::array<int,9> extended{4,37,39,6,2,0,5,0,164};
+ std::istringstream previous("4 37 39 6 2 164 5 0 3 1");
+ assert(readKeys(previous,6,extended,known)&&extended[5]==164&&extended[8]==0);
+ assert(previous>>mode&&mode==3);
+ std::istringstream updated("4 37 39 6 2 0 5 0 164 1 0");
+ assert(readKeys(updated,7,extended,known)&&extended[8]==164);
+ assert(updated>>mode&&mode==1);
  Button button;
  assert(!button.down()&&!button.press());
  button.update(true);

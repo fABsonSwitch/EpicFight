@@ -1,0 +1,41 @@
+#pragma once
+#include "guard.hpp"
+#include <cmath>
+
+namespace epic::dodge {
+// Forge DodgeSkill chooses the backward clip only for negative vertical
+// input. A positive horizontal component means left, as in Java's Input.
+struct Direction {
+ bool backward{};
+ int offset{};
+ std::string_view path()const{
+  return backward?"biped/skill/roll_backward":"biped/skill/roll_forward";
+ }
+};
+constexpr Direction direction(int forward,int left){
+ forward=(forward>0)-(forward<0);
+ left=(left>0)-(left<0);
+ return {forward<0,-left*(forward?45*forward:90)};
+}
+constexpr double cost(double weight,double penalty=100.){
+ return 4.*(1.+(weight/40.-1.)*std::clamp(penalty,0.,100.)/100.);
+}
+inline bool spend(guard::State& state,double weight,bool creative){
+ auto amount=cost(weight);
+ if(!std::isfinite(amount)||amount<=0||state.broken||state.blocking()||
+    (!creative&&state.stamina<amount))return false;
+ if(!creative){
+  state.stamina-=amount;
+  state.sinceSpend=0;
+ }
+ return true;
+}
+// Consume only this frame's planned travel. Collision stops movement and
+// cannot build up displacement to apply later on a clear path.
+inline double step(double before,double after,double actual,bool backward,bool last){
+ if(last||!std::isfinite(before)||!std::isfinite(after)||!std::isfinite(actual))return 0.;
+ double sign=backward?-1.:1.;
+ auto allowance=std::clamp(sign*(after-before)+.14,0.,.75);
+ return sign*std::clamp(sign*(after-actual),0.,allowance);
+}
+}

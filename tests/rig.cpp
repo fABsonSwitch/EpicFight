@@ -13,6 +13,22 @@ int main(int argc,char** argv){
   assert(rigs.size()==14);std::size_t total=0;for(auto const& r:rigs)total+=r.joints.size();assert(total==250);
   auto lib=cache::load(argv[2]);auto b=std::find_if(rigs.begin(),rigs.end(),[](auto const& r){return r.name=="entity/biped";});assert(b!=rigs.end());
   auto tool=std::find_if(b->joints.begin(),b->joints.end(),[](auto const& j){return j.name=="Tool_R";});assert(tool!=b->joints.end());
+  for(bool backward:{false,true}){
+   auto path=backward?"biped/skill/roll_backward":"biped/skill/roll_forward";
+   auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==path;});
+   assert(c!=lib.clips.end());
+   auto bound=rig::bind(*b,*c);assert(bound&&bound->separateTravel);
+   double last=0;
+   for(int i=0;i<=13;++i){
+    auto d=rig::attackTravel(*b,*bound,i/20.f);assert(d);
+    assert(backward?*d<=last+1e-5:*d>=last-1e-5);
+    rig::Sample sample;assert(rig::evaluate(*b,*bound,i/20.f,sample));
+    assert(near(sample.model[0].m[11],b->joints[0].bind.m[11]));
+    last=*d;
+   }
+   std::cout<<path<<" travel "<<last<<" blocks"<<std::endl;
+   assert(std::abs(last-(backward?-3.499568:3.519203))<.001);
+  }
   for(auto const& phase:std::array<std::string_view,4>{"biped/combat/sword_auto1","biped/combat/sword_auto2","biped/combat/sword_auto3","biped/combat/sword_dash"}){
    auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==phase;});assert(c!=lib.clips.end());auto bound=rig::bind(*b,*c);assert(bound);
    rig::Sample sample;for(unsigned frame=0;frame<=12;++frame)assert(rig::evaluate(*b,*bound,frame/20.f,sample));

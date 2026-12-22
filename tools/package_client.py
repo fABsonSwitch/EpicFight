@@ -106,8 +106,8 @@ def animation_assets(folder, jar, joints=False):
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
-    if len(animations) != 148:
-        raise ValueError("Expected 148 combat and movement clips")
+    if len(animations) != 152:
+        raise ValueError("Expected 152 combat, skill and movement clips")
     for key,data in animations.items():
         if len(data["bones"]) != (13 if joints else 9):
             raise ValueError("Missing joints")
@@ -195,6 +195,18 @@ def animation_assets(folder, jar, joints=False):
             clip["blend_weight"] = "!(v.is_first_person ?? 0) || (v.epicfight_rig ?? 0)"
         for clip in views.values():
             clip["blend_weight"] += " && !(v.epicfight_rig ?? 0)"
+    # The Forge roll has its own eye-space source. Give it sole ownership
+    # of the first-person skeleton, including the optional jointed rig.
+    for direction in ("forward", "backward"):
+        path = "skill.roll_"+direction
+        body = animations["animation.epicfight."+path]
+        eye = animations.pop("animation.epicfight.skill.pov.roll_"+direction)
+        for track in (body, eye):
+            if track["loop"] or abs(track["animation_length"] - .6333) > .0001:
+                raise ValueError("Unexpected roll timeline")
+        body["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
+        eye["blend_weight"] = "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)"
+        views["animation.epicfight.view."+path] = eye
     animations.update(views)
     animations.update(grip_animations(jar, joints))
     # Keep a separate arm layer active throughout weapon use.
@@ -240,8 +252,8 @@ def animation_assets(folder, jar, joints=False):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 32], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 32],
+                "uuid": UUID, "version": [0, 1, 33], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 33],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -307,7 +319,7 @@ def add_targets(jar, archive):
 
 
 def sword_audio(jar, archive):
-    events = {"swing": "entity.weapon.whoosh", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt"}
+    events = {"swing": "entity.weapon.whoosh", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll"}
     definitions = {}
     with zipfile.ZipFile(jar) as source:
         sounds = json.loads(source.read("assets/epicfight/sounds.json"))
@@ -323,9 +335,9 @@ def sword_audio(jar, archive):
                 asset = "sounds/epicfight/" + path
                 archive.writestr(PACK + asset + ".ogg", data)
                 files.append(asset)
-            if len(files) != (1 if name == "swing" else 3):
+            if len(files) != (1 if name in {"swing", "roll"} else 3):
                 raise ValueError("Unexpected audio variants for " + name)
-            definitions["epicfight.sword." + name] = {"category": "player", "sounds": files}
+            definitions["epicfight.skill.roll" if name == "roll" else "epicfight.sword." + name] = {"category": "player", "sounds": files}
     archive.writestr(PACK + "sounds/sound_definitions.json", json.dumps({
         "format_version": "1.26.60", "sound_definitions": definitions}))
 
@@ -422,7 +434,7 @@ def package(jar, player=None, slim=False, visuals=None):
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
             check_player_scope(z, player, slim)
-            expected_count = (167 if player else 165) + 26 + 9 + (3 if visuals else 0)
+            expected_count = (168 if player else 166) + 26 + 9 + (3 if visuals else 0)
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()

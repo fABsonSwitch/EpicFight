@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.33 · Dodge testing
+
+- Left Alt requests a grounded roll. The local host checks recovery and shared guard stamina. The pack includes both directions, their first-person clips and the roll sound.
+
 ## 0.1.0-beta.32 · Mode controls
 
 - Switch between vanilla and EpicFight combat with Mouse 4. An existing binding takes precedence during migration. Optional perspective switching follows the mode.

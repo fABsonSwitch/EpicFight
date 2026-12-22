@@ -6,7 +6,7 @@ namespace epic::guard {
 // Default GuardSkill parameters for ordinary non-Epic melee sources.
 struct State {
  double stamina=15.;
- unsigned hits{},sinceHit=41,broken{},reaction{};
+ unsigned hits{},sinceHit=41,sinceSpend=30,broken{},reaction{};
  std::string_view stance{};
  bool blocking()const{return !stance.empty()&&!broken;}
  void tick(std::string_view held){
@@ -14,7 +14,8 @@ struct State {
   if(reaction)--reaction;
   if(sinceHit<41)++sinceHit;
   if(sinceHit>40)hits=0;
-  if(sinceHit>=30&&stamina<15.){
+  if(sinceSpend<30)++sinceSpend;
+  if(sinceSpend>=30&&stamina<15.){
    auto ratio=stamina/(15.-stamina*.5);
    stamina=std::min(15.,stamina+.15*(1.+ratio*ratio));
   }
@@ -23,7 +24,7 @@ struct State {
  }
  bool intercept(double forwardDot){
   if(!blocking()||!(forwardDot>0.))return false;
-  sinceHit=0;
+  sinceHit=sinceSpend=0;
   double cost=.6*++hits*.5;
   if(stamina<cost){broken=40;reaction=40;stamina=0.;}
   else {stamina-=cost;reaction=10;}

@@ -19,6 +19,7 @@ jobs:
       - run: python tools/test_prepare_local.py
       - run: python tools/test_pack_scope.py
       - run: python tools/test_java_session.py
+      - run: ./tests/installer.ps1
       - run: python tools/test_calibrate_player.py
   native:
     needs: core

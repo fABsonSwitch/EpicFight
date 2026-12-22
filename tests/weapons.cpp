@@ -1,5 +1,6 @@
 #include "locomotion.hpp"
 #include "guard.hpp"
+#include "dodge.hpp"
 #include "first_person.hpp"
 #include "weapons.hpp"
 #include "weapon_preview.hpp"
@@ -7,6 +8,26 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ {
+  using namespace epic::dodge;
+  assert(!direction(0,0).backward&&direction(0,0).offset==0);
+  assert(direction(-1,0).backward&&direction(-1,0).offset==0);
+  assert(direction(1,1).offset==-45&&direction(1,-1).offset==45);
+  assert(direction(-1,1).offset==45&&direction(-1,-1).offset==-45);
+  assert(direction(0,1).offset==-90&&direction(0,-1).offset==90);
+  assert(cost(40)==4.&&cost(60)==6.&&cost(60,0)==4.);
+  assert(step(0.,.4,.5,false,false)==0.&&step(0.,-.4,0.,true,false)==-.4);
+  assert(step(3.,3.5,0.,false,false)<.65&&step(3.,3.5,2.,false,true)==0.);
+  epic::guard::State pool;
+  pool.hits=1;pool.sinceHit=39;
+  assert(spend(pool,60,false)&&pool.stamina==9.);
+  for(int i=0;i<29;++i)pool.tick({});
+  assert(pool.stamina==9.&&pool.hits==0);
+  pool.tick({});assert(pool.stamina>9.);
+  pool.stamina=3.;
+  assert(!spend(pool,40,false)&&spend(pool,40,true)&&pool.stamina==3.);
+  pool.broken=1;assert(!spend(pool,40,true));
+ }
  {
   using epic::guard::pose;
   epic::guard::State state;
