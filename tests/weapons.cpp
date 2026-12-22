@@ -59,8 +59,12 @@ int main(){
  assert(!clock.initial(cat));assert(clock.swing(id,sword,cat));
  auto initial=clock.initial(cat);assert(initial&&initial->clip==0&&initial->seconds==0.f);
  assert(clock.initial(cat));assert(!clock.swing(id,sword,cat));
- for(unsigned i=0;i<8;++i){auto f=clock.tick(id,sword,cat);assert(f&&f->clip==0);}
- assert(!clock.initial(cat));assert(clock.swing(id,sword,cat));assert(clock.initial(cat)->clip==1);assert(clock.tick(id,sword,cat)->clip==1);
+ for(unsigned i=1;i<=8;++i){auto f=clock.tick(id,sword,cat);assert(f&&f->clip==0&&std::abs(f->seconds-i/20.)<1e-6);}
+ assert(!clock.initial(cat));assert(clock.swing(id,sword,cat));assert(clock.initial(cat)->clip==1);
+ for(unsigned i=1;i<=8;++i){auto f=clock.tick(id,sword,cat);assert(f&&f->clip==1&&std::abs(f->seconds-i/20.)<1e-6);}
+ assert(clock.swing(id,sword,cat));assert(clock.initial(cat)->clip==2);
+ for(unsigned i=1;i<=12;++i){auto f=clock.tick(id,sword,cat);assert(f&&f->clip==2&&std::abs(f->seconds-i/20.)<1e-6);}
+ assert(clock.swing(id,sword,cat));assert(clock.initial(cat)->clip==0);
  assert(!clock.tick(id,axe,cat));assert(clock.swing(id,axe,cat));
  auto f=clock.tick(id,axe,cat);assert(f&&f->clip==3&&std::abs(f->duration-.8)<1e-6);
  assert(!clock.swing(id,axe,cat));
