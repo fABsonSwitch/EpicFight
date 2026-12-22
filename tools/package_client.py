@@ -65,19 +65,32 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         [exe, folder/"armatures.efrg", folder/"animations.efac"] + (["--joints"] if joints else []), text=True)
     animations = {}
     views = {}
+    links = {}
+    chains = set()
+    recovery = {}
     layers = set()
     aliases = {"combat/sword_auto1":"sword_1", "combat/sword_auto2":"sword_2",
                "combat/sword_auto3":"sword_3", "combat/sword_dash":"sword_4",
                "living/walk":"walk", "living/run":"run"}
+    def animation_key(path):
+        path = path.removeprefix("biped/")
+        return "animation.epicfight." + aliases.get(path, path.replace("/", "."))
+
     for row in samples.splitlines():
+        if row.startswith("chain "):
+            chains.add(tuple(map(animation_key, row.split()[1:])))
+            continue
         if row.startswith("layer "):
             layers.add(row.split()[1])
             continue
         if row.startswith("clip "):
-            _, path, length, count, loop = row.split()
+            _, path, length, count, loop, lead, unlock = row.split()
             path = path.removeprefix("biped/")
-            key = "animation.epicfight." + aliases.get(path, path.replace("/", "."))
+            key = animation_key(path)
             duration, steps = float(length), int(count)
+            if float(lead) > 0:
+                links[key] = float(lead)
+                recovery[key] = float(unlock)
             if key in animations:
                 raise ValueError(key)
             moving = bool(int(loop)) and path != "living/jump"
@@ -86,7 +99,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             if path.startswith(("combat/", "skill/eviscerate_")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
                 data["anim_time_update"] = "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"
             if path=="skill/steel_whirlwind":
-                data["anim_time_update"] = "q.anim_time + q.delta_time * ((q.anim_time < 1.05) ? (v.epicfight_speed ?? 1.0) : 1.0)"
+                data["anim_time_update"] = "q.anim_time + q.delta_time * ((q.anim_time < 1.20) ? (v.epicfight_speed ?? 1.0) : 1.0)"
             if path=="skill/steel_whirlwind_charging":
                 data["loop"] = "hold_on_last_frame"
             animations[key] = data
@@ -141,10 +154,25 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             if any(abs(a-b) > 150 for u,v in zip(values, values[1:]) for a,b in zip(u,v)):
                 raise ValueError("Discontinuous airborne rotation in " + key)
     if joints:
-        from player_rig import ground_pose, bridge_knees
+        from player_rig import ground_pose, bridge_knees, align_combo
+        for idle, *strikes in sorted(chains):
+            align_combo(animations[idle]["bones"], [(animations[k]["bones"], recovery[k]) for k in strikes])
         for key, clip in animations.items():
             ground_pose(key, clip["bones"])
             bridge_knees(clip["bones"])
+    # Bedrock advances the new clip while blending. Keep its opening pose
+    # for the Java link, then advance every channel on the same clock.
+    if len(links) != 68:
+        raise ValueError("Missing attack transition times")
+    for name, lead in links.items():
+        for clip in (animations[name], views[name.replace("animation.epicfight.", "animation.epicfight.view.")]):
+            clip["animation_length"] = round(clip["animation_length"] + lead, 6)
+            for bone in clip["bones"].values():
+                for axis, curve in bone.items():
+                    moved = {str(round(float(t)+lead, 6)): v for t, v in curve.items()}
+                    if not moved or min(map(float, moved)) != lead or max(map(float, moved)) != clip["animation_length"]:
+                        raise ValueError("Misaligned transition in "+name)
+                    bone[axis] = {"0.0": next(iter(moved.values())), **moved}
     # Several Java stances are upper-body layers, not replacement gaits.
     # Preserve the lower-body motion and use the stance at matching phase.
     required = {"layer.tachi.walk", "layer.tachi.run", "layer.tachi.swim", "layer.crossbow.walk"}
@@ -290,8 +318,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 47], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 47],
+                "uuid": UUID, "version": [0, 1, 48], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 48],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

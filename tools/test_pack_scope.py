@@ -135,6 +135,23 @@ class PackScope(unittest.TestCase):
             self.assertEqual(bones[side+"Hip"]["pivot"], bones[side+"Leg"]["pivot"])
             self.assertEqual(bones[side+"HipPants"]["parent"], side+"Pants")
 
+    def test_combo_winding(self):
+        from player_rig import align_combo
+        def arm(*keys):
+            return {"rightarm": {"rotation": dict(enumerate(keys))}}
+        def curve(pose):
+            return pose["rightarm"]["rotation"]
+        idle = arm([0, 0, 0])
+        first = arm([-126, 130, -13], [-221, 213, -178])
+        second = arm([-102, -23, 77], [-28, 29, 68])
+        align_combo(idle, [(first, 1.), (second, 1.)])
+        self.assertLess(max(abs(x-y) for x,y in zip(curve(first)[1],curve(second)[0])), 120)
+        self.assertEqual(curve(first)[1], [-41, -33, 2])
+        self.assertEqual(curve(first)[0], [54, 50, 167])
+        spin = arm([0, 0, 0], [0, 360, 0])
+        align_combo(idle, [(spin, 1.)])
+        self.assertEqual(abs(curve(spin)[1][1]-curve(spin)[0][1]), 360)
+
     def test_shin_join(self):
         from player_rig import bridge_knees
         import math

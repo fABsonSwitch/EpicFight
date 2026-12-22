@@ -77,7 +77,7 @@ int main(){
   assert(!block.canDeflect());
   assert(block.begin({user,0,"epicfight:iron_longsword",{},true,false,{.ochs=true}}));
   assert(block.canDeflect());
-  for(unsigned i=0;i<6;++i)block.tick(user,"epicfight:iron_longsword",{});
+  for(unsigned i=0;i<8;++i)block.tick(user,"epicfight:iron_longsword",{});
   assert(!block.canDeflect());
   block.clear();
   assert(block.begin({user,0,"epicfight:iron_longsword",{},true,false,{}}));
@@ -130,6 +130,11 @@ int main(){
  }
  using epic::movement::transitionSeconds;
  using epic::movement::attackTransition;
+ using epic::innate::attackTime;
+ assert(attackTime(2,1.,.1,false)==0.);
+ assert(std::abs(attackTime(2,1.25,.08,false)-.045)<1.e-8);
+ assert(std::abs(attackTime(12,2.,.15,true)-1.05)<1.e-8);
+ assert(std::abs(attackTime(13,2.,.15,true)-1.10)<1.e-8);
  static_assert(transitionSeconds(0)==0.f&&transitionSeconds(-1)==0.f);
  static_assert(transitionSeconds(160)==.16f&&transitionSeconds(400)==.30f);
  assert(attackTransition(300,.25,1.05)==.25f);

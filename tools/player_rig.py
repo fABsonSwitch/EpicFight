@@ -152,12 +152,60 @@ def geometry(slim=False):
                         "visible_bounds_offset": [0, 1.5, 0]}, "bones": bones}]}
 
 
+def align_combo(idle, strikes):
+    """Use equivalent Euler angles across a chain without changing any pose."""
+    def alternate(a):
+        x, y, z = a
+        return (x+180, 180-y, z+180)
+
+    for bone, rest in idle.items():
+        neutral = next(iter(rest["rotation"].values()))
+        curves = [pose[bone]["rotation"] for pose, _ in strikes]
+        exits = [min(curve, key=lambda t: abs(float(t)-unlock))
+                 for curve, (_, unlock) in zip(curves, strikes)]
+        # The player can chain at recovery, wait for the last frame or
+        # return to idle. One constant transform preserves the entire arc,
+        # including deliberate spins. Keep the cheaper option on each pass.
+        for _ in range(4):
+            changed = False
+            for i, curve in enumerate(curves):
+                before = curves[i-1]
+                after = curves[(i+1) % len(curves)]
+                first = next(iter(curve.values()))
+                last = next(reversed(curve.values()))
+                start = next(iter(after.values()))
+                edges = [(first, neutral), (last, neutral)]
+                if len(curves) > 1:
+                    edges.extend(((first, before[exits[i-1]]), (first, next(reversed(before.values()))),
+                                  (curve[exits[i]], start), (last, start)))
+                def cost(flip, shift):
+                    return sum((x+d-y)**2 for a, b in edges
+                               for x, d, y in zip(alternate(a) if flip else a, shift, b))
+                best = cost(False, (0, 0, 0))
+                choice = None
+                for flip in (False, True):
+                    # Least squares on each axis, constrained to whole turns.
+                    shift = [360*round(sum(b[j]-(alternate(a) if flip else a)[j]
+                                           for a, b in edges)/(360*len(edges))) for j in range(3)]
+                    score = cost(flip, shift)
+                    if score < best - .001:
+                        best, choice = score, (flip, shift)
+                if choice:
+                    flip, shift = choice
+                    for t, a in curve.items():
+                        curve[t] = [round(x+d, 4) for x, d in zip(alternate(a) if flip else a, shift)]
+                    changed = True
+            if not changed:
+                break
+
+
 def bridge_knees(bones):
     # Work in the upper leg frame. Bedrock's clockwise pitch takes a
     # +Z vector to (sin(pitch), cos(pitch)) in the YZ plane.
     for side in ("right", "left"):
         for suffix, radius in (("kneefront", 1.994), ("kneefrontpants", 2.204)):
             pitch, scale = {}, {}
+            previous = None
             for t, angles in bones[side+"shin"]["rotation"].items():
                 flex = max(0., min(155., math.remainder(angles[0], 360.)))
                 a = math.radians(flex)
@@ -165,6 +213,18 @@ def bridge_knees(bones):
                 dz = radius*(1-math.cos(a))
                 length = math.hypot(dy, dz)
                 angle = math.degrees(math.atan2(dy, dz)) if length > .01 else 0.
+                # When the small insert switches sides, interpolate the
+                # endpoint instead of swinging the whole strip through air.
+                if previous and abs(angle-previous[3]) > 100:
+                    stamp, y, z, _ = previous
+                    near = -(y*(dy-y)+z*(dz-z))/((dy-y)**2+(dz-z)**2)
+                    if 0 < near < 1:
+                        key = str(round(float(stamp)+(float(t)-float(stamp))*near, 6))
+                        if float(stamp) < float(key) < float(t):
+                            sy, sz = y+near*(dy-y), z+near*(dz-z)
+                            pitch[key] = [round(math.degrees(math.atan2(sy, sz)), 4), 0, 0]
+                            scale[key] = [1, 1, round(max(.005, math.hypot(sy, sz)), 4)]
+                previous = (t, dy, dz, angle)
                 pitch[t] = [round(angle, 4), 0, 0]
                 scale[t] = [1, 1, round(max(.005, length), 4)]
             bones[side+suffix] = {"rotation": pitch, "scale": scale}

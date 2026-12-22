@@ -53,11 +53,17 @@ struct Whirlwind {
   return base+(.6666+std::min(ticks,full)/5.-1.)*std::min(base,atSecondKey);
  }
  // The Java speed modifier is evaluated at the start of each update.
- static double time(double initial,unsigned tick){
-  auto fast=std::min(double(tick),std::ceil(21./initial));
-  return (tick+fast*(initial-1.))/20.;
+ static double time(double initial,unsigned tick,double link=0.){
+  auto fast=std::min(double(tick),std::ceil((1.05+link)*20./initial-1.e-8));
+  return std::max(0.,(tick+fast*(initial-1.))/20.-link);
  }
 };
+
+// LinkAnimation.getStatesMap holds the opening pose until transitionTime.
+// The fractional remainder on its last tick starts the real clip.
+inline double attackTime(unsigned tick,double rate,double link,bool spin){
+ return spin?Whirlwind::time(rate,tick,link):std::max(0.,tick*rate/20.-link);
+}
 
 struct Eviscerate {
  static constexpr double capacity=25.;

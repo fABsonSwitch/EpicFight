@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.48 · Combo timing
+
+- Both views now blend into the opening pose before playing the swing. At normal speed, the iron sword can chain after 500 ms and the dagger after 300 ms. Let either opener finish to see the full 700 ms motion.
+- Movement, hit windows, swing audio and recovery account for the time spent entering a strike. Reducing Transition time in ModMenuBE changes the visual blend only.
+- Shortened turns between combo poses on the articulated player. The front of the knee now contracts when the shin crosses the kneecap during a dash.
+
 ## 0.1.0-beta.47 · Attack transitions and Steel Whirlwind
 
 - Attacks keep their final pose until the next action or stance takes over. This removes the extra return to neutral at the end of a swing in both views.

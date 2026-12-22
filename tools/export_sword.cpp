@@ -113,6 +113,11 @@ int main(int argc,char** argv){
                "biped/skill/guard_greatsword_hit","biped/skill/guard_uchigatana_hit",
                "biped/skill/guard_break1","biped/skill/guard_break2"})names.insert(hit);
  for(auto const& c:weapons::combos){
+  if(c.count){
+   std::cout<<"chain "<<weapons::living(c.family,c.style,"IDLE","idle");
+   for(auto path:c.basic)if(!path.empty())std::cout<<" "<<path;
+   std::cout<<"\n";
+  }
   for(auto path:c.basic)names.insert(path);
   names.insert(c.dash);names.insert(c.air);names.insert(c.mount);
  }
@@ -143,12 +148,13 @@ int main(int argc,char** argv){
   if(path=="biped/skill/steel_whirlwind"||path.starts_with("biped/skill/eviscerate_")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
-  bool melee=std::any_of(arsenal::phases.begin(),arsenal::phases.end(),[&](auto& p){return p.clip==path;});
+  auto phase=std::find_if(arsenal::phases.begin(),arsenal::phases.end(),[&](auto& p){return p.clip==path;});
+  bool melee=phase!=arsenal::phases.end();
   // Attacks hand their actual endpoint to the next controller.
   // A second fade through the bind pose cuts short the follow-through.
   bool preserve=moving||melee;
   int frames=std::max(1,int(std::round(60*duration)));
-  std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<"\n";
+  std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<" "<<(melee?phase->blend:0.)<<" "<<(melee?phase->recovery:0.)<<"\n";
   rig::Sample sample;adapter::Result previous{};
   std::vector<adapter::Result> keys;
   for(int frame=0;frame<=frames;++frame){

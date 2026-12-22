@@ -157,7 +157,8 @@ struct AttackMotion{
  unsigned hostAge{};
  bool thrust{};
  unsigned spinTicks{};
- double clockAt(unsigned tick)const{return spinTicks?epic::innate::Whirlwind::time(rate,tick):tick*rate/20.;}
+ double link{};
+ double clockAt(unsigned tick)const{return epic::innate::attackTime(tick,rate,link,spinTicks!=0);}
  bool locked()const{return id.actor&&clockAt(age)+1e-8<recovery;}
 };
 static AttackMotion dash;
@@ -712,7 +713,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host){
  bool last=dash.clockAt(age+1)+1e-8>=dash.recovery;
  // A single off-ground sample at a block edge must not release
  // the lock. Preserve vertical velocity and never lunge in the air.
- auto step=player.isOnGround()?epic::targetedsword::forwardStep(*to*dash.scale,*from*dash.scale,actual,last,dash.thrust&&age==0,dash.spinTicks!=0):0.;
+ auto step=player.isOnGround()&&dash.clockAt(age+1)>1.e-8?epic::targetedsword::forwardStep(*to*dash.scale,*from*dash.scale,actual,last,dash.thrust&&dash.clockAt(age)==0.,dash.spinTicks!=0):0.;
  if(last)logger().info("EPIC_STEP side={} ticks={} planned={} forward={} lateral={}",host?"host":"client",age+1,*to*dash.scale,actual,lateral);
  ++age;
  return ::Vec3(float(-std::sin(theta)*step),0.f,float(std::cos(theta)*step));
@@ -1713,6 +1714,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
       dash={id,weapon,0,p->yawDegrees,1.,p->feet,*motionIndex,rate,phase.recovery};
       dash.thrust=*starting==epic::arsenal::stab;
       dash.spinTicks=slot->state.spinCharge();
+      dash.link=phase.blend;
       if(auto aimed=slot->state.target()){
        auto* target=getLevel().getRuntimeEntity(::ActorRuntimeID{aimed},false);
        auto actor=actorBounds(*this);
@@ -2486,7 +2488,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.47 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.48 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

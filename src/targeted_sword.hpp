@@ -48,13 +48,13 @@ class State{
  unsigned chargeTicks_{},spinPhase_{};
  std::array<std::array<ThrustHit,4>,3> struck_{};
  double clockAt(unsigned tick)const{
-  return chargeTicks_?innate::Whirlwind::time(speed_,tick):tick*speed_/20.;
+  return innate::attackTime(tick,speed_,arsenal::phases[clip_].blend,chargeTicks_!=0);
  }
  unsigned timeout()const{
   // PlayerPatch only counts ticks in which a basic attack is legal.
   // BasicAttack expires the combo after 16 such ticks.
   if(chargeTicks_)return 60+preview::comboTimeoutTicks;
-  return unsigned(std::ceil(arsenal::phases[clip_].recovery*20/speed_-1e-8))+preview::comboTimeoutTicks;
+  return unsigned(std::ceil((arsenal::phases[clip_].blend+arsenal::phases[clip_].recovery)*20/speed_-1e-8))+preview::comboTimeoutTicks;
  }
  // ControlEngine.reserveKey retains one attack for up to eight ticks.
  // Keep only the latest intent. Never retain an actor pointer.
@@ -89,7 +89,7 @@ public:
  }
  // AttackAnimation levels one and two cover windup and contact.
  bool canDeflect()const{
-  return tracking_&&req_.kit.ochs&&age_*speed_/20.+1e-8<arsenal::phases[clip_].contact;
+  return tracking_&&req_.kit.ochs&&clockAt(age_)+1e-8<arsenal::phases[clip_].contact;
  }
  bool playing()const{
   return tracking_&&clockAt(age_) < std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
@@ -109,11 +109,11 @@ public:
   if(!tracking_||!pending_)return false;
   if(chargeTicks_){
    for(double start:innate::Whirlwind::start)
-    if(clockAt(age_)<=start+1e-8&&clockAt(age_+1)>start+1e-8)return true;
+    if(start==0.?age_==0:clockAt(age_)<=start+1e-8&&clockAt(age_+1)>start+1e-8)return true;
    return false;
   }
   auto delay=arsenal::phases[clip_].preDelay;
-  return age_==static_cast<unsigned>(std::floor(delay*20./speed_+1e-7));
+  return delay==0.?age_==0:clockAt(age_)<=delay+1e-8&&clockAt(age_+1)>delay+1e-8;
  }
  bool pending()const{return pending_;}
  void clear(){invalidate();req_={};next_=clip_=age_=chargeTicks_=spinPhase_=0;tracking_=pending_=false;}
@@ -177,7 +177,7 @@ public:
   issued_=false;
   if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1)){clear();return {};}
   auto old=req_.pose;req_.pose=now;
-  if(age_>timeout()){clear();return {};}
+  if(age_>timeout()&&!playing()){clear();return {};}
   auto from=clockAt(age_);++age_;
   auto to=clockAt(age_);
   if(!pending_)return {};
@@ -192,14 +192,22 @@ public:
    second_=true;invalidate();
   }
   if(second_){phase.preDelay=.2;phase.contact=.3;}
+  // AttackAnimation.linkTick can already collide on a zero-windup
+  // opener. Keep one hit ledger through the link and the clip.
+  bool linking=phase.preDelay==0.&&to<=1e-8;
+  double sampleSpeed=(to-from)*20.;
+  if(linking){
+   from=(age_-1)*speed_/20.;to=age_*speed_/20.;
+   sampleSpeed=speed_;
+  }else if(from==0.&&to>0.)sampleSpeed=speed_;
   auto lo=std::max(from,phase.preDelay),hi=std::min(to,phase.contact);
-  if((!chargeTicks_||spinPhase_==2)&&to>=phase.contact-1e-8&&(phase.clip!="biped/combat/dagger_dual_auto4"||second_))pending_=false;
+  if(!linking&&(!chargeTicks_||spinPhase_==2)&&to>=phase.contact-1e-8&&(phase.clip!="biped/combat/dagger_dual_auto4"||second_))pending_=false;
   if(hi-lo<=1e-8)return {};
   auto a=worldsword::interpolate(old,now,(lo-from)/(to-from));
   auto b=worldsword::interpolate(old,now,(hi-from)/(to-from));
   if(!a||!b){clear();return {};}
   issued_=true;
-  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),(to-from)*20.,spinPhase_};
+  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),sampleSpeed,spinPhase_};
  }
  // A contact from an earlier tick, cancelled request, or already consumed
  // interval cannot be replayed. The last contact interval remains valid

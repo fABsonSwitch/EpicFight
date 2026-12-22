@@ -115,8 +115,9 @@ int main(){
  auto contact1=state.tick(attacker,"minecraft:iron_sword",at);assert(contact1&&contact1->clip==0&&contact1->target==1);
  assert(targetedsword::touches(*contact1,r,clips[0],1,{{-.5,0,.35},{1,1,1}},scratchForTest,boxesForTest));
  assert(state.consume(*contact1));assert(!state.consume(*contact1));assert(!state.tick(attacker,"minecraft:iron_sword",at));
- for(int i=2;i<8;++i)assert(!state.tick(attacker,"minecraft:iron_sword",at));
+ for(int i=2;i<10;++i)assert(!state.tick(attacker,"minecraft:iron_sword",at));
  assert(state.begin(request(2)));assert(!state.tick(attacker,"minecraft:iron_sword",at));
+ for(int i=1;i<3;++i)assert(!state.tick(attacker,"minecraft:iron_sword",at));
  auto contact2=state.tick(attacker,"minecraft:iron_sword",at);assert(contact2&&contact2->clip==1&&contact2->target==2);
  assert(!state.consume(*contact1));
  assert(!targetedsword::touches(*contact2,r,clips[1],1,{{100,0,100},{.1,.1,.1}},scratchForTest,boxesForTest));
@@ -124,6 +125,7 @@ int main(){
  assert(!state.consume(*contact2));
  assert(!state.pending());assert(state.begin(request(2)));
  auto newContact=state.tick(attacker,"minecraft:iron_sword",at);assert(newContact&&newContact->clip==0);
+ for(unsigned tick=1;tick<3;++tick)assert(state.tick(attacker,"minecraft:iron_sword",at));
  auto finalContact=state.tick(attacker,"minecraft:iron_sword",at);assert(finalContact&&!state.pending());
  assert(!state.consume(*newContact));assert(state.consume(*finalContact));assert(!state.consume(*finalContact));
  assert(!state.tick({99,1},"minecraft:iron_sword",at));
@@ -150,18 +152,21 @@ int main(){
  state.tick(attacker,air.weapon,at);
  for(unsigned i=0;i<16;++i)assert(state.reserve(attacker,air.weapon,7));
  assert(state.reserve(attacker,air.weapon,8));
- for(unsigned i=1;i<8;++i){
+ assert(!state.resume(attacker,air.weapon,at));state.tick(attacker,air.weapon,at);
+ assert(state.reserve(attacker,air.weapon,8));
+ for(unsigned i=2;i<10;++i){
   assert(!state.resume(attacker,air.weapon,at));state.tick(attacker,air.weapon,at);
  }
  assert(state.resume(attacker,air.weapon,at));
  assert(!state.resume(attacker,air.weapon,at));
  assert(state.startingClip()==1);
  state.tick(attacker,air.weapon,at);
+ for(int i=1;i<3;++i)assert(!state.tick(attacker,air.weapon,at));
  auto buffered=state.tick(attacker,air.weapon,at);assert(buffered&&buffered->target==8);
- for(unsigned i=2;i<8;++i)state.tick(attacker,air.weapon,at);
+ for(unsigned i=4;i<10;++i)state.tick(attacker,air.weapon,at);
  assert(state.begin(air));assert(state.startingClip()==2);
  state.tick(attacker,air.weapon,at);assert(state.reserve(attacker,air.weapon,0));
- for(unsigned i=1;i<12;++i)state.tick(attacker,air.weapon,at);
+ for(unsigned i=1;i<14;++i)state.tick(attacker,air.weapon,at);
  assert(!state.resume(attacker,air.weapon,at)); // expired during finisher
  state.clear();assert(state.begin(air));state.tick(attacker,air.weapon,at);
  assert(state.reserve(attacker,air.weapon,8));
@@ -169,12 +174,12 @@ int main(){
  for(unsigned i=1;i<8;++i)state.tick(attacker,air.weapon,at);
  assert(!state.resume(attacker,air.weapon,at));
  state.clear();auto dash=air;dash.sprint=true;assert(state.begin(dash));
- for(unsigned tick=1;tick<=13;++tick){
-  assert(state.startsSwingSound()==(tick==4));
+ for(unsigned tick=1;tick<=15;++tick){
+  assert(state.startsSwingSound()==(tick==6));
   auto hit=state.tick(attacker,dash.weapon,at);
-  assert(bool(hit)==(tick==4||tick==5));
+  assert(bool(hit)==(tick==6||tick==7));
   if(hit)assert(hit->clip==reference::dash);
-  assert(state.recovering(attacker,dash.weapon)==(tick<13));
+  assert(state.recovering(attacker,dash.weapon)==(tick<15));
  }
  assert(state.begin(air));assert(state.startingClip()==0);
  // Each accepted strike sounds once at its own attack window.
@@ -185,7 +190,7 @@ int main(){
   for(unsigned tick=0;tick<12;++tick){
    if(state.startsSwingSound()){
     ++sounds;
-    assert(tick==(clip==0?0:1));
+    assert(tick==(clip==0?0:3));
    }
    state.tick(attacker,air.weapon,at);
   }
@@ -223,8 +228,8 @@ int main(){
  }
  // Reject every premature request. No additional press after the
  // recovery boundary means no new attack, sound or movement.
- for(auto [name,ticks]:{std::pair{"epicfight:iron_tachi",std::array{11,10,17}},
-                         std::pair{"minecraft:iron_sword",std::array{8,8,12}}}){
+ for(auto [name,ticks]:{std::pair{"epicfight:iron_tachi",std::array{13,13,20}},
+                         std::pair{"minecraft:iron_sword",std::array{10,10,14}}}){
   state.clear();auto request=air;request.weapon=name;
   for(int window:ticks){
    assert(state.begin(request));
@@ -236,29 +241,29 @@ int main(){
    assert(!state.recovering(attacker,name)&&!state.hasReservation());
   }
  }
- for(unsigned spacing:{20u,27u,28u}){
+ for(unsigned spacing:{20u,29u,30u}){
   state.clear();auto request=air;request.weapon="epicfight:iron_tachi";
   assert(state.begin(request));
   for(unsigned n=0;n<spacing;++n)state.tick(attacker,request.weapon,at);
   assert(state.begin(request));
   auto clip=state.startingClip();assert(clip);
-  assert(arsenal::phases[*clip].clip==(spacing<=27?"biped/combat/tachi_auto2":"biped/combat/tachi_auto1"));
+  assert(arsenal::phases[*clip].clip==(spacing<=29?"biped/combat/tachi_auto2":"biped/combat/tachi_auto1"));
  }
  state.clear();
  {
   auto dagger=air;dagger.weapon="epicfight:iron_dagger";
   state.clear();
   assert(state.begin(dagger));
-  for(int tick=1;tick<=14;++tick){
+  for(int tick=1;tick<=15;++tick){
    state.tick(attacker,dagger.weapon,at);
-   assert(state.recovering(attacker,dagger.weapon)==(tick<5));
-   assert(state.showFollowThrough(false,false)==(tick<=13));
+   assert(state.recovering(attacker,dagger.weapon)==(tick<6));
+   assert(state.showFollowThrough(false,false)==(tick<=14));
    assert(!state.showFollowThrough(true,false));
    assert(!state.showFollowThrough(false,true));
    auto switched=dagger;
    switched.kit.off=weapons::Family::DAGGER;
-   if(tick<5)assert(!state.begin(switched));
-   if(tick==5){
+   if(tick<6)assert(!state.begin(switched));
+   if(tick==6){
     auto chained=state;
     assert(chained.begin(dagger));
     assert(arsenal::phases[*chained.startingClip()].clip=="biped/combat/dagger_auto2");
@@ -308,21 +313,22 @@ int main(){
    state.clear();
    assert(state.eviscerate(req)&&state.startingClip()==arsenal::stab);
    assert(!state.begin(req));
-   for(int i=1;i<=9;++i){
+   for(int i=1;i<=11;++i){
     auto hit=state.tick(attacker,req.weapon,at);
-    if(i==2&&test){
+    if(i==3&&test){
      assert(hit&&state.consume(*hit));
      if(test>=2)assert(state.stabHit(*hit,345));
     }
-    if(i<9)assert(!state.followTarget());
+    if(i<11)assert(!state.followTarget());
    }
    assert(state.followTarget()==(test>=2?345:0));
    auto follow=req;follow.target=345;
    if(test==3)follow.weapon="epicfight:diamond_dagger";
    if(test!=2){assert(!state.eviscerate(follow,true));continue;}
    assert(state.eviscerate(follow,true)&&state.startingClip()==arsenal::cut);
+   for(int i=0;i<3;++i)assert(!state.tick(attacker,req.weapon,at));
    auto cut=state.tick(attacker,req.weapon,at);
-   assert(cut&&cut->target==345&&cut->interval==1);
+   assert(cut&&cut->target==345&&cut->interval==4);
    assert(state.consume(*cut)&&!state.consume(*cut));
    assert(!state.stabHit(*cut,345)&&!state.followTarget());
   }

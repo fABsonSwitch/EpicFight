@@ -52,3 +52,11 @@ For beta 19, hold W through one complete chain and release it halfway through a 
 Beta 42 kept both knees and the elbow filled in two opposite side views of the iron dagger opener on the slim rig. The weapon met the palm at the guard. Some texels were lighter on the outside of the elbow. On the first-person strike the blade point was about 14% of the viewport height below the crosshair in Bedrock and 17% in the Java profile. The left fist was closer to screen center in Bedrock. These samples do not establish a full match over the animation.
 
 In beta 43 the dagger camera uses the standing eye offset of 0.05 block in NeoForge FirstPersonRenderer, with no forward adjustment during the strike. The sampled point was 16% of the viewport height below center. After an attack, the idle pose shows the offhand low on the left. Changing to a sword and back retained the hand. On the first equip after world load the offhand was missing until a strike triggered the idle animation again.
+
+## Combo timing in beta 48
+
+The Creative range test used normal playback speed. Two netherite dagger openers took 300 ms to finish the step and 700–701 ms to start blending into idle. Both moved 0.595 blocks. In the later first-person sample the blade point sat about 16% of the screen height below the crosshair. In the earlier sample most of the dagger was still below the frame.
+
+The iron sword chain started each strike 550 ms after the last. Movement ended on ticks 10, 10 and 14. The third swing handed off to idle at 701 ms. The iron tachi chained at 649 ms and the second strike kept the character upright in the sampled side view.
+
+At the boundary between the first and second sword clips the largest right arm angle change dropped from 255° to 75°. The tachi waist changed from 288° to 108°. These measurements compare the last and first exported frames. They do not establish how every intermediate pose looks on screen.
