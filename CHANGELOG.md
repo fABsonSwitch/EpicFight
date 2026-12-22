@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.35 · Longsword stance
+
+- Test Liechtenauer by holding the attack button with a longsword. A short press attacks on release. The innate skill can also use a separate button in ModMenuBE.
+- Added the ready pose, Ochs chain, timed stance, melee deflection and clash sound for local testing.
+
 ## 0.1.0-beta.34 · Camera focus
 
 - Passive focus and Free Shift check the closest visible mob along the camera ray up to the focus range. Block outlines stop the ray. The melee sweep stays separate.

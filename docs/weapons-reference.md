@@ -56,7 +56,7 @@ The current host checks one target per strike. Full dual-hand and multi-hit coll
 
 ## Weapon skills
 
-These are the Java assignments. The Bedrock build has basic attacks and a guard test. The innate skills below still need gameplay implementation. Consumption is the raw skill parameter. The files are relative to `biped/skill/` unless otherwise indicated. Multiple paths include conditional branches.
+These are the Java assignments. Beta 35 includes an experimental Liechtenauer implementation. The other innate skills still need gameplay implementation. Consumption is the raw skill parameter. The files are relative to `biped/skill/` unless otherwise indicated. Multiple paths include conditional branches.
 
 | Equipment | Skill | Consumption | Animation resources |
 |---|---|---:|---|
@@ -77,7 +77,9 @@ These are the Java assignments. The Bedrock build has basic attacks and a guard 
 | Trident with Channeling | Wrathful Lightning | 50 | `wrathful_lighting` |
 | Trident with Loyalty | Everlasting Allegiance | 40 | `everlasting_allegiance_call`, `everlasting_allegiance_catch` |
 
-Liechtenauer changes the stance and chain for up to 240 ticks. The return parameter is 60 ticks. Blade Rush allows four stacks. A failed target search does not establish that the execution clip played.
+Liechtenauer changes the stance and chain for up to 240 ticks. The return parameter is 60 ticks. The Forge damage listener checks whether the incoming damage strictly exceeds remaining health. The timer cannot exceed 240. In the Bedrock test, ordinary hits credit observed health loss. On lethal hits the damage calculation hook estimates excess damage when available. Armor and damage modifiers can change that estimate. Compare overkill and exact lethal hits separately.
+
+The local client checks for a short release or a hold with the Java profile's long press count of two. The fourth held update requests the skill. A separate binding uses the initial press. In Creative, try a tap on a mob, a hold at rest, three spaced taps and a second hold. Verify the ready pose and the Ochs chain, sprint suppression, frontal deflection before the end of contact and normal movement after expiration. Repeat without sufficient charge in Survival. The HUD, stance layering, block reaction, knockback, effect particles, timing and live input remain unverified. Blade Rush allows four stacks. A failed target search does not establish that the execution clip played.
 
 Both Java references share `axe_auto1`, `axe_auto2`, `axe_dash` and `axe_airslash` for axe and pickaxe combat. Mining uses `living/dig_mainhand`. Forge 20.15.2 assigns The Guillotine to the axe. In NeoForge 21.17.3.1, EpicFightItemCapabilityPresets gives pickaxes and shovels the axe parent. EpicFightMovesets assigns The Guillotine to AXE_1H. The newer bokken inherits sword and adds the tachi moveset under a conditional style. The newer trident also has a Grasping Spire fallback.
 

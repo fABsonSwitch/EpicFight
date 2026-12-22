@@ -120,11 +120,12 @@ inline double baseSpeed(Family family,std::string_view id){
  default:return 1.6;
  }
 }
-struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{};};
+struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{},ochs{};};
 struct Move {unsigned clip{},next{};double speed{1};};
 inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned next,bool sprint){
  auto family=weapons::classify(item);
- auto combo=weapons::combo(family,weapons::style(family,kit.off));
+ if(family==Family::LONGSWORD&&kit.ochs)sprint=false;
+ auto combo=weapons::combo(family,weapons::style(family,kit.off,{.ochs=kit.ochs}));
  if(!combo||!combo->count)return {};
  auto path=kit.air?combo->air:sprint?combo->dash:combo->basic[next%combo->count];
  if(kit.mounted){

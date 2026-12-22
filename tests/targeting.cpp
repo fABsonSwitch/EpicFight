@@ -110,6 +110,12 @@ int main(){
  std::istringstream updated("4 37 39 6 2 0 5 0 164 1 0");
  assert(readKeys(updated,7,extended,known)&&extended[8]==164);
  assert(updated>>mode&&mode==1);
+ std::array<int,10> innate{4,37,39,6,2,0,5,0,164,1};
+ std::istringstream v7("4 37 39 6 2 1 5 0 164 3 0");
+ assert(readKeys(v7,7,innate,known)&&innate[9]==0&&innate[5]==1);
+ assert(v7>>mode&&mode==3);
+ std::istringstream v8("4 37 39 6 2 0 5 0 164 1 3 0");
+ assert(readKeys(v8,8,innate,known)&&innate[9]==1);
  Button button;
  assert(!button.down()&&!button.press());
  button.update(true);

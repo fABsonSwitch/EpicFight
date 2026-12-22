@@ -18,13 +18,14 @@ Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon vi
 | Parry | Reference parry window 8 ticks | Portable core | No live input binding | Simulated |
 | Weapon styles | [Weapon reference](weapons-reference.md) | Native host and weapon pack | 27 combo records, 108 motion mappings, 65 attack windows tested | Partial |
 | Weapon art | Forge 20.15.2 and optional NeoForge 21.17.3.1 | [Build profiles](compatibility.md#weapon-visuals) | Inventory art, closed edges and grip pivots checked offline | Partial |
-| Weapon innate skills | [16 skills and related clips](weapons-reference.md#weapon-skills) | Java reference reader | Both pinned JARs checked. Equipment changes alone cannot prove activation | Missing in game |
+| Liechtenauer | Forge LiechtenauerSkill, ControlEngine and ServerPlayerPatch | Longsword, hold Mouse 1 or assign a separate control | Gesture, charge, Ochs chain, deflection window, duration and refund tests | Partial, awaiting live evidence and HUD |
+| Other weapon innate skills | [Skill catalog and related clips](weapons-reference.md#weapon-skills) | Java reference reader | Both pinned JARs checked. Equipment changes alone cannot prove activation | Missing in game |
 | Skill effects and progression | 42 skill parameter records | No live skill book, loadout or unlock handling | See CSV | Missing |
 | Death, stamina modifiers, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
 | Mob AI and boss attacks | Entity classes and animation paths | Diagnostic capture only | No behavioral tests | Missing |
 | Focus and lock-on | NeoForge EpicFightCameraAPI, TargetIndicator | F8 → Targeting, local mobs only | Camera ray, direction, projection bounds, snapping and wrapped turn tests. [Target selection and death tests through beta 30](compatibility.md#targeting-and-controls) | Partial, camera tracking and marker placement need comparison |
 | Combat mode | NeoForge switch_mode on Mouse 4, camera_auto_switch false | Local host, F8 → Controls and Switch perspective | Config migration tests preserve custom Mouse 4 assignments | Partial, live switch and automatic mode rules pending |
-| Input bindings | EpicFightKeyMappings | F8 → Controls | Nine keyboard or mouse choices, duplicate swap, reset and migration tests | Partial, vanilla attack remains active. No gamepad or touch bindings |
+| Input bindings | EpicFightKeyMappings | F8 → Controls | Ten keyboard or mouse choices, duplicate swap, reset and migration tests | Partial, vanilla attack remains active. No gamepad or touch bindings |
 | Mob health bars | NeoForge HealthBar and Factions | Local host, F8 → Targeting | Four visibility rules, 20-block cutoff, texture tests and [local damage test](compatibility.md#targeting-and-controls) | Partial. Particle rendering, status icons, absorption and faction coverage need comparison |
 | Outline, tutorials, commands and localization | Java client classes | Native highlight request, fallback lock marker | No verified silhouette | Missing |
 | Observer playback and dedicated server | Network classes | Integrated host only | No second client | Missing |

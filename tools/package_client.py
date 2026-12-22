@@ -106,8 +106,8 @@ def animation_assets(folder, jar, joints=False):
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
-    if len(animations) != 152:
-        raise ValueError("Expected 152 combat, skill and movement clips")
+    if len(animations) != 153:
+        raise ValueError("Expected 153 combat, skill and movement clips")
     for key,data in animations.items():
         if len(data["bones"]) != (13 if joints else 9):
             raise ValueError("Missing joints")
@@ -252,8 +252,8 @@ def animation_assets(folder, jar, joints=False):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 34], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 34],
+                "uuid": UUID, "version": [0, 1, 35], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 35],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -319,7 +319,7 @@ def add_targets(jar, archive):
 
 
 def sword_audio(jar, archive):
-    events = {"swing": "entity.weapon.whoosh", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll"}
+    events = {"swing": "entity.weapon.whoosh", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll", "clash": "entity.hit.clash"}
     definitions = {}
     with zipfile.ZipFile(jar) as source:
         sounds = json.loads(source.read("assets/epicfight/sounds.json"))
@@ -335,7 +335,7 @@ def sword_audio(jar, archive):
                 asset = "sounds/epicfight/" + path
                 archive.writestr(PACK + asset + ".ogg", data)
                 files.append(asset)
-            if len(files) != (1 if name in {"swing", "roll"} else 3):
+            if len(files) != (1 if name in {"swing", "roll", "clash"} else 3):
                 raise ValueError("Unexpected audio variants for " + name)
             definitions["epicfight.skill.roll" if name == "roll" else "epicfight.sword." + name] = {"category": "player", "sounds": files}
     archive.writestr(PACK + "sounds/sound_definitions.json", json.dumps({
@@ -434,7 +434,7 @@ def package(jar, player=None, slim=False, visuals=None):
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
             check_player_scope(z, player, slim)
-            expected_count = (168 if player else 166) + 26 + 9 + (3 if visuals else 0)
+            expected_count = (169 if player else 167) + 26 + 9 + (3 if visuals else 0)
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()

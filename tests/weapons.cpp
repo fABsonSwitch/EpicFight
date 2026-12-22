@@ -1,6 +1,9 @@
 #include "locomotion.hpp"
 #include "guard.hpp"
 #include "dodge.hpp"
+#include "innate.hpp"
+#include "arsenal.hpp"
+#include "targeted_sword.hpp"
 #include "first_person.hpp"
 #include "weapons.hpp"
 #include "weapon_preview.hpp"
@@ -8,6 +11,52 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ {
+  using namespace epic::innate;
+  Gesture g;
+  assert(g.update(true,false)==Action::attack);
+  assert(g.update(false,false)==Action::none);
+  assert(g.update(true,true)==Action::none);
+  assert(g.update(false,true)==Action::none);
+  assert(g.update(false,true)==Action::none);
+  assert(g.update(false,true)==Action::skill);
+  assert(g.update(false,true)==Action::none&&g.update(false,false)==Action::none);
+  assert(g.update(true,true)==Action::none);
+  g={};assert(g.update(false,false)==Action::none);
+  Liechtenauer stance;
+  assert(!stance.trigger(false));
+  stance.contact(39.,50.,false);
+  assert(!stance.trigger(false));
+  stance.contact(10.,10.,true);
+  assert(stance.charge==40.&&stance.trigger(false)&&stance.charge==0.);
+  for(int i=0;i<6;++i)stance.tick();
+  assert(!stance.ready&&stance.remaining==234);
+  stance.contact(7.,7.,true);
+  assert(stance.remaining==234&&stance.charge==0.);
+  stance.contact(8.,7.,true);assert(stance.remaining==240);
+  for(int i=0;i<100;++i)stance.tick();
+  stance.contact(8.,7.,false);assert(stance.remaining==140);
+  stance.contact(8.,7.,true);assert(stance.remaining==200);
+  for(int i=0;i<200;++i)stance.tick();
+  assert(!stance.active()&&stance.trigger(true)&&stance.active());
+  assert(stance.trigger(false)&&!stance.active());
+  using namespace epic::arsenal;
+  epic::targetedsword::State block;
+  epic::preview::Identity user{1,0};
+  assert(!block.canDeflect());
+  assert(block.begin({user,0,"epicfight:iron_longsword",{},true,false,{.ochs=true}}));
+  assert(block.canDeflect());
+  for(unsigned i=0;i<6;++i)block.tick(user,"epicfight:iron_longsword",{});
+  assert(!block.canDeflect());
+  block.clear();
+  assert(block.begin({user,0,"epicfight:iron_longsword",{},true,false,{}}));
+  assert(!block.canDeflect());
+  for(unsigned i=0;i<3;++i){
+   auto move=select("epicfight:iron_longsword",{.ochs=true},i,true);
+   assert(move&&phases[move->clip].clip.starts_with("biped/combat/longsword_liechtenauer_auto"));
+   assert(move->next==(i+1)%3);
+  }
+ }
  {
   using namespace epic::dodge;
   assert(!direction(0,0).backward&&direction(0,0).offset==0);

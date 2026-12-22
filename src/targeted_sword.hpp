@@ -72,6 +72,10 @@ public:
   auto target=reserved_->target;reserved_.reset();
   return begin({actor,target,std::string(weapon),now,target==0,sprint,kit});
  }
+ // AttackAnimation levels one and two cover windup and contact.
+ bool canDeflect()const{
+  return tracking_&&req_.kit.ochs&&age_*speed_/20.+1e-8<arsenal::phases[clip_].contact;
+ }
  bool playing()const{
   return tracking_&&age_*speed_/20. < std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
  }
