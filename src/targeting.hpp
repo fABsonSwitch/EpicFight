@@ -1,4 +1,5 @@
 #pragma once
+#include "collision.hpp"
 #include <algorithm>
 #include <atomic>
 #include <array>
@@ -45,6 +46,33 @@ inline Aim turnInput(Aim current, Aim goal) {
  auto next=turn(current,goal);
  return {current.pitch-next.pitch,delta(next.yaw-current.yaw)};
 }
+
+// Nearest hit on the camera ray. The caller clips its length at the
+// first block outline. Combat contact always uses the separate sweep.
+struct FocusRay {
+ collision::Vec start,direction;
+ double limit;
+ Id id{};
+ void offer(Id candidate,collision::Box box){
+  if(!candidate||!collision::finite(start)||!collision::finite(direction)||
+     !collision::finite(box.center)||!collision::finite(box.half)||
+     !std::isfinite(limit)||limit<=0||collision::dot(direction,direction)<1e-10)return;
+  double entryDistance=0.,exitDistance=limit;
+  auto axis=[&](double offset,double half,double velocity){
+   if(half<0)return false;
+   if(std::abs(velocity)<1e-9)return std::abs(offset)<=half;
+   double a=(offset-half)/velocity,b=(offset+half)/velocity;
+   entryDistance=std::max(entryDistance,std::min(a,b));
+   exitDistance=std::min(exitDistance,std::max(a,b));
+   return entryDistance<=exitDistance;
+  };
+  auto delta=box.center-start;
+  if(axis(delta.x,box.half.x,direction.x)&&axis(delta.y,box.half.y,direction.y)&&
+     axis(delta.z,box.half.z,direction.z)&&entryDistance<limit){
+   limit=entryDistance;id=candidate;
+  }
+ }
+};
 
 inline double focusThreshold(double distanceSquared) {
  return .8 + .16*std::clamp((distanceSquared-9.)/55.,0.,1.);

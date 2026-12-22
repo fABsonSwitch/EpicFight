@@ -772,15 +772,57 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   auto d=mob->getFeetPos()-feet;
   return d.x*d.x+d.y*d.y+d.z*d.z<=range*range && player.canSee(mob->getEyePos(),::ShapeType::Collision);
  };
+ auto& camera=player.mClient.getCamera();
+ auto origin=eye;
+ if(perspective==1){
+  // The simulation tick may run without a current render matrix.
+  // Project from the base rear camera in that case, not the eye.
+  origin=eye-look*4.f;
+  auto const& pos=camera.mPosition;
+  ::Vec3 view{pos->x,pos->y,pos->z};
+  auto offset=eye-view;
+  double back=offset.x*look.x+offset.y*look.y+offset.z*look.z;
+  if(back>0.01&&back<=6&&offset.x*offset.x+offset.y*offset.y+offset.z*offset.z<=back*back+.25)origin=view;
+ }
  auto* current=find(state.id);
  bool replace=state.locked&&targetSnap&&(!current||!current->isAlive());
  if(!valid(current)){state.id=0;state.locked=false;current=nullptr;}
  if(toggle&&lockedBefore){state.locked=false;toggle=false;replace=false;}
  if(!state.locked||freeLook){
-  auto& hit=level.getHitResult();
-  auto* aimed=hit.mType==HitResultType::Entity?hit.getEntity():nullptr;
-  if(valid(aimed)){state.id=aimed->getRuntimeID().rawID;current=aimed;}
-  else if(current&&!state.locked){
+  // Vanilla mouse-over stops at interaction reach. Java separately
+  // picks living entities along the camera ray up to the focus range.
+  auto& blocks=player.getDimension().getBlockSourceFromMainChunkSource();
+  auto end=origin+look*float(range);
+  auto hit=blocks.clip(origin,end,false,::ShapeType::Outline,int(range*2)+4,false,false,&player,{},false);
+  double limit=range;
+  if(hit.mType==HitResultType::Tile){
+   auto delta=hit.mPos-origin;
+   limit=std::min(limit,std::sqrt(double(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z)));
+  }
+  aim::FocusRay ray{{origin.x,origin.y,origin.z},{look.x,look.y,look.z},limit};
+  end=origin+look*float(limit);
+  ::AABB bounds(
+   ::Vec3{std::min(origin.x,end.x)-1,std::min(origin.y,end.y)-1,std::min(origin.z,end.z)-1},
+   ::Vec3{std::max(origin.x,end.x)+1,std::max(origin.y,end.y)+1,std::max(origin.z,end.z)+1});
+  auto candidates=blocks.fetchEntities(&player,bounds,true,false);
+  // fetchEntities returns a borrowed span. Copy candidate IDs before
+  // any visibility query can reuse the region's scratch storage.
+  std::vector<aim::Id> inRay;
+  for(auto actor:candidates)if(actor->hasRuntimeID()&&actor->hasCategory(ActorCategory::Mob))
+   inRay.push_back(actor->getRuntimeID().rawID);
+  for(auto id:inRay){
+   auto* actor=find(id);
+   if(!actor)continue;
+   auto box=actorBounds(*actor);
+   if(!box)continue;
+   auto pick=ray;
+   pick.offer(actor->getRuntimeID().rawID,*box);
+   if(pick.id!=ray.id&&valid(actor))ray=pick;
+  }
+  if(ray.id){
+   if(state.id!=ray.id)logger().info("EPIC_RAY focus={} distance={:.3f} limit={:.3f}",ray.id,ray.limit,limit);
+   state.id=ray.id;
+  }else if(current&&!state.locked){
    auto d=current->getFeetPos()-eye;
    double length2=d.x*d.x+d.y*d.y+d.z*d.z;
    if(d.x*look.x+d.y*look.y+d.z*look.z<std::sqrt(length2)*aim::focusThreshold(length2))state.id=0;
@@ -799,18 +841,6 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   double pitch=rot.x*std::numbers::pi/180.;
   // Use the current frustum when available. The fallback is a 70 degree vertical FOV at 16:9.
   double projX=1./1.245,projY=1./.7002;
-  auto& camera=player.mClient.getCamera();
-  auto origin=eye;
-  if(perspective==1){
-   // The simulation tick may run without a current render matrix.
-   // Project from the base rear camera in that case, not the eye.
-   origin=eye-look*4.f;
-   auto const& pos=camera.mPosition;
-   ::Vec3 view{pos->x,pos->y,pos->z};
-   auto offset=eye-view;
-   double back=offset.x*look.x+offset.y*look.y+offset.z*look.z;
-   if(back>0.01&&back<=6&&offset.x*offset.x+offset.y*offset.y+offset.z*offset.z<=back*back+.25)origin=view;
-  }
   if(!camera.projectionMatrixStack->stack->empty()){
    auto projection=camera.getProjectionMatrix();
    double x=std::abs(projection[0][0]),y=std::abs(projection[1][1]);
@@ -2039,7 +2069,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.33 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.34 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

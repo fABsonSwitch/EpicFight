@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.34 · Camera focus
+
+- Passive focus and Free Shift check the closest visible mob along the camera ray up to the focus range. Block outlines stop the ray. The melee sweep stays separate.
+
 ## 0.1.0-beta.33 · Dodge testing
 
 - Left Alt requests a grounded roll. The local host checks recovery and shared guard stamina. The pack includes both directions, their first-person clips and the roll sound.

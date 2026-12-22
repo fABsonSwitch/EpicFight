@@ -102,6 +102,8 @@ In beta 31, switching between the cow and sheep in rear view still showed no col
 
 Beta 32 keeps the host combat setting separate from the current mode. The reference profile uses Mouse 4 for mode and leaves the EpicFight settings shortcut unbound. Earlier Bedrock control files keep all six assignments. If Mouse 4 was already in use, the new mode shortcut starts unbound. Migration tests cover the health setting that follows the old bindings, duplicate keys and truncated input. In-game checks of the new shortcuts are pending.
 
+Beta 34 introduces a separate camera ray for passive focus and Free Shift. Java clips against block outlines before picking entities. The local client checks the nearest eligible mob within the configured range and leaves melee collision to the host. Offline tests cover a nearer mob in front of a farther mob, diagonal aim, a box behind the camera, a wall nearer than the mob and the exact range cutoff. The rear view uses the observed camera position when available. Live checks remain open for both perspectives, thin blocks, the front-facing camera and camera mods.
+
 ## Roll
 
 Beta 33 uses Forge 20.15.2 for the Roll skill. The NeoForge control profile supplies the Left Alt binding. The direction comes from movement input. Backward and backward-diagonal inputs choose the backward clip. Sideways input rotates the travel direction by 90 degrees. Each of the two body clips and its corresponding first-person clip lasts 0.6333 seconds. The converter samples 38 intervals and both endpoints.
