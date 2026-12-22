@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.19 · Weapon art and movement
+
+- Use the inventory sprite for 26 items with separate held and menu art. Choose the 21.17.3.1 weapon textures, dimensions and grip points at build time. Forge remains the default.
+- Apply the Java arm masks to layered movement. The tachi leaves the other arm free during a stride.
+- Add a [Java skill reference](docs/weapons-reference.md#weapon-skills) and a local equipment log reader.
+
 ## 0.1.0-beta.18 · Guard and articulated player test
 
 - Preserve held directions during attack recovery. Forward the first mining press with a dedicated weapon to the attack path while leaving the block intact.

@@ -16,6 +16,8 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 | Guard | GuardSkill, 0.6 penalty increment per hit | Local host, right mouse | Frontal, rear, break and recovery tests in weapons | Partial, no unlocks, custom impact or controller bindings |
 | Roll and parry | Roll costs 4, reference parry window 8 ticks | Portable core | No live input binding | Simulated |
 | Weapon styles | [Weapon reference](weapons-reference.md) | Native host and weapon pack | 27 combo records, 108 motion mappings, 65 attack windows tested | Partial |
+| Weapon art | Forge 20.15.2 and optional NeoForge 21.17.3.1 | [Build profiles](compatibility.md#weapon-visuals) | Inventory art, closed edges and grip pivots checked offline | Partial |
+| Weapon innate skills | [16 skills and related clips](weapons-reference.md#weapon-skills) | Java reference reader | Both pinned JARs checked. Equipment changes alone cannot prove activation | Missing in game |
 | Skill effects and progression | 42 skill parameter records | No live skill book, loadout or unlock handling | See CSV | Missing |
 | Death, shared stamina, dodge, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
 | Mob AI and boss attacks | Entity classes and animation paths | Diagnostic capture only | No behavioral tests | Missing |

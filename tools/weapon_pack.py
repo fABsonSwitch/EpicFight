@@ -1,4 +1,5 @@
 """Build Bedrock items from the authorized Forge 20.15.2 reference."""
+from contextlib import nullcontext
 import json
 import zipfile
 import zlib
@@ -6,7 +7,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 18]
+VERSION = [0, 1, 19]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -42,22 +43,26 @@ def first_person():
         "part_visibility": parts}}}
 
 
-def add_weapons(jar, archive, icon, rp_id, player=None, slim=False):
+def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None):
     items = {tier+"_"+family: (base+bonus, durability)
              for tier, (bonus, durability) in TIERS.items() for family, base in DAMAGE.items()}
     items.update(uchigatana=(6, 1625), glove=(2, 255), bokken=(3, 59))
     atlas = {}
     lang = []
     recipe_count = 0
-    with zipfile.ZipFile(jar) as source:
+    with zipfile.ZipFile(jar) as source, (zipfile.ZipFile(visuals) if visuals else nullcontext(source)) as art:
         names = json.loads(source.read("assets/epicfight/lang/en_us.json"))
         for key, (damage, durability) in items.items():
             identifier = "epicfight:" + key
             texture = "textures/items/epicfight/" + key
-            png = source.read("assets/epicfight/textures/item/" + key + ".png")
+            path = "assets/epicfight/textures/item/" + key
+            png = art.read(path + ".png")
             if not png.startswith(b"\x89PNG"):
                 raise ValueError(key)
             archive.writestr(RP + texture + ".png", png)
+            if path+"_gui.png" in art.namelist():
+                texture += "_gui"
+                archive.writestr(RP + texture + ".png", art.read(path+"_gui.png"))
             atlas["epicfight_"+key] = {"textures": texture}
             lang.append(f"item.{identifier}.name=" + names["item.epicfight."+key])
             components = {"minecraft:icon": {"textures": {"default": "epicfight_"+key}},
@@ -116,7 +121,7 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False):
         archive.writestr(RP+"entity/player.entity.json", encode(adapt_player(player)))
         archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(geometry(slim)))
     archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(rules))
-    held_models(archive, items, jar)
+    held_models(archive, items, visuals or jar, NEO_HANDLES if visuals else HANDLES)
 
 def grip_animations(jar):
     # The held mesh carries its size. Never apply display scale twice.
@@ -159,12 +164,15 @@ HANDLES = {
     "longsword": (32, 6.5, 6.5), "dagger": (16, 4, 4),
     "uchigatana": (32, 4.5, 4.5), "bokken": (32, 4.5, 4.5)
 }
+# Grip centres in the 21.17.3.1 sprites, measured from the lower left.
+NEO_HANDLES = dict(HANDLES, greatsword=(32, 7, 7), longsword=(24, 5, 5),
+                   tachi=(30, 4.5, 4.5), spear=(40, 18.5, 18.5), uchigatana=(32, 3.5, 3.5))
 OWNER = "q.is_owner_identifier_any('minecraft:player')"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
 
 
 def silhouette(png, pixels):
-    """Read the nontransparent cells of the pinned, unfiltered palette sprites."""
+    """Read the two pinned sprite encodings without resampling either one."""
     chunks = {}
     pos = 8
     while pos + 12 <= len(png):
@@ -174,6 +182,22 @@ def silhouette(png, pixels):
         pos += length + 12
     header = chunks[b"IHDR"]
     bits = header[8]
+    if header == pixels.to_bytes(4, "big") * 2 + bytes([8, 6, 0, 0, 0]):
+        # RGBA8 with PNG Sub filtering. Alpha deltas restart each row.
+        rows = zlib.decompress(chunks[b"IDAT"])
+        stride = 1 + 4*pixels
+        if len(rows) != pixels*stride or set(rows[::stride]) != {1}:
+            raise ValueError("Unexpected RGBA weapon filter")
+        cells = set()
+        for v in range(pixels):
+            opacity = 0
+            for u in range(pixels):
+                opacity = (opacity + rows[v*stride + 4*(u+1)]) % 256
+                if opacity:
+                    cells.add((u, v))
+        if not cells:
+            raise ValueError("Empty weapon texture")
+        return cells
     if (header[:8] != pixels.to_bytes(4, "big") * 2 or bits not in (4, 8)
             or header[9:] != bytes([3, 0, 0, 0])):
         raise ValueError("Unexpected held texture format")
@@ -194,12 +218,12 @@ def silhouette(png, pixels):
     return cells
 
 
-def solid_blade(family, scale, cells):
+def solid_blade(family, scale, cells, handles=HANDLES):
     # One closed prism per contiguous column of opaque pixels. The front,
     # back and both edges sample the same column. Cap each end with its
     # adjacent pixel. Vanilla textures come from the active pack, so keep
     # each pixel independent and let alpha testing determine their shape.
-    pixels, x, y = HANDLES[family]
+    pixels, x, y = handles[family]
     unit = 16 * scale[0] / pixels
     depth = scale[2]
     cubes = []
@@ -223,13 +247,13 @@ def solid_blade(family, scale, cells):
     return cubes
 
 
-def held_models(archive, items, jar):
+def held_models(archive, items, jar, handles):
     models = []
     scales = {"sword": [1.0, 1.0, 1.0]}
     masks = {}
     with zipfile.ZipFile(jar) as source:
         glove = json.loads(source.read("assets/epicfight/models/item/glove.json"))["elements"][0]
-        for family in HANDLES.keys() - scales.keys():
+        for family in handles.keys() - scales.keys():
             obj = json.loads(source.read("assets/epicfight/models/item/"+family+".json"))
             scales[family] = obj.get("base", obj)["display"]["thirdperson_righthand"]["scale"]
         for key in items:
@@ -237,11 +261,11 @@ def held_models(archive, items, jar):
             if family == "glove":
                 continue
             png = source.read("assets/epicfight/textures/item/"+key+".png")
-            cells = silhouette(png, HANDLES[family][0])
+            cells = silhouette(png, handles[family][0])
             if masks.setdefault(family, cells) != cells:
                 # Keep a boundary wherever any tier has a transparent pixel.
                 masks[family] = None
-    for family, (pixels, x, y) in HANDLES.items():
+    for family, (pixels, x, y) in handles.items():
         scale = scales[family]
         if scale[0] != scale[1] or min(scale) <= 0:
             raise ValueError("Unexpected weapon proportions for "+family)
@@ -253,7 +277,7 @@ def held_models(archive, items, jar):
             half = 2 * scale[0]
             columns = [{"origin": [-half, 24-half, -half], "size": [2*half]*3, "uv": faces}]
         else:
-            columns = solid_blade(family, scale, masks.get(family))
+            columns = solid_blade(family, scale, masks.get(family), handles)
         models.append({"description": {"identifier": "geometry.epicfight."+family,
                        "texture_width": pixels, "texture_height": pixels,
                        "visible_bounds_width": 5, "visible_bounds_height": 5,

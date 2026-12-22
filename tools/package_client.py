@@ -30,11 +30,11 @@ def arm_motion(path, side, x, y, z, pitch, yaw, roll):
     return ((7*x, 6.5*y, -4*z), (.27*pitch, .23*yaw, .26*roll))
 
 
-def mix_stance(base, upper, repeats=1):
+def mix_stance(base, upper, repeats=1, sides=('right', 'left')):
     """Resample arm tracks onto the exact clock used by the legs."""
     result = dict(base, bones=base["bones"].copy())
     for joint in ("rightarm", "rightforearm", "rightitem", "leftarm", "leftforearm", "leftitem"):
-        if joint not in upper["bones"]:
+        if not joint.startswith(sides) or joint not in upper["bones"]:
             continue
         frames = list(upper["bones"][joint]["rotation"].values())
         times = list(base["bones"][joint]["rotation"])
@@ -47,6 +47,12 @@ def mix_stance(base, upper, repeats=1):
             curve[stamp] = [round(p+(q-p)*(t-a), 4) for p, q in zip(frames[a], frames[b])]
         result["bones"][joint] = {"rotation": curve}
     return result
+
+
+def stance_sides(masks, event):
+    types = {row["livingmotion"]: row["type"] for row in masks}
+    active = types.get(event.upper(), types["ALL"])
+    return {"arms": ("right", "left"), "right_arms": ("right",), "left_arms": ("left",)}[active]
 
 
 def animation_assets(folder, jar, joints=False):
@@ -121,11 +127,14 @@ def animation_assets(folder, jar, joints=False):
     required = {"layer.tachi.walk", "layer.tachi.run", "layer.tachi.swim", "layer.crossbow.walk"}
     if not required <= layers:
         raise ValueError("Missing movement layers. Rebuild exportSword.")
-    for name in sorted(layers):
-        _, stance, event = name.split(".")
-        upper = animations["animation.epicfight.living.hold_"+stance]
-        base = animations["animation.epicfight." + (event if event in ("walk","run") else "living."+event)]
-        animations["animation.epicfight."+name] = mix_stance(base, upper)
+    with zipfile.ZipFile(jar) as source:
+        for name in sorted(layers):
+            _, stance, event = name.split(".")
+            upper = animations["animation.epicfight.living.hold_"+stance]
+            base = animations["animation.epicfight." + (event if event in ("walk","run") else "living."+event)]
+            path = "assets/epicfight/animmodels/animations/biped/living/data/hold_"+stance+".json"
+            sides = stance_sides(json.loads(source.read(path))["masks"], event)
+            animations["animation.epicfight."+name] = mix_stance(base, upper, sides=sides)
     dig = animations["animation.epicfight.living.dig_mainhand"]
     for state, key in (("idle", "living.idle"), ("walk", "walk")):
         base = animations["animation.epicfight."+key]
@@ -218,8 +227,8 @@ def animation_assets(folder, jar, joints=False):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 18], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 18],
+                "uuid": UUID, "version": [0, 1, 19], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 19],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -298,7 +307,10 @@ def check_player_scope(archive, player=None, slim=False):
                 raise ValueError("Unscoped animation in " + file)
 
 
-def package(jar, player=None, slim=False):
+def package(jar, player=None, slim=False, visuals=None):
+    if visuals and hashlib.sha256(visuals.read_bytes()).hexdigest() != (
+            "8b882554cf10086398340fbdc741819ee72a801a3adce516c7f4768326a39526"):
+        raise ValueError("Use Epic Fight 21.17.3.1 for the NeoForge weapon visuals")
     icon = (ROOT / "icon.png").read_bytes()
     if hashlib.sha256(icon).hexdigest() != ICON:
         raise ValueError("Unexpected icon")
@@ -317,7 +329,11 @@ def package(jar, player=None, slim=False):
             z.write(ROOT / "Install.ps1", "Install.ps1")
             for name in files:
                 z.write(stage / name, prefix + name)
-            add_weapons(jar, z, icon, UUID, player, slim)
+            if visuals:
+                with zipfile.ZipFile(visuals) as art:
+                    for name in ("LICENSE", "LICENSE-ASSETS", "assets/epicfight/LICENSE-ASSETS"):
+                        z.writestr(prefix+"resources/visuals-21.17.3.1/"+name, art.read(name))
+            add_weapons(jar, z, icon, UUID, player, slim, visuals)
             sword_audio(jar, z)
             manifest_json, clips = animation_assets(stage / "resources", jar, bool(player))
             z.writestr(PACK + "manifest.json", manifest_json)
@@ -328,7 +344,7 @@ def package(jar, player=None, slim=False):
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
             check_player_scope(z, player, slim)
-            expected_count = 167 if player else 165
+            expected_count = (167 if player else 165) + 26 + (3 if visuals else 0)
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -342,5 +358,6 @@ if __name__ == "__main__":
     parser.add_argument("jar", type=Path)
     parser.add_argument("--player", type=Path, help="Local player.entity.json for the jointed test build")
     parser.add_argument("--slim", action="store_true")
+    parser.add_argument("--visuals", type=Path, help="Epic Fight 21.17.3.1 JAR for weapon art only")
     args = parser.parse_args()
-    package(args.jar, args.player, args.slim)
+    package(args.jar, args.player, args.slim, args.visuals)

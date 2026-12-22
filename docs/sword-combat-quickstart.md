@@ -12,6 +12,10 @@ python tools/package_client.py reference/epic-fight-20.15.2-mc1.20.1-forge.jar
 Get-FileHash build/EpicFight-client-windows-x64.zip
 ```
 
+To build the jointed player locally, add `--player path/to/player.entity.json` to the packaging command with a matching vanilla client definition. Add `--slim` for three-pixel arms. Keep the generated client definition local. The default command builds the stock profile.
+
+To compare the weapon art from Minecraft 1.21.1, add `--visuals path/to/epic-fight-21.17.3.1-mc1.21.1-neoforge.jar`. The packager verifies the second JAR and uses its inventory art, held sprites and display dimensions. The Forge JAR still supplies the gameplay data. These two options are independent.
+
 The packager checks the original Forge hash, generates both caches and includes their notices. The checksum is beside the ZIP. The resource pack must be activated in the test world. Only package assets you have permission to convert and distribute.
 
 For native diagnostics without the resource pack, in the separate GitHub Actions kit use `python tools/prepare_local.py path/to/forge.jar native local-mod --experimental-host-sword`. Copy the resulting folder to `mods/EpicFightLeviLamina`. A code-only DLL without a usable rig leaves combat alone.

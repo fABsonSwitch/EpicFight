@@ -3,10 +3,11 @@ import io
 import json
 import unittest
 import zipfile
+import zlib
 
-from package_client import PACK, arm_motion, check_player_scope, mix_stance
+from package_client import PACK, arm_motion, check_player_scope, mix_stance, stance_sides
 from player_rig import geometry, controllers
-from weapon_pack import first_person, solid_blade, HANDLES, HELD_POSES
+from weapon_pack import first_person, solid_blade, HANDLES, HELD_POSES, NEO_HANDLES, silhouette
 
 
 class PackScope(unittest.TestCase):
@@ -102,6 +103,43 @@ class PackScope(unittest.TestCase):
             self.assertEqual(list(part["rotation"]), ["0", ".25", ".5"])
         self.assertEqual(mixed["bones"]["rightarm"]["rotation"][".25"], [2, 0, 0])
         self.assertEqual(mixed["bones"]["leftleg"], run["bones"]["leftleg"])
+
+    def test_one_arm_masks(self):
+        rows = [{"livingmotion": "ALL", "type": "arms"}, {"livingmotion": "SWIM", "type": "right_arms"}]
+        self.assertEqual(stance_sides(rows, "walk"), ("right", "left"))
+        sides = stance_sides(rows, "swim")
+        self.assertEqual(sides, ("right",))
+        def pose(degrees):
+            return {"bones": {s+p: {"rotation": {"0": [degrees]*3, "1": [degrees]*3}}
+                              for s in ("right", "left") for p in ("arm", "forearm", "item")}}
+        gait, hold = pose(1), pose(2)
+        mixed = mix_stance(gait, hold, sides=sides)
+        for joint, curve in mixed["bones"].items():
+            self.assertEqual(curve, (gait if joint.startswith("left") else hold)["bones"][joint])
+
+    def test_sub_filtered_sprite(self):
+        def chunk(tag, content):
+            return len(content).to_bytes(4, "big") + tag + content + bytes(4)
+        header = (2).to_bytes(4, "big")*2 + bytes([8, 6, 0, 0, 0])
+        # Opaque, transparent, then a new scanline with two opaque pixels.
+        row = bytes([1, 0, 0, 0, 255, 0, 0, 0])
+        stream = zlib.compress(row + bytes([1]) + row + bytes([0]))
+        png = bytes(8) + chunk(b"IHDR", header) + chunk(b"IDAT", stream)
+        self.assertEqual(silhouette(png, 2), {(0, 0), (0, 1), (1, 1)})
+        with self.assertRaises(ValueError):
+            silhouette(png, 3)
+
+    def test_modern_grips(self):
+        self.assertEqual(set(NEO_HANDLES), set(HANDLES))
+        for family, (width, x, y) in NEO_HANDLES.items():
+            if family == "glove":
+                continue
+            scale = width / 16
+            cube, = solid_blade(family, [scale, scale, 1], {(int(x), width-1-int(y))}, NEO_HANDLES)
+            self.assertEqual(cube["size"], [1, 1, 1])
+            for pivot, origin in zip([0, 24, 0], cube["origin"]):
+                self.assertLessEqual(origin, pivot)
+                self.assertLessEqual(pivot, origin+1)
 
     def test_mob_files(self):
         for path in ("entity/cow.entity.json", "models/entity/pig.geo.json",

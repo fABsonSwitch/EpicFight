@@ -68,6 +68,10 @@ In beta 15 the largest difference between paired end-of-strike readings was 0.61
 
 Beta 17 packages 47 stance combinations and two digging poses. The tachi walk and sprint loops last 0.7833 and 0.5333 seconds. Their left leg pitch spans 54.8° and 93.6° respectively in the resource file. To check playback, walk and sprint on flat ground, jump, land and continue forward without releasing the movement key. Compare the same sequence with Transition time set to 0 and 160 ms. The log records the requested blend duration. Visible motion still needs an in-game check.
 
-## Beta 18 test profiles
+## Player profiles
 
 The [articulated profile](player-motion.md) uses a local player definition and a slim or classic mesh. It can conflict with packs that replace the player. The stock profile omits that definition and the extra mesh. Both still use the first-person render controller. Neither profile ships a mob controller or mob geometry. Mob packs, armor, custom skins and both pack orders require separate visual checks. The installed test profile is slim.
+
+## Weapon visuals
+
+Beta 19 packages both the default Forge art and a separately selectable NeoForge art profile in separate builds. The 124 common biped combat clips and 65 common biped skill clips have matching JSON data between the two pinned JARs. Across the item textures, 26 of 69 shared PNG files differ. Resource equality alone says little about the camera, pose modifiers or timing. The local test installation pairs the slim rig with NeoForge art. In-game appearance and compatibility remain unverified.

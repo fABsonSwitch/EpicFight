@@ -53,3 +53,32 @@ The registry covers 27 style records, 108 movement assignments and 65 attack pha
 The current host checks one target per strike. Full dual-hand and multi-hit collision, special skill stances, lock-on, detailed 3D weapon models, held-item offsets, ranged transitions and the complete Java impact and armor systems are unfinished. The resource pack builds closed weapon meshes from the item art. The Java third-person display scale sets the dimensions. Each blade pivots at a measured handle pixel. Collision uses the source socket and collider, independently of how the item appears in the camera. Stone recipes use cobblestone. Bedrock pack order affects first-person visibility.
 
 [Java weapon presets](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/world/capabilities/item/WeaponCapabilityPresets.java) · [Weight calculation](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/world/capabilities/entitypatch/player/PlayerPatch.java) · [Host phases](../src/arsenal.hpp)
+
+## Weapon skills
+
+These are the Java assignments. The Bedrock build has basic attacks and a guard test. The innate skills below still need gameplay implementation. Consumption is the raw skill parameter. The files are relative to `biped/skill/` unless otherwise indicated. Multiple paths include conditional branches.
+
+| Equipment | Skill | Consumption | Animation resources |
+|---|---|---:|---|
+| Sword | Sweeping Edge | 24 | `sweeping_edge` |
+| Two swords | Dancing Edge | 30 | `dancing_edge` |
+| Axe | The Guillotine | 24 | `the_guillotine` |
+| Two-handed spear | Grasping Spire | 40 | `combat/spear_dash`, then `grasping_spire_second` |
+| Spear and shield | Heartpiercer | 40 | `heartpiercer` |
+| Tachi | Rushing Tempo | 25 | `rushing_tempo1` through `3`, up to three stacks |
+| Greatsword | Steel Whirlwind | 60 | `steel_whirlwind_charging`, `steel_whirlwind` |
+| Two-handed longsword | Liechtenauer | 40 | `living/liechtenauer_ready`, `living/hold_liechtenauer`, `living/walk_liechtenauer`, `combat/longsword_liechtenauer_auto1` through `3` |
+| Longsword and shield | Sharp Stab | 30 | `sharp_stab` |
+| Uchigatana | Battojutsu | 30 | `battojutsu`, `battojutsu_dash` |
+| Dagger | Eviscerate | 25 | `eviscerate_first`, `eviscerate_second` |
+| Two daggers | Blade Rush | 25 | `blade_rush_combo1` through `3`, `blade_rush_try`, `blade_rush_failed`, `blade_rush_execute` and the target's `interact/blade_rush_hit` |
+| Glove | Relentless Combo | 20 | `relentless_combo` |
+| Trident with Riptide | Tsunami | 50 | `tsunami`, `tsunami_reinforced` |
+| Trident with Channeling | Wrathful Lightning | 50 | `wrathful_lighting` |
+| Trident with Loyalty | Everlasting Allegiance | 40 | `everlasting_allegiance_call`, `everlasting_allegiance_catch` |
+
+Liechtenauer changes the stance and chain for up to 240 ticks. The return parameter is 60 ticks. Blade Rush allows four stacks. A failed target search does not establish that the execution clip played.
+
+Both Java references share `axe_auto1`, `axe_auto2`, `axe_dash` and `axe_airslash` for axe and pickaxe combat. Mining uses `living/dig_mainhand`. Forge 20.15.2 assigns The Guillotine to the axe. In NeoForge 21.17.3.1, EpicFightItemCapabilityPresets gives pickaxes and shovels the axe parent. EpicFightMovesets assigns The Guillotine to AXE_1H. The newer bokken inherits sword and adds the tachi moveset under a conditional style. The newer trident also has a Grasping Spire fallback.
+
+Run `python tools/java_session.py path/to/epic-fight.jar path/to/debug.log` locally. Omit the log for just the skill catalog. The reader checks the JAR hash, icons, labels, parameters and animation paths. It reports possible skills at each equipment change. Verify actual use with the HUD and source. Keep logs private.
