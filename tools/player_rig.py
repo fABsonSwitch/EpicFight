@@ -60,7 +60,7 @@ def geometry(slim=False):
             yield dict(cube, pivot=pivot, rotation=[i*45, 0, 0])
 
     bone("root", None, [0, 0, 0])
-    bone("waist", "root", [0, 12, 0])
+    bone("waist", "root", [0, 13.02355, -.01514])
     bone("body", "waist", [0, 24, 0], [block([-4,12,-2], [8,12,4], [16,16])])
     bone("jacket", "body", [0,24,0], [block([-4,12,-2], [8,12,4], [16,32], .25)])
     bone("head", "body", [0,24,0], [block([-4,24,-4], [8,8,8], [0,0])])
@@ -100,6 +100,41 @@ def geometry(slim=False):
         "description": {"identifier": MODEL, "texture_width": 64, "texture_height": 64,
                         "visible_bounds_width": 5, "visible_bounds_height": 5,
                         "visible_bounds_offset": [0, 1.5, 0]}, "bones": bones}]}
+
+
+def support_height(bones, stamp, side):
+    """Lowest point of the foot after shin and thigh rotation, in pixels."""
+    hip, knee = 12.17826, 6.18274
+    def rotate(p, name):
+        x, y, z = bones[side+name]["rotation"][stamp]
+        v = list(p)
+        for i, angle in enumerate((-x, y, -z)):
+            c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+            a, b = (i+1) % 3, (i+2) % 3
+            v[a], v[b] = c*v[a]-s*v[b], s*v[a]+c*v[b]
+        return v
+    def height(x, y, z):
+        v = rotate((x, y-knee, z), "shin")
+        v[1] += knee-hip
+        return rotate(v, "leg")[1]+hip
+    return bones[side+"leg"]["position"][stamp][1]+min(
+        height(x, y, z) for x in (-2, 2) for y in (0, knee) for z in (-2, 2))
+
+
+def ground_pose(path, bones):
+    # Only stance and planted attacks. Runs, jumps, rolls and flight
+    # retain their source height. Share the correction across the pelvis
+    # branches so neither leg detaches, and never move the player actor.
+    short = path.removeprefix("animation.epicfight.")
+    if not (short in ("walk", "living.idle", "sword_1", "sword_2", "sword_3") or
+            short.startswith(("living.walk_", "living.hold_", "skill.guard_")) or
+            (short.startswith("combat.") and "_auto" in short)):
+        return
+    for t in bones["waist"]["position"]:
+        floor = min(support_height(bones, t, side) for side in ("right", "left"))
+        for key in ("waist", "rightleg", "leftleg"):
+            p = bones[key]["position"][t]
+            p[1] = round(p[1]-floor, 4)
 
 
 def link_view(scripts):

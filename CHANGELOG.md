@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.39 · Foot placement
+
+- The articulated rig now carries pelvis motion into the waist and both hips. Walking, ready stances and planted strikes use the lower foot to set the visual height.
+- The correction leaves horizontal travel and hit detection under host control. Running, airborne attacks and rolls retain their source height.
+
 ## 0.1.0-beta.38 · Joint motion
 
 - The articulated player uses the Java elbow and knee pivot heights. Skin and clothing meet at the new pivots.

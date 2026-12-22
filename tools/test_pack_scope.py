@@ -48,6 +48,22 @@ class PackScope(unittest.TestCase):
         with self.assertRaises(ValueError):
             health_effect(0, False)
 
+    def test_ground_pose(self):
+        from player_rig import ground_pose, support_height
+        bones = {n: {"position": {"0": [1, -3, 2]}, "rotation": {"0": [0, 0, 0]}}
+                 for n in ("rightleg", "rightshin", "leftleg", "leftshin", "waist")}
+        self.assertAlmostEqual(support_height(bones, "0", "right"), -3)
+        bones["rightshin"]["rotation"]["0"] = [70, 0, 0]
+        bones["leftleg"]["rotation"]["0"] = [-30, 15, 5]
+        for clip in ("combat.dagger_airslash", "skill.roll_backward", "run", "living.jump"):
+            ground_pose("animation.epicfight."+clip, bones)
+            self.assertEqual(bones["waist"]["position"]["0"], [1, -3, 2])
+        ground_pose("animation.epicfight.combat.dagger_auto1", bones)
+        self.assertAlmostEqual(min(support_height(bones, "0", s) for s in ("left", "right")), 0, places=4)
+        for leg in ("rightleg", "leftleg"):
+            self.assertEqual(bones[leg]["position"], bones["waist"]["position"])
+            self.assertEqual(bones[leg]["position"]["0"][::2], [1, 2])
+
     def test_joint_sockets(self):
         for slim in (True, False):
             model, = geometry(slim)["minecraft:geometry"]

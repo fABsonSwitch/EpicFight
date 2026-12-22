@@ -27,6 +27,8 @@ Beta 38 uses the bind distances of 4.8 model pixels from shoulder to elbow and 5
 
 Two isolated iron dagger openers in beta 38 returned to idle after 648 and 656 ms. In a side view the elbow and knee remained closed in the sampled bent pose. In first person the dagger tip was near the horizontal center in both games. The left fist appeared higher in Bedrock. The idle dagger left view in both games. A greatsword attack showed a gap between the feet and floor. Check vertical motion separately.
 
+Beta 39 adds pelvis motion to the articulated mesh. The offline check projects the lower legs through both joints. Sampled feet landed within 0.01 model pixels of the floor on the dagger and greatsword openers and the tachi walk. This measures the exported geometry at sample times. The low-angle greatsword test showed a planted foot in one strike pose. The dagger grip remained visible and the offhand came closer to the Java view. Full transitions and other camera angles still need comparison.
+
 Build with a matching local player definition as described in the [build guide](sword-combat-quickstart.md). The local definition selects the third-person mesh through [query.is_local_player](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions). The first-person controller uses the same rig. The skin layout is 64 × 64. Custom geometry, persona skins, armor and clothing packs need visual checks. Use the stock package for those comparisons.
 
 ## Regression cases

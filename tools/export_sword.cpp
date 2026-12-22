@@ -68,21 +68,22 @@ int main(int argc,char** argv){
  // A shoulder rotates between the chest and upper arm in the source.
  // Fold that joint into the arm socket in the parent skin's rest frame.
  // Keep authored tool slides independent of the forearm rotation.
- struct Socket { size_t index, parent; pose::Vec bind; };
+ struct Socket { size_t index; int parent; pose::Vec bind; };
  std::vector<Socket> sockets;
  if(joints)for(size_t i=0;i<n;++i){
   auto const& b=bones[i];
-  if(b.name!="rightarm"&&b.name!="leftarm"&&b.name!="rightitem"&&b.name!="leftitem")continue;
+  bool pelvis=b.name=="waist"||b.name=="rightleg"||b.name=="leftleg";
+  if(!pelvis&&b.name!="rightarm"&&b.name!="leftarm"&&b.name!="rightitem"&&b.name!="leftitem")continue;
   auto child=profile->bones[i].source;
   auto parent=profile->bones[b.parent].source;
-  if(child<0||parent<0)return 13;
+  if(child<0||(!pelvis&&parent<0))return 13;
   auto it=std::find_if(source.joints.begin(),source.joints.end(),[&](auto const& j){return int(j.sourceId)==child;});
   if(it==source.joints.end())return 13;
   auto rest=source::inverseAffine(it->inverseGlobalBind);
   if(!rest)return 13;
-  sockets.push_back({i,size_t(parent),pose::transformPoint(*rest,{})});
+  sockets.push_back({i,parent,pose::transformPoint(*rest,{})});
  }
- if(joints&&sockets.size()!=4)return 13;
+ if(joints&&sockets.size()!=7)return 13;
  std::set<std::string_view> names{"biped/living/walk","biped/living/run","biped/living/fall","biped/living/jump"};
  for(auto path:{"biped/living/idle","biped/living/sneak","biped/living/kneel","biped/living/swim",
                 "biped/living/float","biped/living/creative_idle","biped/living/creative_fly_forward",
@@ -138,11 +139,20 @@ int main(int argc,char** argv){
    adapter::Result pose{};
    if(!rig::evaluate(source,*bound,float(t),sample)){std::cerr<<"Sample "<<path<<" "<<t;return 9;}
    for(auto const& s:sockets){
-    auto inverse=source::inverseAffine(sample.skin[s.parent]);
-    if(!inverse)return 14;
     auto child=profile->bones[s.index].source;
     auto world=pose::transformPoint(sample.skin[child],s.bind);
-    auto offset=(pose::transformPoint(*inverse,world)-s.bind)*16.;
+    pose::Vec offset{};
+    if(s.parent<0){
+     // Bedrock parents both thighs and the waist directly to root.
+     // Recreate the three distinct attachment points of the pelvis.
+     // The host already applies horizontal travel to the actor.
+     auto travel=pose::transformPoint(sample.model.front(),{})-pose::transformPoint(source.joints.front().bind,{});
+     offset=(world-s.bind-pose::Vec{travel.x,0,travel.z})*16.;
+    }else{
+     auto inverse=source::inverseAffine(sample.skin[s.parent]);
+     if(!inverse)return 14;
+     offset=(pose::transformPoint(*inverse,world)-s.bind)*16.;
+    }
     if(!collision::finite(offset))return 14;
     auto w=moving?1.:render::blendWeight(t,duration);
     std::cout<<"offset "<<frame<<" "<<bones[s.index].name<<" "<<-offset.x*w<<" "<<offset.y*w<<" "<<offset.z*w<<"\n";
