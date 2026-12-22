@@ -12,6 +12,11 @@ constexpr bool sword(std::string_view item){
  item=="minecraft:diamond_sword"||item=="minecraft:netherite_sword"||
  item=="minecraft:copper_sword";
 }
+// Until swimming, gliding and mounted combat have verified source mappings,
+// leave their animation ownership to the game or the installed resource pack.
+constexpr bool movementEligible(bool swimming,bool gliding,bool inWater,bool riding){
+ return !swimming&&!gliding&&!inWater&&!riding;
+}
 struct Identity{std::uint64_t actor{};int dimension{};friend bool operator==(Identity const&,Identity const&)=default;};
 struct Frame{unsigned clip{};float seconds{};double duration{};};
 // Grounded basic sword sequence from upstream BasicAttack and
