@@ -693,7 +693,13 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
  auto input=player.getEntityContext().tryGetComponent<::MoveInputComponent>();
  auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
  v.x=step->x;v.z=step->z;
- if(!input){run();return;}
+ auto simulate=[&]{
+  run();
+  auto& residual=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+  if(epic::targetedsword::spentImpulse(step->x,step->z,residual.x,residual.z))
+   residual.x=residual.z=0.f;
+ };
+ if(!input){simulate();return;}
  auto move=*input->mMove;
  auto processed=*input->mInputState,raw=*input->mRawInputState;
  auto directions=[](MoveInputState& dest,MoveInputState const* source){
@@ -704,7 +710,7 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
  *input->mMove=Vec2{0.f,0.f};
  directions(*input->mInputState,nullptr);
  directions(*input->mRawInputState,nullptr);
- run();
+ simulate();
  if(auto live=player.getEntityContext().tryGetComponent<::MoveInputComponent>();live&&live==input){
   *live->mMove=move;
   directions(*live->mInputState,&processed);
@@ -2362,7 +2368,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.41 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.42 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

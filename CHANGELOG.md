@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.42 · Joint coverage
+
+- Refined the curved surfaces under elbows and knees on slim and classic models. The sleeve and trouser layers have their own inserts.
+- After an attack or roll, discard residual horizontal speed along the step direction. Leave vertical speed and changes of direction alone.
+
 ## 0.1.0-beta.41 · Dagger contact
 
 - Eviscerate now uses the full first movement sample and shortens it for a nearby mob under the crosshair.

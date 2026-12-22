@@ -40,24 +40,24 @@ def geometry(slim=False):
         return block([x, y0, joint[2]-2], [width, y1-y0, 4], faces, inflate)
 
     def hinge(pivot, width, uv, inflate):
-        # Four overlapping prisms form an octagonal cross-section. Keep
+        # Eight overlapping prisms form a 16-sided cross-section. Keep
         # the corners just inside the resting silhouette. Stagger the end
         # faces so overlapping side texels never occupy the same plane.
         x, y, z = pivot
         radius = 2 + inflate - .015
-        depth = radius * math.cos(math.pi / 8)
-        height = radius * math.sin(math.pi / 8)
+        depth = radius * math.cos(math.pi / 16)
+        height = radius * math.sin(math.pi / 16)
         u, v = uv
         def strip(start, span):
             return {"uv": [start, v+9], "uv_size": [span, 2]}
         faces = {"north": strip(u+4, width), "south": strip(u+8+width, width),
                  "east": strip(u, 4), "west": strip(u+4+width, 4),
                  "up": strip(u+4, width), "down": strip(u+8+width, width)}
-        for i in range(4):
-            edge = width/2 + inflate - .015 - .006*i
+        for i in range(8):
+            edge = width/2 + inflate - .008 - .003*i
             cube = block([x-edge, y-height, z-depth],
                          [2*edge, 2*height, 2*depth], faces)
-            yield dict(cube, pivot=pivot, rotation=[i*45, 0, 0])
+            yield dict(cube, pivot=pivot, rotation=[i*22.5, 0, 0])
 
     bone("root", None, [0, 0, 0])
     bone("waist", "root", [0, 13.02355, -.01514])

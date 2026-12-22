@@ -135,3 +135,5 @@ In Creative, equip an iron dagger and leave the offhand empty. Assign a separate
 In beta 41 both fresh husks went from 20 to 17 to 12 HP. The host measured 4 and 4.6 damage before Bedrock mitigation. At 2.15 and 2.7 blocks a husk starting at 12 HP fell to 8 then 2. A stab on a husk with 2 HP ended the sequence. The audio engine reported the finishing sound playing on three of the four cuts.
 
 The Java movement track reaches 1.675 blocks at 50 ms. On flat ground the first of four consecutive untargeted attempts overshot, then three matched within 0.001 block. The armored damage formula, HOLD and LONG stun effects, trails, default hold gesture and Survival charge still need direct comparison.
+
+In beta 42 eight untargeted attempts in two groups of four landed within 0.000001 block of the 1.674514-block track on the local client and host. The forward roll was unchanged at 3.514 blocks. Both strikes connected at 1.55 and 1.8 blocks. The 2.7-block retest produced an attack start with no recorded step or contact, so long-range consistency remains open.

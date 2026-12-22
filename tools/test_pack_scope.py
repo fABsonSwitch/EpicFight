@@ -98,7 +98,7 @@ class PackScope(unittest.TestCase):
                     pivot = bones[side+child]["pivot"]
                     width = base["size"][0]/2 + base["inflate"]
                     radius = 2 + base["inflate"]
-                    self.assertEqual(len(set(c["size"][0] for c in caps)), 4)
+                    self.assertEqual(len(set(c["size"][0] for c in caps)), 8)
                     for c in caps:
                         self.assertEqual(c["pivot"], pivot)
                         self.assertLess(c["size"][0]/2, width)
@@ -108,13 +108,13 @@ class PackScope(unittest.TestCase):
                         for face in ("north", "south", "west", "east"):
                             u, v = base["uv"][face]["uv"]
                             self.assertEqual(c["uv"][face]["uv"], [u, v+5])
-                    # A disk at 91% of the radius must be solid at every
+                    # A disk at 97% of the radius must be solid at every
                     # bend angle even if neither limb covers that point.
                     for angle in range(360):
                         def covers(c):
                             a = math.radians(angle-c["rotation"][0])
-                            return (abs(math.sin(a))*.91*radius <= c["size"][1]/2 and
-                                    abs(math.cos(a))*.91*radius <= c["size"][2]/2)
+                            return (abs(math.sin(a))*.97*radius <= c["size"][1]/2 and
+                                    abs(math.cos(a))*.97*radius <= c["size"][2]/2)
                         self.assertTrue(any(map(covers, caps)), (upper, angle))
 
     def test_first_person_joint_visibility(self):

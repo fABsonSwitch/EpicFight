@@ -4,6 +4,12 @@
 #include <cassert>
 using namespace epic;
 int main(){
+ assert(targetedsword::spentImpulse(0,1.675,0,.914));
+ assert(targetedsword::spentImpulse(-.3,.4,-.15,.2));
+ assert(!targetedsword::spentImpulse(0,1.,.2,.5));
+ assert(!targetedsword::spentImpulse(0,1.,0.,-1.));
+ assert(!targetedsword::spentImpulse(0,1.,0.,1.));
+ assert(!targetedsword::spentImpulse(0,0.,0.,0.));
  targetedsword::ThrustHit thrust{12,100};
  assert(thrust.matches(12,100,2)&&!thrust.matches(12,101,2));
  assert(!thrust.matches(11,100,2)&&!thrust.matches(12,100,0)&&!thrust.matches(12,100,11));

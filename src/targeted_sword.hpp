@@ -222,6 +222,14 @@ inline double forwardStep(double planned,double previous,double actual,bool fina
  // Let the physics engine resolve obstacles during this one impulse.
  return std::clamp(remaining,0.,std::min(thrust?1.675:.65,allowance));
 }
+// Normal ground drag leaves part of a supplied impulse on the next
+// simulation frame. Remove only a smaller, collinear remainder once
+// physics has consumed the step. Keep new forces and vertical motion.
+inline bool spentImpulse(double x,double z,double vx,double vz){
+ auto step2=x*x+z*z,velocity2=vx*vx+vz*vz;
+ return step2>1e-8&&velocity2<step2&&vx*x+vz*z>0.&&
+        std::abs(vx*z-vz*x)<step2*1e-4;
+}
 struct Nearest {
  std::uint64_t id{};
  double distance{};
