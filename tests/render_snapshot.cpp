@@ -8,6 +8,23 @@ int main(){
  assert(std::abs(render::blendWeight(.54,.6)-.5)<1e-8);
  assert(render::blendWeight(0,0)==0);
  render::Mailbox mail;render::Frame frame;preview::Identity id{7,0};
+ // Alternating geometry requests must not reapply an earlier hierarchy.
+ render::GeometryPasses passes;
+ render::Frame f;f.id=id;f.generation=1;f.clip={0,0};
+ assert(passes.claim(f,12,3));
+ assert(passes.claim(f,12,8));
+ assert(!passes.claim(f,12,3));
+ assert(!passes.claim(f,12,8));
+ assert(passes.claim(f,13,3));
+ assert(!passes.claim(f,13,3));
+ f.clip.clip=1;assert(passes.claim(f,13,3));
+ f.started=render::Time{};assert(passes.claim(f,13,3));
+ ++f.generation;assert(passes.claim(f,13,3));
+ f.id.dimension=1;assert(passes.claim(f,13,3));
+ for(int i=4;i<67;++i)assert(passes.claim(f,13,i));
+ assert(!passes.claim(f,13,67)); // capacity exceeded: fail closed
+ assert(!passes.claim(f,13,3));
+ assert(passes.claim(f,14,67));
  auto now=render::Time{}+std::chrono::seconds(1);
  auto rot=*pose::matrix({{}, {0,0,std::sqrt(.5),std::sqrt(.5)}, {1,1,1}});
  std::array<pose::Matrix,1> skin{rot};

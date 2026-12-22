@@ -17,6 +17,31 @@ struct Frame {
  std::size_t count{};
  std::array<pose::Matrix,rig::maxJoints> skin{};
 };
+// Geometry consumers may request A, B, then A again in one component
+// update. Track all attempted hierarchy passes, not just the last one:
+// reblending from a previously modified pose compounds the rotation.
+// Fixed capacity; on overflow skip extra passes rather than risk rewriting.
+class GeometryPasses{
+ struct Update{
+  preview::Identity id{};
+  unsigned generation{},clip{};
+  std::int64_t frame{};
+  std::optional<Time> started;
+  friend bool operator==(Update const&,Update const&)=default;
+ };
+ std::optional<Update> update_;
+ std::array<int,64> hierarchies_{};
+ std::size_t count_{};
+public:
+ bool claim(Frame const& f,std::int64_t frame,int hierarchy){
+  Update next{f.id,f.generation,f.clip.clip,frame,f.started};
+  if(!update_||*update_!=next){update_=next;count_=0;}
+  for(std::size_t i=0;i<count_;++i)if(hierarchies_[i]==hierarchy)return false;
+  if(count_==hierarchies_.size())return false;
+  hierarchies_[count_++]=hierarchy;
+  return true;
+ }
+};
 // One local player's diagnostic pose. Fixed storage; no renderer-owned
 // pointers, allocation, or blocking wait in the consumer. A contended
 // read falls back to vanilla for that frame. Actor/world identity and

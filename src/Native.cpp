@@ -694,11 +694,9 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
   if(!renderMailbox.read(id,generation.load(),std::chrono::steady_clock::now(),active))return bones;
   // Repeated geometry requests can share one component update. Avoid
   // blending from our own previously written pose on every mesh request.
-  struct Stamp{epic::preview::Identity id{};unsigned generation{};int hierarchy{-1};int64 frame{};std::optional<epic::render::Time> started;bool valid{};};
-  static thread_local Stamp previous;
+  static thread_local epic::render::GeometryPasses passes;
   auto hierarchy=static_cast<int>(found->first);auto frame=static_cast<int64>(mLastUpdateFrame);
-  if(previous.valid&&previous.id==id&&previous.generation==active.generation&&previous.hierarchy==hierarchy&&previous.frame==frame&&previous.started==active.started)return bones;
-  previous={id,active.generation,hierarchy,frame,active.started,true};
+  if(!passes.claim(active,frame,hierarchy))return bones;
   if(!geometryObserved.exchange(true))logger().info("EPIC_GEOMETRY_CONSUMER matched active player, hierarchy={}, update={}",hierarchy,frame);
   applyCombatPose(actor,dest,&bones);
  }catch(...){}
