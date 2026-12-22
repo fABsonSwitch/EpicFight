@@ -2,6 +2,7 @@
 #include "world_sword.hpp"
 #include "arsenal.hpp"
 #include "preview.hpp"
+#include "innate.hpp"
 namespace epic::targetedsword {
 // A native replay bypass belongs to exactly one attacker/target pair
 // and one synchronous EntityAttack invocation. Other reentrant requests
@@ -39,14 +40,20 @@ struct ThrustHit {
   return victim&&victim==target&&timestamp==lastHit&&ticks>0&&ticks<=10;
  }
 };
-struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};weapons::Family family{weapons::Family::SWORD};double speed{1};};
+struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};weapons::Family family{weapons::Family::SWORD};double speed{1};unsigned phase{};};
 class State{
  Request req_;
  unsigned next_{},clip_{},age_{};
  double speed_{1.};
+ unsigned chargeTicks_{},spinPhase_{};
+ std::array<std::array<ThrustHit,4>,3> struck_{};
+ double clockAt(unsigned tick)const{
+  return chargeTicks_?innate::Whirlwind::time(speed_,tick):tick*speed_/20.;
+ }
  unsigned timeout()const{
   // PlayerPatch only counts ticks in which a basic attack is legal.
   // BasicAttack expires the combo after 16 such ticks.
+  if(chargeTicks_)return 60+preview::comboTimeoutTicks;
   return unsigned(std::ceil(arsenal::phases[clip_].recovery*20/speed_-1e-8))+preview::comboTimeoutTicks;
  }
  // ControlEngine.reserveKey retains one attack for up to eight ticks.
@@ -63,7 +70,7 @@ public:
  }
  bool recovering(preview::Identity actor,std::string_view weapon)const{
   return tracking_&&actor==req_.attacker&&weapon==req_.weapon&&
-   static_cast<double>(age_)*speed_/20.+1e-8<arsenal::phases[clip_].recovery;
+   clockAt(age_)+1e-8<arsenal::phases[clip_].recovery;
  }
  bool reserve(preview::Identity actor,std::string_view weapon,std::uint64_t target){
   if(!age_||!recovering(actor,weapon)||target==actor.actor)return false;
@@ -85,7 +92,7 @@ public:
   return tracking_&&req_.kit.ochs&&age_*speed_/20.+1e-8<arsenal::phases[clip_].contact;
  }
  bool playing()const{
-  return tracking_&&age_*speed_/20. < std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
+  return tracking_&&clockAt(age_) < std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
  }
  // An action can release movement and allow a combo well before
  // its final pose. Never replace a stationary follow-through with idle.
@@ -93,17 +100,23 @@ public:
   // The host samples [age-1,age] on the dispatch tick. Visible time
   // starts at the left endpoint, even though contact has advanced.
   return tracking_&&age_&&!moving&&!guarding&&
-   (age_-1)*speed_/20.+1e-8<std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
+   clockAt(age_-1)+1e-8<std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
  }
  double rate()const{return speed_;}
+ unsigned spinCharge()const{return chargeTicks_;}
  std::uint64_t target()const{return tracking_?req_.target:0;}
  bool startsSwingSound()const{
   if(!tracking_||!pending_)return false;
+  if(chargeTicks_){
+   for(double start:innate::Whirlwind::start)
+    if(clockAt(age_)<=start+1e-8&&clockAt(age_+1)>start+1e-8)return true;
+   return false;
+  }
   auto delay=arsenal::phases[clip_].preDelay;
   return age_==static_cast<unsigned>(std::floor(delay*20./speed_+1e-7));
  }
  bool pending()const{return pending_;}
- void clear(){invalidate();req_={};next_=clip_=age_=0;tracking_=pending_=false;}
+ void clear(){invalidate();req_={};next_=clip_=age_=chargeTicks_=spinPhase_=0;tracking_=pending_=false;}
  bool stabHit(Contact const& c,std::uint64_t victim){
   if(!tracking_||pending_||issued_||c.serial!=serial_||c.interval!=age_||c.clip!=arsenal::stab||
      clip_!=arsenal::stab||stabVictim_||!victim||victim==req_.attacker.actor)return false;
@@ -113,6 +126,16 @@ public:
   return stabVictim_&&!recovering(req_.attacker,req_.weapon)?stabVictim_:0;
  }
  void cancelFollow(){stabVictim_=0;}
+ bool whirlwind(Request req,unsigned ticks){
+  if(ticks<=innate::Whirlwind::minimum||ticks>innate::Whirlwind::full||
+     !req.attacker.actor||req.kit.air||req.kit.mounted||req.target||!req.sweepOnly||
+     weapons::classify(req.weapon)!=weapons::Family::GREATSWORD||
+     !worldsword::modelToWorld(req.pose)||recovering(req.attacker,req.weapon))return false;
+  clear();struck_={};req.sprint=false;req_=std::move(req);
+  speed_=innate::Whirlwind::speed(ticks);clip_=arsenal::spin;chargeTicks_=ticks;
+  tracking_=pending_=true;second_=false;
+  return true;
+ }
  bool eviscerate(Request req,bool follow=false){
   if(!req.attacker.actor||req.target==req.attacker.actor||req.kit.air||req.kit.mounted||
      weapons::classify(req.weapon)!=weapons::Family::DAGGER||req.kit.off==weapons::Family::DAGGER||
@@ -129,7 +152,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut)))return false;
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||chargeTicks_)))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_=std::move(req);return true;}
   if(recovering(req.attacker,req.weapon))return false;
@@ -143,6 +166,7 @@ public:
   auto move=arsenal::select(req.weapon,req.kit,next_,req.sprint);
   if(!move)return false;
   req_=std::move(req);
+  chargeTicks_=spinPhase_=0;
   clip_=move->clip;next_=move->next;speed_=move->speed;
   invalidate();age_=0;tracking_=pending_=true;second_=false;return true;
  }
@@ -154,27 +178,55 @@ public:
   if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1)){clear();return {};}
   auto old=req_.pose;req_.pose=now;
   if(age_>timeout()){clear();return {};}
-  auto from=static_cast<double>(age_++)*speed_/20.,to=static_cast<double>(age_)*speed_/20.;
+  auto from=clockAt(age_);++age_;
+  auto to=clockAt(age_);
   if(!pending_)return {};
   auto phase=arsenal::phases[clip_];
+  if(chargeTicks_){
+   using W=innate::Whirlwind;
+   while(spinPhase_<3&&from>=W::end[spinPhase_]-1e-8)++spinPhase_;
+   if(spinPhase_>=3){pending_=false;return {};}
+   phase.preDelay=W::start[spinPhase_];phase.contact=W::end[spinPhase_];
+  }
   if(phase.clip=="biped/combat/dagger_dual_auto4"&&from>=.2-1e-8&&!second_){
    second_=true;invalidate();
   }
   if(second_){phase.preDelay=.2;phase.contact=.3;}
   auto lo=std::max(from,phase.preDelay),hi=std::min(to,phase.contact);
-  if(to>=phase.contact-1e-8&&(phase.clip!="biped/combat/dagger_dual_auto4"||second_))pending_=false;
+  if((!chargeTicks_||spinPhase_==2)&&to>=phase.contact-1e-8&&(phase.clip!="biped/combat/dagger_dual_auto4"||second_))pending_=false;
   if(hi-lo<=1e-8)return {};
   auto a=worldsword::interpolate(old,now,(lo-from)/(to-from));
   auto b=worldsword::interpolate(old,now,(hi-from)/(to-from));
   if(!a||!b){clear();return {};}
   issued_=true;
-  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),speed_};
+  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),(to-from)*20.,spinPhase_};
  }
  // A contact from an earlier tick, cancelled request, or already consumed
  // interval cannot be replayed. The last contact interval remains valid
  // even though pending_ has become false at its end.
+ // A swing can touch four distinct mobs over several server ticks.
+ // Only this action's previous hit may shorten a native hurt cooldown.
+ bool claim(Contact const& c,std::uint64_t victim,ThrustHit& previous){
+  previous={};
+  if(!tracking_||!issued_||!chargeTicks_||c.serial!=serial_||c.interval!=age_||
+     c.phase!=spinPhase_||c.phase>=3||c.clip!=arsenal::spin||!victim||victim==req_.attacker.actor)return false;
+  auto& list=struck_[c.phase];
+  for(auto const& hit:list)if(hit.victim==victim)return false;
+  for(auto& hit:list)if(!hit.victim){
+   hit.victim=victim;
+   for(unsigned i=0;i<c.phase;++i)for(auto const& h:struck_[i])
+    if(h.victim==victim&&h.timestamp)previous=h;
+   return true;
+  }
+  return false;
+ }
+ void record(Contact const& c,std::uint64_t victim,std::uint64_t timestamp){
+  if(!chargeTicks_||c.serial!=serial_||c.phase>=3||c.interval!=age_||c.clip!=arsenal::spin)return;
+  for(auto& hit:struck_[c.phase])if(hit.victim==victim)hit.timestamp=timestamp;
+ }
  bool consume(Contact const& c){
   if(!tracking_||!issued_||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
+  if(chargeTicks_)return false;
   if(arsenal::phases[clip_].clip=="biped/combat/dagger_dual_auto4"&&!second_){
    second_=true;invalidate();
   }else{pending_=false;issued_=false;}
@@ -188,6 +240,10 @@ inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
  auto phase=arsenal::phases[c.clip];
+ if(c.clip==arsenal::spin){
+  if(c.phase>=3)return false;
+  phase.preDelay=innate::Whirlwind::start[c.phase];phase.contact=innate::Whirlwind::end[c.phase];
+ }
  if(phase.clip=="biped/combat/dagger_dual_auto4"&&c.from>=.2-1e-8){phase.preDelay=.2;phase.contact=.3;}
  return sweep::collect(r,clip,tool,phase,c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA?2:0,world,scratch,boxes,c.family);
 }
@@ -212,7 +268,7 @@ inline double dashScale(worldsword::ActorPose actor,collision::Box target,double
 }
 // Only supply the part of this step that normal player movement has
 // not already delivered. Never drag an actor back to an earlier position.
-inline double forwardStep(double planned,double previous,double actual,bool finalTick,bool thrust=false){
+inline double forwardStep(double planned,double previous,double actual,bool finalTick,bool thrust=false,bool spin=false){
  if(finalTick||!std::isfinite(planned)||!std::isfinite(previous)||!std::isfinite(actual))return 0.;
  // Limit late compensation on a missed motion sample. Never bank
  // travel against a wall or apply a correction on the release tick.
@@ -220,7 +276,7 @@ inline double forwardStep(double planned,double previous,double actual,bool fina
  double allowance=std::max(0.,planned-previous)+.14;
  // Both reference clips move 1.674514 blocks during the first 50 ms.
  // Let the physics engine resolve obstacles during this one impulse.
- return std::clamp(remaining,0.,std::min(thrust?1.675:.65,allowance));
+ return std::clamp(remaining,0.,std::min(spin?3.4:thrust?1.675:.65,allowance));
 }
 // Normal ground drag leaves part of a supplied impulse on the next
 // simulation frame. Remove only a smaller, collinear remainder once

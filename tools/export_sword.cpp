@@ -104,6 +104,7 @@ int main(int argc,char** argv){
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
  names.insert("biped/living/liechtenauer_ready");
+ names.insert("biped/skill/steel_whirlwind");names.insert("biped/skill/steel_whirlwind_charging");
  names.insert("biped/skill/eviscerate_first");names.insert("biped/skill/eviscerate_second");
  for(auto path:{"biped/skill/roll_forward","biped/skill/roll_backward",
                 "biped/skill/pov/roll_forward","biped/skill/pov/roll_backward"})names.insert(path);
@@ -139,10 +140,13 @@ int main(int argc,char** argv){
   double duration=0;
   for(auto const& track:bound->tracks)for(auto const& key:track)duration=std::max(duration,key.time);
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
-  if(path.starts_with("biped/skill/eviscerate_")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
+  if(path=="biped/skill/steel_whirlwind"||path.starts_with("biped/skill/eviscerate_")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
   bool melee=std::any_of(arsenal::phases.begin(),arsenal::phases.end(),[&](auto& p){return p.clip==path;});
+  // Attacks hand their actual endpoint to the next controller.
+  // A second fade through the bind pose cuts short the follow-through.
+  bool preserve=moving||melee;
   int frames=std::max(1,int(std::round(60*duration)));
   std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<"\n";
   rig::Sample sample;adapter::Result previous{};
@@ -159,7 +163,7 @@ int main(int argc,char** argv){
     auto local=pose::transformPoint(*inv,pose::transformPoint(sample.model[s.index],{}));
     auto extension=(local.y-joint.bind.m[7])*16.;
     if(!std::isfinite(extension))return 14;
-    auto w=moving?1.:render::blendWeight(t,duration);
+    auto w=preserve?1.:render::blendWeight(t,duration);
     std::cout<<"offset "<<frame<<" "<<s.name<<" 0 "<<-std::clamp(extension,0.,3.)*w<<" 0\n";
     std::cout<<frame<<" "<<s.name<<" 0 0 0\n";
    }
@@ -179,7 +183,7 @@ int main(int argc,char** argv){
      offset=(pose::transformPoint(*inverse,world)-s.bind)*16.;
     }
     if(!collision::finite(offset))return 14;
-    auto w=moving?1.:render::blendWeight(t,duration);
+    auto w=preserve?1.:render::blendWeight(t,duration);
     std::cout<<"offset "<<frame<<" "<<bones[s.index].name<<" "<<-offset.x*w<<" "<<offset.y*w<<" "<<offset.z*w<<"\n";
    }
    if(melee){
@@ -191,7 +195,7 @@ int main(int argc,char** argv){
       if(!sweep::box(socket,true))socket=sample.model[wristIndex];
       socket.m[3]+=1.02;
      }
-     auto v=firstperson::project(socket,t,duration);
+     auto v=firstperson::project(socket,t,duration,true);
      if(!v){std::cerr<<"Missing view pose "<<path<<" "<<t;return 10;}
      std::cout<<"view "<<frame<<" "<<(joint==toolIndex?"rightarm":"leftarm")<<" "<<v->x<<" "<<v->y<<" "<<v->z<<" "<<v->pitch<<" "<<v->yaw<<" "<<v->roll<<"\n";
     }
@@ -219,7 +223,7 @@ int main(int argc,char** argv){
   auto rest=previous;rest.rotation={};
   adapter::maintainContinuity(rest,previous,n,profile->radiansPerUnit);
   for(int frame=0;frame<=frames;++frame){
-   auto weight=moving?1.:render::blendWeight(frame*duration/frames,duration);
+   auto weight=preserve?1.:render::blendWeight(frame*duration/frames,duration);
    for(size_t i=0;i<n;++i)if(profile->bones[i].source>=0){
     auto a=keys[frame].rotation[i];
     for(unsigned axis=0;axis<3;++axis){

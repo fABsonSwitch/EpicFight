@@ -85,6 +85,10 @@ def animation_assets(folder, jar, joints=False, visuals=None):
                     "override_previous_animation": True, "bones": {}}
             if path.startswith(("combat/", "skill/eviscerate_")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
                 data["anim_time_update"] = "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"
+            if path=="skill/steel_whirlwind":
+                data["anim_time_update"] = "q.anim_time + q.delta_time * ((q.anim_time < 1.05) ? (v.epicfight_speed ?? 1.0) : 1.0)"
+            if path=="skill/steel_whirlwind_charging":
+                data["loop"] = "hold_on_last_frame"
             animations[key] = data
             continue
         if row.startswith("offset "):
@@ -97,8 +101,9 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             _, frame, side, *pose = row.split()
             x, y, z, pitch, yaw, roll = map(float, pose)
             name = key.replace("animation.epicfight.", "animation.epicfight.view.")
+            data["loop"] = "hold_on_last_frame"
             track = views.setdefault(name, {
-                "animation_length": duration, "loop": False,
+                "animation_length": duration, "loop": "hold_on_last_frame",
                 "blend_weight": "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)",
                 "anim_time_update": data["anim_time_update"],
                 "bones": {}})
@@ -114,8 +119,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
-    if len(animations) != 155:
-        raise ValueError("Expected 155 combat, skill and movement clips")
+    if len(animations) != 157:
+        raise ValueError("Expected 157 combat, skill and movement clips")
     for key,data in animations.items():
         if len(data["bones"]) != (17 if joints else 9):
             raise ValueError("Missing joints")
@@ -169,8 +174,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
                 pitch = [a[0] for a in clip["bones"][side]["rotation"].values()]
                 if max(pitch)-min(pitch) < 20:
                     raise ValueError("Missing stride in "+name)
-    if len(views) != 67:
-        raise ValueError(f"Expected 67 first person motions, got {len(views)}")
+    if len(views) != 68:
+        raise ValueError(f"Expected 68 first person motions, got {len(views)}")
     # Keep the camera pose separate from the model-space guard. Carry
     # the source recoil and stance through both forearms, keeping the
     # weapon parented to the wrist throughout the transition.
@@ -187,7 +192,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
                 position[t] = [round(sign*(1.5+2.5*raise_arm), 3), round(1.+2.5*raise_arm, 3), 1.25]
             guard["bones"][arm] = {"position": position, "rotation": rotation}
         views[key.replace("animation.epicfight.", "animation.epicfight.view.")] = guard
-    if len(views) != 81:
+    if len(views) != 82:
         raise ValueError("Incomplete first-person guard set")
     for name in ("sword", "longsword", "dualsword", "spear", "uchigatana", "greatsword"):
         key = "animation.epicfight.skill.guard_"+name
@@ -225,6 +230,13 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         body["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
         eye["blend_weight"] = "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)"
         views["animation.epicfight.view."+path] = eye
+    charge = animations["animation.epicfight.skill.steel_whirlwind_charging"]
+    walking = animations["animation.epicfight.walk"]
+    upper = {k:v for k,v in charge["bones"].items() if not any(
+        part in k for part in ("leg","knee","shin"))}
+    animations["animation.epicfight.skill.steel_whirlwind_charging.walk"] = dict(
+        walking, bones=dict(walking["bones"], **{k:{ch:list(keys.values())[-1] for ch,keys in channels.items()}
+                                              for k,channels in upper.items()}))
     animations.update(views)
     animations.update(grip_animations(visuals or jar, joints))
     # Keep a separate arm layer active throughout weapon use.
@@ -278,8 +290,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 46], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 46],
+                "uuid": UUID, "version": [0, 1, 47], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 47],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -329,7 +341,7 @@ def health_effect(sheet, foreground):
 def add_targets(jar, archive):
     with zipfile.ZipFile(jar) as source:
         atlas = source.read("assets/epicfight/textures/gui/battle_icons.png")
-        for name in ("liechtenauer", "eviscerate"):
+        for name in ("liechtenauer", "eviscerate", "steel_whirlwind"):
             skill = source.read(f"assets/epicfight/textures/gui/skills/weapon_innate/{name}.png")
             if skill[16:24] != (32).to_bytes(4, "big")*2:
                 raise ValueError("Unexpected skill icon for "+name)
@@ -465,7 +477,7 @@ def package(jar, player=None, slim=False, visuals=None):
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
             check_player_scope(z, player, slim, visuals or jar)
-            expected_count = (170 if player else 168) + 26 + 11 + (3 if visuals else 0)
+            expected_count = (171 if player else 169) + 26 + 11 + (3 if visuals else 0)
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()

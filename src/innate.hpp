@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string_view>
 
@@ -17,6 +18,44 @@ struct Gesture {
   if(!held){pending=false;return Action::attack;}
   if(ticks++>threshold){pending=false;return Action::skill;}
   return Action::none;
+ }
+};
+
+struct Whirlwind {
+ static constexpr unsigned minimum=6,full=30,limit=60;
+ static constexpr double capacity=60.;
+ static constexpr std::array<double,3> start{0.,.45,1.};
+ static constexpr std::array<double,3> end{.2,.65,1.2};
+ double charge{};
+ unsigned held{};
+ bool holding{},released{};
+ bool ready(bool creative)const{return creative||charge>=capacity;}
+ void credit(double damage){
+  if(damage>0.&&std::isfinite(damage))charge=std::min(capacity,charge+damage);
+ }
+ void cancel(){held=0;holding=released=false;}
+ bool begin(bool creative){
+  if(holding||!ready(creative))return false;
+  cancel();holding=true;return true;
+ }
+ unsigned advance(bool down){
+  if(!holding)return 0;
+  if(!down)released=true;
+  ++held;
+  // ControlEngine defers early releases through the minimum tick.
+  if(held<limit&&(!released||held<=minimum))return 0;
+  unsigned ticks=std::min(held,full);
+  cancel();return ticks;
+ }
+ double movement()const{return holding?1.-.8*std::min(held,full)/full:1.;}
+ static double speed(unsigned ticks){return .6666+std::min(ticks,full)/20.;}
+ static double travel(unsigned ticks,double base,double atSecondKey){
+  return base+(.6666+std::min(ticks,full)/5.-1.)*std::min(base,atSecondKey);
+ }
+ // The Java speed modifier is evaluated at the start of each update.
+ static double time(double initial,unsigned tick){
+  auto fast=std::min(double(tick),std::ceil(21./initial));
+  return (tick+fast*(initial-1.))/20.;
  }
 };
 

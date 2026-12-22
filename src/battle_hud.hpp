@@ -8,11 +8,13 @@ struct Frame {
  float stamina{},charge{};
  unsigned remaining{};
  bool longsword{},creative{},executable{},dagger{};
+ bool greatsword{},charging{};
+ unsigned held{};
  bool bar()const{return std::isfinite(stamina)&&stamina>=0&&stamina<15.f;}
  float fill()const{return std::clamp(stamina/15.f,0.f,1.f);}
  float progress()const{
   if(remaining||creative)return 1.f;
-  return std::isfinite(charge)?std::clamp(charge/(dagger?25.f:40.f),0.f,1.f):0.f;
+  return std::isfinite(charge)?std::clamp(charge/(greatsword?60.f:dagger?25.f:40.f),0.f,1.f):0.f;
  }
  int value()const{
   return remaining?int(std::round(remaining/20.f)):int(progress()*100.f);

@@ -4,9 +4,15 @@
 #include <cmath>
 #include <cstdint>
 namespace epic::movement {
-// Keep hits and the camera-side attack on the same short fade.
-constexpr float transitionSeconds(std::int64_t milliseconds,bool attacking){
- return std::clamp<std::int64_t>(milliseconds,0,attacking?65:300)/1000.f;
+// Java ActionAnimation rounds its link to whole updates at the current
+// attack speed. Keep a shorter user setting, including instant switches.
+inline float attackTransition(std::int64_t milliseconds,double link,double rate){
+ if(!std::isfinite(rate)||rate<=0.||!std::isfinite(link)||link<=0.)return 0.f;
+ auto ticks=std::ceil(link*20./rate-1.e-7);
+ return float(std::min(std::clamp<std::int64_t>(milliseconds,0,300)/1000.,ticks/20.));
+}
+constexpr float transitionSeconds(std::int64_t milliseconds){
+ return std::clamp<std::int64_t>(milliseconds,0,300)/1000.f;
 }
 enum class Clip:unsigned {idle=0,walk=1,run=2,release=3};
 struct PoseStart {

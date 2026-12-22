@@ -22,6 +22,20 @@ int main(){
  }
  {
   using namespace epic::innate;
+  Whirlwind spin;
+  assert(!spin.begin(false));
+  spin.credit(59);assert(!spin.begin(false));spin.credit(3);
+  assert(spin.begin(false)&&!spin.begin(true));
+  for(int t=1;t<=6;t++)assert(!spin.advance(false));
+  assert(spin.advance(true)==7&&!spin.holding);
+  assert(spin.begin(true));
+  for(int t=1;t<60;t++){
+   assert(!spin.advance(true));
+   assert(std::abs(spin.movement()-(1.-.8*std::min(t,30)/30.))<1.e-7);
+  }
+  assert(spin.advance(true)==30&&!spin.advance(false));
+  assert(std::abs(Whirlwind::time(Whirlwind::speed(30),10)-1.0833)<1.e-6);
+  assert(std::abs(Whirlwind::time(Whirlwind::speed(30),11)-1.1333)<1.e-6);
   Gesture g;
   assert(g.update(true,false)==Action::attack);
   assert(g.update(false,false)==Action::none);
@@ -115,9 +129,14 @@ int main(){
   assert(state.stamina==15.&&!state.hits&&!state.blocking());
  }
  using epic::movement::transitionSeconds;
- static_assert(transitionSeconds(0,false)==0.f&&transitionSeconds(-1,true)==0.f);
- static_assert(transitionSeconds(160,false)==.16f&&transitionSeconds(400,false)==.30f);
- static_assert(transitionSeconds(160,true)==.065f&&transitionSeconds(20,true)==.02f);
+ using epic::movement::attackTransition;
+ static_assert(transitionSeconds(0)==0.f&&transitionSeconds(-1)==0.f);
+ static_assert(transitionSeconds(160)==.16f&&transitionSeconds(400)==.30f);
+ assert(attackTransition(300,.25,1.05)==.25f);
+ assert(attackTransition(300,.1,1.)==.1f);
+ assert(attackTransition(160,.05,1.)==.05f);
+ assert(attackTransition(20,.1,1.)==.02f);
+ assert(attackTransition(0,.1,1.)==0.f);
  assert(living(Family::TACHI,Style::TWO_HAND,"RUN","run")=="layer.tachi.run");
  assert(living(Family::TACHI,Style::TWO_HAND,"SWIM","swim")=="layer.tachi.swim");
  assert(living(Family::CROSSBOW,Style::ONE_HAND,"WALK","walk")=="layer.crossbow.walk");

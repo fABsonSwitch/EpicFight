@@ -98,11 +98,21 @@ int main(int argc,char** argv){
    bool covered=false;
    for(auto const& combo:weapons::combos){
     bool innate=phase.clip.starts_with("biped/skill/eviscerate_")&&combo.family==weapons::Family::DAGGER&&combo.style==weapons::Style::ONE_HAND;
+    bool spinning=phase.clip=="biped/skill/steel_whirlwind";
+    if(spinning&&combo.family==weapons::Family::GREATSWORD)innate=true;
     if(!innate&&std::find(combo.basic.begin(),combo.basic.end(),phase.clip)==combo.basic.end()&&
        combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
     int extra=combo.family==weapons::Family::UCHIGATANA?2:0;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));
-    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(3u+extra));
+    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(spinning?8u:3u+extra));
+    if(spinning){
+     assert(sweep::socket(phase.clip,0.)=="Root"&&bound->coord.size()==8);
+     auto turn=rig::attackTravel(*b,*bound,1.f).value();
+     auto end=rig::attackTravel(*b,*bound,2.5333f).value();
+     std::cout<<"Whirlwind travel "<<turn<<" "<<end<<std::endl;
+     assert(near(turn,1.618385)&&near(end,2.675813));
+     assert(near(epic::innate::Whirlwind::travel(30,end,turn),1.618385*6.6666+1.057428));
+    }
     for(auto const& box:boxes.view()){
      assert(collision::valid(box));
      assert(targetedsword::overlaps(boxes,{box.center,{.01,.01,.01}}));

@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.46**
+**Combat test · 0.1.0-beta.47**
 
 Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
 
@@ -54,7 +54,9 @@ Use **Targeting** to change the range, indicators, health bars and snapping. **H
 
 In Creative, equip a **Longsword**. Tap left mouse for a basic attack or hold it for **Liechtenauer**. Hold again to end the stance. In Survival, land basic hits to build 40 charge. The stance changes the attack chain and prevents sprinting for up to 12 seconds. Use **Controls → Weapon innate skill** to assign a separate key.
 
-With a single **Dagger**, the same control triggers **Eviscerate**. Build 25 charge through basic hits in Survival. The stab leads into a slash if the target survives and stays in reach. In Creative both skills work without charging.
+With a single **Dagger**, the same control triggers **Eviscerate**. Build 25 charge through basic hits in Survival. The stab leads into a slash if the target survives and stays in reach.
+
+With a **Greatsword**, hold the skill to charge **Steel Whirlwind**. Release for three sweeping cuts. The charge bar fills in 1.5 seconds and the skill releases automatically after 3 seconds. In Survival, build 60 charge through basic hits first. Creative skips the requirement for all three skills.
 
 Press **Left Alt** on the ground to roll in the direction of movement. Without movement input the roll goes forward. The test build makes Roll available immediately. It shares stamina with Guard in Survival.
 
@@ -68,7 +70,7 @@ Under **Controls**, choose keys for lock, left, right, free shift, guard, dodge,
 | Attack animations | Plays weapon clips on the local player. |
 | Weapon movement | Uses weapon stances, walking, running, jumping and falling. Turn this off to keep another pack's movement. |
 | Everyday movement | Enables empty-hand combat and the Java idle, walk, run, jump, fall, water, flight, climbing and item-use poses with empty hands or ordinary items. |
-| Transition time (ms) | Sets the movement blend from 0 to 300 ms. Attack blends are capped at 65 ms. Damage and recovery timing stay the same. |
+| Transition time (ms) | Sets the movement blend and limits the time to blend into a strike. Choose 0 to 300 ms. Attack speed and the Java clip determine the shorter transitions. |
 | First-person arms | Enables the separate arm animation during melee attacks and a test body view with empty hands. |
 
 ## Troubleshooting

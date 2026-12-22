@@ -266,6 +266,43 @@ int main(){
   }
  }
  {
+  auto req=air;req.weapon="epicfight:iron_greatsword";
+  state.clear();
+  assert(!state.whirlwind(req,6)&&!state.whirlwind(req,31));
+  auto invalid=req;invalid.kit.air=true;assert(!state.whirlwind(invalid,20));
+  for(unsigned charge=7;charge<=30;++charge){
+   for(unsigned mask=0;mask<8;++mask){
+    state.clear();
+    assert(state.whirlwind(req,charge)&&state.startingClip()==arsenal::spin);
+    assert(!state.begin(req));
+    unsigned seen=0,hit=0,audio=0;
+    for(unsigned i=0;i<60;++i){
+     if(state.startsSwingSound())++audio;
+     auto c=state.tick(attacker,req.weapon,at);
+     if(!c)continue;
+     assert(c->phase<3&&c->clip==arsenal::spin);
+     assert(c->from>=innate::Whirlwind::start[c->phase]&&c->to<=innate::Whirlwind::end[c->phase]);
+     auto bit=1u<<c->phase;
+     seen|=bit;
+     targetedsword::ThrustHit previous;
+     assert(!state.consume(*c));
+     if((mask&bit)&&!(hit&bit)){
+      for(unsigned j=100;j<104;++j){
+       assert(state.claim(*c,j,previous));
+       if(hit)assert(previous.victim==j&&previous.timestamp);
+       state.record(*c,j,200+c->phase);
+       assert(!state.claim(*c,j,previous));
+      }
+      assert(!state.claim(*c,104,previous));
+      hit|=bit;
+     }else if(hit&bit)assert(!state.claim(*c,100,previous));
+    }
+    assert(seen==7&&hit==mask&&audio==3);
+    assert(!state.recovering(attacker,req.weapon)&&!state.pending());
+   }
+  }
+ }
+ {
   auto req=air;req.weapon="epicfight:iron_dagger";
   for(int test=0;test<4;++test){
    state.clear();

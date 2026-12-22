@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.47 · Attack transitions and Steel Whirlwind
+
+- Attacks keep their final pose until the next action or stance takes over. This removes the extra return to neutral at the end of a swing in both views.
+- Attack transitions now follow the weapon's speed and animation, up to the limit set in ModMenuBE.
+- Hold the greatsword skill to charge Steel Whirlwind. Charging slows movement. Release to spin through nearby enemies. The charge affects forward travel and the speed of the opening cuts.
+
 ## 0.1.0-beta.46 · Player movement
 
 - The front of each knee now spans the distance from the moving kneecap to the shin. This smooths the outline of a bent leg during greatsword swings.

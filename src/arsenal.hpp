@@ -72,8 +72,9 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/combat/uchigatana_sheath_dash",0.05,0.05,0.2,0.35,0.65,0.85,0},
  reference::SwordPhase{"biped/skill/eviscerate_first",.08,0,.05,.15,.45,.45,2.4},
  reference::SwordPhase{"biped/skill/eviscerate_second",.15,0,.04,.05,.4,.5,2.4},
+ reference::SwordPhase{"biped/skill/steel_whirlwind",.15,0,0,.2,2.55,2.5333,1.},
 };
-inline constexpr unsigned stab=phases.size()-2,cut=phases.size()-1;
+inline constexpr unsigned stab=phases.size()-3,cut=phases.size()-2,spin=phases.size()-1;
 inline bool combatOnly(std::string_view item){
  auto f=weapons::classify(item);
  return f==Family::SWORD||f==Family::SPEAR||f==Family::GREATSWORD||f==Family::LONGSWORD||
