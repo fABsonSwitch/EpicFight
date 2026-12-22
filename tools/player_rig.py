@@ -21,7 +21,7 @@ def geometry(slim=False):
     def block(origin, size, uv, inflate=0):
         return {"origin": origin, "size": size, "uv": uv, "inflate": inflate}
 
-    def split(x, bottom, width, uv, lower, inflate):
+    def split(x, bottom, width, uv, lower, inflate, joint):
         # Keep each side's texels continuous across the hinge. Expose
         # a narrow strip of the adjacent row inside the bent joint.
         u, v = uv
@@ -34,7 +34,10 @@ def geometry(slim=False):
                  "east": face(u, y, 4, 6),
                  "up": face(u+4, y if lower else v, width, 1 if lower else 4),
                  "down": face(u+4+width, v+4, width, -4) if lower else face(u+4, y+5, width, 1)}
-        return block([x, bottom+(0 if lower else 6), -2], [width, 6, 4], faces, inflate)
+        # Skin rows stay continuous even where the source hinge is
+        # slightly above or below the midpoint of a 12-pixel limb.
+        y0, y1 = (bottom, joint[1]) if lower else (joint[1], bottom+12)
+        return block([x, y0, joint[2]-2], [width, y1-y0, 4], faces, inflate)
 
     def hinge(pivot, width, uv, inflate):
         # Four overlapping prisms form an octagonal cross-section. Keep
@@ -70,9 +73,9 @@ def geometry(slim=False):
             x = sign*(4+w/2 if arm else 1.9)
             # The corrected biped binds put the arm axis through the
             # centre of the sleeve. Preserve that axis on slim skins.
-            top = [x,22.29683,-.01514] if arm else [x,12,0]
+            top = [x,22.29683,-.01514] if arm else [x,12.17826,-.01533]
             base = 12 if arm else 0
-            joint = [x,base+6,0]
+            joint = [x,17.49683,-.01514] if arm else [x,6.18274,-.01533]
             upper = side+("Arm" if arm else "Leg")
             lower = side+("Forearm" if arm else "Shin")
             layer = "Sleeve" if arm else "Pants"
@@ -83,8 +86,8 @@ def geometry(slim=False):
             for half in (False, True):
                 name = lower if half else upper
                 pivot = joint if half else top
-                skin = [split(x-w/2, base, w, uv, half, 0)]
-                clothes = [split(x-w/2, base, w, outer, half, .21)]
+                skin = [split(x-w/2, base, w, uv, half, 0, joint)]
+                clothes = [split(x-w/2, base, w, outer, half, .21, joint)]
                 if not half:
                     skin.extend(hinge(joint, w, uv, 0))
                     clothes.extend(hinge(joint, w, outer, .21))

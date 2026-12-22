@@ -236,10 +236,10 @@ int main(){
   auto dagger=air;dagger.weapon="epicfight:iron_dagger";
   state.clear();
   assert(state.begin(dagger));
-  for(int tick=1;tick<=13;++tick){
+  for(int tick=1;tick<=14;++tick){
    state.tick(attacker,dagger.weapon,at);
    assert(state.recovering(attacker,dagger.weapon)==(tick<5));
-   assert(state.showFollowThrough(false,false)==(tick<13));
+   assert(state.showFollowThrough(false,false)==(tick<=13));
    assert(!state.showFollowThrough(true,false));
    assert(!state.showFollowThrough(false,true));
    auto switched=dagger;

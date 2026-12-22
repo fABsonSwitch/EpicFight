@@ -23,6 +23,10 @@ The jointed exporter reads Arm, Hand, Thigh and Leg on each side of the Java bip
 
 Beta 35 showed an open wedge between the limb halves at bent knees and a seam at the elbow. Beta 36 adds an inset octagonal core at each joint, with separate skin and clothing surfaces sampled from the adjacent rows. The offline check covers both arm widths and the full circle around each hinge. A dynamic skin mesh can deform differently. Check sleeve and trouser patterns in motion. The damage sweep always follows the original source joint.
 
+Beta 38 uses the bind distances of 4.8 model pixels from shoulder to elbow and 5.99552 from hip to knee. Shoulder motion is relative to the chest. Tool motion is relative to the forearm. The converter resamples position and rotation on the same clock for stance layers. The player mesh uses rigid segments, so extreme poses can still differ from the skinned source mesh.
+
+Two isolated iron dagger openers in beta 38 returned to idle after 648 and 656 ms. In a side view the elbow and knee remained closed in the sampled bent pose. In first person the dagger tip was near the horizontal center in both games. The left fist appeared higher in Bedrock. The idle dagger left view in both games. A greatsword attack showed a gap between the feet and floor. Check vertical motion separately.
+
 Build with a matching local player definition as described in the [build guide](sword-combat-quickstart.md). The local definition selects the third-person mesh through [query.is_local_player](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions). The first-person controller uses the same rig. The skin layout is 64 × 64. Custom geometry, persona skins, armor and clothing packs need visual checks. Use the stock package for those comparisons.
 
 ## Regression cases

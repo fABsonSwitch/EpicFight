@@ -65,6 +65,24 @@ int main(int argc,char** argv){
   }
  }
  auto n=bones.size();
+ // A shoulder rotates between the chest and upper arm in the source.
+ // Fold that joint into the arm socket in the parent skin's rest frame.
+ // Keep authored tool slides independent of the forearm rotation.
+ struct Socket { size_t index, parent; pose::Vec bind; };
+ std::vector<Socket> sockets;
+ if(joints)for(size_t i=0;i<n;++i){
+  auto const& b=bones[i];
+  if(b.name!="rightarm"&&b.name!="leftarm"&&b.name!="rightitem"&&b.name!="leftitem")continue;
+  auto child=profile->bones[i].source;
+  auto parent=profile->bones[b.parent].source;
+  if(child<0||parent<0)return 13;
+  auto it=std::find_if(source.joints.begin(),source.joints.end(),[&](auto const& j){return int(j.sourceId)==child;});
+  if(it==source.joints.end())return 13;
+  auto rest=source::inverseAffine(it->inverseGlobalBind);
+  if(!rest)return 13;
+  sockets.push_back({i,size_t(parent),pose::transformPoint(*rest,{})});
+ }
+ if(joints&&sockets.size()!=4)return 13;
  std::set<std::string_view> names{"biped/living/walk","biped/living/run","biped/living/fall","biped/living/jump"};
  for(auto path:{"biped/living/idle","biped/living/sneak","biped/living/kneel","biped/living/swim",
                 "biped/living/float","biped/living/creative_idle","biped/living/creative_fly_forward",
@@ -119,6 +137,16 @@ int main(int argc,char** argv){
    auto t=frame*duration/frames;
    adapter::Result pose{};
    if(!rig::evaluate(source,*bound,float(t),sample)){std::cerr<<"Sample "<<path<<" "<<t;return 9;}
+   for(auto const& s:sockets){
+    auto inverse=source::inverseAffine(sample.skin[s.parent]);
+    if(!inverse)return 14;
+    auto child=profile->bones[s.index].source;
+    auto world=pose::transformPoint(sample.skin[child],s.bind);
+    auto offset=(pose::transformPoint(*inverse,world)-s.bind)*16.;
+    if(!collision::finite(offset))return 14;
+    auto w=moving?1.:render::blendWeight(t,duration);
+    std::cout<<"offset "<<frame<<" "<<bones[s.index].name<<" "<<-offset.x*w<<" "<<offset.y*w<<" "<<offset.z*w<<"\n";
+   }
    if(melee){
     for(auto joint:{toolIndex,offIndex}){
      auto socket=sample.model[joint];

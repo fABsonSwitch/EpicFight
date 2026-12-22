@@ -36,16 +36,18 @@ def mix_stance(base, upper, repeats=1, sides=('right', 'left')):
     for joint in ("rightarm", "rightforearm", "rightitem", "leftarm", "leftforearm", "leftitem"):
         if not joint.startswith(sides) or joint not in upper["bones"]:
             continue
-        frames = list(upper["bones"][joint]["rotation"].values())
         times = list(base["bones"][joint]["rotation"])
-        curve = {}
-        for i, stamp in enumerate(times):
-            phase = i*repeats/(len(times)-1)
-            t = (1 if i == len(times)-1 else phase % 1)*(len(frames)-1)
-            a = int(t)
-            b = min(a+1, len(frames)-1)
-            curve[stamp] = [round(p+(q-p)*(t-a), 4) for p, q in zip(frames[a], frames[b])]
-        result["bones"][joint] = {"rotation": curve}
+        result["bones"][joint] = {}
+        for channel, keys in upper["bones"][joint].items():
+            frames = list(keys.values())
+            curve = {}
+            for i, stamp in enumerate(times):
+                phase = i*repeats/(len(times)-1)
+                t = (1 if i == len(times)-1 else phase % 1)*(len(frames)-1)
+                a = int(t)
+                b = min(a+1, len(frames)-1)
+                curve[stamp] = [round(p+(q-p)*(t-a), 4) for p, q in zip(frames[a], frames[b])]
+            result["bones"][joint][channel] = curve
     return result
 
 
@@ -85,6 +87,12 @@ def animation_assets(folder, jar, joints=False, visuals=None):
                 data["anim_time_update"] = "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"
             animations[key] = data
             continue
+        if row.startswith("offset "):
+            _, frame, bone, *values = row.split()
+            stamp = str(round(int(frame)*duration/steps, 6))
+            channel = data["bones"].setdefault(bone, {"rotation": {}})
+            channel.setdefault("position", {})[stamp] = [round(float(v), 4) for v in values]
+            continue
         if row.startswith("view "):
             _, frame, side, *pose = row.split()
             x, y, z, pitch, yaw, roll = map(float, pose)
@@ -113,6 +121,10 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             raise ValueError("Missing joints")
         for name, bone in data["bones"].items():
             keys = bone["rotation"]
+            if joints and name in ("rightarm", "leftarm", "rightitem", "leftitem"):
+                curve = bone["position"]
+                if curve.keys() != keys.keys() or any(len(v) != 3 or not all(map(math.isfinite, v)) for v in curve.values()):
+                    raise ValueError("Incomplete socket motion in "+key+" "+name)
             if len(keys) != max(1,round(60*data["animation_length"]))+1 or any(not math.isfinite(v) for a in keys.values() for v in a):
                 raise ValueError(key+" "+name)
     for key, data in animations.items():
@@ -252,8 +264,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 37], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 37],
+                "uuid": UUID, "version": [0, 1, 38], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 38],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

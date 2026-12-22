@@ -67,6 +67,9 @@ class PackScope(unittest.TestCase):
                     self.assertEqual(a["origin"][1]+a["size"][1], b["origin"][1])
                     self.assertEqual(a["uv"]["north"]["uv"][1], b["uv"]["north"]["uv"][1]+6)
                     self.assertEqual(child["pivot"][1], b["origin"][1])
+                    length = parent["pivot"][1]-child["pivot"][1]
+                    self.assertAlmostEqual(length, 4.8 if upper == "Arm" else 5.99552, places=5)
+                    self.assertAlmostEqual(a["size"][1]+b["size"][1], 12.)
                     self.assertEqual(a["size"][0], 3 if slim and upper == "Arm" else 4)
 
     def test_elbow_and_knee_coverage(self):
@@ -238,7 +241,11 @@ class PackScope(unittest.TestCase):
                     for joint in ("rightarm", "leftarm", "rightitem", "leftitem", "rightleg", "leftleg")}}
         run = clip(["0", ".25", ".5"])
         hold = clip(["0", ".6", "1.2", "1.8", "2.4"])
+        hold["bones"]["rightitem"]["position"] = {t: [i, -i, 2*i] for i, t in
+            enumerate(hold["bones"]["rightitem"]["rotation"])}
         mixed = mix_stance(run, hold)
+        self.assertEqual(mixed["bones"]["rightitem"]["position"][".25"], [2, -2, 4])
+        self.assertNotIn("position", run["bones"]["rightitem"])
         for part in mixed["bones"].values():
             self.assertEqual(list(part["rotation"]), ["0", ".25", ".5"])
         self.assertEqual(mixed["bones"]["rightarm"]["rotation"][".25"], [2, 0, 0])

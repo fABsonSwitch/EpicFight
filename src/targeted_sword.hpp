@@ -82,7 +82,10 @@ public:
  // An action can release movement and allow a combo well before
  // its final pose. Never replace a stationary follow-through with idle.
  bool showFollowThrough(bool moving,bool guarding)const{
-  return playing()&&!moving&&!guarding;
+  // The host samples [age-1,age] on the dispatch tick. Visible time
+  // starts at the left endpoint, even though contact has advanced.
+  return tracking_&&age_&&!moving&&!guarding&&
+   (age_-1)*speed_/20.+1e-8<std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
  }
  double rate()const{return speed_;}
  std::uint64_t target()const{return tracking_?req_.target:0;}

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.38 · Joint motion
+
+- The articulated player uses the Java elbow and knee pivot heights. Skin and clothing meet at the new pivots.
+- Shoulder and weapon positions now follow their source curves, including upper-body layers during a stride.
+- Fixed an early idle transition that shortened stationary dagger attacks by one tick.
+
 ## 0.1.0-beta.37 · Attack recovery
 
 - Stationary strikes retain their follow-through after the movement lock ends. Movement and the next attack still unlock at the weapon’s recovery time.
