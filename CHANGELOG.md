@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0-beta.41 · Dagger contact
+
+- Eviscerate now uses the full first movement sample and shortens it for a nearby mob under the crosshair.
+- The stab cancels its knockback on a surviving mob. The finishing cut can land during the opening hit’s damage cooldown, provided another hit hasn’t intervened.
+- Added the finishing sound to the local player’s audio queue.
+- An occasional extra movement tick after a long lunge remains under investigation.
+
 ## 0.1.0-beta.40 · Eviscerate
 
 - Single daggers have a charge indicator and a two-stage weapon skill. The second strike checks the original victim and adds damage based on missing health and dagger material.

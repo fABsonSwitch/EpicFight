@@ -142,7 +142,7 @@ static bool guardView=false;
 static std::int64_t nowMillis();
 static std::string_view activeGrip;
 static std::atomic<unsigned> localAudio{};
-static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash"};
+static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate"};
 struct AttackMotion{
  epic::preview::Identity id{};
  std::string weapon;
@@ -153,6 +153,7 @@ struct AttackMotion{
  std::size_t index{};
  double rate{1},recovery{};
  unsigned hostAge{};
+ bool thrust{};
  bool locked()const{return id.actor&&age*rate/20.+1e-8<recovery;}
 };
 static AttackMotion dash;
@@ -174,9 +175,10 @@ struct SkillRequest {
  epic::preview::Identity id{};
  unsigned generation{};
  std::int64_t time{};
+ bool dagger{};
+ std::uint64_t aimed{};
 };
 static SkillRequest skillRequest;
-static bool daggerCast{};
 struct AttackHint {
  SkillRequest request{};
  std::uint64_t target{};
@@ -223,6 +225,7 @@ static bool activeWorld(){return !resourcePlayback.load()||worldWeapons.load();}
 struct HostSlot{
  epic::preview::Identity identity{};
  epic::targetedsword::State state;
+ epic::targetedsword::ThrustHit thrust;
  std::chrono::steady_clock::time_point last{};
 };
 static std::array<HostSlot,32> hostSlots{};
@@ -243,7 +246,7 @@ static HostSlot* hostSlot(epic::preview::Identity id,bool create){
  }
  if(match){match->last=now;return match;}
  if(!create||!free)return nullptr;
- free->identity=id;free->last=now;return free;
+ free->identity=id;free->thrust={};free->last=now;return free;
 }
 static epic::collision::StrikeLedger worldLedger;
 static std::optional<epic::worldsword::ActorPose> previousWorldPose;
@@ -677,7 +680,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host){
  bool last=(age+1)*dash.rate/20.+1e-8>=dash.recovery;
  // A single off-ground sample at a block edge must not release
  // the lock. Preserve vertical velocity and never lunge in the air.
- auto step=player.isOnGround()?epic::targetedsword::forwardStep(*to*dash.scale,*from*dash.scale,actual,last):0.;
+ auto step=player.isOnGround()?epic::targetedsword::forwardStep(*to*dash.scale,*from*dash.scale,actual,last,dash.thrust&&age==0):0.;
  if(last)logger().info("EPIC_STEP side={} ticks={} planned={} forward={} lateral={}",host?"host":"client",age+1,*to*dash.scale,actual,lateral);
  ++age;
  return ::Vec3(float(-std::sin(theta)*step),0.f,float(std::cos(theta)*step));
@@ -870,18 +873,21 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if((!longsword&&!single)||guardHeld)state.gesture={};
  else if(!shared){state.gesture={};if(pressed)intent=Action::skill;}
  else if(shareAttack)intent=state.gesture.update(pressed,bindings[9].down());
- if(intent==Action::skill){
-  std::lock_guard lock(previewMutex);
-  if(owner==localIdentity){skillRequest={owner,gen,nowMillis()};daggerCast=single;}
- }
- if((bindings[5].press()||intent==Action::attack)&&eligibleWeapon(player)&&!guardHeld){
-  // A tap released through the custom input path has no vanilla
-  // GameMode::attack packet. Preserve only the crosshair ID, never a
-  // pointer or a hit result. The host still validates the sampled blade.
+ // Custom controls have no vanilla GameMode::attack packet. Preserve
+ // only the crosshair ID. The host still validates the sampled blade.
+ auto aimedMob=[&]{
   auto& hit=player.getLevel().getHitResult();
   auto* victim=hit.mType==HitResultType::Entity?hit.getEntity():nullptr;
-  auto target=victim&&victim->hasRuntimeID()&&!victim->isPlayer()&&victim->hasCategory(ActorCategory::Mob)?
+  return victim&&victim->hasRuntimeID()&&!victim->isPlayer()&&victim->hasCategory(ActorCategory::Mob)?
     static_cast<std::uint64_t>(victim->getRuntimeID().rawID):0;
+ };
+ if(intent==Action::skill){
+  auto aimed=single?aimedMob():0;
+  std::lock_guard lock(previewMutex);
+  if(owner==localIdentity)skillRequest={owner,gen,nowMillis(),single,aimed};
+ }
+ if((bindings[5].press()||intent==Action::attack)&&eligibleWeapon(player)&&!guardHeld){
+  auto target=aimedMob();
   {
    std::lock_guard lock(previewMutex);
    attackHint={{owner,gen,nowMillis()},target};
@@ -1597,8 +1603,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
                 gear::classify(getOffhandSlot().getTypeName())!=gear::Family::DAGGER;
     if(!single||!isAlive()||isSpectator())eviscerate={};
     auto cast=skillRequest;
-    if(daggerCast)skillRequest={};
-    bool requested=daggerCast&&cast.id==id&&cast.generation==gen&&nowMillis()-cast.time<=150;
+    if(cast.dagger)skillRequest={};
+    bool requested=cast.dagger&&cast.id==id&&cast.generation==gen&&nowMillis()-cast.time<=150;
     auto follow=slot?slot->state.followTarget():0;
     if(follow||requested){
      auto* victim=follow?getLevel().getRuntimeEntity(::ActorRuntimeID{follow},false):nullptr;
@@ -1608,6 +1614,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      bool accepted=false;
      if(valid){
       auto target=follow?follow:selectedTarget.load();
+      if(!target)target=cast.aimed;
       if(!slot)slot=hostSlot(id,true);
       if(slot)accepted=slot->state.eviscerate({id,target,held,*p,!target,false,loadout(*this)},follow!=0);
       if(accepted&&!follow&&!isCreative())eviscerate.charge=0.;
@@ -1630,6 +1637,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      auto motionIndex=swordPoses->catalog.find(phase.clip);
      if(motionIndex&&isOnGround()&&!getVehicle()){
       dash={id,weapon,0,p->yawDegrees,1.,p->feet,*motionIndex,rate,phase.recovery};
+      dash.thrust=*starting==epic::arsenal::stab;
       if(auto aimed=slot->state.target()){
        auto* target=getLevel().getRuntimeEntity(::ActorRuntimeID{aimed},false);
        auto actor=actorBounds(*this);
@@ -1821,10 +1829,13 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   }
   auto* target=getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false);
   if(!eligible(target)){trace(Trace::hostMiss,"Target outside blade or unavailable");return;}
+  epic::targetedsword::ThrustHit thrust;
   {
    std::lock_guard lock(previewMutex);
    auto* slot=hostSlot(id,false);if(!slot||!swordPoses||!enabled||!battle||!hostSwordEnabled||gen!=generation.load())return;
    if(!slot->state.consume(*contact))return;
+   if(finisher)thrust=slot->thrust;
+   slot->thrust={};
   }
   if(!hostEligible(*this)||!target->isAlive()||!enabled.load()||!battle.load()||!hostSwordEnabled.load()||gen!=generation.load())return;
   struct Replay{
@@ -1848,16 +1859,34 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   } bonus(this,target,epic::arsenal::phases[contact->clip].clip);
   bool blunt=contact->family==gear::Family::FIST||getCarriedItem().getTypeName()=="minecraft:wooden_sword";
   auto hp=target->getHealth();
-  auto result=static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
+  bool stab=contact->clip==epic::arsenal::stab;
+  auto motion=stab?*target->mBuiltInComponents->mStateVectorComponent->mPosDelta : ::Vec3(0.f,0.f,0.f);
+  auto cooldown=target->mInvulnerableTime;
+  bool chained=finisher&&thrust.matches(targetId,target->mLastHurtTimestamp,cooldown);
+  auto result=[&]{
+   auto restore=[&]{
+    if(chained)if(auto* live=getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false))
+     live->mInvulnerableTime=std::max(cooldown,live->mInvulnerableTime);
+   };
+   struct Restore { decltype(restore)& fn; ~Restore(){fn();} } guard{restore};
+   if(chained)target->mInvulnerableTime=0;
+   return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
+  }();
   if(static_cast<bool>(result))try{playSwordSound(*this,finisher?"epicfight.sword.eviscerate":blunt?"epicfight.sword.blunt":"epicfight.sword.blade");}catch(...){}
   auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false);
+  if(stab||finisher)logger().info("EPIC_THRUST stage={} cooldown={} chained={} damage={}",stab?1:2,cooldown,chained,measuredDamage);
   if(static_cast<bool>(result)&&contact->family==gear::Family::DAGGER&&hp>0){
    auto left=after?std::max(0.,double(after->getHealth())):0.;
    std::lock_guard lock(previewMutex);
    if(hp>left&&id==localIdentity&&gen==generation.load()&&battle&&
       gear::classify(getOffhandSlot().getTypeName())!=gear::Family::DAGGER){
     if(contact->clip==epic::arsenal::stab){
-     if(auto* slot=hostSlot(id,false);slot&&left>0.)slot->state.stabHit(*contact,targetId);
+     if(auto* slot=hostSlot(id,false);slot&&left>0.&&slot->state.stabHit(*contact,targetId)){
+      slot->thrust={targetId,after->mLastHurtTimestamp};
+      // HOLD cancels the strike impulse. Preserve previous motion and
+      // let normal physics continue without teleporting the victim.
+      *after->mBuiltInComponents->mStateVectorComponent->mPosDelta=motion;
+     }
     }else if(!finisher)eviscerate.credit(left>0?hp-left:std::max(double(hp),double(measuredDamage)));
     logger().info("EPIC_INNATE_HIT Eviscerate charge={} bonus={}",eviscerate.charge,extraDamage);
    }
@@ -2333,7 +2362,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.40 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.41 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

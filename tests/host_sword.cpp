@@ -4,7 +4,14 @@
 #include <cassert>
 using namespace epic;
 int main(){
+ targetedsword::ThrustHit thrust{12,100};
+ assert(thrust.matches(12,100,2)&&!thrust.matches(12,101,2));
+ assert(!thrust.matches(11,100,2)&&!thrust.matches(12,100,0)&&!thrust.matches(12,100,11));
  assert(targetedsword::forwardStep(1.,0.,0.,false)==.65);
+ assert(targetedsword::forwardStep(1.674514,0.,0.,false,true)==1.674514);
+ assert(targetedsword::forwardStep(2.,0.,0.,false,true)==1.675);
+ assert(targetedsword::forwardStep(.86,0.,.02,false,true)==.84);
+ assert(targetedsword::forwardStep(.86,.86,0.,false,true)==.14);
  assert(targetedsword::forwardStep(.5,.25,.4,false)<.101);
  assert(targetedsword::forwardStep(.4,.5,.5,false)==0.);
  assert(targetedsword::forwardStep(.99,.99,.29,false)==.14);

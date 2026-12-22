@@ -31,6 +31,14 @@ struct Request{
  bool sweepOnly{},sprint{};
  arsenal::Loadout kit{};
 };
+// Only the surviving victim of this specific thrust may take the
+// immediate cut. A later hit by another actor invalidates this exception.
+struct ThrustHit {
+ std::uint64_t victim{},timestamp{};
+ bool matches(std::uint64_t target,std::uint64_t lastHit,int ticks)const{
+  return victim&&victim==target&&timestamp==lastHit&&ticks>0&&ticks<=10;
+ }
+};
 struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};weapons::Family family{weapons::Family::SWORD};double speed{1};};
 class State{
  Request req_;
@@ -204,13 +212,15 @@ inline double dashScale(worldsword::ActorPose actor,collision::Box target,double
 }
 // Only supply the part of this step that normal player movement has
 // not already delivered. Never drag an actor back to an earlier position.
-inline double forwardStep(double planned,double previous,double actual,bool finalTick){
+inline double forwardStep(double planned,double previous,double actual,bool finalTick,bool thrust=false){
  if(finalTick||!std::isfinite(planned)||!std::isfinite(previous)||!std::isfinite(actual))return 0.;
  // Limit late compensation on a missed motion sample. Never bank
  // travel against a wall or apply a correction on the release tick.
  double remaining=planned-actual;
  double allowance=std::max(0.,planned-previous)+.14;
- return std::clamp(remaining,0.,std::min(.65,allowance));
+ // Both reference clips move 1.674514 blocks during the first 50 ms.
+ // Let the physics engine resolve obstacles during this one impulse.
+ return std::clamp(remaining,0.,std::min(thrust?1.675:.65,allowance));
 }
 struct Nearest {
  std::uint64_t id{};
