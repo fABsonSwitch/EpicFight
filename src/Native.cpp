@@ -95,30 +95,11 @@ static bool previewReported=false,sweepReported=false;
 static epic::sweep::Samples sweepScratch;
 static bool worldProbe=false;
 static std::atomic<bool> hostSwordEnabled{false};
-struct HostSlot{
- epic::preview::Identity identity{};
- epic::targetedsword::State state;
- std::chrono::steady_clock::time_point last{};
-};
-static std::array<HostSlot,32> hostSlots{};
+using HostSlot=epic::targetedsword::Slots<>::Slot;
+static epic::targetedsword::Slots<> hostSlots;
 static thread_local epic::targetedsword::ReplayGate* hostReplay=nullptr;
 static HostSlot* hostSlot(epic::preview::Identity id,bool create){
- if(!id.actor)return nullptr;
- auto now=std::chrono::steady_clock::now();HostSlot* free=nullptr;HostSlot* match=nullptr;
- for(auto& slot:hostSlots){
-  // A transfer must cancel the previous dimension's pending strike, even
-  // when the destination has no slot. Preserve the state serial on reuse
-  // so an outstanding contact cannot match a recycled slot accidentally.
-  if(slot.identity.actor&&(now-slot.last>std::chrono::seconds(5)||
-     (slot.identity.actor==id.actor&&slot.identity.dimension!=id.dimension))){
-   slot.state.clear();slot.identity={};slot.last={};
-  }
-  if(slot.identity==id)match=&slot;
-  if(!slot.identity.actor&&!free)free=&slot;
- }
- if(match){match->last=now;return match;}
- if(!create||!free)return nullptr;
- free->identity=id;free->last=now;return free;
+ return hostSlots.find(id,create,std::chrono::steady_clock::now());
 }
 static epic::collision::StrikeLedger worldLedger;
 static std::optional<epic::worldsword::ActorPose> previousWorldPose;

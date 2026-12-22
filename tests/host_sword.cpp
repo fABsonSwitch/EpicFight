@@ -95,4 +95,28 @@ int main(){
  assert(state.begin(request(3)));
  assert(!state.tick(attacker,"minecraft:iron_sword",{{100,0,0},0}));
  assert(!state.pending());
+ // Idle slots must become reusable even while their players stay connected.
+ // A consumed strike still owns its recovery window and next combo index.
+ targetedsword::Slots<2> slots;
+ auto now=std::chrono::steady_clock::time_point{};
+ auto* first=slots.find(attacker,true,now);assert(first&&first->state.begin(request()));
+ preview::Identity other{100,0},third{101,0};
+ auto* second=slots.find(other,true,now);assert(second&&second!=first);
+ assert(second->state.begin({other,1,"minecraft:iron_sword",at}));
+ assert(!slots.find(third,true,now));
+ auto oldContact=first->state.tick(attacker,"minecraft:iron_sword",at);
+ assert(oldContact&&first->state.consume(*oldContact));
+ assert(!first->state.pending()&&first->state.tracking());
+ assert(!slots.find(third,true,now));
+ for(unsigned i=0;i<=preview::comboTimeoutTicks+1;++i)
+  first->state.tick(attacker,"minecraft:iron_sword",at);
+ assert(!first->state.tracking());
+ auto* reused=slots.find(third,true,now);assert(reused==first);
+ assert(reused->state.begin({third,1,"minecraft:iron_sword",at}));
+ auto current=reused->state.tick(third,"minecraft:iron_sword",at);assert(current);
+ assert(!reused->state.consume(*oldContact)&&reused->state.consume(*current));
+ // Dimension changes invalidate pending attacks and allow fresh sequences.
+ assert(!slots.find({100,1},false,now));
+ assert(slots.find({100,1},true,now)==second);
+ assert(!second->state.tracking());
 }
