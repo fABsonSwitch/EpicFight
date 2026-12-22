@@ -17,6 +17,8 @@ The spear rests nearly horizontal across the hips from behind. A straight thrust
 
 The Forge FirstPersonRenderer uses an armature pose, visibility settings and an optional camera transform. Its fallback renders the animated arms, sleeves and held layers from eye height plus 0.05 blocks. Bedrock still approximates that projection. Compare the path of the wrist through the whole action.
 
+In beta 44 the left arm appeared low on screen on the first iron dagger equip in Creative. On the opening thrust the point was about 16% of the screen height below the crosshair, compared with about 17% in a sampled NeoForge frame. The two frames were captured manually at different resolutions. The full wrist path still needs comparison.
+
 ## Rig
 
 The jointed exporter reads Arm, Hand, Thigh and Leg on each side of the Java biped. Hand is the elbow pivot. Leg is the knee pivot. The lower sleeve, lower trouser layer and weapon sockets follow the lower limbs. With a supported weapon the optional rig uses the sampled joint rotations in both views. Its first-person camera basis and weapon texture pass are separate. The stock profile has rigid arms and a projected first-person motion.

@@ -9,6 +9,14 @@ constexpr float transitionSeconds(std::int64_t milliseconds,bool attacking){
  return std::clamp<std::int64_t>(milliseconds,0,attacking?65:300)/1000.f;
 }
 enum class Clip:unsigned {idle=0,walk=1,run=2,release=3};
+struct PoseStart {
+ preview::Identity owner{};
+ bool refresh(preview::Identity id,bool ready){
+  if(!ready||!id.actor||owner==id)return false;
+  owner=id;
+  return true;
+ }
+};
 class Locomotion {
  preview::Identity owner{};
  double lastX{},lastZ{};

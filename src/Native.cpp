@@ -134,6 +134,7 @@ static std::mutex previewMutex;
 static epic::preview::Identity localIdentity{};
 static epic::movement::Locomotion locomotion;
 static std::string activeMotion;
+static epic::movement::PoseStart poseStart;
 static bool wasAiming=false;
 static unsigned armLayer=0;
 static epic::guard::State guardState;
@@ -1086,7 +1087,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
  static thread_local Observation previous;
  try{
    auto g=generation.load();
-   if(!isAlive()||!hasRuntimeID()){clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};guardHeld=false;dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
+   if(!isAlive()||!hasRuntimeID()){clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};poseStart={};guardHeld=false;dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
    auto id=static_cast<std::uint64_t>(getRuntimeID().rawID);
    auto dim=static_cast<int>(getDimensionId());auto sleeping=isSleeping();
    if(!previous.ready||previous.gen!=g||previous.id!=id||previous.dim!=dim||previous.sleeping!=sleeping){
@@ -1575,6 +1576,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   }catch(...){}
   if(worldWeapons.exchange(installed)!=installed){
    std::lock_guard lock(previewMutex);
+   poseStart={};
    hostSlots={};dash={};dodge={};clearInnate();guardState={};guardHeld=false;guardView=false;locomotion={};armLayer=0;activeGrip={};activeMotion={};
    lastHostTick=0;localAudio=0;previewClock.clear();renderMailbox.clear();
    logger().info("EPIC_WORLD weapons={}",installed);
@@ -1705,6 +1707,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
        (everyday&&(family==gear::Family::unknown||family==gear::Family::SHIELD||family==gear::Family::FIST)&&
         (item.empty()||std::string_view(item).starts_with("minecraft:"))));
     std::string_view itemName=item;
+    // The renderer can drop animation packets while the world loads.
+    // Re-send only the presentation layers when input first becomes live.
+    if(poseStart.refresh(id,inputActive&&movementEnabled&&!starting&&!dodge.active())){
+     armLayer=0;activeGrip={};activeMotion="refresh";
+     logger().info("EPIC_POSE_READY");
+    }
     auto grip=poses&&battle&&itemName.starts_with("epicfight:")?gripFor(family):std::string_view{};
     if(grip!=activeGrip){activeGrip=grip;gripTransition=grip.empty()?"grip.reset":grip;}
     bool showArms=battle&&poses&&arms&&melee(item)&&isAlive()&&!isSleeping()&&!isSpectator()&&!isInvisible();
@@ -2342,7 +2350,7 @@ class Mod{
      logger().info("Epic Fight: original biped clips bound; experimental automatic stock-rig basic attack rendering available unless disabled");
    }catch(std::exception const& e){logger().warn("Epic Fight: local armature cache rejected: {}",e.what());}
  }
- void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;worldWeapons=false;hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};dodge={};clearInnate();guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion={};wasAiming=false;localAudio=0;worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
+ void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;worldWeapons=false;poseStart={};hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};dodge={};clearInnate();guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion={};wasAiming=false;localAudio=0;worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
  static inline int moduleAnchor=0;
  void loadAssets(){
    // Resolve alongside this DLL, never from the process working directory.
@@ -2369,7 +2377,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.43 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.44 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

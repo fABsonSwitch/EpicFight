@@ -12,6 +12,15 @@
 using namespace epic::weapons;
 int main(){
  {
+  epic::movement::PoseStart first;
+  assert(!first.refresh({},true));
+  assert(!first.refresh({21,0},false)&&first.refresh({21,0},true));
+  assert(!first.refresh({21,0},false)&&!first.refresh({21,0},true));
+  assert(first.refresh({21,1},true)&&first.refresh({22,1},true));
+  first={};
+  assert(first.refresh({22,1},true));
+ }
+ {
   using namespace epic::innate;
   Gesture g;
   assert(g.update(true,false)==Action::attack);

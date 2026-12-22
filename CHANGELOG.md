@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.44 · Initial stance
+
+- Reapply the grip, arms and idle pose once the game accepts movement input after loading a world. A first attack is no longer needed to bring the dagger stance into view.
+
 ## 0.1.0-beta.43 · Roll recovery
 
 - Fixed a completed roll blocking movement on subsequent attacks. The roll now releases the client and host on their respective final ticks.
