@@ -1,4 +1,6 @@
 #include "stock_preview.hpp"
+#include "first_person.hpp"
+#include "arsenal.hpp"
 #include "render_snapshot.hpp"
 #include <iostream>
 #include <set>
@@ -11,6 +13,15 @@ int main(int argc,char** argv){
  auto it=std::find_if(rigs.begin(),rigs.end(),[](auto const& b){return b.name=="entity/biped";});
  if(it==rigs.end())return 2;
  auto& source=*it;
+ auto tool=std::find_if(source.joints.begin(),source.joints.end(),[](auto& j){return j.name=="Tool_R";});
+ if(tool==source.joints.end())return 2;
+ auto toolIndex=std::size_t(tool-source.joints.begin());
+ auto off=std::find_if(source.joints.begin(),source.joints.end(),[](auto& j){return j.name=="Tool_L";});
+ if(off==source.joints.end())return 2;
+ auto offIndex=std::size_t(off-source.joints.begin());
+ auto wrist=std::find_if(source.joints.begin(),source.joints.end(),[](auto& j){return j.name=="Hand_L";});
+ if(wrist==source.joints.end())return 2;
+ auto wristIndex=std::size_t(wrist-source.joints.begin());
  auto arms=stockpreview::rigidArms(source);if(!arms)return 3;
  constexpr auto n=stockpreview::stockEdges.size();
  std::array<adapter::Bone,n> bones{};
@@ -40,6 +51,7 @@ int main(int argc,char** argv){
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
+  bool melee=std::any_of(arsenal::phases.begin(),arsenal::phases.end(),[&](auto& p){return p.clip==path;});
   int frames=std::max(1,int(std::round(60*duration)));
   std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<"\n";
   rig::Sample sample;adapter::Result previous{};
@@ -48,6 +60,20 @@ int main(int argc,char** argv){
    auto t=frame*duration/frames;
    adapter::Result pose{};
    if(!rig::evaluate(source,*bound,float(t),sample)){std::cerr<<"Sample "<<path<<" "<<t;return 9;}
+   if(melee){
+    for(auto joint:{toolIndex,offIndex}){
+     auto socket=sample.model[joint];
+     // Some clips hide the offhand item by scaling its joint to zero.
+     // Follow the forearm instead of projecting a degenerate blade.
+     if(joint==offIndex){
+      if(!sweep::box(socket,true))socket=sample.model[wristIndex];
+      socket.m[3]+=1.02;
+     }
+     auto v=firstperson::project(socket,t,duration);
+     if(!v){std::cerr<<"Missing view pose "<<path<<" "<<t;return 10;}
+     std::cout<<"view "<<frame<<" "<<(joint==toolIndex?"rightarm":"leftarm")<<" "<<v->x<<" "<<v->y<<" "<<v->z<<" "<<v->pitch<<" "<<v->yaw<<" "<<v->roll<<"\n";
+    }
+   }
    // Scaled animation tracks can shear the tool transform. Extract a
    // right-handed rotation for the rigid visual mesh only.
    for(size_t j=0;j<source.joints.size();++j){

@@ -135,7 +135,9 @@ inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned nex
  for(unsigned i=0;i<phases.size();++i){
   auto& phase=phases[i];if(phase.clip!=path)continue;
   auto speed=modifiedSpeed(baseSpeed(family,item),kit.weight);
-  auto rate=phase.basisAttackSpeed?speed/phase.basisAttackSpeed:phase.duration*speed;
+  auto basis=phase.basisAttackSpeed;
+  if(!basis&&!kit.air&&!sprint&&!kit.mounted)basis=std::round(100./phase.duration)/100.;
+  auto rate=basis?speed/basis:phase.duration*speed;
   rate=std::round(rate*1000.)/1000.;
   if(kit.air||sprint)rate=1.+(rate-1.)*.5;
   return Move{i,kit.air||sprint||kit.mounted?0u:unsigned((next+1)%combo->count),std::clamp(rate,.1,4.)};

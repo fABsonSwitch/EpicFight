@@ -51,3 +51,9 @@ For a combined test, start with EpicFight above one visual pack. Verify walking 
 Beta 9 showed stretched weapons, detached grips, missing hands and intermittent movement. Beta 11 reached My World, registered all three mining hooks and logged a suppressed block break. Repeat input was rejected on both the local and host paths. Playback requests alone cannot verify hand visibility, gait or contact between a weapon and its grip.
 
 The initial beta 11 test logged invalid unlocks for the wooden dagger and greatsword. The revised recipes use a single AlwaysUnlocked context object. The client also logged a sound version warning for 1.14.0 and unnamed Molang variables. The bundled sound file declares 1.26.60. Attribution of those warnings is unresolved.
+
+## Held weapons and movement
+
+In beta 13 the tachi completed two consecutive three-strike sequences. The earlier build restarted the opener. Hands were visible, but blades had open edges and first-person placement was incorrect. The tester also saw movement reverse after a forward step.
+
+Beta 14 adds separate host and local travel measurements. Compare planned distance, forward displacement and lateral drift on level ground. Include an attack without movement keys and a second sequence while holding forward. A swing log by itself does not establish player movement or visible contact.

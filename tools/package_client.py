@@ -8,7 +8,7 @@ import sys
 import tempfile
 import zipfile
 from prepare_local import prepare
-from weapon_pack import add_weapons, grip_animations
+from weapon_pack import BINDING, HANDLES, OWNER, TIERS, add_weapons, grip_animations
 
 ROOT = Path(__file__).resolve().parents[1]
 MOD = "EpicFightLeviLamina"
@@ -26,6 +26,7 @@ def animation_assets(folder, jar):
     samples = subprocess.check_output(
         [exe, folder/"armatures.efrg", folder/"animations.efac"], text=True)
     animations = {}
+    views = {}
     aliases = {"combat/sword_auto1":"sword_1", "combat/sword_auto2":"sword_2",
                "combat/sword_auto3":"sword_3", "combat/sword_dash":"sword_4",
                "living/walk":"walk", "living/run":"run"}
@@ -43,6 +44,22 @@ def animation_assets(folder, jar):
             if path.startswith("combat/") and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
                 data["anim_time_update"] = "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"
             animations[key] = data
+            continue
+        if row.startswith("view "):
+            _, frame, side, *pose = row.split()
+            x, y, z, pitch, yaw, roll = map(float, pose)
+            name = key.replace("animation.epicfight.", "animation.epicfight.view.")
+            track = views.setdefault(name, {
+                "animation_length": duration, "loop": False,
+                "blend_weight": "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)",
+                "anim_time_update": data["anim_time_update"],
+                "bones": {}})
+            stamp = str(round(int(frame)*duration/steps, 6))
+            arm = track["bones"].setdefault(side, {"position": {}, "rotation": {}})
+            # Adapt eye-space blocks to an additive offset on the arm.
+            # Its child item receives the same transform exactly once.
+            arm["position"][stamp] = [round(v, 4) for v in (-8*x, 8*y, 6*z)]
+            arm["rotation"][stamp] = [round(v, 4) for v in (.35*pitch, .3*yaw, .4*roll)]
             continue
         frame, bone, *angles = row.split()
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
@@ -77,24 +94,38 @@ def animation_assets(folder, jar):
             for joint in ("rightarm","rightitem","leftarm","leftitem"):
                 mixed["bones"][joint] = upper["bones"][joint]
             animations["animation.epicfight.layer."+stance+"."+event] = mixed
+    if len(views) != 65:
+        raise ValueError(f"Expected 65 first person motions, got {len(views)}")
+    for clip in animations.values():
+        clip["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
+    animations.update(views)
     animations.update(grip_animations(jar))
     # Keep a separate arm layer active throughout weapon use.
     # The extra layer adds an eye-space offset only in first person.
-    fp = "v.is_first_person"
+    fp = "(v.is_first_person ?? 0)"
     animations["animation.epicfight.arms"] = {"loop": True, "animation_length": 1, "bones": {
-        "rightarm": {"position": ["v.epicfight_hide_arms = 0.0; return 12.5 * v.is_first_person;",
-                                  "-7.5 * "+fp, "5.25 * "+fp],
-                     "rotation": ["77.5 * "+fp, "7.5 * "+fp, "160 * "+fp]},
+        "rightarm": {"position": ["v.epicfight_body = 0.0; v.epicfight_hide_arms = 0.0; return -1.0 * "+fp+";", "1.75 * "+fp, 0]},
         "leftarm": {"position": ["-16.25 * "+fp, "-10.75 * "+fp, "9 * "+fp],
                     "rotation": ["40 * "+fp, "-20 * "+fp, "-155 * "+fp]}}}
+    # Both fists use the same guard height. The left and right tool
+    # tracks drive punches independently of the standing guard.
+    animations["animation.epicfight.gauntlet"] = {"loop": True, "animation_length": 1, "bones": {
+        "rightarm": {"position": ["v.epicfight_body = 0.0; v.epicfight_hide_arms = 0.0; return -1.0 * "+fp+";",
+                                  "2.25 * "+fp, 0]},
+        "leftarm": {"position": ["-12.5 * "+fp, "-7.75 * "+fp, "12 * "+fp],
+                    "rotation": ["95 * "+fp, "45 * "+fp, "-115 * "+fp]}}}
+    # Keep the normal eye point and cancel the stock first-person
+    # pitch on the torso when looking down. Leave the head hidden.
+    animations["animation.epicfight.unarmed_body"] = {"loop": True, "animation_length": 1, "bones": {
+        "body": {"rotation": ["v.epicfight_body = 1.0; v.epicfight_hide_arms = 1.0; return (v.is_first_person ?? 0) ? -q.target_x_rotation : 0.0;", 0, 0]}}}
     animations["animation.epicfight.arms_off"] = {"animation_length": .05,
-        "bones": {"rightarm": {"position": ["v.epicfight_hide_arms = 1.0; return 0.0;", 0, 0]}}}
+        "bones": {"rightarm": {"position": ["v.epicfight_body = 0.0; v.epicfight_hide_arms = 1.0; return 0.0;", 0, 0]}}}
     animations["animation.epicfight.release"] = {"animation_length": .05,
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 11], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 11],
+                "uuid": UUID, "version": [0, 1, 14], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 14],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -132,7 +163,30 @@ def check_player_scope(archive):
             continue
         relative = path.split("/", 2)[-1]
         folder = relative.partition("/")[0]
-        if folder in {"entity", "entities", "animation_controllers", "models", "attachables"}:
+        if relative == "models/entity/epicfight.held.geo.json":
+            models = json.loads(archive.read(file))["minecraft:geometry"]
+            if {m["description"]["identifier"] for m in models} != {"geometry.epicfight."+k for k in HANDLES}:
+                raise ValueError("Unexpected held geometry")
+            if any(len(m["bones"]) != 1 or m["bones"][0].get("binding") != BINDING for m in models):
+                raise ValueError("Unbound weapon")
+            for m in models:
+                grip = m["bones"][0]
+                if grip.get("pivot") != [0, 24, 0] or not grip.get("cubes"):
+                    raise ValueError("Invalid weapon pivot")
+                for cube in grip["cubes"]:
+                    if set(cube["uv"]) != {"north", "south", "up", "down", "east", "west"} or min(cube["size"]) <= 0:
+                        raise ValueError("Open weapon geometry")
+            continue
+        if folder == "attachables":
+            desc = json.loads(archive.read(file))["minecraft:attachable"]["description"]
+            item = desc["identifier"]
+            swords = {"minecraft:"+tier+"_sword" for tier in (*TIERS, "copper")}
+            if (desc.get("item") != {item: OWNER} or
+                (not item.startswith("epicfight:") and item not in swords) or
+                desc["geometry"]["default"] not in {"geometry.epicfight."+k for k in HANDLES}):
+                raise ValueError("Unscoped attachable in " + file)
+            continue
+        if folder in {"entity", "entities", "animation_controllers", "models"}:
             raise ValueError("Unexpected entity override in " + file)
         if folder == "render_controllers":
             definitions = json.loads(archive.read(file))["render_controllers"]
@@ -174,7 +228,7 @@ def package(jar):
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
             check_player_scope(z)
-            if z.testzip() or len(z.namelist()) != 124 or len(set(z.namelist())) != 124 or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
+            if z.testzip() or len(z.namelist()) != 165 or len(set(z.namelist())) != 165 or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n")

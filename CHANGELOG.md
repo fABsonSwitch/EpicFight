@@ -1,5 +1,21 @@
 # Changes
 
+## 0.1.0-beta.14 · Weapon geometry and movement
+
+- Close the blade edges and map the weapon textures around each edge. Use separate first-person angles for blades, spears and the glove.
+- Sample both hands for first-person swings. Use a raised guard for the glove.
+- Apply the remaining forward step on the local player and integrated host. Suppress directional input while a grounded strike locks movement.
+- Follow the left hand, shoulder, torso or paired weapons where the source attack requires them. Allow a second contact on the fourth dual-dagger attack.
+- Check 90 weapon and attack combinations against the original biped. Test closed geometry and hand pivots during packaging.
+
+## 0.1.0-beta.13 · Attack timing and held weapons
+
+- Start the 16-tick combo timer at the end of recovery. Discard clicks made too early to start another attack.
+- Use the animation's ground travel while a melee attack locks walking. Return movement control at recovery.
+- Correct the double rotation on clips with separate movement tracks, including the tachi chain.
+- Play separate arm and full-body clips. Use the Java tool joint for 65 first-person motions.
+- Attach 33 weapons and seven vanilla swords to the player's equipped hand. Set grip size from the item display data and use the glove's six original faces.
+
 ## 0.1.0-beta.11 · Grips and movement
 
 - Preserve the held item pivot and scale each weapon uniformly in third person. Leave first-person item scale alone.

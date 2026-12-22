@@ -50,7 +50,7 @@ inline std::vector<Rig> load(std::filesystem::path const& path){
 }
 struct BoundClip{
  std::vector<std::vector<pose::Key>> tracks;std::vector<pose::Key> coord;
- bool dashRoot{};
+ bool dashRoot{},separateTravel{};
 };
 // Resolve against the selected source rig once. Never substitute a wrong
 // joint or armature. Absent tracks use the source's empty JointTransform.
@@ -63,8 +63,14 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
   auto j=std::find_if(rig.joints.begin(),rig.joints.end(),[&](auto const& v){return v.name==track.name;});
   if(j==rig.joints.end())return {};
   auto i=static_cast<std::size_t>(j-rig.joints.begin());
-  auto t=source::decodeTrack(track,j->resolver);if(!t||!out.tracks[i].empty())return {};out.tracks[i]=std::move(*t);
+  // JsonAssetLoader consumes the Z-up correction on Coord when it
+  // precedes Root. The following root keys are already Y-up.
+  auto resolver=j->resolver;
+  if(!out.coord.empty())resolver.root=false;
+  auto t=source::decodeTrack(track,resolver);if(!t||!out.tracks[i].empty())return {};out.tracks[i]=std::move(*t);
  }
+ out.separateTravel=out.coord.empty() && clip.name.starts_with("biped/combat/") &&
+  (clip.name.find("_auto")!=std::string::npos||clip.name.ends_with("_dash"));
  return out;
 }
 // Basic source pose: parent * local bind * animation transform. Output
@@ -86,6 +92,22 @@ inline std::optional<double> dashDistance(Rig const& rig,BoundClip const& clip,f
  if(!std::isfinite(travel)||travel<-.001||travel>1.5)return {};
  return std::max(0.,travel);
 }
+// Delta along the attack facing. With a Coord channel the model root
+// stays on the mesh. Older attacks store travel on the root itself.
+inline std::optional<double> attackTravel(Rig const& rig,BoundClip const& clip,float seconds){
+ if(clip.dashRoot)return dashDistance(rig,clip,seconds);
+ if(rig.joints.empty()||clip.tracks.empty()||!std::isfinite(seconds))return {};
+ if(clip.coord.empty()&&!clip.separateTravel)return 0.;
+ auto& keys=clip.coord.empty()?clip.tracks.front():clip.coord;
+ if(keys.empty())return 0.;
+ auto first=source::sample(keys,0),current=source::sample(keys,seconds);
+ if(!first||!current)return {};
+ auto v=first->translation-current->translation;
+ auto& root=rig.joints.front().bind.m;
+ double distance=root[8]*v.x+root[9]*v.y+root[10]*v.z;
+ if(!std::isfinite(distance)||std::abs(distance)>8.)return {};
+ return distance;
+}
 struct Sample{std::array<pose::Matrix,maxJoints> model,skin;};
 inline bool evaluate(Rig const& rig,BoundClip const& clip,float seconds,Sample& out){
  auto n=rig.joints.size();if(!n||n>maxJoints||clip.tracks.size()!=n||!std::isfinite(seconds))return false;
@@ -95,7 +117,7 @@ inline bool evaluate(Rig const& rig,BoundClip const& clip,float seconds,Sample& 
   if(!clip.tracks[i].empty()){
    auto t=source::sample(clip.tracks[i],seconds);if(!t)return false;
    auto m=source::sourceMatrix(*t);if(!m)return false;local=pose::multiply(local,*m);
-   if(i==0&&clip.dashRoot){local.m[3]=j.bind.m[3];local.m[11]=j.bind.m[11];}
+   if(i==0&&(clip.dashRoot||clip.separateTravel)){local.m[3]=j.bind.m[3];local.m[11]=j.bind.m[11];}
   }
   out.model[i]=j.parent<0?local:pose::multiply(out.model[static_cast<std::size_t>(j.parent)],local);
   out.skin[j.sourceId]=pose::multiply(out.model[i],j.inverseGlobalBind);

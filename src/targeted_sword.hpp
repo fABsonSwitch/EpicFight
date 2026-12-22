@@ -37,13 +37,15 @@ class State{
  unsigned next_{},clip_{},age_{};
  double speed_{1.};
  unsigned timeout()const{
-  return std::max(preview::comboTimeoutTicks,unsigned(std::ceil(arsenal::phases[clip_].recovery*20/speed_))+4);
+  // PlayerPatch only counts ticks in which a basic attack is legal.
+  // BasicAttack expires the combo after 16 such ticks.
+  return unsigned(std::ceil(arsenal::phases[clip_].recovery*20/speed_-1e-8))+preview::comboTimeoutTicks;
  }
  // ControlEngine.reserveKey retains one attack for up to eight ticks.
  // Keep only the latest intent. Never retain an actor pointer.
  struct Intent{std::uint64_t target;unsigned at;};
  std::optional<Intent> reserved_;
- bool tracking_{},pending_{},issued_{};
+ bool tracking_{},pending_{},issued_{},second_{};
  std::uint64_t serial_{};
  void invalidate(){reserved_.reset();if(++serial_==0)++serial_;issued_=false;}
 public:
@@ -92,7 +94,7 @@ public:
   if(!move)return false;
   req_=std::move(req);
   clip_=move->clip;next_=move->next;speed_=move->speed;
-  invalidate();age_=0;tracking_=pending_=true;return true;
+  invalidate();age_=0;tracking_=pending_=true;second_=false;return true;
  }
  // Call once per server player tick. Consume each interval even when the
  // adapter fails; never catch up or reuse a rejected contact.
@@ -104,9 +106,13 @@ public:
   if(age_>timeout()){clear();return {};}
   auto from=static_cast<double>(age_++)*speed_/20.,to=static_cast<double>(age_)*speed_/20.;
   if(!pending_)return {};
-  auto const& phase=arsenal::phases[clip_];
+  auto phase=arsenal::phases[clip_];
+  if(phase.clip=="biped/combat/dagger_dual_auto4"&&from>=.2-1e-8&&!second_){
+   second_=true;invalidate();
+  }
+  if(second_){phase.preDelay=.2;phase.contact=.3;}
   auto lo=std::max(from,phase.preDelay),hi=std::min(to,phase.contact);
-  if(to>=phase.contact-1e-8)pending_=false;
+  if(to>=phase.contact-1e-8&&(phase.clip!="biped/combat/dagger_dual_auto4"||second_))pending_=false;
   if(hi-lo<=1e-8)return {};
   auto a=worldsword::interpolate(old,now,(lo-from)/(to-from));
   auto b=worldsword::interpolate(old,now,(hi-from)/(to-from));
@@ -119,7 +125,10 @@ public:
  // even though pending_ has become false at its end.
  bool consume(Contact const& c){
   if(!tracking_||!issued_||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
-  pending_=false;issued_=false;return true;
+  if(arsenal::phases[clip_].clip=="biped/combat/dagger_dual_auto4"&&!second_){
+   second_=true;invalidate();
+  }else{pending_=false;issued_=false;}
+  return true;
  }
 };
 inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,rig::Sample& scratch,sweep::Samples& boxes){
@@ -128,7 +137,9 @@ inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip
   auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.));
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
- return sweep::collect(r,clip,tool,arsenal::phases[c.clip],c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA?2:0,world,scratch,boxes,c.family);
+ auto phase=arsenal::phases[c.clip];
+ if(phase.clip=="biped/combat/dagger_dual_auto4"&&c.from>=.2-1e-8){phase.preDelay=.2;phase.contact=.3;}
+ return sweep::collect(r,clip,tool,phase,c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA?2:0,world,scratch,boxes,c.family);
 }
 inline bool overlaps(sweep::Samples const& boxes,collision::Box target){
  if(!collision::finite(target.center)||!collision::validHalf(target.half))return false;
@@ -148,6 +159,12 @@ inline double dashScale(worldsword::ActorPose actor,collision::Box target,double
  auto facing=std::clamp((delta.z*std::cos(yaw)-delta.x*std::sin(yaw))/range,0.,1.);
  auto clearance=std::max(0.,range-.7*(actorWidth+2*target.half.x));
  return std::min(1.,std::lerp(1.,clearance/travel,facing));
+}
+// Only supply the part of this step that normal player movement has
+// not already delivered. Never drag an actor back to an earlier position.
+inline double forwardStep(double planned,double previous,double actual,bool finalTick){
+ if(finalTick||!std::isfinite(planned)||!std::isfinite(previous)||!std::isfinite(actual))return 0.;
+ return std::clamp(planned-std::max(previous,actual),0.,.65);
 }
 struct Nearest {
  std::uint64_t id{};
