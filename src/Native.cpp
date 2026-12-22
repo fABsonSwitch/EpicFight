@@ -99,7 +99,7 @@
 namespace epic_native {
 static std::atomic<bool> hostCombat{true},autoPerspective{};
 static std::atomic<bool> battle{true}, poses{true}, gait{true}, arms{true}, everyday{true};
-static std::atomic<std::int64_t> blendMs{160},digUntil{};
+static std::atomic<std::int64_t> digUntil{};
 
 static std::atomic<bool> enabled{false};
 static std::atomic<unsigned> generation{0};
@@ -112,6 +112,11 @@ static std::atomic<bool> geometryObserved{false};
 // Local calibration only. Compare dispatch with the rendered right arm
 // during one opener, without forcing screenshots or logging actor data.
 static std::atomic<bool> traceArm{};
+struct LinkTime {
+ std::atomic<std::uint64_t> actor{};
+ std::atomic<float> seconds{.15f};
+};
+static LinkTime bodyLink,viewLink;
 static std::atomic<std::int64_t> traceStart{};
 static std::atomic<std::uint64_t> traceActor{};
 static thread_local unsigned geometryDepth=0;
@@ -144,7 +149,7 @@ static bool wasAiming=false;
 static bool strikeLayer=false;
 static unsigned armLayer=0;
 static epic::guard::State guardState;
-static std::atomic<bool> guardHeld{},guardAvailable{};
+static std::atomic<bool> guardHeld{},guardAvailable{},walkRequested{};
 static bool guardView=false;
 static std::int64_t nowMillis();
 static std::string_view activeGrip;
@@ -372,7 +377,7 @@ static std::atomic<bool> inputActive{},keyEvents{},mouseEvents{};
 static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> mouseTravel{};
 static void suspendInput(){
- inputActive=false;mouseTravel=0;shareAttack=false;
+ inputActive=false;mouseTravel=0;shareAttack=false;walkRequested=false;
  for(auto& b:bindings)b.button.clear();
 }
 static void dispatchButton(int code,bool down){
@@ -604,7 +609,7 @@ static void registerTargetSettings(ModMenuApi const* api){
 static void changeSetting(void* option,int value){
  std::lock_guard lock(previewMutex);
  if(option)static_cast<std::atomic<bool>*>(option)->store(value!=0);
- else {hostCombat=true;autoPerspective=false;battle=true;poses=true;gait=true;arms=true;everyday=true;blendMs=160;resetTargetSettings();}
+ else {hostCombat=true;autoPerspective=false;battle=true;poses=true;gait=true;arms=true;everyday=true;resetTargetSettings();}
  if(option==&hostCombat)battle=value!=0;
  guardState.stance={};guardState.reaction=0;
  attackHint={};skillRequest={};shareAttack=false;
@@ -616,7 +621,7 @@ static void saveSettings(void*){
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"8 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()<<' '<<blendMs.load()
+  std::ofstream out(temp);out<<"9 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
    <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
   for(auto& b:bindings)out<<' '<<b.key.load();
   out<<' '<<healthMode.load()<<' '<<autoPerspective.load();
@@ -627,15 +632,15 @@ static void saveSettings(void*){
 }
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
- int version,blend=160;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=8&&(version==1||(in>>move>>hands))&&
-    (version<3||(in>>normal>>blend))){
+ int version;bool mode,visuals,move=true,hands=true,normal=true;
+ if(in>>version>>mode>>visuals&&version>=1&&version<=9&&(version==1||(in>>move>>hands))&&
+    aim::readEveryday(in,version,normal)){
   resetTargetSettings();if(version>=4)loadTargetSettings(in,version);
   int barMode;
   if(version>=5&&in>>barMode&&barMode>=0&&barMode<=3)healthMode=barMode;
   bool autoView=false;
   if(version>=6&&in>>autoView)autoPerspective=autoView;
-  hostCombat=mode;battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;blendMs=std::clamp(blend,0,300);
+  hostCombat=mode;battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;
  }
  else if(in.is_open()){hostCombat=false;battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
  auto api=menuApi();
@@ -648,9 +653,6 @@ static void setupSettings(){
  api->addBool(modId,"motion","Weapon movement","Play stances, walking, running, jumping and falling with supported weapons.",read,changeSetting,&gait);
  api->addBool(modId,"arms","First-person arms","Show arms with melee weapons and the body when both hands are empty.",read,changeSetting,&arms);
  api->addBool(modId,"everyday","Everyday movement","Enable bare-handed combat, ordinary movement, swimming, climbing and item use.",read,changeSetting,&everyday);
- if(api->addInt)api->addInt(modId,"blend","Transition time (ms)","Blend between movement poses. Zero switches instantly. Attack timing stays unchanged.",0,300,
-  [](void*)->int64_t{return blendMs.load();},
-  [](void*,int64_t v){blendMs=std::clamp<int64_t>(v,0,300);},nullptr);
  api->addButton(modId,"defaults","Reset to defaults","Enable all settings.",[](void*){changeSetting(nullptr,1);},nullptr);
  registerTargetSettings(api);
  api->setOnSave(modId,saveSettings,nullptr);
@@ -906,14 +908,18 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   return;
  }
  guardHeld=guardAvailable&&bindings[4].down();
+ int forward=0,left=0;
+ bool analog=false;
+ if(auto input=player.getEntityContext().tryGetComponent<::MoveInputComponent>()){
+  using F=::MoveInputState::Flag;
+  auto down=[&](F f){return input->mRawInputState->mFlagValues->test(unsigned(f));};
+  forward=int(down(F::Up)||down(F::UpLeft)||down(F::UpRight))-int(down(F::Down)||down(F::DownLeft)||down(F::DownRight));
+  left=int(down(F::Left)||down(F::UpLeft)||down(F::DownLeft))-int(down(F::Right)||down(F::UpRight)||down(F::DownRight));
+  auto v=*input->mRawInputState->mAnalogMoveVector;
+  analog=v.x*v.x+v.y*v.y>.01f;
+ }
+ walkRequested=forward||left||analog;
  if(bindings[8].press()&&guardAvailable&&!guardHeld&&rollAllowed(player)&&player.isOnGround()){
-  int forward=0,left=0;
-  if(auto input=player.getEntityContext().tryGetComponent<::MoveInputComponent>()){
-   using F=::MoveInputState::Flag;
-   auto down=[&](F f){return input->mRawInputState->mFlagValues->test(unsigned(f));};
-   forward=int(down(F::Up)||down(F::UpLeft)||down(F::UpRight))-int(down(F::Down)||down(F::DownLeft)||down(F::DownRight));
-   left=int(down(F::Left)||down(F::UpLeft)||down(F::DownLeft))-int(down(F::Right)||down(F::UpRight)||down(F::DownRight));
-  }
   std::lock_guard lock(previewMutex);
   if(!dodge.active()&&owner==localIdentity)dodge.request={owner,epic::dodge::direction(forward,left),nowMillis(),gen};
  }
@@ -1519,11 +1525,16 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
  *payload.mController=path.starts_with("grip.")?"controller.animation.epicfight.grip":(path=="arms"||path=="gauntlet"||path=="arms_off"||path=="unarmed_body"||path=="unarmed_guard")?"controller.animation.epicfight.arms":"controller.animation.epicfight.sword";
  if(view)*payload.mController="controller.animation.epicfight.view";
  payload.mStopExpressionVersion=::MolangVersion::Latest;
- auto blend=strike?epic::movement::attackTransition(blendMs.load(),phase->blend,rate):
-                   epic::movement::transitionSeconds(blendMs.load());
- payload.mBlendOutTime=blend;
+ auto blend=strike?epic::movement::attackTransition(phase->blend,rate):epic::movement::transitionSeconds(path);
+ bool timed=view||*payload.mController=="controller.animation.epicfight.sword";
+ if(timed){
+  auto& link=view?viewLink:bodyLink;
+  link.seconds=blend;
+  link.actor=player.getRuntimeID().rawID;
+ }
+ payload.mBlendOutTime=timed?epic::movement::curveDuration:blend;
  player.sendNetworkPacket(*packet);
- logger().info("EPIC_PLAYBACK {} blendMs={}",*payload.mAnimation,std::lround(blend*1000.f));
+ logger().info("EPIC_PLAYBACK {} linkMs={}",*payload.mAnimation,std::lround(blend*1000.f));
 
 }
 static std::string_view gripFor(gear::Family f){
@@ -1861,11 +1872,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      if(!starting)viewTransition="release";
      guardView=false;
     }
-    locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,isSprinting(),false,attacking||wasRecovering);
-    // The last movement sample of recovery still belongs to the strike.
-    // After that, locomotion can interrupt the tail on the first real step.
-    bool finishing=slot&&movementEnabled&&activeMotion.empty()&&
-                   slot->state.showFollowThrough(locomotion.moving(),guarding);
+    // The last displacement from the attack can arrive a tick after
+    // recovery. Only deliberate movement should cancel the remaining pose.
+    bool tail=slot&&movementEnabled&&activeMotion.empty()&&slot->state.showFollowThrough(false,guarding);
+    locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,isSprinting(),false,
+                    attacking||wasRecovering,tail,walkRequested.load());
+    bool finishing=tail&&!locomotion.moving();
     // Release both controllers explicitly. Never leave a held frame
     // visible on unequip, disabled poses or an interrupted airborne cut.
     if(starting)strikeLayer=true;
@@ -2373,7 +2385,24 @@ static void applyCombatPose(::Actor* actor,BoneMap& dest,std::vector<::BoneOrien
 LL_TYPE_INSTANCE_HOOK(ControllerPose,ll::memory::HookPriority::Normal,ActorAnimationControllerPlayer,&ActorAnimationControllerPlayer::$applyToPose,void,
  ::ApplyAnimationContext const& context,::RenderParams& params,BoneMap& dest,float weight){
  struct Depth{unsigned& d;explicit Depth(unsigned& v):d(v){++d;}~Depth(){--d;}} guard(controllerDepth);
- origin(context,params,dest,weight);
+ // Only the two EpicFight tracks on the local player participate.
+ // Sample the engine's curve with the incoming link duration. Restore
+ // its elapsed time before any other controller or render pass runs.
+ auto* owner=params.mActor;
+ auto const& name=mFriendlyName->getString();
+ auto* link=name=="controller.animation.epicfight.sword"?&bodyLink:
+            name=="controller.animation.epicfight.view"?&viewLink:nullptr;
+ if(link&&int(mBlendTransitionStateIndex)>=0&&enabled&&owner&&owner->hasRuntimeID()&&
+    link->actor.load()==static_cast<std::uint64_t>(owner->getRuntimeID().rawID)){
+  auto& clock=mBlendTransitionTime;
+  // applyToPose also advances the clock. Preserve that delta once per
+  // evaluation, including a zero delta on a repeated render pass.
+  float elapsed=clock;
+  float sample=epic::movement::curveTime(elapsed,link->seconds.load());
+  clock=sample;
+  origin(context,params,dest,weight);
+  clock=epic::movement::elapsedAfterSample(elapsed,sample,clock);
+ }else origin(context,params,dest,weight);
  if(controllerDepth!=1||!enabled.load(std::memory_order_acquire))return;
  try{
   auto* actor=params.mActor;
@@ -2401,7 +2430,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
   if(auto start=traceStart.load();start&&traceActor==id.actor){
    auto time=nowMillis()-start;
    static thread_local std::int64_t last{};
-   if(time>800)traceStart=0;
+   if(time>925)traceStart=0;
    else if(time>=0&&nowMillis()-last>=24){
     for(auto const& bone:bones){
      auto name=(*bone.mName).getString();
@@ -2550,7 +2579,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.49 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.50 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

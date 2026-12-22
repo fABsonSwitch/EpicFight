@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.49**
+**Combat test · 0.1.0-beta.50**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -46,7 +46,7 @@ Hold **right mouse** to guard against a melee attack from the front. Try a sword
 
 Armor affects recovery. The [weapon reference](docs/weapons-reference.md) lists attack speeds, armor weights and differences from Java.
 
-Open **F8 → EpicFight** to change the following settings. Reset restores the combat switches, controls, 20-block focus range and 160 ms transition.
+Open **F8 → EpicFight** to change the following settings. Reset restores the combat switches, controls and 20-block focus range. The mod chooses transition times automatically from the Java animations.
 
 In a local world, use **middle mouse** to lock or release. Switch with **Left Arrow** and **Right Arrow**, or flick sideways with snapping enabled. Hold **Mouse 5** to look around and aim at a different mob. The overhead marker shows focus. The second marker on the mob indicates a lock. This is an experimental alternative to the Java outline.
 
@@ -72,7 +72,6 @@ Under **Controls**, choose keys for lock, left, right, free shift, guard, dodge,
 | Attack animations | Plays weapon clips on the local player. |
 | Weapon movement | Uses weapon stances, walking, running, jumping and falling. Turn this off to keep another pack's movement. |
 | Everyday movement | Enables empty-hand combat and the Java idle, walk, run, jump, fall, water, flight, climbing and item-use poses with empty hands or ordinary items. |
-| Transition time (ms) | Sets the movement blend and limits the time to blend into a strike. Choose 0 to 300 ms. Attack speed and the Java clip determine the shorter transitions. |
 | First-person arms | Enables the separate arm animation during melee attacks and a test body view with empty hands. |
 
 ## Troubleshooting

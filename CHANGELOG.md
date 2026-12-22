@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.50 · Automatic transitions
+
+- Removed Transition time from ModMenuBE. Movement and attacks use timings from the Java animation registry. Ordinary movement uses 150 ms. Weapon links account for attack speed.
+- An attack's forward step no longer counts as a request to walk. A stationary strike keeps its follow-through. Deliberate movement can still interrupt it once recovery ends.
+- Older settings files still load. The retired value is ignored, and saving the settings preserves targeting, perspective and key bindings.
+
 ## 0.1.0-beta.49 · Sweeping Edge
 
 - Hold attack with a single vanilla sword to sweep through up to three enemies. The skill uses 24 charge in Survival and is available immediately in Creative.

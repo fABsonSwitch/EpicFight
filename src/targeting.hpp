@@ -10,6 +10,13 @@
 
 namespace epic::targeting {
 using Id = std::uint64_t;
+// Config versions 3–8 placed the retired fade value immediately
+// before the targeting options. Consume it only for those versions.
+inline bool readEveryday(std::istream& in,int version,bool& everyday){
+ if(version<3)return true;
+ int retired;
+ return (in>>everyday)&&(version>=9||(in>>retired));
+}
 struct Aim {
  double pitch{}, yaw{};
 };

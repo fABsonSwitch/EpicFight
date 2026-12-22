@@ -66,7 +66,7 @@ In beta 15 the largest difference between paired end-of-strike readings was 0.61
 
 ## Movement checks
 
-Beta 17 packages 47 stance combinations and two digging poses. The tachi walk and sprint loops last 0.7833 and 0.5333 seconds. Their left leg pitch spans 54.8° and 93.6° respectively in the resource file. To check playback, walk and sprint on flat ground, jump, land and continue forward without releasing the movement key. Compare the same sequence with Transition time set to 0 and 160 ms. The log records the requested blend duration. Visible motion still needs an in-game check.
+Beta 17 packages 47 stance combinations and two digging poses. The tachi walk and sprint loops last 0.7833 and 0.5333 seconds. Their left leg pitch spans 54.8° and 93.6° respectively in the resource file. To check playback, walk and sprint on flat ground, jump, land and continue forward without releasing the movement key. Beta 17 exposed a Transition time slider. Beta 50 retires it and ignores previously saved values. Visible motion still needs an in-game check.
 
 ## Player profiles
 
@@ -153,3 +153,7 @@ In beta 49 a separate skill key activated Sweeping Edge with an iron sword. Thre
 ## Dagger timing
 
 The beta 49 calibration sampled the right upper arm every 25 ms during an iron dagger opener. A 50 ms attack setting took effect on exit. The 300 ms idle setting was still contributing to the pose 277 ms into the attack, and the final pose was stable at 302 ms. The arm returned to idle between 752 and 777 ms. This indicates Bedrock applies the packet fade to the outgoing state.
+
+Beta 50 uses the incoming clip on the local body and first-person tracks. In a netherite dagger test, the first-person controller completed the first blend at 50 ms of controller time, 66 ms after dispatch. During the second swing, right upper arm pitch moved from −134.6° at 87 ms to −35.5° at 188 ms and +18.8° at 237 ms.
+
+In a stationary two-hit check, late attack displacement originally started a walk after 300 ms. After filtering for movement input, the two strikes started 350 ms apart. The second step finished at 300 ms and the return to idle began at 699 ms, with a 150 ms transition and no intervening walk. The old settings file still contained 300 ms. This checks local timing for this chain. Other weapons, movement input during recovery and observer playback still need comparison.

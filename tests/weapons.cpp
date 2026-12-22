@@ -135,13 +135,41 @@ int main(){
  assert(std::abs(attackTime(2,1.25,.08,false)-.045)<1.e-8);
  assert(std::abs(attackTime(12,2.,.15,true)-1.05)<1.e-8);
  assert(std::abs(attackTime(13,2.,.15,true)-1.10)<1.e-8);
- static_assert(transitionSeconds(0)==0.f&&transitionSeconds(-1)==0.f);
- static_assert(transitionSeconds(160)==.16f&&transitionSeconds(400)==.30f);
- assert(attackTransition(300,.25,1.05)==.25f);
- assert(attackTransition(300,.1,1.)==.1f);
- assert(attackTransition(160,.05,1.)==.05f);
- assert(attackTransition(20,.1,1.)==.02f);
- assert(attackTransition(0,.1,1.)==0.f);
+ static_assert(transitionSeconds("biped/living/idle")==.15f);
+ static_assert(transitionSeconds("biped/living/walk")==.15f);
+ static_assert(transitionSeconds("biped/living/run")==.15f);
+ static_assert(transitionSeconds("biped/combat/bow_shot_up")==.05f);
+ static_assert(transitionSeconds("biped/combat/crossbow_shot_mid")==.15f);
+ static_assert(transitionSeconds("biped/combat/javelin_throw_down")==.08f);
+ static_assert(transitionSeconds("biped/skill/guard_longsword_hit_active1")==.05f);
+ static_assert(transitionSeconds("biped/living/jump")==.083f);
+ static_assert(transitionSeconds("biped/skill/roll_forward")==.1f);
+ static_assert(transitionSeconds("biped/skill/guard_greatsword_hit")==.05f);
+ static_assert(transitionSeconds("biped/skill/guard_greatsword")==.25f);
+ static_assert(transitionSeconds("biped/living/eat_mainhand")==.35f);
+ assert(attackTransition(.25,1.05)==.25f);
+ assert(attackTransition(.1,1.)==.1f);
+ assert(attackTransition(.05,1.)==.05f);
+ assert(attackTransition(.1,.8)==.15f);
+ using epic::movement::curveTime;
+ using epic::movement::elapsedAfterSample;
+ // Two render passes at the same instant must preserve one frame of
+ // progress. At the end, keep the reset performed by the controller.
+ float elapsed=0.f;
+ for(int i=0;i<6;++i){
+  auto sample=curveTime(elapsed,.05f);
+  elapsed=elapsedAfterSample(elapsed,sample,sample+1.f/120.f);
+  sample=curveTime(elapsed,.05f);
+  elapsed=elapsedAfterSample(elapsed,sample,sample);
+ }
+ assert(std::abs(elapsed-.05f)<1.e-6f);
+ assert(elapsedAfterSample(elapsed,.4f,0.f)==0.f);
+ for(float duration:{.05f,.083f,.1f,.15f,.25f,.35f}){
+  assert(curveTime(0,duration)==0.f);
+  assert(curveTime(duration/2,duration)==epic::movement::curveDuration/2);
+  assert(curveTime(duration,duration)==epic::movement::curveDuration);
+  assert(curveTime(duration+.05f,duration)==epic::movement::curveDuration);
+ }
  assert(living(Family::TACHI,Style::TWO_HAND,"RUN","run")=="layer.tachi.run");
  assert(living(Family::TACHI,Style::TWO_HAND,"SWIM","swim")=="layer.tachi.swim");
  assert(living(Family::CROSSBOW,Style::ONE_HAND,"WALK","walk")=="layer.crossbow.walk");
@@ -209,6 +237,17 @@ int main(){
  auto move=[&](double x,bool sprint=false,bool attack=false,bool eligible=true){
   return locomotion.tick(id,x,0,eligible,sprint,attack);
  };
+ // Delayed root displacement must not start a walk on an idle combo.
+ // Holding forward still resumes movement on the first unlocked step.
+ {
+  epic::movement::Locomotion chain;
+  chain.tick(id,0,0,true,false,false,true);
+  chain.tick(id,0,.59,true,false,false,true,true);
+  chain.tick(id,0,1.28,true,false,false,false,true,false);
+  assert(!chain.moving());
+  assert(chain.tick(id,0,1.4,true,false,false,false,true,true)==Move::walk);
+  assert(chain.tick(id,0,1.6,true,true,false,false,true,true)==Move::run);
+ }
  assert(move(0)==Move::idle);
  assert(move(.2)==Move::walk);assert(move(.4)==Move::idle);
  assert(move(.7,true)==Move::run);

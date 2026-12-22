@@ -141,6 +141,20 @@ int main(){
  assert(v7>>mode&&mode==3);
  std::istringstream v8("4 37 39 6 2 0 5 0 164 1 3 0");
  assert(readKeys(v8,8,innate,known)&&innate[9]==1);
+ for(int version:{5,8,9}){
+  std::istringstream cfg(version<9?"1 300 1 0 1 1 20 4 37 39 6 2 0 5 0 164 1 3 0":
+                                  "1 1 0 1 1 20 4 37 39 6 2 0 5 0 164 1 3 0");
+  bool daily=false,on=false,icon=true,guide=false,snapEnabled=false;
+  int range=0;
+  assert(readEveryday(cfg,version,daily)&&daily);
+  assert(cfg>>on>>icon>>guide>>snapEnabled>>range);
+  assert(on&&!icon&&guide&&snapEnabled&&range==20);
+  assert(readKeys(cfg,version,innate,known)&&innate[0]==4&&innate[5]==0);
+  if(version>=8)assert(innate[9]==1&&cfg>>mode&&mode==3);
+ }
+ std::istringstream truncated("1");
+ bool daily=false;
+ assert(!readEveryday(truncated,8,daily));
  Button button;
  assert(!button.down()&&!button.press());
  button.update(true);
