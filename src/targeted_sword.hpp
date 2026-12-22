@@ -2,6 +2,25 @@
 #include "world_sword.hpp"
 #include "preview.hpp"
 namespace epic::targetedsword {
+// A native replay bypass belongs to exactly one attacker/target pair
+// and one synchronous EntityAttack invocation. Other reentrant requests
+// must not inherit the bypass. The addresses are only compared, never
+// dereferenced or stored beyond the native call's stack scope.
+enum class ReplayDecision{unrelated,allow,duplicate};
+class ReplayGate{
+ void const* attacker_;
+ void const* target_;
+ bool used_{};
+public:
+ ReplayGate(void const* attacker,void const* target):attacker_(attacker),target_(target){}
+ ReplayGate(ReplayGate const&)=delete;
+ ReplayGate& operator=(ReplayGate const&)=delete;
+ ReplayDecision claim(void const* attacker,void const* target){
+  if(!attacker_||!target_||attacker!=attacker_||target!=target_)return ReplayDecision::unrelated;
+  if(used_)return ReplayDecision::duplicate;
+  used_=true;return ReplayDecision::allow;
+ }
+};
 // Host-only testing milestone: the target is selected by an actual native
 // player attack request, not a client-supplied hitbox/damage report. Delay
 // that one request to contact time, replay at most once through native attack.
