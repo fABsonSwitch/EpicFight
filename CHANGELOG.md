@@ -1,5 +1,30 @@
 # Changes
 
+## 0.1.0-beta.28 · Camera orientation
+
+- Turn the local articulated model into the first-person camera frame. Apply the transform once to both arms and the equipped weapon before blending attack poses.
+
+## 0.1.0-beta.27 · First-person test
+
+- Resolve the equipped weapon before choosing the player animation and camera pass. First-person visibility remains under investigation in the articulated profile.
+
+## 0.1.0-beta.26 · Wrist attachment test
+
+- In the articulated profile, draw the first-person weapon on the same skeleton as the player's arms. Keep the external attachment for other views.
+- Reuse the held item dimensions and textures. Adjust texture coordinates for the player mesh.
+
+## 0.1.0-beta.25 · Articulated camera test
+
+- Let the articulated player use its wrist and elbow tracks in first person. Keep the separate arm animation for the stock profile.
+- Use a rear camera estimate when the render position is unavailable during a target search.
+
+## 0.1.0-beta.24 · Third-person lock
+
+- Frame the focused mob above the player in rear view. Track its eyes directly in first person.
+- Measure targeting range from both entities' feet.
+- Keep the current hotbar item when using middle mouse for targeting in Creative.
+- Move the greatsword across the opposite shoulder.
+
 ## 0.1.0-beta.23 · Focused mobs
 
 - Correct vertical tracking. When a target stood above the player, the previous camera control turned toward the floor.

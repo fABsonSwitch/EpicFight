@@ -18,6 +18,17 @@ inline Aim angles(double x, double y, double z) {
  return {-std::atan2(y, std::hypot(x,z))*deg, std::atan2(-x,z)*deg};
 }
 
+// EpicFightCameraAPI.postClientTick, default camera mode ON_AIMING.
+// The rear camera sees the target above the player's head. In first
+// person the crosshair follows the eyes directly.
+inline Aim frame(Aim eyes,bool rear,bool aiming) {
+ if(rear){
+  eyes.pitch=std::clamp(eyes.pitch,-30.,30.);
+  if(!aiming)eyes.pitch=30.+1.5*eyes.pitch;
+ }
+ return eyes;
+}
+
 inline Aim turn(Aim current, Aim goal) {
  auto step = [](double diff) {
   return std::clamp(delta(diff)*.4,-30.,30.);

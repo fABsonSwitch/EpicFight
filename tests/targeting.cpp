@@ -25,6 +25,13 @@ int main(){
  auto step=turn({0,179},{0,-179});
  assert(step.yaw>179&&step.yaw<181);
  assert(focusThreshold(0)==.8&&std::abs(focusThreshold(64)-.96)<1e-6);
+ assert(frame({0,30},true,false).pitch==30.);
+ assert(frame({10,30},true,false).pitch==45.);
+ assert(frame({47,-60},true,false).pitch==75.);
+ assert(frame({-60,-60},true,false).pitch==-15.);
+ assert(frame({47,0},false,false).pitch==47.);
+ assert(frame({7,0},true,true).pitch==7.);
+ assert(frame({7,87},true,false).yaw==87.);
  Snap snap;
  assert(std::abs(step.yaw-179.8)<1e-6);
  assert(turn({0,0},{50,120}).yaw==30.);

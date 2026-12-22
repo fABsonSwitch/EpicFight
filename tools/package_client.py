@@ -190,11 +190,16 @@ def animation_assets(folder, jar, joints=False):
         # rotation track on the parent torso still follows the source.
         clip["bones"].pop("head", None)
         clip["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
+    if joints:
+        for clip in animations.values():
+            clip["blend_weight"] = "!(v.is_first_person ?? 0) || (v.epicfight_rig ?? 0)"
+        for clip in views.values():
+            clip["blend_weight"] += " && !(v.epicfight_rig ?? 0)"
     animations.update(views)
-    animations.update(grip_animations(jar))
+    animations.update(grip_animations(jar, joints))
     # Keep a separate arm layer active throughout weapon use.
     # The extra layer adds an eye-space offset only in first person.
-    fp = "(v.is_first_person ?? 0)"
+    fp = "((v.is_first_person ?? 0) && !(v.epicfight_rig ?? 0))" if joints else "(v.is_first_person ?? 0)"
     animations["animation.epicfight.arms"] = {"loop": True, "animation_length": 1, "bones": {
         "rightarm": {"position": ["v.epicfight_body = 0.0; v.epicfight_hide_arms = 0.0; return -1.0 * "+fp+";", "1.75 * "+fp, "1.25 * "+fp]},
         "leftarm": {"position": ["-16.25 * "+fp, "-10.75 * "+fp, "9 * "+fp],
@@ -218,6 +223,13 @@ def animation_assets(folder, jar, joints=False):
         "bones": {"rightarm": {"position": ["v.epicfight_body = 0.0; v.epicfight_hide_arms = 1.0; return 0.0;", 0, 0]}}}
     # The stock empty-hand pose places the pivot seven pixels below
     # the shoulder. Centre it a further two pixels down inside the fist.
+    if joints:
+        # Bedrock's in-hand camera looks along +Z. Turn the entire
+        # articulated body to put the player's right hand on screen right.
+        # Keep camera placement independent of attack and stance blends.
+        animations["animation.epicfight.view_basis"] = {
+            "loop": True, "animation_length": 1, "bones": {
+                "root": {"position": [0, -.8, 2.5], "rotation": [0, 180, 0]}}}
     for name in (() if joints else ("arms", "gauntlet")):
         animations["animation.epicfight."+name]["bones"]["rightitem"] = {
             "position": [0, "-2.0 * "+fp, 0]}
@@ -227,8 +239,8 @@ def animation_assets(folder, jar, joints=False):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 23], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 23],
+                "uuid": UUID, "version": [0, 1, 28], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 28],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -298,7 +310,11 @@ def check_player_scope(archive, player=None, slim=False):
         folder = relative.partition("/")[0]
         if player and relative in {"entity/player.entity.json", "models/entity/epicfight.player.geo.json"}:
             from player_rig import geometry, adapt_player
-            expected = adapt_player(player) if folder == "entity" else geometry(slim)
+            from viewmodel import index_items, add_mesh
+            from weapon_pack import weapon_items, HELD_POSES
+            models = json.loads(archive.read(PACK+"models/entity/epicfight.held.geo.json"))["minecraft:geometry"]
+            expected = (adapt_player(player, index_items(weapon_items(), TIERS)) if folder == "entity"
+                        else add_mesh(geometry(slim), models, HELD_POSES))
             if json.loads(archive.read(file)) != expected:
                 raise ValueError("Unexpected player override")
             continue
@@ -329,7 +345,7 @@ def check_player_scope(archive, player=None, slim=False):
             raise ValueError("Unexpected entity override in " + file)
         if folder == "render_controllers":
             definitions = json.loads(archive.read(file))["render_controllers"]
-            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player"} if player else {allowed_controller}):
+            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player", "controller.render.epicfight.wrist"} if player else {allowed_controller}):
                 raise ValueError("Unexpected render controller in " + file)
         if folder == "animations":
             names = json.loads(archive.read(file))["animations"]

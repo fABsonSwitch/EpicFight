@@ -7,6 +7,7 @@
 #include "ll/api/memory/Hook.h"
 #include "ll/api/memory/Symbol.h"
 #include "mc/client/player/LocalPlayer.h"
+#include "mc/client/options/IOptionRegistry.h"
 #include "mc/client/renderer/actor/v2/DataDrivenRendererV2.h"
 #include "mc/legacy/ActorRuntimeID.h"
 #include "cache.hpp"
@@ -286,6 +287,7 @@ static Binding bindings[]{
 };
 static ll::event::ListenerPtr keyboardListener,mouseListener;
 static std::atomic<bool> inputActive{},keyEvents{},mouseEvents{};
+static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> mouseTravel{};
 static void suspendInput(){
  inputActive=false;mouseTravel=0;
@@ -308,7 +310,13 @@ static void listenInput(){
   if(!inputActive)return;
   auto action=e.actionButtonId();
   if((action==0||action==7)&&e.dx())mouseTravel.fetch_add(e.dx());
-  dispatchButton(aim::mouseKey(action),e.buttonData()!=0);
+  auto code=aim::mouseKey(action);
+  if(!code||e.isCancelled())return;
+  dispatchButton(code,e.buttonData()!=0);
+  // Creative Pick Block can silently replace a held weapon on lock.
+  // Leave the normal action available when targeting is disabled.
+  if(code==VK_MBUTTON&&targetEnabled&&battle&&enabled)
+   for(unsigned i=0;i<4;++i)if(bindings[i].key==code){e.cancel();break;}
  });
  keyEvents=bool(keyboardListener);mouseEvents=bool(mouseListener);
  logger().info("EPIC_INPUT keyboardEvents={} mouseEvents={}",keyEvents.load(),mouseEvents.load());
@@ -348,7 +356,6 @@ struct KeyList {
  }
 };
 static KeyList const keyList;
-static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> targetRange{20};
 static std::atomic<aim::Id> selectedTarget{},highlightTarget{};
 static std::atomic<bool> highlightHook{},highlightObserved{};
@@ -396,7 +403,7 @@ static void registerTargetSettings(ModMenuApi const* api){
   [](void*)->int64_t{return targetRange.load();},[](void*,int64_t v){targetRange=int(std::clamp<int64_t>(v,1,64));},nullptr);
  if(!api->addEnum)return;
  api->addCategory(modId,"bindings","Controls");
- for(auto& b:bindings)api->addEnum(modId,b.id,b.title,"A duplicate swaps keys. Minecraft controls remain active.",keyList.labels.c_str(),
+ for(auto& b:bindings)api->addEnum(modId,b.id,b.title,"A duplicate swaps keys. Middle mouse takes priority over Pick Block while targeting.",keyList.labels.c_str(),
   [](void* p)->int64_t{return keyList.index(static_cast<Binding*>(p)->key.load());},
   [](void* p,int64_t v){
    if(v<0||size_t(v)>=keyList.codes.size())return;
@@ -549,7 +556,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  int motion=mouseTravel.exchange(0);
  if(!targetEnabled){state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;return;}
  auto& level=player.getLevel();
- auto eye=player.getHeadPos();
+ auto eye=player.getEyePos();
+ auto feet=player.getFeetPos();
+ auto perspective=player.mClient.getOptions().getPlayerViewPerspective();
  auto rot=player.getRotation();
  auto look=player.getViewVector(1.f);
  double range=targetRange.load();
@@ -564,9 +573,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  auto valid=[&](Actor* mob){
   if(!mob||mob==&player||!mob->hasRuntimeID()||mob->isPlayer()||!mob->hasCategory(ActorCategory::Mob)||
      mob->hasCategory(ActorCategory::NonTargetable)||mob->getDimensionId()!=player.getDimensionId()||
-     !mob->isAlive()||mob->isInvisible()||!player.canAttack(*mob))return false;
-  auto d=mob->getPosition()-player.getPosition();
-  return d.x*d.x+d.y*d.y+d.z*d.z<=range*range && player.canSee(mob->getHeadPos(),::ShapeType::Collision);
+     mob==player.getVehicle()||!mob->isAlive()||mob->isInvisible()||!player.canAttack(*mob))return false;
+  auto d=mob->getFeetPos()-feet;
+  return d.x*d.x+d.y*d.y+d.z*d.z<=range*range && player.canSee(mob->getEyePos(),::ShapeType::Collision);
  };
  auto* current=find(state.id);
  bool replace=state.locked&&targetSnap&&(!current||!current->isAlive());
@@ -577,7 +586,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   auto* aimed=hit.mType==HitResultType::Entity?hit.getEntity():nullptr;
   if(valid(aimed)){state.id=aimed->getRuntimeID().rawID;current=aimed;}
   else if(current&&!state.locked){
-   auto d=current->getPosition()-eye;
+   auto d=current->getFeetPos()-eye;
    double length2=d.x*d.x+d.y*d.y+d.z*d.z;
    if(d.x*look.x+d.y*look.y+d.z*look.z<std::sqrt(length2)*aim::focusThreshold(length2))state.id=0;
   }
@@ -596,6 +605,17 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   // Use the current frustum when available. The fallback is a 70 degree vertical FOV at 16:9.
   double projX=1./1.245,projY=1./.7002;
   auto& camera=player.mClient.getCamera();
+  auto origin=eye;
+  if(perspective==1){
+   // The simulation tick may run without a current render matrix.
+   // Project from the base rear camera in that case, not the eye.
+   origin=eye-look*4.f;
+   auto const& pos=camera.mPosition;
+   ::Vec3 view{pos->x,pos->y,pos->z};
+   auto offset=eye-view;
+   double back=offset.x*look.x+offset.y*look.y+offset.z*look.z;
+   if(back>0.01&&back<=6&&offset.x*offset.x+offset.y*offset.y+offset.z*offset.z<=back*back+.25)origin=view;
+  }
   if(!camera.projectionMatrixStack->stack->empty()){
    auto projection=camera.getProjectionMatrix();
    double x=std::abs(projection[0][0]),y=std::abs(projection[1][1]);
@@ -605,12 +625,12 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   for(size_t i=0;i<n;++i){
    auto* a=find(ids[i]);if(!a||a==&player||!a->isAlive())continue;
    auto box=actorBounds(*a);if(!box)continue;
-   auto x=box->center.x-eye.x,y=box->center.y-eye.y,z=box->center.z-eye.z;
+   auto x=box->center.x-origin.x,y=box->center.y-origin.y,z=box->center.z-origin.z;
    double depth=x*look.x+y*look.y+z*look.z;
    if(depth<=.01)continue;
    double sx=-(x*std::cos(yaw)+z*std::sin(yaw))/depth;
    double sy=(y*std::cos(pitch)+(z*std::cos(yaw)-x*std::sin(yaw))*std::sin(pitch))/depth;
-   auto d=a->getPosition()-player.getPosition();
+   auto d=a->getFeetPos()-feet;
    if(!valid(a))continue;
    ++visible;
    double distanceSquared=d.x*d.x+d.y*d.y+d.z*d.z;
@@ -632,20 +652,22 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(!box)return;
  auto c=box->center;
  if(state.locked&&!freeLook){
-  auto goal=aim::angles(c.x-eye.x,c.y-eye.y,c.z-eye.z);
+  auto d=mob->getEyePos()-eye;
+  auto goal=aim::frame(aim::angles(d.x,d.y,d.z),perspective==1,player.getItemUseDuration()>0);
   auto next=aim::turnInput({rot.x,rot.y},goal);
   if(std::isfinite(next.pitch)&&std::isfinite(next.yaw)){
    ::Vec2 step(float(next.pitch),float(next.yaw));
    player.localPlayerTurn(step);
    if(state.trackTicks==0||state.trackTicks==1||state.trackTicks==10||state.trackTicks==30){
-    logger().info("EPIC_TRACK tick={} pitch={:.2f} yaw={:.2f} error=({:.2f},{:.2f})",state.trackTicks,rot.x,rot.y,goal.pitch-rot.x,aim::delta(goal.yaw-rot.y));
+    logger().info("EPIC_TRACK view={} tick={} pitch={:.2f} yaw={:.2f} error=({:.2f},{:.2f})",perspective,state.trackTicks,rot.x,rot.y,goal.pitch-rot.x,aim::delta(goal.yaw-rot.y));
    }
    ++state.trackTicks;
   }
  }
  if(!resourcePlayback)return;
  auto dx=c.x-eye.x,dy=c.y-eye.y,dz=c.z-eye.z;
- if(dx*dx+dy*dy+dz*dz>=400.)return;
+ auto dist=mob->getFeetPos()-feet;
+ if(dist.x*dist.x+dist.y*dist.y+dist.z*dist.z>=400.)return;
  static const HashedString marker("epicfight:focus"),highlight("epicfight:locked");
  if(targetIndicator)level.addParticleEffect(marker,::Vec3(float(c.x),float(c.y+box->half.y+.45),float(c.z)),*player.mMolangVariables);
  if(state.locked&&targetGuide&&!highlightObserved){
@@ -1782,7 +1804,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.23 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.28 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

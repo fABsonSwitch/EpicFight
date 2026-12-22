@@ -7,7 +7,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 23]
+VERSION = [0, 1, 28]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -43,10 +43,15 @@ def first_person():
         "part_visibility": parts}}}
 
 
-def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None):
+def weapon_items():
     items = {tier+"_"+family: (base+bonus, durability)
              for tier, (bonus, durability) in TIERS.items() for family, base in DAMAGE.items()}
     items.update(uchigatana=(6, 1625), glove=(2, 255), bokken=(3, 59))
+    return items
+
+
+def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None):
+    items = weapon_items()
     atlas = {}
     lang = []
     recipe_count = 0
@@ -114,16 +119,18 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
         "resource_pack_name": "EpicFight", "texture_name": "atlas.items", "texture_data": atlas}))
     archive.writestr(RP+"texts/languages.json", '["en_US"]')
     archive.writestr(RP+"texts/en_US.lang", "\n".join(lang)+"\n")
+    models = held_models(archive, items, visuals or jar, NEO_HANDLES if visuals else HANDLES, bool(player))
     rules = first_person()
     if player:
         from player_rig import geometry, controllers, adapt_player
-        rules = controllers(rules)
-        archive.writestr(RP+"entity/player.entity.json", encode(adapt_player(player)))
-        archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(geometry(slim)))
+        from viewmodel import index_items, add_mesh, add_pass
+        entries = index_items(items, TIERS)
+        rules = add_pass(controllers(rules), entries)
+        archive.writestr(RP+"entity/player.entity.json", encode(adapt_player(player, entries)))
+        archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(add_mesh(geometry(slim), models, HELD_POSES)))
     archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(rules))
-    held_models(archive, items, visuals or jar, NEO_HANDLES if visuals else HANDLES)
 
-def grip_animations(jar):
+def grip_animations(jar, joints=False):
     # The held mesh carries its size. Never apply display scale twice.
     result = {}
     for name in (*DAMAGE, "bokken", "glove", "uchigatana"):
@@ -133,6 +140,10 @@ def grip_animations(jar):
         "bones": {"rightitem": {"scale": [1, 1, 1]}}}
     for family, poses in HELD_POSES.items():
         for view, (angles, offset) in poses.items():
+            if joints and view == "view":
+                # Epic Fight renders its first-person armature through the
+                # same hand item layer. Keep the view channel independent.
+                angles, offset = poses["world"]
             result["animation.epicfight.held."+family+"."+view] = {
                 "loop": True, "bones": {"epicfight_grip": {"rotation": angles, "position": offset}}}
     return result
@@ -148,7 +159,7 @@ HELD_POSES = {
     "sword": grip([155, 65, 0], [50, -5, 115]),
     "bokken": grip([155, 65, 0], [50, -5, 115]),
     "dagger": grip([145, 60, 0], [60, -10, 115], hand=(0, .25, 0)),
-    "greatsword": grip([180, 90, 68], [-100, 65, 70], (0, -1, 0), (0, -.25, 0)),
+    "greatsword": grip([180, 90, -52], [-100, 65, 70], (0, -1, 0), (0, -.25, 0)),
     "longsword": grip([155, 65, 0], [50, -5, 115], (0, -1, 0)),
     "tachi": grip([0, 90, 10], [-100, 65, 70], (0, -1, 0)),
     "uchigatana": grip([0, 90, 10], [-100, 65, 70]),
@@ -247,7 +258,7 @@ def solid_blade(family, scale, cells, handles=HANDLES):
     return cubes
 
 
-def held_models(archive, items, jar, handles):
+def held_models(archive, items, jar, handles, jointed=False):
     models = []
     scales = {"sword": [1.0, 1.0, 1.0]}
     masks = {}
@@ -294,6 +305,8 @@ def held_models(archive, items, jar, handles):
                              "enchanted": "textures/misc/enchanted_item_glint"},
                 "geometry": {"default": "geometry.epicfight."+family},
                 "render_controllers": ["controller.render.item_default"]}
+        if jointed:
+            desc["render_controllers"] = [{"controller.render.item_default": "!c.is_first_person"}]
         desc["animations"] = {view: "animation.epicfight.held."+family+"."+view
                               for view in ("world", "view")}
         desc["scripts"] = {"animate": [{"view": "c.is_first_person"}, {"world": "!c.is_first_person"}]}
@@ -305,3 +318,4 @@ def held_models(archive, items, jar, handles):
     for tier in (*TIERS, "copper"):
         texture = {"wooden": "wood", "golden": "gold"}.get(tier, tier)
         attach(tier+"_sword", "minecraft:"+tier+"_sword", texture+"_sword", "sword")
+    return models

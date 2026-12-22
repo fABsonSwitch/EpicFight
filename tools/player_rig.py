@@ -72,13 +72,32 @@ def geometry(slim=False):
                         "visible_bounds_offset": [0, 1.5, 0]}, "bones": bones}]}
 
 
-def adapt_player(source):
+def link_view(scripts):
+    # The stock empty-hand animation repositions the shoulder for a floating
+    # arm. The articulated view instead uses the live shoulder, elbow and
+    # wrist, with the camera rotation supplied by the base pose.
+    if scripts["animate"] != ["root"]:
+        raise ValueError("Unrecognized player animation entry point")
+    scripts["pre_animation"].append(
+        "v.epicfight_rig = q.is_local_player && !q.is_spectator "
+        "&& !(v.is_paperdoll ?? 0) && !(v.epicfight_hide_arms ?? 0) && "
+        "v.ef_slot >= 0;")
+    scripts["animate"] = [{"root": "!v.is_first_person || !v.epicfight_rig"},
+                          {"first_person_base_pose": "v.is_first_person && v.epicfight_rig"},
+                          {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}]
+
+
+def adapt_player(source, entries):
     # Derived from the local client's configuration at build time.
     # Leave map, spectators and other players on their original controller.
     entity = json.loads(Path(source).read_text(encoding="utf-8-sig"))
     desc = entity["minecraft:client_entity"]["description"]
     if desc["identifier"] != "minecraft:player":
         raise ValueError("Expected player definition")
+    from viewmodel import equip_player
+    equip_player(entity, entries)
+    desc["animations"]["ef_view_basis"] = "animation.epicfight.view_basis"
+    link_view(desc["scripts"])
     desc["geometry"]["epicfight"] = MODEL
     third = "controller.render.player.third_person"
     rule, = [r for r in desc["render_controllers"] if third in r]

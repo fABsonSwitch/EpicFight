@@ -6,8 +6,8 @@ import zipfile
 import zlib
 
 from package_client import PACK, target_effect, arm_motion, check_player_scope, mix_stance, stance_sides
-from player_rig import geometry, controllers
-from weapon_pack import first_person, solid_blade, HANDLES, HELD_POSES, NEO_HANDLES, silhouette
+from player_rig import geometry, controllers, link_view
+from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HELD_POSES, NEO_HANDLES, silhouette
 
 
 class PackScope(unittest.TestCase):
@@ -84,6 +84,44 @@ class PackScope(unittest.TestCase):
             for pivot, origin, size in zip([0., 24., 0.], cubes[0]["origin"], cubes[0]["size"]):
                 self.assertLessEqual(origin, pivot)
                 self.assertLessEqual(pivot, origin + size)
+
+    def test_articulated_camera(self):
+        scripts = {"pre_animation": [], "animate": ["root"]}
+        link_view(scripts)
+        self.assertIn("q.is_local_player", scripts["pre_animation"][-1])
+        self.assertIn("!q.is_spectator", scripts["pre_animation"][-1])
+        self.assertEqual(scripts["animate"], [{"root": "!v.is_first_person || !v.epicfight_rig"},
+                                               {"first_person_base_pose": "v.is_first_person && v.epicfight_rig"},
+                                               {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}])
+        with self.assertRaises(ValueError):
+            link_view(scripts)
+        rig = grip_animations(None, True)
+        for family in HELD_POSES:
+            key = "animation.epicfight.held."+family+"."
+            self.assertEqual(rig[key+"view"], rig[key+"world"])
+            self.assertIsNot(rig[key+"view"], rig[key+"world"])
+
+    def test_wrist_mesh(self):
+        from viewmodel import add_mesh, add_pass, index_items, CONTROLLER
+        from weapon_pack import weapon_items, TIERS
+        entries = index_items(weapon_items(), TIERS)
+        self.assertEqual(len(entries), 40)
+        rules = add_pass(controllers(first_person()), entries)["render_controllers"]
+        self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 40)
+        self.assertIn({"efBlade_sword": False}, rules["controller.render.epicfight.player"]["part_visibility"])
+        cube = {"origin": [0, 24, 0], "size": [1, 2, 3],
+                "uv": {"north": {"uv": [2, 5], "uv_size": [1, 3]}}}
+        model = {"description": {"identifier": "geometry.epicfight.sword", "texture_width": 16},
+                 "bones": [{"pivot": [0, 24, 0], "cubes": [cube]}]}
+        for slim in (False, True):
+            rig = add_mesh(geometry(slim), [model], HELD_POSES)
+            bones = {b["name"]: b for b in rig["minecraft:geometry"][0]["bones"]}
+            mesh = bones["efBlade_sword"]
+            self.assertEqual(mesh["parent"], "rightItem")
+            self.assertEqual(mesh["pivot"], bones["rightItem"]["pivot"])
+            self.assertEqual(mesh["cubes"][0]["size"], cube["size"])
+            self.assertEqual(mesh["cubes"][0]["uv"]["north"]["uv"], [8, 20])
+            self.assertEqual(cube["origin"], [0, 24, 0])
 
     def test_perspectives(self):
         self.assertEqual(set(HELD_POSES), set(HANDLES))
