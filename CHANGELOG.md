@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.37 · Attack recovery
+
+- Stationary strikes retain their follow-through after the movement lock ends. Movement and the next attack still unlock at the weapon’s recovery time.
+- Switching from a single dagger to dual wield starts the new chain at its first strike. Switching during recovery cannot make the next strike available early.
+- Moved the optional rig’s shoulders and item sockets to the Java bind heights. Added diagnostics for the camera ray on world entry.
+
 ## 0.1.0-beta.36 · Joint and weapon alignment
 
 - Added skin, sleeve and trouser surfaces inside the elbows and knees of the optional player rig.

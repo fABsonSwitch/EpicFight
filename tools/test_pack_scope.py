@@ -55,6 +55,10 @@ class PackScope(unittest.TestCase):
             self.assertEqual(len(bones), len(model["bones"]))
             for side in ("left", "right"):
                 self.assertEqual(bones[side+"Item"]["parent"], side+"Forearm")
+                hand = bones[side+"Item"]["pivot"]
+                self.assertEqual(hand[0], bones[side+"Arm"]["pivot"][0])
+                self.assertEqual(hand[1:], [13.15758, .46486])
+                self.assertAlmostEqual(bones[side+"Arm"]["pivot"][1]-hand[1], 9.13925)
                 for lower, upper, clothing in (("Forearm", "Arm", "LowerSleeve"), ("Shin", "Leg", "LowerPants")):
                     child, parent = bones[side+lower], bones[side+upper]
                     self.assertEqual(child["parent"], side+upper)

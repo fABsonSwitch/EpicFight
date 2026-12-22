@@ -6,6 +6,7 @@ Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon vi
 |---|---|---|---|---|
 | Three sword attacks | [Source phases](sword-reference.md), basis 1.6 | Host melee combat, targeted_sword.hpp | host_sword and rigTests | Partial |
 | Sprint strike | [Java registry](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java#L897), 0.15–0.25 seconds, recovery 0.65 | Host melee combat | host_sword tested ticks 4–5 and 13, two live hits on tick 4 | Partial, local root motion and 1.1× damage hook |
+| Dagger opener | Forge dagger_auto1, recovery 0.25 s, duration 0.65 s | Local host, follow-through and style reset | host_sword checks ticks 5 and 13, movement, guard, switching style and chaining | Partial, beta 37 returned to idle at 0.60 s. Source length is 0.65 s |
 | Early input | ControlEngine.reserveKey, 8 ticks | Live client drops early presses | host_sword tests the stricter gate and the separate reserve logic | Intentional difference |
 | Bare hands and glove | Animations.FIST_AUTO1–3, FIST_DASH at fixed speed | Everyday movement for empty hands, host combat for glove | host_sword covers both empty item IDs, glove, dash, air and mining | Partial, first-person wrist alignment unverified |
 | Walk and run | biped/living/walk and run, 0.7833 and 0.5333 seconds | Weapon movement | weapons tests motion transitions and attack priority | Partial, fixed stride speed and configurable transition time |
@@ -14,16 +15,16 @@ Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon vi
 | Player layers | Bedrock-specific | 17, 22 and 26 bones | stock_preview tests | Partial, beta 3 resource clips visible in third person |
 | Elbows and knees | Hand_R/L and Leg_R/L | Optional [player rig](player-motion.md) | Wrist parenting, split UVs, joint coverage at 360 angles and sampled source curves | Partial, closed in one slim dagger pose. Classic model, other angles and clothing in motion pending |
 | Guard | GuardSkill, 0.6 penalty increment per hit | Local host, right mouse | Frontal, rear, break and recovery tests in weapons | Partial, no unlocks, custom impact or controller bindings |
-| Roll | Forge DodgeSkill, DodgeAnimation, roll.json and PlayerPatch.getModifiedStaminaConsume | Left Alt, local host | Direction tests, shared stamina, collision cap, [source curve measurements](compatibility.md#roll) | Partial, live movement, damage and visuals pending |
+| Roll | Forge DodgeSkill, DodgeAnimation, roll.json and PlayerPatch.getModifiedStaminaConsume | Left Alt, local host | Direction tests, shared stamina, collision cap, [source curve measurements](compatibility.md#roll) | Partial, measured forward travel in Creative. Backward input, damage and visuals pending |
 | Parry | Reference parry window 8 ticks | Portable core | No live input binding | Simulated |
 | Weapon styles | [Weapon reference](weapons-reference.md) | Native host and weapon pack | 27 combo records, 108 motion mappings, 65 attack windows tested | Partial |
 | Weapon art | Forge 20.15.2 and optional NeoForge 21.17.3.1 | [Build profiles](compatibility.md#weapon-visuals) | Inventory art, closed edges and grip pivots checked offline | Partial |
-| Liechtenauer | Forge LiechtenauerSkill, ControlEngine and ServerPlayerPatch | Longsword, hold Mouse 1 or assign a separate control | Gesture, charge, Ochs chain, deflection window, duration and refund tests | Partial, HUD fill tested offline. Stance and display need live verification |
+| Liechtenauer | Forge LiechtenauerSkill, ControlEngine and ServerPlayerPatch | Longsword, hold Mouse 1 or assign a separate control | Gesture, charge, Ochs chain, deflection window, duration and refund tests | Partial, Creative HUD icon visible in beta 36. Countdown and activation pending |
 | Other weapon innate skills | [Skill catalog and related clips](weapons-reference.md#weapon-skills) | Java reference reader | Both pinned JARs checked. Equipment changes alone cannot prove activation | Missing in game |
 | Skill effects and progression | 42 skill parameter records | No live skill book, loadout or unlock handling | See CSV | Missing |
 | Death, stamina modifiers, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
 | Mob AI and boss attacks | Entity classes and animation paths | Diagnostic capture only | No behavioral tests | Missing |
-| Focus and lock-on | NeoForge EpicFightCameraAPI, TargetIndicator | F8 → Targeting, local mobs only | Camera ray, direction, projection bounds, snapping and wrapped turn tests. [Target selection and death tests through beta 30](compatibility.md#targeting-and-controls) | Partial, camera tracking and marker placement need comparison |
+| Focus and lock-on | NeoForge EpicFightCameraAPI, TargetIndicator | F8 → Targeting, local mobs only | Camera ray, direction, projection bounds, snapping and wrapped turn tests. [Target selection and death tests through beta 30](compatibility.md#targeting-and-controls) | Partial, first-person lock, passive focus and wall occlusion tested in beta 37. Rear view and moving targets pending |
 | Combat mode | NeoForge switch_mode on Mouse 4, camera_auto_switch false | Local host, F8 → Controls and Switch perspective | Config migration tests preserve custom Mouse 4 assignments | Partial, live switch and automatic mode rules pending |
 | Input bindings | EpicFightKeyMappings | F8 → Controls | Ten keyboard or mouse choices, duplicate swap, reset and migration tests | Partial, vanilla attack remains active. No gamepad or touch bindings |
 | Mob health bars | NeoForge HealthBar and Factions | Local host, F8 → Targeting | Four visibility rules, 20-block cutoff, texture tests and [local damage test](compatibility.md#targeting-and-controls) | Partial. Particle rendering, status icons, absorption and faction coverage need comparison |
@@ -42,7 +43,7 @@ The resource pack includes the original whoosh and three variants each of blade 
 
 The Forge biped has 20 joints. The stock exporter samples them and writes nine Bedrock rotation channels. It reduces the shoulder-to-wrist and hip-to-ankle chains to one rigid segment each. Weapon orientation survives this projection, but wrist position can drift when the elbow bends.
 
-A separate player rig would need upper and lower limbs, matching skin and sleeve geometry, and tool bones parented to the forearms. First-person arms and weapons would need the same pose and camera transform. Classic skins, slim skins and armor each need visual checks. The current build uses the stock rigid limbs.
+The optional [articulated profile](player-motion.md) splits the arms, legs and clothing at the elbow and knee and parents the tool sockets to the forearms. The original test instance uses the slim profile. Classic skins, armor and motion across camera angles still need checks.
 
 ## First-person rendering
 

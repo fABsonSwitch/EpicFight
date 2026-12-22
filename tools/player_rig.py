@@ -68,7 +68,9 @@ def geometry(slim=False):
         for arm in (True, False):
             w = width if arm else 4
             x = sign*(4+w/2 if arm else 1.9)
-            top = [sign*5,22,0] if arm else [x,12,0]
+            # The corrected biped binds put the arm axis through the
+            # centre of the sleeve. Preserve that axis on slim skins.
+            top = [x,22.29683,-.01514] if arm else [x,12,0]
             base = 12 if arm else 0
             joint = [x,base+6,0]
             upper = side+("Arm" if arm else "Leg")
@@ -89,7 +91,8 @@ def geometry(slim=False):
                 bone(name, upper if half else ("body" if arm else "root"), pivot, skin)
                 bone(side+("Lower" if half else "")+layer, name, pivot, clothes)
             if arm:
-                bone(side+"Item", lower, [x,15,0])
+                # Tool_R/L in the biped bind, converted to model pixels.
+                bone(side+"Item", lower, [x,13.15758,.46486])
     return {"format_version": "1.16.0", "minecraft:geometry": [{
         "description": {"identifier": MODEL, "texture_width": 64, "texture_height": 64,
                         "visible_bounds_width": 5, "visible_bounds_height": 5,

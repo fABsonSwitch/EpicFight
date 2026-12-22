@@ -810,7 +810,9 @@ static bool showGuide(LocalPlayer& player,bool locked){
  return !item->canDestroySpecial(block);
 }
 
+static thread_local char const* focusStage="input";
 static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,bool input){
+ focusStage="input";
  if(!input||!hostSwordEnabled||nowMillis()-lastHostTick.load()>350||player.isSpectator()){
   clearFocus();return;
  }
@@ -909,6 +911,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   auto d=mob->getFeetPos()-feet;
   return d.x*d.x+d.y*d.y+d.z*d.z<=range*range && player.canSee(mob->getEyePos(),::ShapeType::Collision);
  };
+ focusStage="camera";
  auto& camera=player.mClient.getCamera();
  auto origin=eye;
  if(perspective==1){
@@ -928,9 +931,12 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(!state.locked||freeLook){
   // Vanilla mouse-over stops at interaction reach. Java separately
   // picks living entities along the camera ray up to the focus range.
+  focusStage="region";
   auto& blocks=player.getDimension().getBlockSourceFromMainChunkSource();
   auto end=origin+look*float(range);
-  auto hit=blocks.clip(origin,end,false,::ShapeType::Outline,int(range*2)+4,false,false,&player,{},false);
+  focusStage="outline";
+  auto hit=blocks.clip(origin,end,false,::ShapeType::Outline,int(range*2)+4,false,false,&player,
+      [](::BlockSource const&,::Block const&,bool){return true;},false);
   double limit=range;
   if(hit.mType==HitResultType::Tile){
    auto delta=hit.mPos-origin;
@@ -941,12 +947,14 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   ::AABB bounds(
    ::Vec3{std::min(origin.x,end.x)-1,std::min(origin.y,end.y)-1,std::min(origin.z,end.z)-1},
    ::Vec3{std::max(origin.x,end.x)+1,std::max(origin.y,end.y)+1,std::max(origin.z,end.z)+1});
+  focusStage="candidates";
   auto candidates=blocks.fetchEntities(&player,bounds,true,false);
   // fetchEntities returns a borrowed span. Copy candidate IDs before
   // any visibility query can reuse the region's scratch storage.
   std::vector<aim::Id> inRay;
   for(auto actor:candidates)if(actor->hasRuntimeID()&&actor->hasCategory(ActorCategory::Mob))
    inRay.push_back(actor->getRuntimeID().rawID);
+  focusStage="visibility";
   for(auto id:inRay){
    auto* actor=find(id);
    if(!actor)continue;
@@ -966,6 +974,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   }
  }
  if((toggle&&!state.id)||replace||(side&&state.locked)){
+  focusStage="switch";
   aim::Pick pick{state.locked?side:0,state.id};
   ::Vec3 r{float(range),float(range),float(range)};
   ::AABB region(eye-r,eye+r);
@@ -1008,7 +1017,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   logger().info("EPIC_FOCUS target={} locked={} side={}",state.id,state.locked,side);
  selectedTarget=state.locked?state.id:0;
  highlightTarget=state.id&&showGuide(player,state.locked)?state.id:0;
+ focusStage="health";
  drawHealth(player,owner,gen,state.id);
+ focusStage="tracking";
  auto* mob=find(state.id);
  if(!mob)return;
  auto box=actorBounds(*mob);
@@ -1077,7 +1088,13 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     lastInput=accepting;previousInputReported=true;
    }
    try{updateFocus(*this,{id,dim},g,input);}
-   catch(...){clearFocus();if(targetEnabled.exchange(false))logger().warn("Targeting unavailable");}
+   catch(std::exception const& e){
+    clearFocus();
+    if(targetEnabled.exchange(false))logger().warn("Targeting unavailable at {} ({})",focusStage,e.what());
+   }catch(...){
+    clearFocus();
+    if(targetEnabled.exchange(false))logger().warn("Targeting unavailable at {}",focusStage);
+   }
    if(sleeping){std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();return;}
    std::lock_guard lock(previewMutex);
    if(localIdentity!=epic::preview::Identity{id,dim}){dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};}
@@ -1557,7 +1574,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   catch(...){if(healthMode.exchange(0))logger().warn("Host health unavailable");}
   std::optional<epic::targetedsword::Contact> contact;
   std::optional<unsigned> starting;
-  bool whoosh=false,holdingDash=false;
+  bool whoosh=false,holdingDash=false,wasRecovering=false;
   std::string_view rollClip;
   bool enterStance=false,stopSprint=false;
   double rate=1.;
@@ -1593,6 +1610,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }
     if(id==localIdentity&&dash.locked()&&dash.age>=2)p->yawDegrees=dash.yaw;
     holdingDash=id==localIdentity&&dash.locked();
+    wasRecovering=slot->state.recovering(id,weapon);
     contact=slot->state.tick(id,weapon,*p);
     if(contact&&contact->clip==epic::reference::dash&&id==localIdentity&&dash.id.actor){
      auto delta=p->feet-dash.start;
@@ -1682,10 +1700,14 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      if(!starting)viewTransition="release";
      guardView=false;
     }
-    locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,isSprinting(),false,attacking);
+    locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,isSprinting(),false,attacking||wasRecovering);
+    // The last movement sample of recovery still belongs to the strike.
+    // After that, locomotion can interrupt the tail on the first real step.
+    bool finishing=slot&&movementEnabled&&activeMotion.empty()&&isOnGround()&&!getVehicle()&&
+                   slot->state.showFollowThrough(locomotion.moving(),guarding);
     if(starting||!rollClip.empty()||guarding)stance.ready=0;
     if(starting||!rollClip.empty()||stance.ready)activeMotion={};
-    else if(!attacking){
+    else if(!attacking&&!finishing){
      auto name=guarding?guardState.clip():movementEnabled?livingTrack(*this,family,style,locomotion.moving()):std::string{};
      if(guarding){
       auto clip=name;
@@ -2260,7 +2282,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.36 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.37 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

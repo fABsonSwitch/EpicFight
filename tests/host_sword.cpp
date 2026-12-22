@@ -232,9 +232,30 @@ int main(){
   assert(arsenal::phases[*clip].clip==(spacing<=27?"biped/combat/tachi_auto2":"biped/combat/tachi_auto1"));
  }
  state.clear();
+ {
+  auto dagger=air;dagger.weapon="epicfight:iron_dagger";
+  state.clear();
+  assert(state.begin(dagger));
+  for(int tick=1;tick<=13;++tick){
+   state.tick(attacker,dagger.weapon,at);
+   assert(state.recovering(attacker,dagger.weapon)==(tick<5));
+   assert(state.showFollowThrough(false,false)==(tick<13));
+   assert(!state.showFollowThrough(true,false));
+   assert(!state.showFollowThrough(false,true));
+   auto switched=dagger;
+   switched.kit.off=weapons::Family::DAGGER;
+   if(tick<5)assert(!state.begin(switched));
+   if(tick==5){
+    auto chained=state;
+    assert(chained.begin(dagger));
+    assert(arsenal::phases[*chained.startingClip()].clip=="biped/combat/dagger_auto2");
+   }
+  }
+ }
  auto dual=air;dual.weapon="epicfight:iron_dagger";dual.kit.off=weapons::Family::DAGGER;
  for(unsigned attack=0;attack<4;++attack){
   assert(state.begin(dual));unsigned hits=0;
+  if(!attack)assert(arsenal::phases[*state.startingClip()].clip=="biped/combat/dagger_dual_auto1");
   for(int tick=0;tick<14;++tick){
    if(auto contact=state.tick(attacker,dual.weapon,at)){
     assert(state.consume(*contact));assert(!state.consume(*contact));++hits;

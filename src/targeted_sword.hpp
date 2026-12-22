@@ -79,6 +79,11 @@ public:
  bool playing()const{
   return tracking_&&age_*speed_/20. < std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
  }
+ // An action can release movement and allow a combo well before
+ // its final pose. Never replace a stationary follow-through with idle.
+ bool showFollowThrough(bool moving,bool guarding)const{
+  return playing()&&!moving&&!guarding;
+ }
  double rate()const{return speed_;}
  std::uint64_t target()const{return tracking_?req_.target:0;}
  bool startsSwingSound()const{
@@ -94,6 +99,13 @@ public:
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_=std::move(req);return true;}
   if(recovering(req.attacker,req.weapon))return false;
+  // Changing stance can select a different combo array for the
+  // same mainhand. Finish the old recovery before resetting the index.
+  if(tracking_){
+   auto family=weapons::classify(req.weapon);
+   auto style=[&](arsenal::Loadout kit){return weapons::style(family,kit.off,{.ochs=kit.ochs});};
+   if(style(req_.kit)!=style(req.kit)||req_.kit.mounted!=req.kit.mounted)next_=0;
+  }
   auto move=arsenal::select(req.weapon,req.kit,next_,req.sprint);
   if(!move)return false;
   req_=std::move(req);

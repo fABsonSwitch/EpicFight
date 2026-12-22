@@ -82,9 +82,13 @@ All ten dagger combat clips matched between the pinned versions. The model chang
 
 In beta 36 on the slim rig, a close side view of a dagger strike showed continuous surfaces on the bent elbow and knee. In first person the blade appeared farther right than in the Java sample. The Bedrock sample used a netherite dagger and the Java sample used iron. Repeat with the same tier before judging the grip. The host and client each measured 0.595 blocks of travel for the first strike. Idle or walk could replace the 0.65-second clip after only 0.20–0.25 seconds.
 
+In beta 37, the iron dagger tip appeared just below the crosshair in both games, with the left arm higher in Bedrock. Two isolated openers returned to idle at 0.599 and 0.600 seconds, one tick short of the source. Three presses spaced 0.50 seconds apart selected dagger_auto1, dagger_auto2 and dagger_auto3. The last strike moved the client and host 1.346 blocks each.
+
+The beta 36 iron longsword displayed its cyan skill icon in the lower right in Creative. A short mouse gesture played longsword_auto1. Activation of the stance, its countdown and the Survival stamina bar remain open.
+
 ## Targeting and controls
 
-On the regular mod stack both beta 35 and 36 logged a targeting failure on the first active input tick. Retest the camera ray before relying on lock or directional switching.
+On the regular mod stack both beta 35 and 36 logged a targeting failure on the first active input tick. Beta 37 supplies the outline clip callback. In a first-person test a lock at 10.47 blocks converged to within 0.02 degrees on both axes by tick 10. A stone wall prevented selection. Removing it restored passive focus at 9.33 blocks. A second lock and release also worked. Opening chat resets focus, so the wall test only demonstrates occluded acquisition.
 
 In beta 20, the local client opened both new settings tabs. Assigning Left to Lock-on moved Mouse 3 to Switch left, and the settings file retained both changes. Short taps during play did not produce a lock event with animals in view. The slim profile also showed a greatsword angled down across the back at rest. Both issues need client retests.
 
@@ -119,5 +123,7 @@ Beta 33 uses Forge 20.15.2 for the Roll skill. The NeoForge control profile supp
 The rig test measures 3.5192 blocks forward and 3.4996 backward from the source root. It checks that horizontal displacement is removed from the rendered pose. The host uses the same curves for movement. These numbers describe the source files. In-game displacement, collision, speed effects, rotated poses and first-person alignment still need measurement.
 
 The base cost is four stamina at weight 40. In Survival the local test shares a 15-point pool with Guard and applies the default weight penalty. The host checks for ground, a valid player state and attack recovery. During a roll it rejects melee and projectile damage. The Java bounding box change to 0.6 by 0.8, projectile pass-through, full damage tags, skill unlocks and network synchronization remain open.
+
+In beta 37 Creative, Left Alt without movement covered 3.514 blocks on the client and host over 13 ticks against a 3.519-block curve. A simultaneous Alt+S gesture also selected the forward clip. Repeat with backward movement established before pressing Alt.
 
 Test on a level surface. Press Left Alt once without a direction, then repeat with backward and sideways input. Compare the two views. Repeat while attacking, airborne, mounted and in water. Check recovery against an attacker and repeat in Survival until exhausted. Compare the host and client roll-end logs to the observed movement.
