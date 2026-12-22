@@ -72,6 +72,9 @@
 #include "mc/client/gui/screens/ScreenContext.h"
 #include "mc/deps/renderer/Camera.h"
 #include "ModMenuApi.h"
+#include "mc/util/MolangVariableMap.h"
+#include "mc/world/phys/HitResult.h"
+#include "targeting.hpp"
 #include <fstream>
 namespace epic_native {
 static std::atomic<bool> battle{true}, poses{true}, gait{true}, arms{true}, everyday{true};
@@ -261,10 +264,90 @@ static ModMenuApi const* menuApi(){
  auto get=dll?reinterpret_cast<ModMenu_GetApiFn>(GetProcAddress(dll,"ModMenu_GetApi")):nullptr;
  return get?get(1):nullptr;
 }
+namespace aim=epic::targeting;
+struct Binding {
+ char const* id;
+ char const* title;
+ int initial;
+ std::atomic<int> key;
+ Binding(char const* id,char const* title,int initial):id(id),title(title),initial(initial),key(initial){}
+ bool down() const {int k=key.load();return k&&(GetAsyncKeyState(k)&0x8000);}
+};
+static Binding bindings[]{
+ {"target_lock","Lock-on",VK_MBUTTON},{"target_left","Switch left",VK_LEFT},
+ {"target_right","Switch right",VK_RIGHT},{"target_free","Free shift",VK_XBUTTON2},
+ {"guard_key","Guard",VK_RBUTTON},{"attack_key","Extra attack key",0}
+};
+struct KeyList {
+ std::vector<int> codes;
+ std::string labels;
+ KeyList(){
+  auto add=[&](int k,std::string name){codes.push_back(k);labels+=name;labels.push_back('\0');};
+  add(0,"Unbound");add(VK_LBUTTON,"Mouse 1");add(VK_RBUTTON,"Mouse 2");add(VK_MBUTTON,"Mouse 3");
+  add(VK_XBUTTON1,"Mouse 4");add(VK_XBUTTON2,"Mouse 5");
+  add(VK_LEFT,"Left");add(VK_RIGHT,"Right");add(VK_UP,"Up");add(VK_DOWN,"Down");
+  add(VK_LMENU,"Left Alt");add(VK_LSHIFT,"Left Shift");add(VK_LCONTROL,"Left Ctrl");
+  add(VK_SPACE,"Space");add(VK_TAB,"Tab");add(VK_CAPITAL,"Caps Lock");
+  for(int k='A';k<='Z';++k)add(k,std::string(1,char(k)));
+  for(int k='0';k<='9';++k)add(k,std::string(1,char(k)));
+  for(int k=0;k<12;++k)if(k!=7)add(VK_F1+k,"F"+std::to_string(k+1));
+ }
+ int index(int code)const{
+  auto it=std::find(codes.begin(),codes.end(),code);
+  return it==codes.end()?0:int(it-codes.begin());
+ }
+};
+static KeyList const keyList;
+static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
+static std::atomic<int> targetRange{20};
+static std::atomic<aim::Id> selectedTarget{};
+static std::atomic<std::int64_t> lastHostTick{};
+static void resetTargetSettings(){
+ targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;
+ for(auto& b:bindings)b.key=b.initial;
+}
+static void loadTargetSettings(std::istream& in){
+ bool on,icon,guide,snap;
+ int range;
+ std::array<int,std::size(bindings)> values{};
+ if(!(in>>on>>icon>>guide>>snap>>range)||range<1||range>64)return;
+ for(size_t i=0;i<values.size();++i){
+  int k;
+  if(!(in>>k)||(k&&(!keyList.index(k)||std::find(values.begin(),values.begin()+i,k)!=values.begin()+i)))return;
+  values[i]=k;
+ }
+ targetEnabled=on;targetIndicator=icon;targetGuide=guide;targetSnap=snap;targetRange=range;
+ for(size_t i=0;i<values.size();++i)bindings[i].key=values[i];
+}
+static void registerTargetSettings(ModMenuApi const* api){
+ api->addCategory(modId,"targeting","Targeting");
+ auto read=[](void* p)->int{return static_cast<std::atomic<bool>*>(p)->load();};
+ auto write=[](void* p,int value){static_cast<std::atomic<bool>*>(p)->store(value!=0);};
+ api->addBool(modId,"focus","Targeting","Focus nearby mobs in local combat.",read,write,&targetEnabled);
+ api->addBool(modId,"marker","Target indicator","Show the marker above your target.",read,write,&targetIndicator);
+ api->addBool(modId,"guide","Target highlight","Show a second marker on a locked target.",read,write,&targetGuide);
+ api->addBool(modId,"snap","Lock-on snapping","Flick sideways to switch. On death, look for another target.",read,write,&targetSnap);
+ api->addInt(modId,"range","Focus range","In blocks. Weapon reach stays unchanged.",1,64,
+  [](void*)->int64_t{return targetRange.load();},[](void*,int64_t v){targetRange=int(std::clamp<int64_t>(v,1,64));},nullptr);
+ if(!api->addEnum)return;
+ api->addCategory(modId,"bindings","Controls");
+ for(auto& b:bindings)api->addEnum(modId,b.id,b.title,"A duplicate swaps keys. Minecraft controls remain active.",keyList.labels.c_str(),
+  [](void* p)->int64_t{return keyList.index(static_cast<Binding*>(p)->key.load());},
+  [](void* p,int64_t v){
+   if(v<0||size_t(v)>=keyList.codes.size())return;
+   auto& bind=*static_cast<Binding*>(p);
+   int key=keyList.codes[size_t(v)];
+   for(auto& other:bindings)if(&other!=&bind&&key&&other.key==key)other.key=bind.key.load();
+   bind.key=key;
+  },&b);
+ api->addButton(modId,"reset_keys","Reset bindings","Restore the original combat controls.",[](void*){
+  for(auto& b:bindings)b.key=b.initial;
+ },nullptr);
+}
 static void changeSetting(void* option,int value){
  std::lock_guard lock(previewMutex);
  if(option)static_cast<std::atomic<bool>*>(option)->store(value!=0);
- else {battle=true;poses=true;gait=true;arms=true;everyday=true;blendMs=160;}
+ else {battle=true;poses=true;gait=true;arms=true;everyday=true;blendMs=160;resetTargetSettings();}
  generation.fetch_add(1);hostSlots={};dash={};guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion={};wasAiming=false;localAudio=0;previewClock.clear();renderMailbox.clear();
 }
 static void saveSettings(void*){
@@ -272,7 +355,10 @@ static void saveSettings(void*){
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"3 "<<battle.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()<<' '<<blendMs.load()<<'\n';out.close();
+  std::ofstream out(temp);out<<"4 "<<battle.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()<<' '<<blendMs.load()
+   <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
+  for(auto& b:bindings)out<<' '<<b.key.load();
+  out<<'\n';out.close();
   if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
    logger().warn("Could not save combat.cfg");
  }catch(...){logger().warn("Combat settings unavailable");}
@@ -280,8 +366,9 @@ static void saveSettings(void*){
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version,blend=160;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=3&&(version==1||(in>>move>>hands))&&
+ if(in>>version>>mode>>visuals&&version>=1&&version<=4&&(version==1||(in>>move>>hands))&&
     (version<3||(in>>normal>>blend))){
+  resetTargetSettings();if(version==4)loadTargetSettings(in);
   battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;blendMs=std::clamp(blend,0,300);
  }
  else if(in.is_open()){battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
@@ -297,6 +384,7 @@ static void setupSettings(){
   [](void*)->int64_t{return blendMs.load();},
   [](void*,int64_t v){blendMs=std::clamp<int64_t>(v,0,300);},nullptr);
  api->addButton(modId,"defaults","Reset to defaults","Enable all settings.",[](void*){changeSetting(nullptr,1);},nullptr);
+ registerTargetSettings(api);
  api->setOnSave(modId,saveSettings,nullptr);
  logger().info("EPIC_MENU registered");
 }
@@ -367,6 +455,123 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
   directions(*live->mRawInputState,&raw);
  }
 }
+struct TargetState {
+ epic::preview::Identity owner{};
+ unsigned gen{};
+ aim::Id id{};
+ bool locked{};
+ double yaw{};
+ aim::Snap snap;
+ aim::Edge toggle,left,right,attack;
+};
+static thread_local TargetState targetState;
+static void clearFocus(){targetState={};selectedTarget=0;}
+
+static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,bool input){
+ if(!input||!hostSwordEnabled||nowMillis()-lastHostTick.load()>350||player.isSpectator()){
+  clearFocus();return;
+ }
+ auto& state=targetState;
+ if(state.owner!=owner||state.gen!=gen){clearFocus();state.owner=owner;state.gen=gen;}
+ if(state.attack.press(bindings[5].down())&&eligibleWeapon(player)&&!guardHeld)
+  player.swing(::ActorSwingSource::Attack,::HandSlot::Mainhand);
+ if(!targetEnabled){auto attack=state.attack;clearFocus();targetState.owner=owner;targetState.gen=gen;targetState.attack=attack;return;}
+ auto& level=player.getLevel();
+ auto eye=player.getHeadPos();
+ auto rot=player.getRotation();
+ auto look=player.getViewVector(1.f);
+ double range=targetRange.load();
+ bool toggle=state.toggle.press(bindings[0].down());
+ int side=int(state.right.press(bindings[2].down()))-int(state.left.press(bindings[1].down()));
+ bool freeLook=bindings[3].down();
+ bool lockedBefore=state.locked;
+ auto previous=state.id;
+ if(state.locked&&targetSnap&&!freeLook){
+  auto snap=state.snap.update(aim::delta(rot.y-state.yaw));
+  if(!side)side=snap;
+ }else state.snap={};
+ state.yaw=rot.y;
+ auto find=[&](aim::Id id)->Actor*{return id?level.getRuntimeEntity(::ActorRuntimeID{id},false):nullptr;};
+ auto valid=[&](Actor* mob){
+  if(!mob||mob==&player||!mob->hasRuntimeID()||mob->isPlayer()||!mob->hasCategory(ActorCategory::Mob)||
+     mob->hasCategory(ActorCategory::NonTargetable)||mob->getDimensionId()!=player.getDimensionId()||
+     !mob->isAlive()||mob->isInvisible()||!player.canAttack(*mob))return false;
+  auto d=mob->getPosition()-player.getPosition();
+  return d.x*d.x+d.y*d.y+d.z*d.z<=range*range && player.canSee(mob->getHeadPos(),::ShapeType::Collision);
+ };
+ auto* current=find(state.id);
+ bool replace=state.locked&&targetSnap&&(!current||!current->isAlive());
+ if(!valid(current)){state.id=0;state.locked=false;current=nullptr;}
+ if(toggle&&lockedBefore){state.locked=false;toggle=false;replace=false;}
+ if(!state.locked||freeLook){
+  auto& hit=level.getHitResult();
+  auto* aimed=hit.mType==HitResultType::Entity?hit.getEntity():nullptr;
+  if(valid(aimed)){state.id=aimed->getRuntimeID().rawID;current=aimed;}
+  else if(current&&!state.locked){
+   auto d=current->getPosition()-eye;
+   double length2=d.x*d.x+d.y*d.y+d.z*d.z;
+   if(d.x*look.x+d.y*look.y+d.z*look.z<std::sqrt(length2)*aim::focusThreshold(length2))state.id=0;
+  }
+ }
+ if((toggle&&!state.id)||replace||(side&&state.locked)){
+  aim::Pick pick{state.locked?side:0,state.id};
+  ::Vec3 r{float(range),float(range),float(range)};
+  ::AABB region(eye-r,eye+r);
+  auto nearby=player.getDimension().getBlockSourceFromMainChunkSource().fetchEntities(&player,region,true,false);
+  std::array<aim::Id,256> ids{};
+  size_t n=0;
+  for(auto e:nearby)if(n<ids.size()&&e->hasRuntimeID()&&e->hasCategory(ActorCategory::Mob))
+   ids[n++]=e->getRuntimeID().rawID;
+  double yaw=rot.y*std::numbers::pi/180.;
+  double pitch=rot.x*std::numbers::pi/180.;
+  // Use the current frustum when available. The fallback is a 70 degree vertical FOV at 16:9.
+  double projX=1./1.245,projY=1./.7002;
+  auto& camera=player.mClient.getCamera();
+  if(!camera.projectionMatrixStack->stack->empty()){
+   auto projection=camera.getProjectionMatrix();
+   double x=std::abs(projection[0][0]),y=std::abs(projection[1][1]);
+   if(x>.05&&x<20&&y>.05&&y<20){projX=x;projY=y;}
+  }
+  for(size_t i=0;i<n;++i){
+   auto* a=find(ids[i]);if(!a||a==&player||!a->isAlive())continue;
+   auto box=actorBounds(*a);if(!box)continue;
+   auto x=box->center.x-eye.x,y=box->center.y-eye.y,z=box->center.z-eye.z;
+   double depth=x*look.x+y*look.y+z*look.z;
+   if(depth<=.01)continue;
+   double sx=-(x*std::cos(yaw)+z*std::sin(yaw))/depth;
+   double sy=(y*std::cos(pitch)+(z*std::cos(yaw)-x*std::sin(yaw))*std::sin(pitch))/depth;
+   auto d=a->getPosition()-player.getPosition();
+   if(valid(a))pick.offer(ids[i],sx*projX,sy*projY,d.x*d.x+d.y*d.y+d.z*d.z,range);
+  }
+  if(pick.id)state.id=pick.id;
+ }
+ if(toggle||replace)state.locked=state.id!=0;
+ if(state.locked!=lockedBefore||state.id!=previous)
+  logger().info("EPIC_FOCUS target={} locked={} side={}",state.id,state.locked,side);
+ selectedTarget=state.locked?state.id:0;
+ auto* mob=find(state.id);
+ if(!mob)return;
+ auto box=actorBounds(*mob);
+ if(!box)return;
+ auto c=box->center;
+ if(state.locked&&!freeLook){
+  auto next=aim::turn({rot.x,rot.y},aim::angles(c.x-eye.x,c.y-eye.y,c.z-eye.z));
+  if(std::isfinite(next.pitch)&&std::isfinite(next.yaw)){
+   player.setRotationWrapped(::Vec2(float(next.pitch),float(next.yaw)));
+   state.yaw=player.getRotation().y;
+  }
+ }
+ if(!resourcePlayback)return;
+ auto dx=c.x-eye.x,dy=c.y-eye.y,dz=c.z-eye.z;
+ if(dx*dx+dy*dy+dz*dz>=400.)return;
+ static const HashedString marker("epicfight:focus"),highlight("epicfight:locked");
+ if(targetIndicator)level.addParticleEffect(marker,::Vec3(float(c.x),float(c.y+box->half.y+.45),float(c.z)),*player.mMolangVariables);
+ if(state.locked&&targetGuide){
+  double depth=std::max(.01,std::sqrt(dx*dx+dy*dy+dz*dz));
+  double scale=std::max(0.,1.-(std::max(box->half.x,box->half.z)+.14)/depth);
+  level.addParticleEffect(highlight,::Vec3(float(eye.x+dx*scale),float(eye.y+dy*scale),float(eye.z+dz*scale)),*player.mMolangVariables);
+ }
+}
 LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$normalTick,void){
  movementTick(*this,false,[&]{origin();});
  if(!enabled.load())return;
@@ -384,7 +589,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
  static thread_local Observation previous;
  try{
    auto g=generation.load();
-   if(!isAlive()||!hasRuntimeID()){previous={};std::lock_guard lock(previewMutex);localIdentity={};guardHeld=false;guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
+   if(!isAlive()||!hasRuntimeID()){clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};guardHeld=false;guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
    auto id=static_cast<std::uint64_t>(getRuntimeID().rawID);
    auto dim=static_cast<int>(getDimensionId());auto sleeping=isSleeping();
    if(!previous.ready||previous.gen!=g||previous.id!=id||previous.dim!=dim||previous.sleeping!=sleeping){
@@ -394,8 +599,11 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    // Only sample the guard button in a focused, mouse-captured game.
    DWORD focus=0;
    GetWindowThreadProcessId(GetForegroundWindow(),&focus);
-   guardHeld=guardAvailable&&focus==GetCurrentProcessId()&&activeWorld()&&battle&&!sleeping&&
-    mClient.isInGameInputEnabled()&&mClient.getMouseGrabbed()&&(GetAsyncKeyState(VK_RBUTTON)&0x8000);
+   bool input=focus==GetCurrentProcessId()&&activeWorld()&&battle&&!sleeping&&
+    mClient.isInGameInputEnabled()&&mClient.getMouseGrabbed();
+   guardHeld=guardAvailable&&input&&bindings[4].down();
+   try{updateFocus(*this,{id,dim},g,input);}
+   catch(...){clearFocus();if(targetEnabled.exchange(false))logger().warn("Targeting unavailable");}
    if(sleeping){std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();return;}
    std::lock_guard lock(previewMutex);
    if(localIdentity!=epic::preview::Identity{id,dim}){guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};}
@@ -439,7 +647,6 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
  }catch(...){previous={};std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();}
 }
 
-static std::atomic<std::int64_t> lastHostTick{};
 static std::int64_t nowMillis(){
  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
@@ -973,6 +1180,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    return box&&epic::targetedsword::overlaps(samples,*box)&&canAttack(*a)&&canSee(a->getHeadPos(),::ShapeType::Collision);
   };
   auto targetId=contact->target;
+  auto preferred=selectedTarget.load();
+  if(preferred&&targetEnabled&&enabled&&gen==generation.load()){
+   bool local;
+   {std::lock_guard lock(previewMutex);local=id==localIdentity;}
+   if(local&&eligible(getLevel().getRuntimeEntity(::ActorRuntimeID{preferred},false)))targetId=preferred;
+  }
   // The aimed mob can leave the arc during wind-up. Keep Java's blade test
   // and allow another eligible monster in the sweep to take that contact.
   if(targetId&&!eligible(getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false)))targetId=0;
@@ -1482,7 +1695,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.19 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.20 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

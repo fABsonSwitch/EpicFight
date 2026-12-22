@@ -5,7 +5,7 @@ import unittest
 import zipfile
 import zlib
 
-from package_client import PACK, arm_motion, check_player_scope, mix_stance, stance_sides
+from package_client import PACK, target_effect, arm_motion, check_player_scope, mix_stance, stance_sides
 from player_rig import geometry, controllers
 from weapon_pack import first_person, solid_blade, HANDLES, HELD_POSES, NEO_HANDLES, silhouette
 
@@ -15,6 +15,18 @@ class PackScope(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(), "w") as archive:
             archive.writestr(PACK + path, json.dumps(data))
             check_player_scope(archive)
+
+    def test_target_icons(self):
+        for name in ("focus", "locked"):
+            effect = target_effect(name)["particle_effect"]
+            self.assertEqual(effect["description"]["identifier"], "epicfight:"+name)
+            components = effect["components"]
+            billboard = components["minecraft:particle_appearance_billboard"]
+            self.assertEqual(billboard["uv"]["uv"], [97, 2])
+            self.assertEqual(billboard["uv"]["uv_size"], [31, 31])
+            self.assertLess(components["minecraft:particle_lifetime_expression"]["max_lifetime"], .1)
+        with self.assertRaises(ValueError):
+            target_effect("unknown")
 
     def test_joint_sockets(self):
         for slim in (True, False):

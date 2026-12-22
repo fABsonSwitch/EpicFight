@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.20 · Targeting test
+
+- Add focus, camera tracking, directional target switching, free shift and mouse snapping for local mobs. The host checks reach and visibility before it can prioritize a locked mob.
+- Add a focus icon and a second lock marker. The Java silhouette outline is still pending.
+- Add Targeting and Controls to ModMenuBE. Keep older combat settings when reading the new bindings.
+
 ## 0.1.0-beta.19 · Weapon art and movement
 
 - Use the inventory sprite for 26 items with separate held and menu art. Choose the 21.17.3.1 weapon textures, dimensions and grip points at build time. Forge remains the default.

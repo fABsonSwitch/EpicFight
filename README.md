@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.19**
+**Combat test · 0.1.0-beta.20**
 
 Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
 
@@ -42,11 +42,15 @@ Use the normal attack control. A vanilla sword chains three swings. With Everyda
 
 With host combat enabled, swords and dedicated melee weapons block mining. Aim at grass or a block and tap attack to swing. Switch to an empty hand or a tool to break blocks.
 
-Hold **right mouse** to guard against a melee attack from the front. Try a sword, greatsword, axe, two-handed spear, longsword, tachi or uchigatana. Blocking repeatedly costs more stamina. Guard is available immediately for testing. Shields use the normal Bedrock controls. Remapped use controls, gamepad guard, Parrying and Impact Guard are pending.
+Hold **right mouse** to guard against a melee attack from the front. Try a sword, greatsword, axe, two-handed spear, longsword, tachi or uchigatana. Blocking repeatedly costs more stamina. Guard is available immediately for testing. Shields use the normal Bedrock controls. Gamepad guard, Parrying and Impact Guard are pending.
 
 Armor affects recovery. The [weapon reference](docs/weapons-reference.md) lists attack speeds, armor weights and differences from Java.
 
-Open **F8 → EpicFight** to change the following settings. Reset enables all five switches and restores a 160 ms transition.
+Open **F8 → EpicFight** to change the following settings. Reset restores the combat switches, controls, 20-block focus range and 160 ms transition.
+
+In a local world, use **middle mouse** to lock or release. Switch with **Left Arrow** and **Right Arrow**, or flick sideways with snapping enabled. Hold **Mouse 5** to look around and aim at a different mob. The overhead marker shows focus. The second marker on the mob indicates a lock. This is an experimental alternative to the Java outline.
+
+Use **Targeting** to change the range, indicators and snapping. Under **Controls**, choose keys for lock, left, right, free shift, guard and an optional extra attack. Assigning a key already used by another EpicFight control swaps the two. Minecraft retains its primary attack and normal actions, including Creative pick block. Select a different key if they conflict.
 
 | Setting | Effect |
 | --- | --- |

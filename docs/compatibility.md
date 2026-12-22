@@ -75,3 +75,7 @@ The [articulated profile](player-motion.md) uses a local player definition and a
 ## Weapon visuals
 
 Beta 19 packages both the default Forge art and a separately selectable NeoForge art profile in separate builds. The 124 common biped combat clips and 65 common biped skill clips have matching JSON data between the two pinned JARs. Across the item textures, 26 of 69 shared PNG files differ. Resource equality alone says little about the camera, pose modifiers or timing. The local test installation pairs the slim rig with NeoForge art. In-game appearance and compatibility remain unverified.
+
+## Targeting and controls
+
+In beta 20, the local client opened both new settings tabs. Assigning Left to Lock-on moved Mouse 3 to Switch left, and the settings file retained both changes. Short taps during play did not produce a lock event with animals in view. The slim profile also showed a greatsword angled down across the back at rest. Both issues need client retests.
