@@ -101,7 +101,7 @@ struct HostSlot{
  std::chrono::steady_clock::time_point last{};
 };
 static std::array<HostSlot,32> hostSlots{};
-static thread_local bool hostReplay=false;
+static thread_local epic::targetedsword::ReplayGate* hostReplay=nullptr;
 static HostSlot* hostSlot(epic::preview::Identity id,bool create){
  if(!id.actor)return nullptr;
  auto now=std::chrono::steady_clock::now();HostSlot* free=nullptr;HostSlot* match=nullptr;
@@ -310,7 +310,13 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
 // paths remain vanilla. This hook does not synthesize attack packets.
 LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,&Player::$attack,::ActorHurtResult,
  ::Actor& target,::SharedTypes::Legacy::ActorDamageCause const& cause){
- if(hostReplay||!enabled.load()||!hostSwordEnabled.load())return origin(target,cause);
+ if(hostReplay&&cause==::SharedTypes::Legacy::ActorDamageCause::EntityAttack){
+  using Decision=epic::targetedsword::ReplayDecision;
+  auto decision=hostReplay->claim(this,std::addressof(target));
+  if(decision==Decision::allow)return origin(target,cause);
+  if(decision==Decision::duplicate)return noHostHit();
+ }
+ if(!enabled.load()||!hostSwordEnabled.load())return origin(target,cause);
  try{
   trace(Trace::hostEntry,"Player::attack reached");
   if(isClientSide()){trace(Trace::hostClient,"Player::attack on client; vanilla");return origin(target,cause);}
@@ -372,7 +378,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(!slot->state.consume(*contact))return;
   }
   if(!hostEligible(*this)||!target->isAlive()||!enabled.load()||!hostSwordEnabled.load()||gen!=generation.load())return;
-  struct Replay{Replay(){hostReplay=true;}~Replay(){hostReplay=false;}} replay;
+  struct Replay{
+   epic::targetedsword::ReplayGate gate;
+   epic::targetedsword::ReplayGate* previous;
+   Replay(Player* attacker,::Actor* target):gate(attacker,target),previous(hostReplay){hostReplay=&gate;}
+   ~Replay(){hostReplay=previous;}
+  } replay(static_cast<Player*>(this),target);
   auto result=static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
   logger().info("EPIC_HOST_SWORD_CONTACT clip={} nativeAttackAccepted={}",contact->clip,static_cast<bool>(result));
  }catch(...){}
