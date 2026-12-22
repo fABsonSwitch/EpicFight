@@ -229,7 +229,8 @@ def animation_assets(folder, jar, joints=False):
         # Keep camera placement independent of attack and stance blends.
         animations["animation.epicfight.view_basis"] = {
             "loop": True, "animation_length": 1, "bones": {
-                "root": {"position": [0, -.8, 2.5], "rotation": [0, 180, 0]}}}
+                "root": {"position": [0, -.8, "v.ef_greatsword ? -2 : 2.5"],
+                         "rotation": [0, 180, 0]}}}
     for name in (() if joints else ("arms", "gauntlet")):
         animations["animation.epicfight."+name]["bones"]["rightitem"] = {
             "position": [0, "-2.0 * "+fp, 0]}
@@ -239,8 +240,8 @@ def animation_assets(folder, jar, joints=False):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 28], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 28],
+                "uuid": UUID, "version": [0, 1, 30], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 30],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -265,9 +266,39 @@ def target_effect(name):
         "components": components}}
 
 
+def health_effect(sheet, foreground):
+    if sheet not in (1, 2):
+        raise ValueError(sheet)
+    name = ("hp" if foreground else "bar")+str(sheet)
+    effect = target_effect("focus")
+    particle = effect["particle_effect"]
+    desc = particle["description"]
+    desc["identifier"] = "epicfight:"+name
+    desc["basic_render_parameters"]["texture"] = "textures/particle/epicfight_health"+str(sheet)
+    faces = particle["components"]["minecraft:particle_appearance_billboard"]
+    # One-block width. Crop the foreground instead of stretching the
+    # decorations and border as health changes.
+    faces["facing_camera_mode"] = "rotate_xyz"
+    hp = "(v.ef_health_fill ?? 1)"
+    fraction = hp if foreground else "(1 - "+hp+")"
+    v = "(v.ef_health_row ?? 0)" + (" + 5" if foreground else "")
+    faces["size"] = [".5 * "+fraction, 6.25/128]
+    faces["uv"] = {"texture_width": 64, "texture_height": 64, "uv": [0 if foreground else "64 * "+hp, v],
+                   "uv_size": ["64 * "+fraction, 5]}
+    return name, effect
+
+
 def add_targets(jar, archive):
     with zipfile.ZipFile(jar) as source:
         atlas = source.read("assets/epicfight/textures/gui/battle_icons.png")
+        for sheet in (1, 2):
+            bars = source.read(f"assets/epicfight/textures/gui/healthbars{sheet}.png")
+            if bars[16:24] != (64).to_bytes(4, "big")*2:
+                raise ValueError("Unexpected health atlas")
+            archive.writestr(PACK+f"textures/particle/epicfight_health{sheet}.png", bars)
+            for front in (False, True):
+                name, effect = health_effect(sheet, front)
+                archive.writestr(PACK+"particles/epicfight_"+name+".particle.json", json.dumps(effect))
     if atlas[16:24] != (256).to_bytes(4, "big")*2:
         raise ValueError("Unexpected battle icon atlas")
     archive.writestr(PACK+"textures/particle/epicfight_battle.png", atlas)
@@ -381,7 +412,7 @@ def package(jar, player=None, slim=False, visuals=None):
                         z.writestr(prefix+"resources/visuals-21.17.3.1/"+name, art.read(name))
             add_weapons(jar, z, icon, UUID, player, slim, visuals)
             sword_audio(jar, z)
-            add_targets(jar, z)
+            add_targets(visuals or jar, z)
             manifest_json, clips = animation_assets(stage / "resources", jar, bool(player))
             z.writestr(PACK + "manifest.json", manifest_json)
             z.writestr(PACK + "pack_icon.png", icon)
@@ -391,7 +422,7 @@ def package(jar, player=None, slim=False, visuals=None):
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
             check_player_scope(z, player, slim)
-            expected_count = (167 if player else 165) + 26 + 3 + (3 if visuals else 0)
+            expected_count = (167 if player else 165) + 26 + 9 + (3 if visuals else 0)
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()

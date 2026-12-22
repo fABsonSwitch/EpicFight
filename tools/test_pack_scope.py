@@ -28,6 +28,25 @@ class PackScope(unittest.TestCase):
         with self.assertRaises(ValueError):
             target_effect("unknown")
 
+    def test_health_bars(self):
+        from package_client import health_effect
+        for sheet in (1, 2):
+            for front in (False, True):
+                name, data = health_effect(sheet, front)
+                effect = data["particle_effect"]
+                self.assertEqual(effect["description"]["identifier"], "epicfight:"+name)
+                face = effect["components"]["minecraft:particle_appearance_billboard"]
+                self.assertEqual(face["uv"]["texture_width"], 64)
+                self.assertEqual(face["uv"]["uv_size"][1], 5)
+                self.assertEqual(face["facing_camera_mode"], "rotate_xyz")
+                self.assertIn("ef_health_fill", face["size"][0])
+                self.assertIn("ef_health_fill", face["uv"]["uv_size"][0])
+                self.assertEqual(face["uv"]["uv"][0] == 0, front)
+                self.assertEqual("1 - " in face["size"][0], not front)
+                self.assertEqual("+ 5" in face["uv"]["uv"][1], front)
+        with self.assertRaises(ValueError):
+            health_effect(0, False)
+
     def test_joint_sockets(self):
         for slim in (True, False):
             model, = geometry(slim)["minecraft:geometry"]

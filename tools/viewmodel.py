@@ -47,6 +47,10 @@ def equip_player(player, entries):
     for i, (item, (texture, _)) in enumerate(entries):
         desc["textures"]["ef_weapon_"+str(i)] = texture
         scripts.append(f"v.ef_slot = q.is_item_name_any('slot.weapon.mainhand',0,'{item}') ? {i} : v.ef_slot;")
+    for family in ("greatsword",):
+        selected = " || ".join(f"v.ef_slot == {i}" for i, (_, value)
+                               in enumerate(entries) if value[1] == family)
+        scripts.append(f"v.ef_{family} = {selected};")
     desc["render_controllers"].append({CONTROLLER: "v.is_first_person && !q.is_spectator && v.ef_slot >= 0"})
     return player
 

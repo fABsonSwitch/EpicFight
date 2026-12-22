@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.28**
+**Combat test · 0.1.0-beta.30**
 
 Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
 
@@ -50,7 +50,9 @@ Open **F8 → EpicFight** to change the following settings. Reset restores the c
 
 In a local world, use **middle mouse** to lock or release. Switch with **Left Arrow** and **Right Arrow**, or flick sideways with snapping enabled. Hold **Mouse 5** to look around and aim at a different mob. The overhead marker shows focus. The second marker on the mob indicates a lock. This is an experimental alternative to the Java outline.
 
-Use **Targeting** to change the range, indicators and snapping. Under **Controls**, choose keys for lock, left, right, free shift, guard and an optional extra attack. Assigning a key already used by another EpicFight control swaps the two. Minecraft retains its primary attack and normal actions, including Creative pick block. Select a different key if they conflict.
+Use **Targeting** to change the range, indicators, health bars and snapping. **Hurt** shows bars on injured mobs and mobs with an active effect. Choose **Target** for the current focus, **Target and hurt** for both groups or **None** to hide all bars.
+
+Under **Controls**, choose keys for lock, left, right, free shift, guard and an optional extra attack. Assigning a key that another EpicFight control uses swaps the two. A targeting action bound to middle mouse takes priority over Creative Pick Block while targeting is active. Rebind that action to keep Pick Block available.
 
 | Setting | Effect |
 | --- | --- |

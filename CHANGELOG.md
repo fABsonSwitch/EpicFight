@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.0-beta.30 · Health bar alignment
+
+- Draw the filled and empty portions alongside each other so the background cannot cover the current health value.
+- Suspend focus and combat keys when ModMenuBE is open. Leave Pick Block alone outside active targeting.
+
+## 0.1.0-beta.29 · Mob health
+
+- Add four health-bar visibility options to Targeting. Read nearby mob health from the local host and use the two Epic Fight faction textures.
+- Adjust the first-person camera for spears and greatswords while keeping the grips on the wrists.
+
 ## 0.1.0-beta.28 · Camera orientation
 
 - Turn the local articulated model into the first-person camera frame. Apply the transform once to both arms and the equipped weapon before blending attack poses.

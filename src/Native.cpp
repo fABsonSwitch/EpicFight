@@ -78,6 +78,8 @@
 #include "mc/deps/renderer/Camera.h"
 #include "ModMenuApi.h"
 #include "mc/util/MolangVariableMap.h"
+#include "mc/util/MolangScriptArg.h"
+#include "health.hpp"
 #include "mc/world/phys/HitResult.h"
 #include "targeting.hpp"
 #include <fstream>
@@ -315,7 +317,7 @@ static void listenInput(){
   dispatchButton(code,e.buttonData()!=0);
   // Creative Pick Block can silently replace a held weapon on lock.
   // Leave the normal action available when targeting is disabled.
-  if(code==VK_MBUTTON&&targetEnabled&&battle&&enabled)
+  if(code==VK_MBUTTON&&inputActive&&targetEnabled&&battle&&enabled)
    for(unsigned i=0;i<4;++i)if(bindings[i].key==code){e.cancel();break;}
  });
  keyEvents=bool(keyboardListener);mouseEvents=bool(mouseListener);
@@ -356,7 +358,7 @@ struct KeyList {
  }
 };
 static KeyList const keyList;
-static std::atomic<int> targetRange{20};
+static std::atomic<int> targetRange{20},healthMode{3};
 static std::atomic<aim::Id> selectedTarget{},highlightTarget{};
 static std::atomic<bool> highlightHook{},highlightObserved{};
 LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDrivenRendererV2,&DataDrivenRendererV2::tryAddActor,bool,
@@ -375,7 +377,7 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
 }
 static std::atomic<std::int64_t> lastHostTick{};
 static void resetTargetSettings(){
- targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;
+ targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
  for(auto& b:bindings)b.key=b.initial;
 }
 static void loadTargetSettings(std::istream& in){
@@ -402,6 +404,10 @@ static void registerTargetSettings(ModMenuApi const* api){
  api->addInt(modId,"range","Focus range","In blocks. Weapon reach stays unchanged.",1,64,
   [](void*)->int64_t{return targetRange.load();},[](void*,int64_t v){targetRange=int(std::clamp<int64_t>(v,1,64));},nullptr);
  if(!api->addEnum)return;
+ api->addEnum(modId,"health","Health bars","Hurt shows injured mobs and mobs with active effects.",
+  "None\0Target\0Target and hurt\0Hurt\0",
+  [](void*)->int64_t{return healthMode.load();},
+  [](void*,int64_t v){if(v>=0&&v<=3)healthMode=int(v);},nullptr);
  api->addCategory(modId,"bindings","Controls");
  for(auto& b:bindings)api->addEnum(modId,b.id,b.title,"A duplicate swaps keys. Middle mouse takes priority over Pick Block while targeting.",keyList.labels.c_str(),
   [](void* p)->int64_t{return keyList.index(static_cast<Binding*>(p)->key.load());},
@@ -429,9 +435,10 @@ static void saveSettings(void*){
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"4 "<<battle.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()<<' '<<blendMs.load()
+  std::ofstream out(temp);out<<"5 "<<battle.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()<<' '<<blendMs.load()
    <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
   for(auto& b:bindings)out<<' '<<b.key.load();
+  out<<' '<<healthMode.load();
   out<<'\n';out.close();
   if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
    logger().warn("Could not save combat.cfg");
@@ -440,9 +447,11 @@ static void saveSettings(void*){
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version,blend=160;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=4&&(version==1||(in>>move>>hands))&&
+ if(in>>version>>mode>>visuals&&version>=1&&version<=5&&(version==1||(in>>move>>hands))&&
     (version<3||(in>>normal>>blend))){
-  resetTargetSettings();if(version==4)loadTargetSettings(in);
+  resetTargetSettings();if(version>=4)loadTargetSettings(in);
+  int barMode;
+  if(version==5&&in>>barMode&&barMode>=0&&barMode<=3)healthMode=barMode;
   battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;blendMs=std::clamp(blend,0,300);
  }
  else if(in.is_open()){battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
@@ -529,6 +538,85 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
   directions(*live->mRawInputState,&raw);
  }
 }
+// Client replicas do not reliably carry mob HP. Pass value copies only
+// from the local host, keyed by world generation and player identity.
+struct HealthFrame {
+ struct Entry {aim::Id id;epic::health::Reading reading;};
+ epic::preview::Identity owner{};
+ unsigned gen{};
+ std::int64_t time{};
+ size_t count{};
+ std::array<Entry,128> mobs{};
+};
+static HealthFrame healthFrame;
+static std::mutex healthMutex;
+static void readHealth(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
+ if(!healthMode||!resourcePlayback||!inputActive)return;
+ {std::lock_guard lock(previewMutex);if(id!=localIdentity)return;}
+ auto now=nowMillis();
+ static thread_local std::int64_t next{};
+ if(now<next)return;
+ next=now+95;
+ HealthFrame frame{id,gen,now};
+ auto pos=player.getFeetPos();
+ ::Vec3 r{20.f,20.f,20.f};
+ ::AABB bounds(pos-r,pos+r);
+ auto entities=player.getDimension().getBlockSourceFromMainChunkSource().fetchEntities(&player,bounds,true,false);
+ for(auto mob:entities){
+  if(frame.count==frame.mobs.size())break;
+  if(!mob||mob==&player||!mob->hasRuntimeID()||!mob->hasCategory(ActorCategory::Mob)||
+     mob->isPlayer()||!mob->isAlive()||mob->isInvisible()||mob==player.getVehicle())continue;
+  auto name=mob->getTypeName();
+  if(name=="minecraft:wither"||name=="minecraft:ender_dragon"||name=="wither"||name=="ender_dragon")continue;
+  auto d=mob->getFeetPos()-pos;
+  if(d.x*d.x+d.y*d.y+d.z*d.z>=400.)continue;
+  frame.mobs[frame.count++]={static_cast<aim::Id>(mob->getRuntimeID().rawID),
+                            {mob->getHealth(),mob->getMaxHealth(),mob->hasAnyEffects()}};
+ }
+ std::lock_guard lock(healthMutex);healthFrame=frame;
+}
+
+static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,aim::Id focus){
+ using namespace epic::health;
+ auto mode=static_cast<Mode>(healthMode.load());
+ if(mode==Mode::none||!resourcePlayback)return;
+ HealthFrame frame;
+ {std::lock_guard lock(healthMutex);frame=healthFrame;}
+ if(frame.owner!=owner||frame.gen!=gen||nowMillis()-frame.time>300)return;
+ auto& level=player.getLevel();
+ auto eye=player.getEyePos();
+ auto feet=player.getFeetPos();
+ auto look=player.getViewVector(1.f);
+ auto yaw=player.getRotation().y*std::numbers::pi/180.;
+ ::Vec3 left{float(std::cos(yaw)),0.f,float(std::sin(yaw))};
+ if(player.mClient.getOptions().getPlayerViewPerspective()==2)left=left*(-1.f);
+ static const HashedString back1("epicfight:bar1"),front1("epicfight:hp1"),
+                           back2("epicfight:bar2"),front2("epicfight:hp2"),
+                           row("variable.ef_health_row"),fill("variable.ef_health_fill");
+ for(size_t i=0;i<frame.count;++i){
+  auto [id,reading]=frame.mobs[i];
+  auto* mob=level.getRuntimeEntity(::ActorRuntimeID{id},false);
+  if(!mob||!mob->isAlive()||mob->isInvisible()||mob->getDimensionId()!=player.getDimensionId()||mob==player.getVehicle())continue;
+  auto d=mob->getFeetPos()-feet;
+  if(!reading.visible(mode,id==focus,d.x*d.x+d.y*d.y+d.z*d.z))continue;
+  auto box=actorBounds(*mob);if(!box)continue;
+  auto c=box->center;
+  ::Vec3 pos{float(c.x),float(c.y+box->half.y+.25),float(c.z)};
+  auto dir=pos-eye;
+  auto len=std::hypot(dir.x,dir.z);
+  if(len<.001f||dir.x*look.x+dir.y*look.y+dir.z*look.z<0)continue;
+  auto art=faction(mob->getTypeName());
+  auto fraction=reading.fraction();
+  auto& vars=*mob->mMolangVariables;
+  vars.setMolangVariable(row,::MolangScriptArg(float(art.row)));
+  vars.setMolangVariable(fill,::MolangScriptArg(fraction));
+  // The two adjacent strips share a camera plane. Separate point-facing
+  // billboards intersect and mask part of the fill when viewed up close.
+  if(fraction<1.f)level.addParticleEffect(art.sheet==1?back1:back2,pos-left*(.5f*fraction),vars);
+  level.addParticleEffect(art.sheet==1?front1:front2,pos+left*(.5f*(1.f-fraction)),vars);
+ }
+}
+
 struct TargetState {
  epic::preview::Identity owner{};
  unsigned gen{};
@@ -554,7 +642,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool requested=toggle;
  int side=int(bindings[2].press())-int(bindings[1].press());
  int motion=mouseTravel.exchange(0);
- if(!targetEnabled){state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;return;}
+ if(!targetEnabled){drawHealth(player,owner,gen,0);state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;return;}
  auto& level=player.getLevel();
  auto eye=player.getEyePos();
  auto feet=player.getFeetPos();
@@ -646,6 +734,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   logger().info("EPIC_FOCUS target={} locked={} side={}",state.id,state.locked,side);
  selectedTarget=state.locked?state.id:0;
  highlightTarget=targetGuide?state.id:0;
+ drawHealth(player,owner,gen,state.id);
  auto* mob=find(state.id);
  if(!mob)return;
  auto box=actorBounds(*mob);
@@ -703,7 +792,9 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    // Only sample the guard button in a focused, mouse-captured game.
    DWORD focus=0;
    GetWindowThreadProcessId(GetForegroundWindow(),&focus);
-   bool input=focus==GetCurrentProcessId()&&activeWorld()&&battle&&!sleeping&&
+   auto menu=menuApi();
+   bool inMenu=menu&&menu->isMenuOpen&&menu->isMenuOpen();
+   bool input=!inMenu&&focus==GetCurrentProcessId()&&activeWorld()&&battle&&!sleeping&&
     mClient.isInGameInputEnabled()&&mClient.getMouseGrabbed();
    static thread_local bool lastInput=false,previousInputReported=false;
    bool accepting=input&&hostSwordEnabled&&nowMillis()-lastHostTick.load()<=350&&!isSpectator();
@@ -1164,6 +1255,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   if(!hasRuntimeID())return;
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   auto gen=generation.load();
+  try{readHealth(*this,id,gen);}
+  catch(...){if(healthMode.exchange(0))logger().warn("Host health unavailable");}
   std::optional<epic::targetedsword::Contact> contact;
   std::optional<unsigned> starting;
   bool whoosh=false,holdingDash=false;
@@ -1804,7 +1897,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.28 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.30 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

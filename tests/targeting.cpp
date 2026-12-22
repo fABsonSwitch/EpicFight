@@ -1,8 +1,20 @@
 #include "targeting.hpp"
+#include "health.hpp"
 #include <cassert>
 using namespace epic::targeting;
 
 int main(){
+ using namespace epic::health;
+ Reading full{10,10,false},hurt{7,10,false},buff{10,10,true};
+ assert(!full.visible(Mode::hurt,true,0));
+ assert(buff.visible(Mode::hurt,false,399.99)&&!buff.visible(Mode::hurt,false,400));
+ assert(hurt.visible(Mode::hurt,false,1)&&!hurt.visible(Mode::target,false,1));
+ assert(full.visible(Mode::target,true,1)&&!hurt.visible(Mode::none,true,1));
+ assert(full.visible(Mode::combined,true,1)&&hurt.visible(Mode::combined,false,1));
+ assert(!full.visible(Mode::combined,false,1)&&!hurt.visible(Mode::combined,true,NAN));
+ assert(hurt.fraction()==.7f&&full.fraction()==1.f&&Reading{}.fraction()==0.f);
+ assert(faction("minecraft:blaze").row==20&&faction("minecraft:zombie").row==10);
+ assert(faction("minecraft:villager_v2").sheet==2&&faction("minecraft:cow").row==0);
  Pick center;
  center.offer(1,-.5,0,1,20);
  center.offer(2,.15,0,361,20);
