@@ -6,6 +6,22 @@ int main(){
  std::array<H,17> b{{{"rightitem",6},{"head",5},{"root",-1},{"waist",2},{"leftleg",3},{"body",3},{"rightarm",5},{"leftarm",5},{"leftitem",7},{"rightleg",3},{"cape",5},{"jacket",5},{"leftpants",4},{"rightpants",9},{"leftsleeve",7},{"rightsleeve",6},{"hat",1}}};
  rig::Rig r;r.name="entity/biped";
  for(auto const& m:stockpreview::mapping)if(!m.source.empty()){rig::Joint j;j.name=m.source;j.sourceId=static_cast<unsigned>(r.joints.size());r.joints.push_back(j);}
+ auto verifyLayer=[&](auto const& edges){
+  std::vector<adapter::Bone> layer(edges.size());
+  for(size_t i=0;i<edges.size();++i){
+   auto& bone=layer[i];bone.name=edges[i].name;bone.parent=-2;
+   for(unsigned j=0;j<3;++j){bone.rest[j]=edges[i].translation[j];bone.rest[j+6]=1;}
+   bone.current=bone.rest;
+  }
+  hierarchy::Parents parents{};
+  assert(stockpreview::stockParents(layer,parents));
+  for(size_t i=0;i<edges.size();++i)layer[i].parent=parents[i];
+  assert(stockpreview::makeCompatible(layer,r));
+  layer[6].rest[2]=.5f;
+  assert(!stockpreview::stockParents(layer,parents));
+  assert(!stockpreview::makeCompatible(layer,r));
+ };
+ verifyLayer(stockpreview::layeredEdges);verifyLayer(stockpreview::hatEdges);
  auto p=stockpreview::make(b,r);assert(p&&p->bones.size()==17&&p->slot==1&&p->basis.m[0]==-1&&p->anchorStockRoot&&p->bones[0].name=="root"&&p->bones[0].source<0);
  std::array<hierarchy::Bone,17> names{};
  for(std::size_t i=0;i<17;++i)names[i]={p->bones[i].name,p->bones[i].parent};

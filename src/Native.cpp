@@ -51,7 +51,16 @@
 #include <memory>
 #include <exception>
 #include <mutex>
+#include "mc/world/level/BlockSource.h"
+#include "mc/world/level/dimension/Dimension.h"
+#include "mc/world/actor/ActorCategory.h"
+#include "mc/network/MinecraftPackets.h"
+#include "mc/network/packet/AnimateEntityPacket.h"
+#include "ModMenuApi.h"
+#include <fstream>
 namespace epic_native {
+static std::atomic<bool> battle{true}, poses{true};
+
 static std::atomic<bool> enabled{false};
 static std::atomic<unsigned> generation{0};
 static std::atomic<bool> renderObserved{false},mobCapture{false};
@@ -169,7 +178,7 @@ template<class A> static std::optional<std::size_t> queryLocalActors(A& actor,ep
  }else return {};
 }
 template<class A> static bool hostEligible(A const& a){
- if(a.isClientSide()||!a.isAlive()||!a.hasRuntimeID()||a.isSleeping()||
+ if(a.isClientSide()||!a.isAlive()||!a.hasRuntimeID()||a.isSleeping()||a.isBlocking()||a.getVehicle()||
     !a.isOnGround()||a.isSprinting()||a.isSwimming()||a.isGliding()||a.isInWater())return false;
  if constexpr(requires{a.isRiding();})if(a.isRiding())return false;
  return epic::preview::sword(a.getCarriedItem().getTypeName())&&!epic::preview::sword(a.getOffhandSlot().getTypeName());
@@ -178,9 +187,45 @@ static ::ActorHurtResult noHostHit(){
  ::ActorHurtResult result{};result.mType=::ActorHurtResult::Type::NotHurt;return result;
 }
 static auto& logger(){return ll::mod::NativeMod::current()->getLogger();}
+static constexpr char modId[]="EpicFightLeviLamina";
+static ModMenuApi const* menuApi(){
+ auto dll=GetModuleHandleW(L"ModMenuBE.dll");
+ auto get=dll?reinterpret_cast<ModMenu_GetApiFn>(GetProcAddress(dll,"ModMenu_GetApi")):nullptr;
+ return get?get(1):nullptr;
+}
+static void changeSetting(void* option,int value){
+ std::lock_guard lock(previewMutex);
+ if(option)static_cast<std::atomic<bool>*>(option)->store(value!=0);
+ else {battle=true;poses=true;}
+ generation.fetch_add(1);hostSlots={};previewClock.clear();renderMailbox.clear();
+}
+static void saveSettings(void*){
+ try{
+  auto dir=ll::mod::NativeMod::current()->getConfigDir();
+  std::filesystem::create_directories(dir);
+  auto temp=dir/L"combat.tmp";
+  std::ofstream out(temp);out<<"1 "<<battle.load()<<' '<<poses.load()<<'\n';out.close();
+  if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
+   logger().warn("Could not save combat.cfg");
+ }catch(...){logger().warn("Combat settings unavailable");}
+}
+static void setupSettings(){
+ std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
+ int version;bool mode,visuals;
+ if(in>>version>>mode>>visuals&&version==1){battle=mode;poses=visuals;}
+ else if(in.is_open()){battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
+ auto api=menuApi();
+ if(!api||!api->beginScreen(modId,"EpicFight"))return;
+ auto read=[](void* p)->int{return static_cast<std::atomic<bool>*>(p)->load();};
+ api->addBool(modId,"battle","Host sword combat","Delay grounded sword damage until blade contact in locally hosted worlds.",read,changeSetting,&battle);
+ api->addBool(modId,"poses","Attack animations","Apply local attack poses on supported player models.",read,changeSetting,&poses);
+ api->addButton(modId,"defaults","Reset to defaults","Enable both settings.",[](void*){changeSetting(nullptr,1);},nullptr);
+ api->setOnSave(modId,saveSettings,nullptr);
+ logger().info("EPIC_MENU registered");
+}
 static bool versionOK(){
  auto v=ll::getLoaderVersion();
- if(v.major!=26||v.minor!=60||v.patch!=13)return false;
+ if(v.major!=26||v.minor!=60||v.patch!=14)return false;
  wchar_t path[32768];auto n=GetModuleFileNameW(nullptr,path,32768);if(!n||n>=32768)return false;
  DWORD ignored=0;auto bytes=GetFileVersionInfoSizeW(path,&ignored);if(!bytes||bytes>1024*1024)return false;
  std::vector<std::byte> data(bytes);if(!GetFileVersionInfoW(path,0,bytes,data.data()))return false;
@@ -308,19 +353,20 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
 // second damage event: intercept the original request, then invoke the same
 // native attack once at a successful animated contact. Non-sword and client
 // paths remain vanilla. This hook does not synthesize attack packets.
-LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,&Player::$attack,::ActorHurtResult,
- ::Actor& target,::SharedTypes::Legacy::ActorDamageCause const& cause){
+using AttackWithParams=::ActorHurtResult (Player::*)(::Actor&,::SharedTypes::Legacy::ActorDamageCause const&,Player::AttackParameters const&);
+LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,static_cast<AttackWithParams>(&Player::attack),::ActorHurtResult,
+ ::Actor& target,::SharedTypes::Legacy::ActorDamageCause const& cause,Player::AttackParameters const& parameters){
  if(hostReplay&&cause==::SharedTypes::Legacy::ActorDamageCause::EntityAttack){
   using Decision=epic::targetedsword::ReplayDecision;
   auto decision=hostReplay->claim(this,std::addressof(target));
-  if(decision==Decision::allow)return origin(target,cause);
+  if(decision==Decision::allow)return origin(target,cause,parameters);
   if(decision==Decision::duplicate)return noHostHit();
  }
- if(!enabled.load()||!hostSwordEnabled.load())return origin(target,cause);
+ if(!enabled.load()||!battle.load()||!hostSwordEnabled.load())return origin(target,cause,parameters);
  try{
   trace(Trace::hostEntry,"Player::attack reached");
-  if(isClientSide()){trace(Trace::hostClient,"Player::attack on client; vanilla");return origin(target,cause);}
-  if(cause!=::SharedTypes::Legacy::ActorDamageCause::EntityAttack){trace(Trace::hostCause,"non-EntityAttack cause; vanilla");return origin(target,cause);}
+  if(isClientSide()){trace(Trace::hostClient,"Player::attack on client; vanilla");return origin(target,cause,parameters);}
+  if(cause!=::SharedTypes::Legacy::ActorDamageCause::EntityAttack){trace(Trace::hostCause,"non-EntityAttack cause; vanilla");return origin(target,cause,parameters);}
   // A vanilla fallback must cancel an outstanding deferred request first.
   // Never call native origin while holding the preview mutex.
   auto cancel=[&](){
@@ -330,62 +376,128 @@ LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,&
    if(auto* slot=hostSlot(id,false))slot->state.clear();
   };
   if(!hostEligible(*this)||target.isPlayer()||!target.isAlive()||!target.hasRuntimeID()||target.getDimensionId()!=getDimensionId()){
-   trace(Trace::hostEligibility,"host sword or target ineligible; vanilla");cancel();return origin(target,cause);
+   trace(Trace::hostEligibility,"host sword or target ineligible; vanilla");cancel();return origin(target,cause,parameters);
   }
-  auto p=worldPose(*this);if(!p||!actorBounds(target)){trace(Trace::hostBounds,"host pose or target bounds unavailable; vanilla");cancel();return origin(target,cause);}
+  auto p=worldPose(*this);if(!p||!actorBounds(target)){trace(Trace::hostBounds,"host pose or target bounds unavailable; vanilla");cancel();return origin(target,cause,parameters);}
   if(!canAttack(target)||!canSee(target.getHeadPos(),::ShapeType::Collision)){trace(Trace::hostVisibility,"native target attackability or visibility rejected");cancel();return noHostHit();}
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
-  std::lock_guard lock(previewMutex);
-  if(!enabled.load()||!hostSwordEnabled.load()||!swordPoses)return noHostHit();
-  auto* slot=hostSlot(id,true);if(!slot)return noHostHit();
+  std::unique_lock lock(previewMutex);
+  auto* slot=hostSlot(id,true);
+  if(!enabled||!battle||!hostSwordEnabled||!swordPoses||!slot){
+   lock.unlock();return origin(target,cause,parameters);
+  }
   if(slot->state.begin({id,static_cast<std::uint64_t>(target.getRuntimeID().rawID),getCarriedItem().getTypeName(),*p}))
    {trace(Trace::hostQueued,"first deferred host attack queued");logger().info("EPIC_HOST_SWORD_REQUEST accepted; native damage deferred to contact");}
   return noHostHit();
  }catch(...){return noHostHit();}
 }
+LL_TYPE_INSTANCE_HOOK(HostSwing,ll::memory::HookPriority::Normal,ServerPlayer,&ServerPlayer::$swing,bool,::ActorSwingSource source,::HandSlot hand){
+ auto accepted=origin(source,hand);
+ if(!accepted||hostReplay||!battle||!enabled||!hostSwordEnabled||
+    source!=::ActorSwingSource::Attack||hand!=::HandSlot::Mainhand)return accepted;
+ try{
+  if(!hostEligible(*this))return accepted;
+  auto p=worldPose(*this);if(!p)return accepted;
+  epic::preview::Identity id{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
+  std::lock_guard lock(previewMutex);
+  if(enabled&&battle&&hostSwordEnabled&&swordPoses){
+   auto slot=hostSlot(id,true);
+   if(slot&&slot->state.begin({id,0,getCarriedItem().getTypeName(),*p,true}))
+    logger().info("EPIC_HOST_SWORD_REQUEST host swing");
+  }
+ }catch(...){}
+ return accepted;
+}
+// Ask Bedrock to evaluate the resource clip as a separate controller.
+// Never submit a command or replace the default animation controller.
+static std::atomic<bool> resourcePlayback{false};
+static void playSword(ServerPlayer& player,unsigned clip){
+ if(!resourcePlayback||!poses||clip>=3)return;
+ auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
+ if(!packet||packet->getId()!=::MinecraftPacketIds::TriggerAnimation)return;
+ auto& payload=static_cast<::AnimateEntityPacket&>(*packet);
+ payload.mRuntimeIds->assign(1,player.getRuntimeID());
+ *payload.mAnimation="animation.epicfight.sword_"+std::to_string(clip+1);
+ *payload.mNextState="default";
+ *payload.mStopExpression="query.any_animation_finished";
+ payload.mStopExpressionVersion=::MolangVersion::Latest;
+ *payload.mController="controller.animation.epicfight.sword";
+ payload.mBlendOutTime=.08f;
+ player.sendNetworkPacket(*packet);
+ logger().info("EPIC_PLAYBACK {}",*payload.mAnimation);
+}
 LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlayer,&ServerPlayer::$normalTick,void){
  origin();
- if(!enabled.load()||!hostSwordEnabled.load())return;
+ if(!enabled.load()||!battle.load()||!hostSwordEnabled.load())return;
  try{
   trace(Trace::hostTick,"ServerPlayer::normalTick reached");
   if(!hasRuntimeID())return;
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   auto gen=generation.load();
   std::optional<epic::targetedsword::Contact> contact;
+  std::optional<unsigned> starting;
   {
    std::lock_guard lock(previewMutex);
    auto* slot=hostSlot(id,false);if(!slot)return;
    auto p=hostEligible(*this)?worldPose(*this):std::nullopt;
    if(!p||!swordPoses){slot->state.clear();return;}
+   starting=slot->state.startingClip();
    contact=slot->state.tick(id,getCarriedItem().getTypeName(),*p);
   }
-  if(!contact)return;
-  auto actors=getLevel().getRuntimeActorList();if(actors.size()>4096)return;
-  ::Actor* target=nullptr;
-  for(auto* a:actors)if(a&&a->hasRuntimeID()&&static_cast<std::uint64_t>(a->getRuntimeID().rawID)==contact->target){
-   if(target)return;target=a;
+  if(starting&&enabled&&battle&&gen==generation.load()){
+   try{playSword(*this,*starting);}catch(...){logger().warn("Sword animation dispatch failed");}
   }
-  if(!target||target==this||!target->isAlive()||target->isPlayer()||target->getDimensionId()!=getDimensionId()||
-     !canAttack(*target)||!canSee(target->getHeadPos(),::ShapeType::Collision))return;
-  auto b=actorBounds(*target);if(!b)return;
+  if(!contact)return;
+  epic::sweep::Samples samples;
   {
    std::lock_guard lock(previewMutex);
-   auto* slot=hostSlot(id,false);if(!slot||!swordPoses||!enabled.load()||!hostSwordEnabled.load()||gen!=generation.load())return;
    auto clip=contact->clip;
-   if(clip>=epic::reference::sword.size()||clip>=swordPoses->catalog.entries().size())return;
-   if(!epic::targetedsword::touches(*contact,swordPoses->rig,swordPoses->catalog.entries()[clip].pose,
-      swordPoses->toolIndex,*b,collisionPoseScratch,sweepScratch)){trace(Trace::hostMiss,"contact interval did not intersect selected target or sample rejected");return;}
+   if(!swordPoses||gen!=generation.load()||clip>=epic::reference::sword.size()||clip>=swordPoses->catalog.entries().size())return;
+   if(!epic::targetedsword::sample(*contact,swordPoses->rig,swordPoses->catalog.entries()[clip].pose,
+      swordPoses->toolIndex,collisionPoseScratch,samples))return;
+  }
+  auto eligible=[&](::Actor* a){
+   if(!a||a==this||!a->isAlive()||!a->hasRuntimeID()||a->isPlayer()||a->getDimensionId()!=getDimensionId())return false;
+   auto box=actorBounds(*a);
+   return box&&epic::targetedsword::overlaps(samples,*box)&&canAttack(*a)&&canSee(a->getHeadPos(),::ShapeType::Collision);
+  };
+  auto targetId=contact->target;
+  if(!targetId){
+   auto area=epic::host::SwordCombat::bounds(samples.view());if(!area)return;
+   auto vec=[](epic::collision::Vec v){return ::Vec3(float(v.x),float(v.y),float(v.z));};
+   ::AABB bounds(vec(area->center-area->half),vec(area->center+area->half));
+   auto nearby=getDimension().getBlockSourceFromMainChunkSource().fetchEntities(this,bounds,true,false);
+   std::array<std::uint64_t,128> ids{};
+   if(nearby.size()>ids.size())return;
+   size_t n=0;
+   for(auto entry:nearby)if(entry->hasRuntimeID()&&entry->hasCategory(::ActorCategory::Monster))
+    ids[n++]=entry->getRuntimeID().rawID;
+   epic::targetedsword::Nearest nearest;
+   for(size_t i=0;i<n;++i){
+    auto* a=getLevel().getRuntimeEntity(::ActorRuntimeID{ids[i]},false);
+    if(eligible(a))if(auto box=actorBounds(*a))nearest.consider(ids[i],box->center-contact->after.feet);
+   }
+   targetId=nearest.id;if(!targetId)return;
+  }
+  auto* target=getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false);
+  if(!eligible(target)){trace(Trace::hostMiss,"Target outside blade or unavailable");return;}
+  {
+   std::lock_guard lock(previewMutex);
+   auto* slot=hostSlot(id,false);if(!slot||!swordPoses||!enabled||!battle||!hostSwordEnabled||gen!=generation.load())return;
    if(!slot->state.consume(*contact))return;
   }
-  if(!hostEligible(*this)||!target->isAlive()||!enabled.load()||!hostSwordEnabled.load()||gen!=generation.load())return;
+  if(!hostEligible(*this)||!target->isAlive()||!enabled.load()||!battle.load()||!hostSwordEnabled.load()||gen!=generation.load())return;
   struct Replay{
    epic::targetedsword::ReplayGate gate;
    epic::targetedsword::ReplayGate* previous;
    Replay(Player* attacker,::Actor* target):gate(attacker,target),previous(hostReplay){hostReplay=&gate;}
    ~Replay(){hostReplay=previous;}
   } replay(static_cast<Player*>(this),target);
+  auto hp=target->getHealth();
   auto result=static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
-  logger().info("EPIC_HOST_SWORD_CONTACT clip={} nativeAttackAccepted={}",contact->clip,static_cast<bool>(result));
+  auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false);
+  logger().info("EPIC_HOST_SWORD_CONTACT clip={} tick={} nativeAttackAccepted={} hpBefore={} hpAfter={}",
+    contact->clip,contact->interval,static_cast<bool>(result),hp,after?after->getHealth():-1);
  }catch(...){}
 }
 // Confirmed by actual 26.60.13 SDK declarations in run 48100595423.
@@ -438,8 +550,8 @@ static bool resolvePlayerParents(::SkeletalHierarchyIndex key,std::vector<::Bone
   }
   if(valid&&epic::hierarchy::resolve({actual.data(),bones.size()},{actual.data(),bones.size()},out))return true;
  }
- if(bones.size()!=epic::stockpreview::stockEdges.size())return false;
- std::array<epic::adapter::Bone,epic::stockpreview::stockEdges.size()> input{};
+ if(bones.size()!=17&&bones.size()!=22&&bones.size()!=26)return false;
+ std::array<epic::adapter::Bone,26> input{};
  auto hierarchy=static_cast<int>(key);
  for(std::size_t i=0;i<bones.size();++i){
   auto const& b=bones[i];auto ph=static_cast<int>(b.mParentSkeletalHierarchyIndex);
@@ -447,7 +559,7 @@ static bool resolvePlayerParents(::SkeletalHierarchyIndex key,std::vector<::Bone
   input[i].name=(*b.mName).getString();input[i].parent=b.mParentBoneIndex;
   std::memcpy(input[i].rest.data(),std::addressof(*b.mDefaultTransform),sizeof(input[i].rest));
  }
- return epic::stockpreview::stockParents(input,out);
+ return epic::stockpreview::stockParents({input.data(),bones.size()},out);
 }
 static void captureMob(::Actor const& actor,BoneMap const& dest){
  if(!mobCapture.load(std::memory_order_relaxed)||dest.empty())return;
@@ -500,12 +612,13 @@ LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeleta
 // geometry consumer. A geometry call must return the exact vector owned
 // by this actor's animation component. Never write a copied/attachable map.
 static void applyCombatPose(::Actor* actor,BoneMap& dest,std::vector<::BoneOrientation>* only=nullptr){
- if(!actor||!enabled.load(std::memory_order_acquire)||!actor->hasRuntimeID()||!actor->isAlive())return;
+ if(!poses.load()||!actor||!enabled.load(std::memory_order_acquire)||!actor->hasRuntimeID()||!actor->isAlive())return;
  try{
    epic::preview::Identity id{static_cast<std::uint64_t>(actor->getRuntimeID().rawID),static_cast<int>(actor->getDimensionId())};
    static thread_local epic::render::Frame frame;
    if(!renderMailbox.read(id,generation.load(),std::chrono::steady_clock::now(),frame))return;
    if(dest.empty())return;
+   if(resourcePlayback&&battle&&hostSwordEnabled&&frame.clip.clip<3)return;
    // Combat-only rendering: verified stock-core rig, or explicit local profile.
    // Resolve -2 using registered topology; no partial mutation.
    {
@@ -518,10 +631,12 @@ static void applyCombatPose(::Actor* actor,BoneMap& dest,std::vector<::BoneOrien
       std::optional<epic::adapter::Profile> automatic;
       epic::adapter::Profile const* cached=nullptr;
       static thread_local epic::stockpreview::ProfileCache profileCache;
-      // Resolve uniqueness across the entire actor bone map, even when
-      // the geometry consumer requests just one vector. Filtering before
-      // matching would let two compatible body/attachment rigs both write.
+      // A layered player exposes independent armor and skin vectors.
+      // Validate each requested geometry against its exact measured layout.
+      static thread_local epic::stockpreview::ProfileCache clothing,armor;
       for(auto& [key,bones]:dest){
+       bool layer=only&&!calibration&&(bones.size()==22||bones.size()==26);
+       if(only&&!calibration&&(only->size()==22||only->size()==26)&&only!=&bones)continue;
        if(bones.empty()||bones.size()>epic::hierarchy::maxBones||(calibration&&bones.size()!=calibration->bones.size()))continue;
        epic::hierarchy::Parents parents{},order{};
        if(!resolvePlayerParents(key,bones,parents))continue;
@@ -535,8 +650,11 @@ static void applyCombatPose(::Actor* actor,BoneMap& dest,std::vector<::BoneOrien
          std::memcpy(v.current.data(),std::addressof(*b.mTransform),sizeof(v.current));
          std::memcpy(v.rest.data(),std::addressof(*b.mDefaultTransform),sizeof(v.rest));
         }
-        if(dest.size()==1){
-         cached=profileCache.get({observed.data(),bones.size()},swordPoses->rig,frame.generation,order);
+        if(dest.size()==1||layer){
+         auto& profiles=layer?(bones.size()==22?armor:clothing):profileCache;
+         if(layer){epic::hierarchy::Parents verified{};
+          if(!epic::stockpreview::stockParents({observed.data(),bones.size()},verified))continue;}
+         cached=profiles.get({observed.data(),bones.size()},swordPoses->rig,frame.generation,order);
          if(cached){match=&bones;targetOrder=order;break;}
          continue;
         }
@@ -568,7 +686,8 @@ static void applyCombatPose(::Actor* actor,BoneMap& dest,std::vector<::BoneOrien
         std::array<std::string,epic::rig::maxJoints> names{};
         epic::adapter::Result pose,entrance;bool ready{},hasEntrance{};
        };
-       static thread_local Continuity continuity;
+       static thread_local Continuity baseContinuity,armorContinuity,clothingContinuity;
+       auto& continuity=match->size()==22?armorContinuity:match->size()==26?clothingContinuity:baseContinuity;
        // Resample source joints at a bounded sub-tick time; never lerp raw
        // skin matrices (which can introduce non-orthogonal rotations).
        auto visualTime=std::chrono::steady_clock::now();
@@ -718,6 +837,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
 }
 class Mod{
  bool tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
+ bool hostSwingInstalled=false;
  bool legacyController=false;
  bool requestHostSword=false;
  std::unique_ptr<epic::cache::IndexedLibrary> assets;
@@ -815,6 +935,7 @@ class Mod{
    wchar_t path[32768];auto n=GetModuleFileNameW(dll,path,32768);
    if(!n||n>=32768){logger().warn("Epic Fight DLL path unavailable");return;}
    auto file=std::filesystem::path(path).parent_path()/L"resources"/L"animations.efac";
+   resourcePlayback=std::filesystem::exists(file.parent_path()/L"resource-playback.flag");
    {std::lock_guard lock(mobMutex);mobBudget.reset();mobCapture=std::filesystem::exists(file.parent_path()/L"mob-calibration.flag");}
    if(mobCapture.load())logger().info("EPIC_MOB_CAPTURE enabled: up to three samples per supported type");
    try{
@@ -832,13 +953,15 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight experimental sword combat r12: geometry-consumer pose application; gameplay unverified");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.3 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
+      if(!swordPoses&&!mobCapture.load()){logger().warn("No usable rig. Vanilla combat active.");clearAssets();return true;}
+      setupSettings();
       if(PlayerTick::hook(true)!=0){logger().error("LocalPlayer tick hook unavailable");clearAssets();return false;}
       tickInstalled=true;
       if(PlayerSwing::hook(true)!=0){logger().error("LocalPlayer swing hook unavailable; reverting observer");if(!disable())logger().error("Epic Fight: hook rollback incomplete");return false;}
@@ -859,7 +982,7 @@ public:
       if(requestHostSword&&swordPoses){
        if(HostPlayerTick::hook(true)==0){
         hostTickInstalled=true;
-        if(HostTargetAttack::hook(true)==0){hostAttackInstalled=true;hostSwordEnabled=true;logger().warn("Epic Fight: experimental host targeted sword enabled; disposable test worlds only");}
+        if(HostTargetAttack::hook(true)==0){hostAttackInstalled=true;hostSwingInstalled=HostSwing::hook(true)==0;hostSwordEnabled=true;logger().info("EPIC_SWEEP hostSwing={}",hostSwingInstalled);logger().warn("Epic Fight: experimental host targeted sword enabled; disposable test worlds only");}
         else logger().warn("Epic Fight: host attack hook unavailable; vanilla damage retained");
        }else logger().warn("Epic Fight: host tick hook unavailable; vanilla damage retained");
       }
@@ -871,7 +994,9 @@ public:
    }catch(...){disable();return false;}
  }
  bool disable(){
+   if(auto api=menuApi())api->unregister(modId);
    enabled=false;mobCapture=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=true;
+   if(hostSwingInstalled){if(HostSwing::unhook(true))hostSwingInstalled=false;else ok=false;}
    if(hostAttackInstalled){if(HostTargetAttack::unhook(true))hostAttackInstalled=false;else ok=false;}
    if(hostTickInstalled){if(HostPlayerTick::unhook(true))hostTickInstalled=false;else ok=false;}
    if(skeletalInstalled){if(SkeletalPose::unhook(true))skeletalInstalled=false;else ok=false;}

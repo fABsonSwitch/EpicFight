@@ -1,1 +1,22 @@
-{"name":"${modName}","entry":"${modFile}","version":"${modVersion}","type":"native","platform":"${modPlatform}"}
+{
+  "name": "${modName}",
+  "entry": "${modFile}",
+  "version": "${modVersion}",
+  "type": "native",
+  "platform": "${modPlatform}",
+  "optionalDependencies": [
+    {
+      "name": "ModMenuBE"
+    }
+  ],
+  "author": "fABsonSwitch",
+  "description": "Grounded sword combat and local attack animations.",
+  "modmenu": {
+    "name": "EpicFight",
+    "icon": "icon.png",
+    "links": {
+      "source": "https://github.com/fABsonSwitch/EpicFight",
+      "issues": "https://github.com/fABsonSwitch/EpicFight/issues"
+    }
+  }
+}

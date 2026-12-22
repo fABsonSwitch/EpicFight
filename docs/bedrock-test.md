@@ -1,3 +1,5 @@
+> Historical development notes. See [current build instructions](sword-combat-quickstart.md) and [live test results](compatibility.md).
+
 # Epic Fight Bedrock player + mob calibration kit
 Read-only diagnostic, not a playable port. Requires Bedrock 1.26.60.5, LeviLamina 26.60.13, Windows x64.
 ## Install

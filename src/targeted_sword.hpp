@@ -21,15 +21,13 @@ public:
   used_=true;return ReplayDecision::allow;
  }
 };
-// Host-only testing milestone: the target is selected by an actual native
-// player attack request, not a client-supplied hitbox/damage report. Delay
-// that one request to contact time, replay at most once through native attack.
-// Not air-swing acquisition, multi-target attacks or full Java parity.
+// A zero target is valid only for an accepted host swing.
 struct Request{
  preview::Identity attacker{};
  std::uint64_t target{};
  std::string weapon;
  worldsword::ActorPose pose;
+ bool sweepOnly{};
 };
 struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};};
 class State{
@@ -39,11 +37,17 @@ class State{
  std::uint64_t serial_{};
  void invalidate(){if(++serial_==0)++serial_;issued_=false;}
 public:
+ std::optional<unsigned> startingClip()const{
+  if(tracking_&&pending_&&age_==0)return clip_;
+  return {};
+ }
  bool pending()const{return pending_;}
  void clear(){invalidate();req_={};next_=clip_=age_=0;tracking_=pending_=false;}
  bool begin(Request req){
-  if(!req.attacker.actor||!req.target||req.target==req.attacker.actor||!preview::sword(req.weapon)||!worldsword::modelToWorld(req.pose)){clear();return false;}
+  if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!preview::sword(req.weapon)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>preview::comboTimeoutTicks))clear();
+  // A paired target event before tick one narrows the same action.
+  if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_=std::move(req);return true;}
   if(tracking_&&static_cast<double>(age_)/20.+1e-8<reference::sword[clip_].recovery)return false;
   req_=std::move(req);clip_=next_;next_=(next_+1)%static_cast<unsigned>(reference::sword.size());
   invalidate();age_=0;tracking_=pending_=true;return true;
@@ -76,14 +80,30 @@ public:
   pending_=false;issued_=false;return true;
  }
 };
-inline bool touches(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,collision::Box target,rig::Sample& scratch,sweep::Samples& boxes){
- if(c.clip>=reference::sword.size()||c.to<=c.from||!collision::finite(target.center)||!collision::validHalf(target.half))return false;
+inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,rig::Sample& scratch,sweep::Samples& boxes){
+ if(c.clip>=reference::sword.size()||c.to<=c.from)return false;
  auto world=[&](float t)->std::optional<pose::Matrix>{
   auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.));
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
- if(!sweep::collect(r,clip,tool,reference::sword[c.clip],c.from,c.to,1,0,world,scratch,boxes))return false;
+ return sweep::collect(r,clip,tool,reference::sword[c.clip],c.from,c.to,1,0,world,scratch,boxes);
+}
+inline bool overlaps(sweep::Samples const& boxes,collision::Box target){
+ if(!collision::finite(target.center)||!collision::validHalf(target.half))return false;
  for(auto const& box:boxes.view())if(collision::intersects(box,target))return true;
  return false;
 }
+inline bool touches(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,collision::Box target,rig::Sample& scratch,sweep::Samples& boxes){
+ return sample(c,r,clip,tool,scratch,boxes)&&overlaps(boxes,target);
+}
+struct Nearest {
+ std::uint64_t id{};
+ double distance{};
+ void consider(std::uint64_t candidate,collision::Vec offset){
+  auto d=collision::dot(offset,offset);
+  if(candidate&&std::isfinite(d)&&(!id||d<distance||(d==distance&&candidate<id))){
+   id=candidate;distance=d;
+  }
+ }
+};
 }

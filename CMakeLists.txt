@@ -12,3 +12,7 @@ foreach(test IN ITEMS core integration collision pose cache source_track source_
   endif()
   add_test(NAME ${test} COMMAND ${test}Tests)
 endforeach()
+
+add_executable(exportSword tools/export_sword.cpp)
+target_include_directories(exportSword PRIVATE src)
+target_compile_features(exportSword PRIVATE cxx_std_20)

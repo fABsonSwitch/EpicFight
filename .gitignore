@@ -9,3 +9,8 @@
 *.efrg
 /local-test/
 **/__pycache__/
+
+/.xmake/
+/bin/
+/*.log
+/test-kit/

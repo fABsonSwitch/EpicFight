@@ -13,8 +13,8 @@ int main(){
  assert(replay.claim(&attackerToken,&targetToken)==Decision::allow);
  assert(replay.claim(&attackerToken,&targetToken)==Decision::duplicate);
  assert(replay.claim(&otherAttacker,&targetToken)==Decision::unrelated);
- targetedsword::ReplayGate invalid(nullptr,&targetToken);
- assert(invalid.claim(nullptr,&targetToken)==Decision::unrelated);
+ targetedsword::ReplayGate invalidGate(nullptr,&targetToken);
+ assert(invalidGate.claim(nullptr,&targetToken)==Decision::unrelated);
  rig::Rig r;rig::Joint root;root.name="Root";root.sourceId=0;
  rig::Joint tool;tool.name="Tool_R";tool.sourceId=1;tool.parent=0;r.joints={root,tool};
  std::array<rig::BoundClip,3> clips;
@@ -95,4 +95,17 @@ int main(){
  assert(state.begin(request(3)));
  assert(!state.tick(attacker,"minecraft:iron_sword",{{100,0,0},0}));
  assert(!state.pending());
+ assert(!state.begin(request(0)));
+ auto air=request(0);air.sweepOnly=true;
+ assert(state.begin(air));assert(state.begin(request(3)));
+ auto paired=state.tick(attacker,air.weapon,at);
+ assert(paired&&paired->target==3&&paired->clip==0);
+ assert(state.consume(*paired));assert(!state.consume(*paired));
+ state.clear();assert(state.begin(air));
+ auto swing=state.tick(attacker,air.weapon,at);
+ assert(swing&&!swing->target&&state.consume(*swing));
+ targetedsword::Nearest selected;
+ selected.consider(5,{2,0,0});selected.consider(3,{1,0,0});selected.consider(2,{1,0,0});
+ selected.consider(1,{NAN,0,0});selected.consider(0,{0,0,0});
+ assert(selected.id==2);
 }

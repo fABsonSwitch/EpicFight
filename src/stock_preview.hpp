@@ -77,28 +77,50 @@ inline constexpr std::array<StockEdge,17> stockEdges{{
  {"rightleg","root",{-1.9f,12,0}},{"rightpants","rightleg",{0,0,0}},
  {"jacket","body",{0,0,0}}
 }};
-inline bool stockParents(std::span<const adapter::Bone> target,hierarchy::Parents& out){
- constexpr auto n=stockEdges.size();
+// Bedrock 1.26.60.05 exposes two additional player layers. Only accept
+// the measured sets and rest pivots. Clothing and armor inherit rotations.
+inline constexpr std::array<StockEdge,26> layeredEdges{{
+ {"root","",{0,-24,0}},{"waist","root",{0,12,0}},{"body","waist",{0,12,0}},
+ {"head","body",{}},{"leftarm","body",{5,-2,0}},{"rightarm","body",{-5,-2,0}},
+ {"leftitem","leftarm",{1,-7,0}},{"rightitem","rightarm",{-1,-7,0}},
+ {"leftleg","root",{1.9f,12,0}},{"rightleg","root",{-1.9f,12,0}},
+ {"leftboot","leftleg",{}},{"rightboot","rightleg",{}},{"helmet","head",{}},
+ {"belt","body",{}},{"bodyarmor","body",{}},{"leftarmarmor","leftarm",{}},
+ {"rightarmarmor","rightarm",{}},{"leftlegging","leftleg",{}},{"rightlegging","rightleg",{}},
+ {"leftsock","leftleg",{}},{"rightsock","rightleg",{}},{"jacket","body",{}},
+ {"leftpants","leftleg",{}},{"rightpants","rightleg",{}},{"leftsleeve","leftarm",{}},{"rightsleeve","rightarm",{}}
+}};
+inline constexpr auto hatEdges=[]{
+ std::array<StockEdge,22> edges{};
+ std::copy_n(layeredEdges.begin(),21,edges.begin());
+ edges.back()={"hat","head",{}};
+ return edges;
+}();
+template<std::size_t n>
+inline bool matchEdges(std::array<StockEdge,n> const& edges,std::span<const adapter::Bone> target,hierarchy::Parents& out){
  if(target.size()!=n)return false;
  std::array<hierarchy::Bone,n> registry{},bones{};
  for(std::size_t i=0;i<n;++i){
-  auto const& e=stockEdges[i];
+  auto const& e=edges[i];
   int p=-1;
   if(!e.parent.empty()){
-   auto it=std::find_if(stockEdges.begin(),stockEdges.end(),[&](auto const& x){return x.name==e.parent;});
-   if(it==stockEdges.end())return false;
-   p=static_cast<int>(it-stockEdges.begin());
+   auto it=std::find_if(edges.begin(),edges.end(),[&](auto const& x){return x.name==e.parent;});
+   if(it==edges.end())return false;
+   p=static_cast<int>(it-edges.begin());
   }
   registry[i]={e.name,p};
   auto const& b=target[i];bones[i]={b.name,b.parent};
-  auto edge=std::find_if(stockEdges.begin(),stockEdges.end(),[&](auto const& x){return x.name==b.name;});
-  if(edge==stockEdges.end())return false;
+  auto edge=std::find_if(edges.begin(),edges.end(),[&](auto const& x){return x.name==b.name;});
+  if(edge==edges.end())return false;
   for(unsigned j=0;j<9;++j){
    float expected=j<3?edge->translation[j]:(j<6?0.f:1.f);
    if(!std::isfinite(b.rest[j])||std::abs(b.rest[j]-expected)>0.001f)return false;
   }
  }
  return hierarchy::resolve(registry,bones,out);
+}
+inline bool stockParents(std::span<const adapter::Bone> target,hierarchy::Parents& out){
+ return matchEdges(stockEdges,target,out)||matchEdges(layeredEdges,target,out)||matchEdges(hatEdges,target,out);
 }
 inline bool restCompatible(std::span<const adapter::Bone> bones){
  if(bones.size()!=mapping.size())return false;
@@ -128,6 +150,8 @@ inline std::optional<adapter::Profile> makeCompatible(std::span<const adapter::B
   for(std::size_t i=0;i<n;++i)if(target[i].name==name)return static_cast<int>(i);
   return -1;
  };
+ hierarchy::Parents measured{};
+ bool layered=(n==22||n==26)&&stockParents(target,measured);
  // Every mapped core channel must have the measured stock rest transform
  // and direct parent; extra joints must not interpose in these chains.
  for(auto const& m:mapping)if(!m.source.empty()||m.target=="root"){
@@ -139,6 +163,7 @@ inline std::optional<adapter::Profile> makeCompatible(std::span<const adapter::B
   if((!e->parent.empty()&&parent<0)||b.parent!=parent)return {};
   for(unsigned j=0;j<9;++j){
    auto expected=j<3?e->translation[j]:(j<6?0.f:1.f);
+   if(layered&&j==2&&(m.target=="leftitem"||m.target=="rightitem"))expected=0;
    if(!std::isfinite(b.rest[j])||std::abs(b.rest[j]-expected)>.001f)return {};
    if(!std::isfinite(b.current[j])||(j>=6&&std::abs(b.current[j]-1)>.001f))return {};
   }

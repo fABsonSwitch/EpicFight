@@ -1,22 +1,24 @@
-# Epic Fight: experimental native sword combat test kit
+# Client test build
 
-This is a source-implemented testing candidate, not a verified release. Use only Minecraft Bedrock 1.26.60.5 Windows x64 and LeviLamina 26.60.13. Use a disposable world. Do not redistribute generated original animation assets.
+Use Windows x64, LLVM 22, Visual Studio C++ tools, xmake 3.1.3, CMake and Python 3.13. From the source root run the following in a developer shell.
 
-1. Extract this entire test kit. Keep the native/ and tools/ directories.
-2. With Python 3.10 or newer, open PowerShell in the extracted kit. Use your authorized original 20.15.2 Forge JAR (the converter validates its SHA-256).
-3. Prepare a fresh local mod directory:
-   
-   ```powershell
-   python tools/prepare_local.py "C:\path\epic-fight-20.15.2-mc1.20.1-forge.jar" "native" "local-test\EpicFightLeviLamina" --experimental-host-sword
-   ```
-4. With Minecraft closed, back up and remove the old installed EpicFightLeviLamina folder. Copy the newly prepared EpicFightLeviLamina folder into LeviLauncher's mods directory. Do not install two copies.
-5. Start Minecraft and a disposable locally hosted survival world. Equip a normal vanilla sword, use third person, stand on level ground. Do not sprint, jump, dual wield or use guns for the first combat check.
+```powershell
+cmake -S . -B build/core -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/core
+ctest --test-dir build/core --output-on-failure
+xmake f -m release -a x64 --target_type=client -y
+xmake -y
+python tools/package_client.py reference/epic-fight-20.15.2-mc1.20.1-forge.jar
+Get-FileHash build/EpicFight-client-windows-x64.zip
+```
 
-## Intended test scope
-- Three distinct original sword attack poses, in sequence when attacks are spaced approximately 0.4 s, 0.4 s and 0.6 s apart. Use a target in reach. Visual playback is unverified.
-- A living non-player target is damaged only when the deferred source sword contact intersects its current bounding box. The replay uses native attack handling, so vanilla immunity, damage and enchantment behavior may differ from Java Epic Fight.
-- If a target leaves the hitbox before contact, damage should not replay. Do not mistake an ordinary vanilla hit for confirmed custom collision.
-- Check logs for EPIC_WEAPON_POSE_WRITTEN, EPIC_HOST_SWORD_REQUEST and EPIC_HOST_SWORD_CONTACT. Logs are useful evidence but actual visible motion and target health must be checked.
-- After the basic check, test optional Actions & Stuff and Smooth Moves separately, then together in the user's normal pack order. Confirm noncombat motion is preserved. Changed core rigs may safely fall back to their existing animations.
+The packager checks the original Forge hash, generates both caches and includes their notices. The checksum is beside the ZIP. The resource pack must be activated in the test world. Only package assets you have permission to convert and distribute.
 
-This candidate does not implement free-aim multi-target sweeping, PvP replacement, special-attack hitboxes or authoritative multiplayer animation synchronization. The hook path may not be used by all native game modes. If hooks fail or you see unintended behavior, remove resources/experimental-host-sword.flag and restart (vanilla damage); remove the mod entirely to restore normal rendering. The test-kit artifact excludes original assets by design.
+For native diagnostics without the resource pack, in the separate GitHub Actions kit use `python tools/prepare_local.py path/to/forge.jar native local-mod --experimental-host-sword`. Copy the resulting folder to `mods/EpicFightLeviLamina`. A code-only DLL without a usable rig leaves combat alone.
+
+## Smoke test
+
+1. Follow the [installation instructions](../README.md). Confirm preflight, menu registration and host swing support in the log.
+2. In a disposable stock world spawn a zombie in shade. Look at your player from behind. Use an iron sword three times at 0.5 second intervals. Compare the pose, contact tick and health for each action. A target removed on death may log -1.
+3. Repeat out of range, through a wall, with two targets and after switching items. Check that missed or cancelled swings cause no damage. Mine and open a door. Disable host combat and repeat with vanilla damage.
+4. Close the client to flush the log. Compare `EPIC_PLAYBACK` (resource pack) or `EPIC_WEAPON_POSE_WRITTEN` (native), `EPIC_HOST_SWORD_REQUEST` and `EPIC_HOST_SWORD_CONTACT`. A pose write alone cannot establish a visible animation.

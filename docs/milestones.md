@@ -1,3 +1,5 @@
+> Historical development notes. See [current build instructions](sword-combat-quickstart.md) and [live test results](compatibility.md).
+
 # Consolidated port milestones
 - Portable combat prototype: prior Windows CI passed; timings provisional.
 - Source-space converter: 376 clips, 35,181 keys, 18 rigs, 158 metadata files, 42 skill parameter files; local original JAR round-trip previously recovered. No coordinate retargeting or rendering.
