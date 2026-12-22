@@ -19,22 +19,37 @@ $marker="$state/active.txt"
 foreach($path in @($mod,$pack,$list,$state)){
  if((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Linked destinations are unsupported.'}
 }
+# Preserve the distinction between an existing pack list and a fresh world
+# with no list. A rollback must restore that exact original state.
+function Restore-PackList([string]$BackupPath){
+ $saved=Join-Path $BackupPath 'world_resource_packs.json'
+ $absent=Join-Path $BackupPath 'world_resource_packs.absent'
+ $hasSaved=Test-Path -LiteralPath $saved -PathType Leaf
+ $hasAbsent=Test-Path -LiteralPath $absent -PathType Leaf
+ if($hasSaved -eq $hasAbsent){throw 'Invalid pack list backup state.'}
+ if($hasSaved){Copy-Item -LiteralPath $saved -Destination $list -Force}
+ elseif(Test-Path -LiteralPath $list){Remove-Item -LiteralPath $list -Force}
+}
 if($Rollback){
  $previous=Get-Content -LiteralPath $marker -Raw
  if($previous -notmatch '^\d{17}$'){throw 'Invalid backup marker.'}
  $backup="$state/$previous"
- if(!(Test-Path -LiteralPath "$backup/world_resource_packs.json")){throw 'Missing pack list backup.'}
+ if((Test-Path -LiteralPath "$backup/world_resource_packs.json" -PathType Leaf) -eq (Test-Path -LiteralPath "$backup/world_resource_packs.absent" -PathType Leaf)){throw 'Invalid pack list backup state.'}
+ if(!(Test-Path -LiteralPath $list -PathType Leaf)){throw 'Pack list missing. Restore manually to preserve changes.'}
  if((Get-FileHash -LiteralPath $list).Hash -ne (Get-FileHash "$backup/installed.json").Hash){throw 'Pack list changed. Restore manually to preserve changes.'}
  foreach($path in @($mod,$pack)){
   if(Test-Path -LiteralPath $path){Move-Item -LiteralPath $path -Destination $backup}
  }
- Copy-Item -LiteralPath "$backup/world_resource_packs.json" -Destination $list -Force
+ Restore-PackList $backup
  Move-Item -LiteralPath $marker -Destination $backup
  return
 }
 if((Test-Path -LiteralPath $marker) -or (Test-Path -LiteralPath $pack) -or (Test-Path -LiteralPath $mod)){throw 'Roll back or move the previous install outside the instance first.'}
 if(Get-ChildItem -LiteralPath "$root/mods" -Recurse -Filter EpicFightLeviLamina.dll){throw 'Duplicate EpicFight DLL found.'}
-$entries=@(Get-Content -LiteralPath $list -Raw|ConvertFrom-Json|ForEach-Object {if($_){$_}})
+$hadList=Test-Path -LiteralPath $list -PathType Leaf
+$entries=@()
+if($hadList){$entries=@(Get-Content -LiteralPath $list -Raw|ConvertFrom-Json|ForEach-Object {if($_){$_}})}
+elseif(Test-Path -LiteralPath $list){throw 'Pack list path is not a file.'}
 if($entries.pack_id -contains $id){throw 'This world already uses EpicFight.'}
 $source="$PSScriptRoot/mods/EpicFightLeviLamina"
 $resource="$PSScriptRoot/resource_packs/EpicFight"
@@ -44,7 +59,8 @@ foreach($file in @("$source/EpicFightLeviLamina.dll","$source/resources/animatio
 $stamp=Get-Date -Format yyyyMMddHHmmssfff
 $backup="$state/$stamp"
 New-Item -ItemType Directory -Path $backup|Out-Null
-Copy-Item -LiteralPath $list -Destination $backup
+if($hadList){Copy-Item -LiteralPath $list -Destination $backup}
+else{[IO.File]::WriteAllText("$backup/world_resource_packs.absent",'absent')}
 $entries+=@{pack_id=$id;version=@(0,1,7)}
 [IO.File]::WriteAllText("$backup/installed.json",(ConvertTo-Json -InputObject $entries -Depth 8))
 try{
@@ -54,7 +70,7 @@ try{
  Copy-Item -LiteralPath "$backup/installed.json" -Destination $list -Force
  [IO.File]::WriteAllText($marker,$stamp)
 }catch{
- Copy-Item -LiteralPath "$backup/world_resource_packs.json" -Destination $list -Force
+ Restore-PackList $backup
  foreach($path in @($mod,$pack)){if(Test-Path -LiteralPath $path){Move-Item -LiteralPath $path -Destination $backup}}
  throw
 }
