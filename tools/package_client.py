@@ -136,9 +136,10 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             if any(abs(a-b) > 150 for u,v in zip(values, values[1:]) for a,b in zip(u,v)):
                 raise ValueError("Discontinuous airborne rotation in " + key)
     if joints:
-        from player_rig import ground_pose
+        from player_rig import ground_pose, bridge_knees
         for key, clip in animations.items():
             ground_pose(key, clip["bones"])
+            bridge_knees(clip["bones"])
     # Several Java stances are upper-body layers, not replacement gaits.
     # Preserve the lower-body motion and use the stance at matching phase.
     required = {"layer.tachi.walk", "layer.tachi.run", "layer.tachi.swim", "layer.crossbow.walk"}
@@ -277,8 +278,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 45], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 45],
+                "uuid": UUID, "version": [0, 1, 46], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 46],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

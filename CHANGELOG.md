@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.46 · Player movement
+
+- The front of each knee now spans the distance from the moving kneecap to the shin. This smooths the outline of a bent leg during greatsword swings.
+- Split the torso at the Java chest pivot. The hem and jacket stay with the waist when the shoulders pitch forward during a roll.
+
 ## 0.1.0-beta.45 · Elbows and knees
 
 - The articulated model now follows the four outer joint tracks on the Java biped. The elbow and kneecap move independently of the wrist and shin.

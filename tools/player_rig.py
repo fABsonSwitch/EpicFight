@@ -55,6 +55,18 @@ def geometry(slim=False):
                  "west": face(u+4+width+(2 if arm else 0), 2)}
         return block([x-edge, y, z if arm else z-depth], [2*edge, 3, depth], faces)
 
+    def knee_face(pivot, uv, inflate):
+        # Start at the moving kneecap. The lower edge tracks the front
+        # of the shin as the leg folds, spanning the two rigid pieces.
+        x, y, z = pivot
+        u, v = uv
+        edge = 2 + inflate - .006
+        strip = {"uv": [u+4, v+10], "uv_size": [4, .02]}
+        faces = {f: strip for f in ("up", "down", "north", "south")}
+        faces["east"] = {"uv": [u+2, v+10], "uv_size": [2, .02]}
+        faces["west"] = {"uv": [u+8, v+10], "uv_size": [2, .02]}
+        return block([x-edge, y, z], [2*edge, 1, 1], faces)
+
     def hinge(pivot, width, uv, inflate):
         # Eight overlapping prisms form a 16-sided cross-section. Keep
         # the corners just inside the resting silhouette. Stagger the end
@@ -77,8 +89,16 @@ def geometry(slim=False):
 
     bone("root", None, [0, 0, 0])
     bone("waist", "root", [0, 13.02355, -.01514])
-    bone("body", "waist", [0, 24, 0], [block([-4,12,-2], [8,12,4], [16,16])])
-    bone("jacket", "body", [0,24,0], [block([-4,12,-2], [8,12,4], [16,32], .25)])
+    # Chest is 0.3 blocks above Torso. The lower hem belongs to the
+    # pelvis while the neck and shoulder sockets follow the chest.
+    chest = [0, 17.82355, -.01514]
+    for lower, upper, uv, inflate in (("abdomen", "body", (16,16), 0),
+                                      ("lowerJacket", "jacket", (16,32), .25)):
+        pieces = [split(-4, 12, 8, uv, True, inflate, chest)]
+        pieces.extend(hinge(chest, 8, uv, inflate))
+        bone(lower, "waist", chest, pieces)
+        bone(upper, "waist" if upper == "body" else "body", chest,
+             [split(-4, 12, 8, uv, False, inflate, chest)])
     bone("head", "body", [0,24,0], [block([-4,24,-4], [8,8,8], [0,0])])
     bone("hat", "head", [0,24,0], [block([-4,24,-4], [8,8,8], [32,0], .5)])
     bone("cape", "body", [0,24,3])
@@ -112,6 +132,17 @@ def geometry(slim=False):
             cap = side+("Elbow" if arm else "Knee")
             bone(cap, upper, joint, [seam(joint, w, uv, arm, 0)])
             bone(cap+layer, cap, joint, [seam(joint, w, outer, arm, .21)])
+            if not arm:
+                for name, owner, coords, inflation in (("KneeFront", cap, uv, 0),
+                                                       ("KneeFrontPants", cap+layer, outer, .21)):
+                    front = [x, joint[1], joint[2]-2-inflation+.006]
+                    bone(side+name, owner, front, [knee_face(front, coords, inflation)])
+                # The round hip cores are inside the waist at rest.
+                # Move the sampled strip up to the waistband.
+                for name, owner, coords, inflation in (("Hip", upper, uv, 0),
+                                                       ("HipPants", side+layer, outer, .21)):
+                    u, v = coords
+                    bone(side+name, owner, top, hinge(top, w, (u,v-5), inflation))
             if arm:
                 # Tool_R/L in the biped bind, converted to model pixels.
                 bone(side+"Item", lower, [x,13.15758,.46486])
@@ -119,6 +150,24 @@ def geometry(slim=False):
         "description": {"identifier": MODEL, "texture_width": 64, "texture_height": 64,
                         "visible_bounds_width": 5, "visible_bounds_height": 5,
                         "visible_bounds_offset": [0, 1.5, 0]}, "bones": bones}]}
+
+
+def bridge_knees(bones):
+    # Work in the upper leg frame. Bedrock's clockwise pitch takes a
+    # +Z vector to (sin(pitch), cos(pitch)) in the YZ plane.
+    for side in ("right", "left"):
+        for suffix, radius in (("kneefront", 1.994), ("kneefrontpants", 2.204)):
+            pitch, scale = {}, {}
+            for t, angles in bones[side+"shin"]["rotation"].items():
+                flex = max(0., min(155., math.remainder(angles[0], 360.)))
+                a = math.radians(flex)
+                dy = -bones[side+"knee"]["position"][t][1]-radius*math.sin(a)
+                dz = radius*(1-math.cos(a))
+                length = math.hypot(dy, dz)
+                angle = math.degrees(math.atan2(dy, dz)) if length > .01 else 0.
+                pitch[t] = [round(angle, 4), 0, 0]
+                scale[t] = [1, 1, round(max(.005, length), 4)]
+            bones[side+suffix] = {"rotation": pitch, "scale": scale}
 
 
 def support_height(bones, stamp, side):
@@ -201,8 +250,11 @@ def controllers(first):
         for child, owner in (("Forearm", "Arm"), ("LowerSleeve", "Sleeve"),
                              ("Shin", "Leg"), ("LowerPants", "Pants"),
                              ("Elbow", "Arm"), ("ElbowSleeve", "Sleeve"),
-                             ("Knee", "Leg"), ("KneePants", "Pants")):
+                             ("Knee", "Leg"), ("KneePants", "Pants"),
+                             ("KneeFront", "Leg"), ("KneeFrontPants", "Pants"),
+                             ("Hip", "Leg"), ("HipPants", "Pants")):
             parts.append({side+child: visible[side+owner]})
+    parts.extend([{"abdomen": visible["body"]}, {"lowerJacket": visible["jacket"]}])
     rules[CONTROLLER] = {"geometry": "Geometry.epicfight", "materials": [{"*": "Material.default"}],
                          "textures": ["Texture.default"], "part_visibility": [{"*": True}]}
     return first

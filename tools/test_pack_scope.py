@@ -118,6 +118,42 @@ class PackScope(unittest.TestCase):
                                     abs(math.cos(a))*.97*radius <= c["size"][2]/2)
                         self.assertTrue(any(map(covers, caps)), (upper, angle))
 
+    def test_spine_and_hips(self):
+        model, = geometry(True)["minecraft:geometry"]
+        bones = {bone["name"]: bone for bone in model["bones"]}
+        self.assertAlmostEqual(bones["body"]["pivot"][1]-bones["waist"]["pivot"][1], 4.8)
+        for lower, upper in (("abdomen", "body"), ("lowerJacket", "jacket")):
+            below = bones[lower]["cubes"][0]
+            above = bones[upper]["cubes"][0]
+            self.assertEqual(bones[lower]["parent"], "waist")
+            self.assertAlmostEqual(below["origin"][1]+below["size"][1], above["origin"][1])
+            self.assertAlmostEqual(below["size"][1]+above["size"][1], 12.)
+            for face in ("north","south","east","west"):
+                u, v = above["uv"][face]["uv"]
+                self.assertEqual(below["uv"][face]["uv"], [u, v+6])
+        for side in ("left","right"):
+            self.assertEqual(bones[side+"Hip"]["pivot"], bones[side+"Leg"]["pivot"])
+            self.assertEqual(bones[side+"HipPants"]["parent"], side+"Pants")
+
+    def test_shin_join(self):
+        from player_rig import bridge_knees
+        import math
+        cases = [(0.,0.), (15.,0.), (65.,1.1), (88.,1.6), (105.,1.68), (137.,.79)]
+        bones = {}
+        for side in ("right", "left"):
+            bones[side+"shin"] = {"rotation": {i: [a,0,0] for i,(a,d) in enumerate(cases)}}
+            bones[side+"knee"] = {"position": {i: [0,-d,0] for i,(a,d) in enumerate(cases)}}
+        bridge_knees(bones)
+        for side in ("right", "left"):
+            for suffix, r in (("kneefront", 1.994), ("kneefrontpants", 2.204)):
+                joint = bones[side+suffix]
+                for i,(a,d) in enumerate(cases):
+                    angle = math.radians(joint["rotation"][i][0])
+                    length = joint["scale"][i][2]
+                    self.assertGreater(length, 0.)
+                    self.assertAlmostEqual(-d+length*math.sin(angle), -r*math.sin(math.radians(a)), delta=.006)
+                    self.assertAlmostEqual(-r+length*math.cos(angle), -r*math.cos(math.radians(a)), delta=.006)
+
     def test_outer_joint_seams(self):
         for slim in (True, False):
             bones = {b["name"]: b for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
@@ -149,6 +185,9 @@ class PackScope(unittest.TestCase):
         self.assertEqual(visible["rightArm"], visible["rightForearm"])
         self.assertEqual(visible["leftLowerSleeve"], visible["leftSleeve"])
         self.assertEqual(visible["rightShin"], visible["rightLeg"])
+        self.assertEqual(visible["abdomen"], visible["body"])
+        self.assertEqual(visible["lowerJacket"], visible["jacket"])
+        self.assertEqual(visible["leftKneeFront"], visible["leftLeg"])
         self.assertEqual(visible["rightElbow"], visible["rightArm"])
         self.assertEqual(visible["leftKneePants"], visible["leftPants"])
         self.assertNotIn("head", visible)
