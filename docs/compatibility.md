@@ -137,3 +137,5 @@ In beta 41 both fresh husks went from 20 to 17 to 12 HP. The host measured 4 and
 The Java movement track reaches 1.675 blocks at 50 ms. On flat ground the first of four consecutive untargeted attempts overshot, then three matched within 0.001 block. The armored damage formula, HOLD and LONG stun effects, trails, default hold gesture and Survival charge still need direct comparison.
 
 In beta 42 eight untargeted attempts in two groups of four landed within 0.000001 block of the 1.674514-block track on the local client and host. The forward roll was unchanged at 3.514 blocks. Both strikes connected at 1.55 and 1.8 blocks. The 2.7-block retest produced an attack start with no recorded step or contact, so long-range consistency remains open.
+
+The missing step in beta 42 followed a roll. The finished roll still intercepted movement on later attacks. In beta 43 the first dagger opener after a roll moved 0.595 blocks. A second roll followed by an untargeted Eviscerate moved 3.514 and 1.675 blocks respectively. At 2.7 blocks both strikes landed on a husk in gold armor, removing 2 HP each under Bedrock armor rules.

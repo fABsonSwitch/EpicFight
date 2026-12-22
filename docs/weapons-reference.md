@@ -48,7 +48,7 @@ The second greatsword and uchigatana strikes missed some close positions in this
 
 ## Coverage
 
-The registry covers 27 style records, 108 movement assignments and 65 attack phases. The converter produces 148 source clips including the six guard reactions and two guard breaks. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
+The registry covers 27 style records, 108 movement assignments and 65 basic attack phases. Eviscerate adds two skill strikes. The converter produces 155 source clips including the six guard reactions and two guard breaks. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
 
 The current host checks one target per strike. Full dual-hand and multi-hit collision, special skill stances, lock-on, detailed 3D weapon models, held-item offsets, ranged transitions and the complete Java impact and armor systems are unfinished. The resource pack builds closed weapon meshes from the item art. The Java third-person display scale sets the dimensions. Each blade pivots at a measured handle pixel. Collision uses the source socket and collider, independently of how the item appears in the camera. Stone recipes use cobblestone. Bedrock pack order affects first-person visibility.
 
@@ -56,7 +56,7 @@ The current host checks one target per strike. Full dual-hand and multi-hit coll
 
 ## Weapon skills
 
-These are the Java assignments. Beta 35 includes an experimental Liechtenauer implementation. The other innate skills still need gameplay implementation. Consumption is the raw skill parameter. The files are relative to `biped/skill/` unless otherwise indicated. Multiple paths include conditional branches.
+These are the Java assignments. Liechtenauer and Eviscerate are playable on the local host. See the [parity matrix](parity.md) for their remaining differences. Other innate skills still need gameplay implementation. Consumption is the raw skill parameter. The files are relative to `biped/skill/` unless otherwise indicated. Multiple paths include conditional branches.
 
 | Equipment | Skill | Consumption | Animation resources |
 |---|---|---:|---|
@@ -79,7 +79,7 @@ These are the Java assignments. Beta 35 includes an experimental Liechtenauer im
 
 Liechtenauer changes the stance and chain for up to 240 ticks. The return parameter is 60 ticks. The Forge damage listener checks whether the incoming damage strictly exceeds remaining health. The timer cannot exceed 240. In the Bedrock test, ordinary hits credit observed health loss. On lethal hits the damage calculation hook estimates excess damage when available. Armor and damage modifiers can change that estimate. Compare overkill and exact lethal hits separately.
 
-The local client checks for a short release or a hold with the Java profile's long press count of two. The fourth held update requests the skill. A separate binding uses the initial press. In Creative, try a tap on a mob, a hold at rest, three spaced taps and a second hold. Verify the ready pose and the Ochs chain, sprint suppression, frontal deflection before the end of contact and normal movement after expiration. Repeat without sufficient charge in Survival. The HUD, stance layering, block reaction, knockback, effect particles, timing and live input remain unverified. Blade Rush allows four stacks. A failed target search does not establish that the execution clip played.
+The local client checks for a short release or a hold with the Java profile's long press count of two. The fourth held update requests the skill. A separate binding uses the initial press. In Creative, try a tap on a mob, a hold at rest, three spaced taps and a second hold. Verify the ready pose and the Ochs chain, sprint suppression, frontal deflection before the end of contact and normal movement after expiration. Repeat without sufficient charge in Survival. The Creative HUD, separate binding and first Ochs attack were observed in beta 40. Stance layering, block reaction, knockback, effect particles and the shared mouse gesture need further comparison. Blade Rush allows four stacks. A failed target search does not establish that the execution clip played.
 
 Both Java references share `axe_auto1`, `axe_auto2`, `axe_dash` and `axe_airslash` for axe and pickaxe combat. Mining uses `living/dig_mainhand`. Forge 20.15.2 assigns The Guillotine to the axe. In NeoForge 21.17.3.1, EpicFightItemCapabilityPresets gives pickaxes and shovels the axe parent. EpicFightMovesets assigns The Guillotine to AXE_1H. The newer bokken inherits sword and adds the tachi moveset under a conditional style. The newer trident also has a Grasping Spire fallback.
 

@@ -173,6 +173,19 @@ class PackScope(unittest.TestCase):
             self.assertEqual(rig[key+"view"], rig[key+"world"])
             self.assertIsNot(rig[key+"view"], rig[key+"world"])
 
+    def test_camera_families(self):
+        from viewmodel import equip_player, index_items
+        from weapon_pack import weapon_items, TIERS
+        entries = index_items(weapon_items(), TIERS)
+        desc = {"textures": {}, "scripts": {"pre_animation": []}, "render_controllers": []}
+        equip_player({"minecraft:client_entity": {"description": desc}}, entries)
+        scripts = desc["scripts"]["pre_animation"]
+        for family in ("dagger", "greatsword"):
+            line, = [s for s in scripts if s.startswith("v.ef_"+family+" = ")]
+            slots = [int(test.split("==")[1]) for test in line.rstrip(";").split(" = ")[1].split(" || ")]
+            self.assertEqual(len(slots), 6)
+            self.assertEqual([entries[i][1][1] for i in slots], [family]*6)
+
     def test_wrist_mesh(self):
         from viewmodel import add_mesh, add_pass, index_items, CONTROLLER
         from weapon_pack import weapon_items, TIERS

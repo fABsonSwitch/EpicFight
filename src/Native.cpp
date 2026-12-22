@@ -168,7 +168,7 @@ struct Roll {
  } request;
  AttackMotion motion{};
  bool backward{};
- bool active()const{return motion.id.actor&&motion.hostAge*.05+1e-8<motion.recovery;}
+ bool active()const{return motion.id.actor&&epic::dodge::moving(motion.hostAge,motion.recovery);}
 };
 static Roll dodge;
 struct SkillRequest {
@@ -641,13 +641,13 @@ static std::optional<::Vec3> attackStep(Player& player,bool host){
  std::lock_guard lock(previewMutex);
  if(!dash.id.actor&&!dodge.motion.id.actor)return {};
  epic::preview::Identity id{static_cast<std::uint64_t>(player.getRuntimeID().rawID),static_cast<int>(player.getDimensionId())};
- if(id==dodge.motion.id&&id==localIdentity){
+ if(id==dodge.motion.id&&id==localIdentity&&
+    epic::dodge::moving(host?dodge.motion.hostAge:dodge.motion.age,dodge.motion.recovery)){
   auto& m=dodge.motion;
   if(!rollAllowed(player)||!swordPoses||m.index>=swordPoses->catalog.entries().size()){
    dodge={};return {};
   }
   auto& tick=host?m.hostAge:m.age;
-  if(tick*.05+1e-8>=m.recovery)return {};
   auto p=worldPose(player);
   if(!p){dodge={};return {};}
   auto& clip=swordPoses->catalog.entries()[m.index].pose;
@@ -1639,6 +1639,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(id==localIdentity&&starting){
      logger().info("EPIC_ATTACK {} weight={} speed={}",epic::arsenal::phases[*starting].clip,loadout(*this).weight,slot->state.rate());
      dash={};
+     if(!dodge.active())dodge.motion={};
      auto& phase=epic::arsenal::phases[*starting];
      auto motionIndex=swordPoses->catalog.find(phase.clip);
      if(motionIndex&&isOnGround()&&!getVehicle()){
@@ -2368,7 +2369,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.42 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.43 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.43 · Roll recovery
+
+- Fixed a completed roll blocking movement on subsequent attacks. The roll now releases the client and host on their respective final ticks.
+- Adjusted the articulated dagger camera independently of the third-person grip. Idle and attack poses use separate offsets.
+
 ## 0.1.0-beta.42 · Joint coverage
 
 - Refined the curved surfaces under elbows and knees on slim and classic models. The sleeve and trouser layers have their own inserts.

@@ -255,9 +255,17 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         # Bedrock's in-hand camera looks along +Z. Turn the entire
         # articulated body to put the player's right hand on screen right.
         # Keep camera placement independent of attack and stance blends.
+        # At rest the projected offhand otherwise falls below the
+        # viewport. The waist inherits a 180-degree turn from the
+        # first-person root, so its forward offset has the opposite sign.
+        idle = animations["animation.epicfight.living.idle"]["bones"]["waist"]
+        for position in idle["position"].values():
+            position[2] = f"{position[2]} - ((v.is_first_person && v.ef_dagger && v.epicfight_rig) ? 2.5 : 0)"
+        # NeoForge FirstPersonRenderer uses eye height + 0.05 block
+        # and zero forward translation for standing dagger attacks.
         animations["animation.epicfight.view_basis"] = {
             "loop": True, "animation_length": 1, "bones": {
-                "root": {"position": [0, -.8, "v.ef_greatsword ? -2 : 2.5"],
+                "root": {"position": [0, -.8, "v.ef_greatsword ? -2 : (v.ef_dagger ? 0 : 2.5)"],
                          "rotation": [0, 180, 0]}}}
     for name in (() if joints else ("arms", "gauntlet")):
         animations["animation.epicfight."+name]["bones"]["rightitem"] = {
@@ -268,8 +276,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 42], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 42],
+                "uuid": UUID, "version": [0, 1, 43], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 43],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

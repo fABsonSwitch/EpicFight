@@ -67,6 +67,8 @@ int main(){
  }
  {
   using namespace epic::dodge;
+  static_assert(!moving(0,0.)&&moving(0,.6333)&&moving(12,.6333)&&!moving(13,.6333));
+  static_assert(!moving(13,.65)&&!moving(900,.6333));
   assert(!direction(0,0).backward&&direction(0,0).offset==0);
   assert(direction(-1,0).backward&&direction(-1,0).offset==0);
   assert(direction(1,1).offset==-45&&direction(1,-1).offset==45);

@@ -17,6 +17,11 @@ constexpr Direction direction(int forward,int left){
  left=(left>0)-(left<0);
  return {forward<0,-left*(forward?45*forward:90)};
 }
+// A completed roll may still have a matching actor identity. Each
+// simulation side must yield to the next attack after its last tick.
+constexpr bool moving(unsigned ticks,double duration){
+ return ticks*.05+1e-8<duration;
+}
 constexpr double cost(double weight,double penalty=100.){
  return 4.*(1.+(weight/40.-1.)*std::clamp(penalty,0.,100.)/100.);
 }
