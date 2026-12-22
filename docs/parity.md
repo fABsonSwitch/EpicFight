@@ -7,7 +7,7 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 | Three sword attacks | [Source phases](sword-reference.md), basis 1.6 | Host sword combat, targeted_sword.hpp | host_sword and rigTests | Partial |
 | Blade collision | ColliderPreset.SWORD, three oriented boxes, one strike for each of six vanilla swords | Native host, sword_sweep.hpp | SAT and world tests, one observed health drop in beta 1 | Partial |
 | Local poses | 376 clips, 7,408 tracks, 35,181 keys | Attack animations, stock_preview.hpp | All clips read, three sword clips sampled on 20 joints | Partial |
-| Player layers | Bedrock-specific | 17, 22 and 26 bones | stock_preview tests | Partial, two live layers resolved but no visible change in beta 2 |
+| Player layers | Bedrock-specific | 17, 22 and 26 bones | stock_preview tests | Partial, beta 3 resource clips visible in third person |
 | Roll and parry | Roll costs 4, reference parry window 8 ticks | Portable core | No live input binding | Simulated |
 | Weapon styles | [Weapon reference](weapons-reference.md) | Weapon preview catalog | 27 combo records, 108 motions, 15 skill references | Partial |
 | Skill effects and progression | 42 skill parameter records | No live skill book, loadout or unlock handling | See CSV | Missing |

@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.0-beta.3 · Test candidate
+## 0.1.0-beta.3 · Sword combat prerelease
 
 - Sample three original sword clips at 60 Hz into a namespaced Bedrock resource pack.
 - Start the animation on the first host tick of a sword action and blend out over 80 ms.

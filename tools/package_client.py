@@ -67,6 +67,7 @@ def package(jar):
                  "resources/experimental-host-sword.flag"]
         prefix = "mods/" + MOD + "/"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(ROOT / "Install.ps1", "Install.ps1")
             for name in files:
                 z.write(stage / name, prefix + name)
             manifest_json, clips = animation_assets(stage / "resources")
@@ -77,7 +78,7 @@ def package(jar):
             z.writestr(prefix + "icon.png", icon)
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
-            if z.testzip() or len(z.namelist()) != 12 or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
+            if z.testzip() or len(z.namelist()) != 13 or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n")

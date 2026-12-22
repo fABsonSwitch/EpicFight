@@ -6,7 +6,7 @@ Time your sword strikes as a three-hit chain. The Windows client samples the ori
 
 **Combat test · 0.1.0-beta.3**
 
-Use a disposable world. Damage timing and third-person poses are under test. Skills, progression and multiplayer playback are unfinished.
+Use a disposable world. Three distinct grounded swings and a return to idle were observed with a stock player. Skills, progression and multiplayer playback are unfinished.
 
 [Releases](https://github.com/fABsonSwitch/EpicFight/releases) · [Changes](CHANGELOG.md) · [Compatibility](docs/compatibility.md) · [Java comparison](docs/parity.md)
 
@@ -14,12 +14,22 @@ Use a disposable world. Damage timing and third-person poses are under test. Ski
 
 Use Minecraft Bedrock **1.26.60.05** on Windows x64 with **LeviLamina 26.60.14**. Install **ModMenuBE 0.3.0** for settings.
 
+For a clean installation, back up a disposable world, close the game and extract the ZIP outside the instance. In PowerShell from that folder run the following with your instance path and world name.
+
+```powershell
+.\Install.ps1 -Instance "$env:LOCALAPPDATA\LeviLauncher\Instances\EpicFight Test" -World "My World"
+```
+
+The DLL applies to the instance. The installer activates the animation pack in the named world only. Repeat with `-Rollback` to move the installed files to backups and restore the original pack list. This installer expects a clean instance and a unique world name.
+
+### Manual installation
+
 1. Close Minecraft. Move any previous EpicFight folder outside `mods`. Keep its config for rollback.
 2. Extract `EpicFight-client-windows-x64.zip` into the instance folder. Check for `mods/EpicFightLeviLamina/manifest.json`.
 3. Copy the extracted `resource_packs/EpicFight` folder into the instance's `com.mojang/resource_packs` folder. Activate **EpicFight** in the test world's Resource Packs screen.
 4. Start the world with other packs disabled. No commands or experiments are required.
 
-While a release is pending, [build the test ZIP locally](docs/sword-combat-quickstart.md) with an authorized reference. The CI kit contains code only.
+You can also [build the test ZIP locally](docs/sword-combat-quickstart.md) with an authorized reference. The CI kit contains code only.
 
 ## Play
 

@@ -1,0 +1,26 @@
+format = 4
+id = "github.com/fABsonSwitch/EpicFight"
+version = "0.1.0-beta.3"
+
+[info]
+name = "EpicFight"
+description = "Three grounded sword attacks with swept contact and Bedrock animation clips. Activate the included resource pack in your test world."
+tags = ["gameplay"]
+logo = "https://raw.githubusercontent.com/fABsonSwitch/EpicFight/v0.1.0-beta.3/icon.png"
+
+[[variants.""]]
+side = "client"
+platform = "win-x64"
+preserve = ["mods/EpicFightLeviLamina/config/"]
+
+[variants."".deps]
+"github.com/LiteLDev/LeviLamina" = "26.60.14"
+"github.com/AFAlimru/ModMenuBE" = "0.3.0"
+
+[[variants."".assets]]
+type = "zip"
+urls = ["https://github.com/fABsonSwitch/EpicFight/releases/download/v{{version}}/EpicFight-client-windows-x64.zip"]
+place = [
+  { src = "mods/EpicFightLeviLamina/", dest = "mods/EpicFightLeviLamina/" },
+  { src = "resource_packs/EpicFight/", dest = "resource_packs/EpicFight/" }
+]
