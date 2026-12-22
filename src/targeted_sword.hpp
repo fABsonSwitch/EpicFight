@@ -1,5 +1,6 @@
 #pragma once
 #include "world_sword.hpp"
+#include "arsenal.hpp"
 #include "preview.hpp"
 namespace epic::targetedsword {
 // A native replay bypass belongs to exactly one attacker/target pair
@@ -28,11 +29,16 @@ struct Request{
  std::string weapon;
  worldsword::ActorPose pose;
  bool sweepOnly{},sprint{};
+ arsenal::Loadout kit{};
 };
-struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};};
+struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};weapons::Family family{weapons::Family::SWORD};double speed{1};};
 class State{
  Request req_;
  unsigned next_{},clip_{},age_{};
+ double speed_{1.};
+ unsigned timeout()const{
+  return std::max(preview::comboTimeoutTicks,unsigned(std::ceil(arsenal::phases[clip_].recovery*20/speed_))+4);
+ }
  // ControlEngine.reserveKey retains one attack for up to eight ticks.
  // Keep only the latest intent. Never retain an actor pointer.
  struct Intent{std::uint64_t target;unsigned at;};
@@ -47,13 +53,14 @@ public:
  }
  bool recovering(preview::Identity actor,std::string_view weapon)const{
   return tracking_&&actor==req_.attacker&&weapon==req_.weapon&&
-   static_cast<double>(age_)/20.+1e-8<reference::swordActions[clip_].recovery;
+   static_cast<double>(age_)*speed_/20.+1e-8<arsenal::phases[clip_].recovery;
  }
  bool reserve(preview::Identity actor,std::string_view weapon,std::uint64_t target){
   if(!age_||!recovering(actor,weapon)||target==actor.actor)return false;
   reserved_=Intent{target,age_};return true;
  }
- bool resume(preview::Identity actor,std::string_view weapon,worldsword::ActorPose now,bool sprint=false){
+ bool hasReservation()const{return reserved_.has_value();}
+ bool resume(preview::Identity actor,std::string_view weapon,worldsword::ActorPose now,bool sprint=false,arsenal::Loadout kit={}){
   if(!reserved_)return false;
   if(!tracking_||actor!=req_.attacker||weapon!=req_.weapon||age_-reserved_->at>8||
      !worldsword::interpolate(req_.pose,now,1)){
@@ -61,25 +68,30 @@ public:
   }
   if(recovering(actor,weapon))return false;
   auto target=reserved_->target;reserved_.reset();
-  return begin({actor,target,std::string(weapon),now,target==0,sprint});
+  return begin({actor,target,std::string(weapon),now,target==0,sprint,kit});
  }
+ bool playing()const{
+  return tracking_&&age_*speed_/20. < std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
+ }
+ double rate()const{return speed_;}
  std::uint64_t target()const{return tracking_?req_.target:0;}
  bool startsSwingSound()const{
   if(!tracking_||!pending_)return false;
-  auto delay=reference::swordActions[clip_].preDelay;
-  return age_==static_cast<unsigned>(std::lround(delay*20.));
+  auto delay=arsenal::phases[clip_].preDelay;
+  return age_==static_cast<unsigned>(std::floor(delay*20./speed_+1e-7));
  }
  bool pending()const{return pending_;}
  void clear(){invalidate();req_={};next_=clip_=age_=0;tracking_=pending_=false;}
  bool begin(Request req){
-  if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!preview::sword(req.weapon)||!worldsword::modelToWorld(req.pose)){clear();return false;}
-  if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>preview::comboTimeoutTicks))clear();
+  if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
+  if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_=std::move(req);return true;}
   if(recovering(req.attacker,req.weapon))return false;
+  auto move=arsenal::select(req.weapon,req.kit,next_,req.sprint);
+  if(!move)return false;
   req_=std::move(req);
-  clip_=req_.sprint?reference::dash:next_;
-  next_=req_.sprint?0:(next_+1)%static_cast<unsigned>(reference::sword.size());
+  clip_=move->clip;next_=move->next;speed_=move->speed;
   invalidate();age_=0;tracking_=pending_=true;return true;
  }
  // Call once per server player tick. Consume each interval even when the
@@ -89,10 +101,10 @@ public:
   issued_=false;
   if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1)){clear();return {};}
   auto old=req_.pose;req_.pose=now;
-  if(age_>preview::comboTimeoutTicks){clear();return {};}
-  auto from=static_cast<double>(age_++)/20.,to=static_cast<double>(age_)/20.;
+  if(age_>timeout()){clear();return {};}
+  auto from=static_cast<double>(age_++)*speed_/20.,to=static_cast<double>(age_)*speed_/20.;
   if(!pending_)return {};
-  auto const& phase=reference::swordActions[clip_];
+  auto const& phase=arsenal::phases[clip_];
   auto lo=std::max(from,phase.preDelay),hi=std::min(to,phase.contact);
   if(to>=phase.contact-1e-8)pending_=false;
   if(hi-lo<=1e-8)return {};
@@ -100,7 +112,7 @@ public:
   auto b=worldsword::interpolate(old,now,(hi-from)/(to-from));
   if(!a||!b){clear();return {};}
   issued_=true;
-  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_};
+  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),speed_};
  }
  // A contact from an earlier tick, cancelled request, or already consumed
  // interval cannot be replayed. The last contact interval remains valid
@@ -111,12 +123,12 @@ public:
  }
 };
 inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,rig::Sample& scratch,sweep::Samples& boxes){
- if(c.clip>=reference::swordActions.size()||c.to<=c.from)return false;
+ if(c.clip>=arsenal::phases.size()||c.to<=c.from)return false;
  auto world=[&](float t)->std::optional<pose::Matrix>{
   auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.));
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
- return sweep::collect(r,clip,tool,reference::swordActions[c.clip],c.from,c.to,1,0,world,scratch,boxes);
+ return sweep::collect(r,clip,tool,arsenal::phases[c.clip],c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA?2:0,world,scratch,boxes,c.family);
 }
 inline bool overlaps(sweep::Samples const& boxes,collision::Box target){
  if(!collision::finite(target.center)||!collision::validHalf(target.half))return false;

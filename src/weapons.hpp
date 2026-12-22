@@ -220,10 +220,16 @@ inline constexpr Style style(Family main,Family off,StyleContext ctx={}){
  if(main==Family::GREATSWORD||main==Family::TACHI)return Style::TWO_HAND;
  return Style::ONE_HAND;
 }
+// Explicit setResourceLocation aliases in Animations.java.
+inline constexpr std::string_view asset(std::string_view path){
+ if(path=="biped/combat/tool_auto1")return "biped/combat/sword_auto1";
+ if(path=="biped/combat/dagger_dual_airslash")return "biped/combat/sword_dual_airslash";
+ return path;
+}
 struct Audit {unsigned references{},missing{},knownMissing{};};
 inline constexpr bool expectedMissing(std::string_view s){return s=="biped/combat/tool_auto1"||s=="biped/combat/dagger_dual_airslash";}
 template<class Exists> Audit audit(Exists exists){
- Audit a;auto check=[&](std::string_view p){if(p.empty())return;++a.references;if(!exists(p)){++a.missing;if(expectedMissing(p))++a.knownMissing;}};
+ Audit a;auto check=[&](std::string_view p){if(p.empty())return;++a.references;if(!exists(asset(p))){++a.missing;if(expectedMissing(p))++a.knownMissing;}};
  for(auto const& c:combos){for(auto p:c.basic)check(p);check(c.dash);check(c.air);check(c.mount);}
  for(auto const& m:motions)for(auto p:m.variants)check(p);
  return a;

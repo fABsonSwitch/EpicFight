@@ -1,6 +1,8 @@
 #include "stock_preview.hpp"
 #include "render_snapshot.hpp"
 #include <iostream>
+#include <set>
+#include "weapons.hpp"
 using namespace epic;
 int main(int argc,char** argv){
  if(argc!=3)return 1;
@@ -22,26 +24,47 @@ int main(int argc,char** argv){
  for(size_t i=0;i<n;++i)bones[i].parent=parents[i];
  auto profile=stockpreview::makeCompatible(bones,source);if(!profile)return 5;
  for(size_t i=0;i<n;++i)if(bones[i].name!=profile->bones[i].name)return 6;
- int index=0;
- auto clips=reference::swordActions;
- for(unsigned action=0;action<clips.size()+2;++action){
-  bool moving=action>=clips.size();
-  auto phase=moving?reference::SwordPhase{action==4?"biped/living/walk":"biped/living/run",0,0,0,0,0,action==4?.7833:.5333,0}:clips[action];
-  int frames=static_cast<int>(std::round(60*phase.duration));
-  ++index;
-  auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==phase.clip;});
-  if(clip==lib.clips.end())return 7;
+ std::set<std::string_view> names{"biped/living/walk","biped/living/run","biped/living/fall","biped/living/jump"};
+ for(auto const& c:weapons::combos){
+  for(auto path:c.basic)names.insert(path);
+  names.insert(c.dash);names.insert(c.air);names.insert(c.mount);
+ }
+ for(auto const& m:weapons::motions)for(auto path:m.variants)names.insert(path);
+ for(auto path:names){
+  if(path.empty())continue;
+  auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==weapons::asset(path);});
+  if(clip==lib.clips.end()){std::cerr<<"Missing "<<path<<"\n";return 7;}
   auto bound=rig::bind(source,*clip);if(!bound)return 8;
+  double duration=0;
+  for(auto const& track:bound->tracks)for(auto const& key:track)duration=std::max(duration,key.time);
+  bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
+  duration=std::max(.05,duration);
+  for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
+  int frames=std::max(1,int(std::round(60*duration)));
+  std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<"\n";
   rig::Sample sample;adapter::Result previous{};
   for(int frame=0;frame<=frames;++frame){
-   auto t=frame*phase.duration/frames;
+   auto t=frame*duration/frames;
    adapter::Result pose{};
-   if(!rig::evaluate(source,*bound,float(t),sample)||!stockpreview::projectRigidArms(*arms,source,sample)||
-      !adapter::evaluate(*profile,bones,{sample.skin.data(),source.joints.size()},pose,moving?1.:render::blendWeight(t,phase.duration)))return 9;
+   if(!rig::evaluate(source,*bound,float(t),sample)){std::cerr<<"Sample "<<path<<" "<<t;return 9;}
+   // Scaled animation tracks can shear the tool transform. Extract a
+   // right-handed rotation for the rigid visual mesh only.
+   for(size_t j=0;j<source.joints.size();++j){
+    auto& mat=sample.skin[j];
+    if(retarget::rotation(mat,false,true))continue;
+    auto unit=[](pose::Vec v){return v*(1./std::sqrt(collision::dot(v,v)));};
+    auto x=unit({mat.m[0],mat.m[4],mat.m[8]});
+    auto z=unit(collision::cross(x,{mat.m[1],mat.m[5],mat.m[9]}));
+    auto y=collision::cross(z,x);
+    if(!collision::finite(x)||!collision::finite(y)||!collision::finite(z)){std::cerr<<"Singular "<<path;return 9;}
+    mat.m={x.x,y.x,z.x,0,x.y,y.y,z.y,0,x.z,y.z,z.z,0,0,0,0,1};
+   }
+   if(!stockpreview::projectRigidArms(*arms,source,sample)||
+      !adapter::evaluate(*profile,bones,{sample.skin.data(),source.joints.size()},pose,moving?1.:render::blendWeight(t,duration))){std::cerr<<"Map "<<path<<" "<<t;return 9;}
    if(frame)adapter::maintainContinuity(pose,previous,n,profile->radiansPerUnit);
    for(size_t i=0;i<n;++i)if(profile->bones[i].source>=0){
     auto a=pose.rotation[i];
-    std::cout<<index<<" "<<frame<<" "<<bones[i].name<<" "<<a[0]<<" "<<a[1]<<" "<<a[2]<<"\n";
+    std::cout<<frame<<" "<<bones[i].name<<" "<<a[0]<<" "<<a[1]<<" "<<a[2]<<"\n";
    }
    previous=pose;
   }

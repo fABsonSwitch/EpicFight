@@ -1,5 +1,6 @@
 #include "first_person.hpp"
 #include "targeted_sword.hpp"
+#include "weapon_preview.hpp"
 #include "rig.hpp"
 #include <cassert>
 #include <iostream>
@@ -54,6 +55,27 @@ int main(int argc,char** argv){
    }
    std::cout<<phase<<" sampled with "<<b->joints.size()<<" source joints\n";
   }
+  weaponpreview::Catalog catalog;
+  for(auto const& clip:lib.clips)if(clip.name.starts_with("biped/")&&!catalog.add(*b,clip))
+   std::cout<<"Unbound "<<clip.name<<std::endl;
+  catalog.buildSequences();
+  auto audit=weapons::audit([&](std::string_view path){return catalog.find(path).has_value();});
+  std::cout<<audit.missing<<" missing runtime weapon references of "<<audit.references<<std::endl;
+  assert(!audit.missing);
+  unsigned checked=0;
+  for(auto phase:arsenal::phases){
+   auto name=weapons::asset(phase.clip);
+   auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==name;});
+   assert(clip!=lib.clips.end());
+   auto bound=rig::bind(*b,*clip);assert(bound);
+   auto identity=[](float)->std::optional<pose::Matrix>{return pose::Matrix{};};
+   rig::Sample sample;sweep::Samples boxes;
+   if(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,0,identity,sample,boxes)&&boxes.count)
+    ++checked;
+   else std::cerr<<"Failed sweep "<<name<<std::endl;
+  }
+  std::cout<<checked<<" valid melee sweeps of "<<arsenal::phases.size()<<std::endl;
+  assert(checked==arsenal::phases.size());
   return 0;
  }
  assert(rigs.size()==1);auto const& r=rigs[0];assert(r.joints.size()==3&&r.joints[1].sourceId==2&&r.joints[2].sourceId==1);

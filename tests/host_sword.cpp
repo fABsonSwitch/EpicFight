@@ -161,6 +161,27 @@ int main(){
   }
   assert(sounds==1);
  }
+ for(auto const& phase:arsenal::phases){
+  assert(phase.preDelay<phase.contact&&phase.contact<=phase.recovery);
+ }
+ assert(arsenal::armor("minecraft:netherite_chestplate")==25);
+ assert(arsenal::modifiedSpeed(2.4,40)==2.4);
+ assert(std::abs(arsenal::modifiedSpeed(2.4,100)-2.)<1e-5);
+ for(auto name:{"epicfight:iron_dagger","epicfight:wooden_tachi","epicfight:iron_longsword",
+                "epicfight:diamond_spear","epicfight:netherite_greatsword","epicfight:uchigatana",
+                "epicfight:bokken","epicfight:glove","minecraft:iron_axe","minecraft:iron_hoe"}){
+  for(int event=0;event<3;++event){
+   state.clear();auto item=air;item.weapon=name;item.kit.air=event==1;item.sprint=event==2;item.kit.weight=100;
+   assert(state.begin(item));assert(state.startingClip());
+   unsigned sounds=0,hits=0;
+   for(unsigned t=0;t<100;++t){
+    sounds+=state.startsSwingSound();
+    auto hit=state.tick(attacker,name,at);
+    if(hit&&state.consume(*hit))++hits;
+   }
+   assert(sounds==1&&hits==1);
+  }
+ }
  targetedsword::Nearest selected;
  selected.consider(5,{2,0,0});selected.consider(3,{1,0,0});selected.consider(2,{1,0,0});
  selected.consider(1,{NAN,0,0});selected.consider(0,{0,0,0});

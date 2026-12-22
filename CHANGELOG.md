@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.0-beta.8 · Weapons
+
+- Add a behavior pack with 33 weapons and 31 recipes, including netherite smithing upgrades.
+- Select basic, airborne, sprint and mounted attacks by equipped weapon and style. Apply the Java armor weight penalty to the host attack clock.
+- Export 122 weapon and movement clips, including jump and fall. Resolve the hoe opener and dual-dagger air slash to their shared source animations.
+- Request the player's arms and sleeves through a first-person visibility rule. This replaces the experimental map-hand renderer.
+- Back up both pack lists on installation and restore them on rollback.
+
 ## 0.1.0-beta.7 · Dash and sword audio
 
 - Use the sword dash root track for movement. Remove the same horizontal offset from blade collision and first-person poses.

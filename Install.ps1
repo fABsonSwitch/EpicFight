@@ -13,10 +13,14 @@ $folder=$found[0].Directory.FullName
 $mod="$root/mods/EpicFightLeviLamina"
 $pack="$folder/resource_packs/EpicFight"
 $list="$folder/world_resource_packs.json"
+$bp="$folder/behavior_packs/EpicFight"
+$bpList="$folder/world_behavior_packs.json"
+$bpId='c30a2816-b583-4159-974c-88fe88904adb'
+$bpSource="$PSScriptRoot/behavior_packs/EpicFight"
 $id='fb919a95-d73c-45b5-b423-5ccebfadc21c'
 $state="$root/EpicFight Backups/$($found[0].Directory.Name)"
 $marker="$state/active.txt"
-foreach($path in @($mod,$pack,$list,$state)){
+foreach($path in @($mod,$pack,$list,$bp,$bpList,$state)){
  if((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Linked destinations are unsupported.'}
 }
 if($Rollback){
@@ -25,37 +29,53 @@ if($Rollback){
  $backup="$state/$previous"
  if(!(Test-Path -LiteralPath "$backup/world_resource_packs.json")){throw 'Missing pack list backup.'}
  if((Get-FileHash -LiteralPath $list).Hash -ne (Get-FileHash "$backup/installed.json").Hash){throw 'Pack list changed. Restore manually to preserve changes.'}
- foreach($path in @($mod,$pack)){
-  if(Test-Path -LiteralPath $path){Move-Item -LiteralPath $path -Destination $backup}
+ if((Get-FileHash -LiteralPath $bpList).Hash -ne (Get-FileHash "$backup/installed-bp.json").Hash){throw 'Behavior pack list changed.'}
+ foreach($path in @($mod,$pack,$bp)){
+  if(Test-Path -LiteralPath $path){Move-Item -LiteralPath $path -Destination "$backup/$(Split-Path (Split-Path $path) -Leaf)-removed"}
  }
  Copy-Item -LiteralPath "$backup/world_resource_packs.json" -Destination $list -Force
+ if(Test-Path "$backup/world_behavior_packs.json"){Copy-Item "$backup/world_behavior_packs.json" $bpList -Force}
+ else{Move-Item -LiteralPath $bpList -Destination "$backup/removed-bp.json"}
  Move-Item -LiteralPath $marker -Destination $backup
  return
 }
-if((Test-Path -LiteralPath $marker) -or (Test-Path -LiteralPath $pack) -or (Test-Path -LiteralPath $mod)){throw 'Roll back or move the previous install outside the instance first.'}
+if((Test-Path -LiteralPath $bp) -or (Test-Path -LiteralPath $marker) -or (Test-Path -LiteralPath $pack) -or (Test-Path -LiteralPath $mod)){throw 'Roll back or move the previous install outside the instance first.'}
 if(Get-ChildItem -LiteralPath "$root/mods" -Recurse -Filter EpicFightLeviLamina.dll){throw 'Duplicate EpicFight DLL found.'}
 $entries=@(Get-Content -LiteralPath $list -Raw|ConvertFrom-Json|ForEach-Object {if($_){$_}})
 if($entries.pack_id -contains $id){throw 'This world already uses EpicFight.'}
 $source="$PSScriptRoot/mods/EpicFightLeviLamina"
 $resource="$PSScriptRoot/resource_packs/EpicFight"
-foreach($file in @("$source/EpicFightLeviLamina.dll","$source/resources/animations.efac","$source/resources/armatures.efrg","$resource/animations/epicfight.animation.json")){
+foreach($file in @("$bpSource/manifest.json","$source/EpicFightLeviLamina.dll","$source/resources/animations.efac","$source/resources/armatures.efrg","$resource/animations/epicfight.animation.json")){
  if(!(Test-Path -LiteralPath $file -PathType Leaf)){throw "Missing $file"}
+}
+$behaviors=@()
+if(Test-Path $bpList){
+ $behaviors=@(Get-Content -LiteralPath $bpList -Raw|ConvertFrom-Json|ForEach-Object {if($_){$_}})
+ if($behaviors.pack_id -contains $bpId){throw 'World already has the weapon pack.'}
 }
 $stamp=Get-Date -Format yyyyMMddHHmmssfff
 $backup="$state/$stamp"
 New-Item -ItemType Directory -Path $backup|Out-Null
 Copy-Item -LiteralPath $list -Destination $backup
-$entries+=@{pack_id=$id;version=@(0,1,7)}
+if(Test-Path $bpList){Copy-Item -LiteralPath $bpList -Destination $backup}
+$behaviors+=@{pack_id=$bpId;version=@(0,1,8)}
+[IO.File]::WriteAllText("$backup/installed-bp.json",(ConvertTo-Json -InputObject $behaviors -Depth 8))
+$entries+=@{pack_id=$id;version=@(0,1,8)}
 [IO.File]::WriteAllText("$backup/installed.json",(ConvertTo-Json -InputObject $entries -Depth 8))
 try{
  Copy-Item -LiteralPath $source -Destination $mod -Recurse
  [IO.Directory]::CreateDirectory("$folder/resource_packs")|Out-Null
  Copy-Item -LiteralPath $resource -Destination $pack -Recurse
+ [IO.Directory]::CreateDirectory("$folder/behavior_packs")|Out-Null
+ Copy-Item -LiteralPath $bpSource -Destination $bp -Recurse
+ Copy-Item -LiteralPath "$backup/installed-bp.json" -Destination $bpList -Force
  Copy-Item -LiteralPath "$backup/installed.json" -Destination $list -Force
  [IO.File]::WriteAllText($marker,$stamp)
 }catch{
  Copy-Item -LiteralPath "$backup/world_resource_packs.json" -Destination $list -Force
- foreach($path in @($mod,$pack)){if(Test-Path -LiteralPath $path){Move-Item -LiteralPath $path -Destination $backup}}
+ if(Test-Path "$backup/world_behavior_packs.json"){Copy-Item "$backup/world_behavior_packs.json" $bpList -Force}
+ elseif(Test-Path $bpList){Move-Item -LiteralPath $bpList -Destination "$backup/removed-bp.json"}
+ foreach($path in @($mod,$pack,$bp)){if(Test-Path -LiteralPath $path){Move-Item -LiteralPath $path -Destination "$backup/$(Split-Path (Split-Path $path) -Leaf)-removed"}}
  throw
 }
 Write-Output "EpicFight is ready in $World. Backups are in $backup."

@@ -13,6 +13,7 @@ public:
  auto const& entries()const{return entries_;}
  auto const& sequences()const{return sequences_;}
  std::optional<unsigned> find(std::string_view name)const{
+  name=weapons::asset(name);
   for(unsigned i=0;i<entries_.size();++i)if(entries_[i].name==name)return i;
   return {};
  }
@@ -74,6 +75,10 @@ public:
  bool recovering(preview::Identity id)const{
   return active()&&id==id_&&current_<reference::swordActions.size()&&
    static_cast<double>(age_)/20.+1e-6<reference::swordActions[current_].recovery;
+ }
+ bool startAction(preview::Identity id,Sequence const* seq,unsigned clip){
+  if(!seq||!seq->count)return false;
+  id_=id;sequence_=seq;current_=clip;age_=0;next_=0;return true;
  }
  // Align an integrated-host acceptance, including reserved attacks,
  // without replaying vanilla input or advancing the damage clock.

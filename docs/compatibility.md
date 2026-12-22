@@ -12,7 +12,7 @@
 | Combined packs, reversed orders, Vibrant Visuals, custom skins | Untested. |
 | LAN, remote observers, PvP and dedicated server | Untested. No server build. |
 
-The client samples a local attack against a validated model at the geometry consumer. It leaves player.json, resource controllers and the camera alone. Extra layers must pass name and pivot checks. Animation requests through scripts cannot guarantee compatible bones. Beta 3 uses world resource animations for hosted sword chains and suppresses the competing local pose writer during that path. Standard bone names are required. No player definition or behavior pack is supplied.
+The earlier client samples a local attack against a validated model at the geometry consumer. It leaves player.json, resource controllers and the camera alone. Extra layers must pass name and pivot checks. Animation requests through scripts cannot guarantee compatible bones. Beta 3 uses world resource animations for hosted sword chains and suppresses the competing local pose writer during that path. Standard bone names are required. Beta 8 adds a behavior pack for weapons. It leaves the player entity definition intact.
 
 Beta 1 recorded four contacts. One reduced health from 18 to 13. Three were rejected with unchanged health. The original two-argument hook did not record the expected targeted request. Beta 2 hooks the parameterized attack path. The targeted request was deferred and health fell 18 to 13 on tick 1 of the opener and 12 to 6 on tick 3 of the second strike. A burning target complicates total damage comparisons.
 
@@ -26,4 +26,12 @@ Beta 5 blocked the extra native swings during rapid clicks. Its missed-swing fil
 
 In a later beta 6 session with additional client mods, a sprint attack reduced a target from 10 to 3 HP on tick 4. The player reported missing hands and silent swings even though both wrist samples were logged. Neither symptom establishes a conflict with another pack.
 
-Beta 7 checks dash contacts using the original rig at four headings. The simulated standing target measures 0.6 × 1.8 × 0.6 blocks. It intersects the unobstructed blade sweep at half-block intervals from 1 through 4 blocks from the start. These are simulated results. Movement against terrain, actual hit damage, audible events and hand visibility require live verification.
+Beta 7 checks dash contacts using the original rig at four headings. The simulated standing target measures 0.6 × 1.8 × 0.6 blocks. It intersects the unobstructed blade sweep at half-block intervals from 1 through 4 blocks from the start. These are simulated results. The animation track advances 1.478 blocks before terrain and target adjustments.
+
+In My World with beta 7, two dash attacks landed on tick 4 (20 to 13 HP and 3 to 0 HP). In a sample of 40 actions the host requested 40 whooshes and 23 blade impacts for 23 accepted hits. Both hands reached the item render pass. Sound requests and render calls alone cannot establish what the player heard or saw. The instance also loaded CameraOverhaul 2.0.8. No isolated camera comparison was performed.
+
+The beta 7 tester confirmed audible swings and impacts, dash damage and a stop after the lunge. The map-hand renderer produced no visible hands. One sprint strike measured 2.30 blocks from the starting point on tick 4, compared with about 0.83 on most attempts. The cause is unresolved.
+
+## Weapon pack
+
+Beta 8 overrides only the stock first-person player render controller to expose the original skin arms. Another pack defining the same controller can win by pack order. The F8 arm toggle controls the arm animation request. It cannot remove the controller file. No third-party packs were edited. The startup audit found all 216 animation references and bound all 18 basic sequences. The separate Blade Rush skill clip uses left and right inverse kinematics tracks outside the stock rig. It is excluded. All 216 references in the weapon registry bound successfully. Live verification is separate from that audit.

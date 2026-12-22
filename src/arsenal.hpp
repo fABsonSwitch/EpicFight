@@ -1,0 +1,140 @@
+#pragma once
+#include "weapons.hpp"
+#include "sword_reference.hpp"
+#include <algorithm>
+#include <cmath>
+namespace epic::arsenal {
+using weapons::Family;
+using weapons::Style;
+// 20.15.2 Animations.java attack phases. Preserve the existing sword indices.
+inline constexpr std::array phases{
+ reference::swordActions[0],reference::swordActions[1],reference::swordActions[2],reference::swordActions[3],
+ reference::SwordPhase{"biped/combat/axe_airslash",0.1,0.3,0.3,0.4,0.65,1.0,0},
+ reference::SwordPhase{"biped/combat/axe_auto1",0.15,0.05,0.05,0.15,0.7,1.0,0},
+ reference::SwordPhase{"biped/combat/axe_auto2",0.15,0.05,0.05,0.15,0.85,1.0,0},
+ reference::SwordPhase{"biped/combat/axe_dash",0.25,0.08,0.4,0.46,0.9,0.8667,0},
+ reference::SwordPhase{"biped/combat/dagger_airslash",0.1,0.15,0.15,0.26,0.45,0.5667,2.4},
+ reference::SwordPhase{"biped/combat/dagger_auto1",0.05,0.05,0.05,0.15,0.25,0.65,2.4},
+ reference::SwordPhase{"biped/combat/dagger_auto2",0.05,0.0,0.0,0.1,0.25,0.65,2.4},
+ reference::SwordPhase{"biped/combat/dagger_auto3",0.05,0.2,0.2,0.25,0.4,1.1,2.4},
+ reference::SwordPhase{"biped/combat/dagger_dash",0.05,0.1,0.2,0.25,0.6,1.1,2.4},
+ reference::SwordPhase{"biped/combat/dagger_dual_airslash",0.1,0.15,0.15,0.26,0.4,0.6167,2.0},
+ reference::SwordPhase{"biped/combat/dagger_dual_auto1",0.05,0.1,0.1,0.2,0.25,1.05,2.4},
+ reference::SwordPhase{"biped/combat/dagger_dual_auto2",0.05,0.0,0.0,0.1,0.16,1.0,2.4},
+ reference::SwordPhase{"biped/combat/dagger_dual_auto3",0.05,0.0,0.0,0.1,0.2,0.9833,2.4},
+ reference::SwordPhase{"biped/combat/dagger_dual_auto4",0.15,0.1,0.1,0.2,0.6,1.15,2.4},
+ reference::SwordPhase{"biped/combat/dagger_dual_dash",0.1,0.1,0.2,0.3,0.65,0.9,2.4},
+ reference::SwordPhase{"biped/combat/fist_airslash",0.1,0.15,0.15,0.26,0.4,0.4,4.0},
+ reference::SwordPhase{"biped/combat/fist_auto1",0.08,0.05,0.05,0.15,0.15,0.5,3.2},
+ reference::SwordPhase{"biped/combat/fist_auto2",0.08,0.05,0.05,0.15,0.15,0.5,3.2},
+ reference::SwordPhase{"biped/combat/fist_auto3",0.08,0.05,0.05,0.15,0.5,0.5,3.2},
+ reference::SwordPhase{"biped/combat/fist_dash",0.06,0.05,0.15,0.3,0.7,0.9167,0},
+ reference::SwordPhase{"biped/combat/greatsword_airslash",0.1,0.5,0.55,0.71,0.75,1.0,0},
+ reference::SwordPhase{"biped/combat/greatsword_auto1",0.25,0.15,0.15,0.25,0.65,1.25,1.0},
+ reference::SwordPhase{"biped/combat/greatsword_auto2",0.1,0.5,0.5,0.65,1.5,1.7167,1.0},
+ reference::SwordPhase{"biped/combat/greatsword_dash",0.2,0.2,0.35,0.6,1.2,1.65,1.0},
+ reference::SwordPhase{"biped/combat/longsword_airslash",0.1,0.3,0.3,0.41,0.5,0.7,0},
+ reference::SwordPhase{"biped/combat/longsword_auto1",0.1,0.25,0.25,0.35,0.5,1.35,1.2},
+ reference::SwordPhase{"biped/combat/longsword_auto2",0.15,0.2,0.2,0.3,0.45,1.35,1.2},
+ reference::SwordPhase{"biped/combat/longsword_auto3",0.05,0.2,0.2,0.3,1.0,1.25,1.2},
+ reference::SwordPhase{"biped/combat/longsword_dash",0.1,0.1,0.25,0.4,0.75,1.35,1.2},
+ reference::SwordPhase{"biped/combat/longsword_liechtenauer_auto1",0.1,0.15,0.15,0.25,0.5,1.25,1.2},
+ reference::SwordPhase{"biped/combat/longsword_liechtenauer_auto2",0.1,0.2,0.2,0.3,0.5,1.2,1.2},
+ reference::SwordPhase{"biped/combat/longsword_liechtenauer_auto3",0.25,0.1,0.1,0.2,0.7,1.0833,1.2},
+ reference::SwordPhase{"biped/combat/spear_dash",0.1,0.25,0.3,0.4,0.8,1.25,1.2},
+ reference::SwordPhase{"biped/combat/spear_mount_attack",0.16,0.38,0.38,0.45,0.8,0.8333,0},
+ reference::SwordPhase{"biped/combat/spear_onehand_airslash",0.1,0.15,0.15,0.26,0.4,0.6,0},
+ reference::SwordPhase{"biped/combat/spear_onehand_auto",0.1,0.35,0.35,0.45,0.75,1.1667,1.2},
+ reference::SwordPhase{"biped/combat/spear_twohand_airslash",0.1,0.25,0.25,0.36,0.6,0.7,0},
+ reference::SwordPhase{"biped/combat/spear_twohand_auto1",0.1,0.2,0.2,0.3,0.45,1.0667,1.2},
+ reference::SwordPhase{"biped/combat/spear_twohand_auto2",0.1,0.2,0.2,0.3,0.7,1.05,1.2},
+ reference::SwordPhase{"biped/combat/sword_airslash",0.1,0.15,0.15,0.26,0.5,0.6167,0},
+ reference::SwordPhase{"biped/combat/sword_auto4",0.13,0.05,0.05,0.15,0.4,0.625,0},
+ reference::SwordPhase{"biped/combat/sword_dual_airslash",0.1,0.15,0.15,0.26,0.5,0.6167,0},
+ reference::SwordPhase{"biped/combat/sword_dual_auto1",0.08,0.1,0.1,0.2,0.3,0.6,1.6},
+ reference::SwordPhase{"biped/combat/sword_dual_auto2",0.1,0.1,0.1,0.2,0.3,0.6,1.6},
+ reference::SwordPhase{"biped/combat/sword_dual_auto3",0.1,0.25,0.25,0.35,0.6,0.75,1.6},
+ reference::SwordPhase{"biped/combat/sword_dual_dash",0.16,0.05,0.05,0.3,0.75,0.75,1.6},
+ reference::SwordPhase{"biped/combat/sword_mount_attack",0.16,0.1,0.2,0.25,0.7,0.5667,0},
+ reference::SwordPhase{"biped/combat/tachi_auto1",0.1,0.35,0.35,0.4,0.55,1.2333,1.2},
+ reference::SwordPhase{"biped/combat/tachi_auto2",0.15,0.2,0.2,0.3,0.5,1.2333,1.2},
+ reference::SwordPhase{"biped/combat/tachi_auto3",0.15,0.2,0.2,0.3,0.85,1.1833,1.2},
+ reference::SwordPhase{"biped/combat/tachi_dash",0.1,0.3,0.3,0.4,1.0,1.4167,1.2},
+ reference::SwordPhase{"biped/combat/tool_auto1",0.13,0.05,0.05,0.15,0.3,0.6,0},
+ reference::SwordPhase{"biped/combat/tool_dash",0.16,0.08,0.15,0.25,0.58,0.5833,0},
+ reference::SwordPhase{"biped/combat/uchigatana_airslash",0.1,0.05,0.05,0.16,0.3,0.5,0},
+ reference::SwordPhase{"biped/combat/uchigatana_auto1",0.05,0.15,0.15,0.25,0.3,0.85,2.0},
+ reference::SwordPhase{"biped/combat/uchigatana_auto2",0.05,0.2,0.2,0.3,0.3,0.85,2.0},
+ reference::SwordPhase{"biped/combat/uchigatana_auto3",0.1,0.15,0.15,0.25,0.5,0.85,2.0},
+ reference::SwordPhase{"biped/combat/uchigatana_dash",0.1,0.05,0.05,0.15,0.6,1.2167,2.0},
+ reference::SwordPhase{"biped/combat/uchigatana_sheath_airslash",0.1,0.1,0.1,0.16,0.3,0.6167,2.0},
+ reference::SwordPhase{"biped/combat/uchigatana_sheath_auto",0.05,0.0,0.0,0.1,0.65,0.8333,0},
+ reference::SwordPhase{"biped/combat/uchigatana_sheath_dash",0.05,0.05,0.2,0.35,0.65,0.85,0},
+};
+inline double armor(std::string_view name){
+ if(name=="minecraft:chainmail_boots")return 2.0;
+ if(name=="minecraft:chainmail_chestplate")return 10.0;
+ if(name=="minecraft:chainmail_helmet")return 4.0;
+ if(name=="minecraft:chainmail_leggings")return 8.0;
+ if(name=="minecraft:diamond_boots")return 9.0;
+ if(name=="minecraft:diamond_chestplate")return 24.0;
+ if(name=="minecraft:diamond_helmet")return 9.0;
+ if(name=="minecraft:diamond_leggings")return 18.0;
+ if(name=="minecraft:golden_boots")return 2.0;
+ if(name=="minecraft:golden_chestplate")return 10.0;
+ if(name=="minecraft:golden_helmet")return 4.0;
+ if(name=="minecraft:golden_leggings")return 6.0;
+ if(name=="minecraft:iron_boots")return 6.0;
+ if(name=="minecraft:iron_chestplate")return 18.0;
+ if(name=="minecraft:iron_helmet")return 6.0;
+ if(name=="minecraft:iron_leggings")return 15.0;
+ if(name=="minecraft:leather_boots")return 1.0;
+ if(name=="minecraft:leather_chestplate")return 3.0;
+ if(name=="minecraft:leather_helmet")return 1.0;
+ if(name=="minecraft:leather_leggings")return 2.0;
+ if(name=="minecraft:netherite_boots")return 9.0;
+ if(name=="minecraft:netherite_chestplate")return 25.0;
+ if(name=="minecraft:netherite_helmet")return 9.0;
+ if(name=="minecraft:netherite_leggings")return 19.0;
+ return 0;
+}
+inline constexpr double playerWeight=.6*1.8*37.037;
+inline double modifiedSpeed(double speed,double weight,double penalty=100){
+ return weight<=40?speed:speed-.1*(weight/40.)*std::max(speed-.8,0.)*std::clamp(penalty,0.,100.)/100.;
+}
+inline double baseSpeed(Family family,std::string_view id){
+ switch(family){
+ case Family::SPEAR:case Family::LONGSWORD:case Family::TACHI:case Family::PICKAXE:return 1.2;
+ case Family::DAGGER:return 2.4;
+ case Family::UCHIGATANA:return 2.;
+ case Family::GREATSWORD:return id.starts_with("epicfight:netherite_")?.95:id.starts_with("epicfight:diamond_")?1.:id.starts_with("epicfight:iron_")?1.05:id.starts_with("epicfight:stone_")?1.1:1.15;
+ case Family::FIST:return 4.;
+ case Family::AXE:return id=="minecraft:iron_axe"?.9:id=="minecraft:wooden_axe"||id=="minecraft:stone_axe"?.8:1.;
+ case Family::HOE:return id=="minecraft:iron_hoe"?3.:id=="minecraft:stone_hoe"?2.:id=="minecraft:diamond_hoe"||id=="minecraft:netherite_hoe"?4.:1.;
+ case Family::SHOVEL:return 1.;
+ default:return 1.6;
+ }
+}
+struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{};};
+struct Move {unsigned clip{},next{};double speed{1};};
+inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned next,bool sprint){
+ auto family=weapons::classify(item);
+ auto combo=weapons::combo(family,weapons::style(family,kit.off));
+ if(!combo||!combo->count)return {};
+ auto path=kit.air?combo->air:sprint?combo->dash:combo->basic[next%combo->count];
+ if(kit.mounted){
+  auto mount=weapons::combo(family,Style::MOUNT);
+  if(!mount)return {};
+  path=mount->mount;
+ }
+ for(unsigned i=0;i<phases.size();++i){
+  auto& phase=phases[i];if(phase.clip!=path)continue;
+  auto speed=modifiedSpeed(baseSpeed(family,item),kit.weight);
+  auto rate=phase.basisAttackSpeed?speed/phase.basisAttackSpeed:phase.duration*speed;
+  rate=std::round(rate*1000.)/1000.;
+  if(kit.air||sprint)rate=1.+(rate-1.)*.5;
+  return Move{i,kit.air||sprint||kit.mounted?0u:unsigned((next+1)%combo->count),std::clamp(rate,.1,4.)};
+ }
+ return {};
+}
+}

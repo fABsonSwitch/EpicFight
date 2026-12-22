@@ -1,8 +1,39 @@
-# Weapon family registry — first integration increment
-Reference: upstream Epic Fight 20.15.2 snapshot 5c7f6e796a9ee239ffc59b812e15368a1038c34c, WeaponCapabilityPresets.java and Animations.java. Local exact-JAR SHA-256: e8029554e4056da805edd4a86b99fc872c9ec4e6b4d2e7658a4184a6f8754e43.
-- 27 style-specific sequences, 108 motion mappings, 15 innate-skill identifiers, 16 categories including shield.
-- Preserve separate basic, dash, air and mounted actions; pitch variants for aim and shot.
-- Exact vanilla and original item IDs, no arbitrary custom or TACZ weapon classification. Style selection context is portable only; native offhand, mount, sheath and skill states not wired.
-- Two original accessor paths (tool_auto1 and dagger_dual_airslash) are absent from the pinned source tree and exact release JAR. Do not silently replace them. Resolve original loader alias/fallback semantics before enabling those actions.
-- Native startup audits each referenced animation against the user's local cache; does not enable more weapon playback or custom items yet.
-- Next: family-aware action clock with original per-clip timing and asset binding; native equip state and ranged events; item registration, models, textures, recipes, stats and multiplayer authority; then original skills/stances and collision. Existing sword preview remains intact.
+# Weapons
+
+Epic Fight 20.15.2 defines five tiered weapon families. Each has wooden, stone, iron, golden, diamond and netherite versions. The glove, bokken and uchigatana bring the total to 33. The pack includes 26 crafting table recipes and five smithing upgrades. The source includes no crafting recipe for the bokken or uchigatana. Use Creative for those two.
+
+| Weapon | Base attack speed | Basic chain | Style |
+|---|---:|---:|---|
+| Dagger | 2.4 | 3 or 4 | One dagger or two |
+| Greatsword | 0.95–1.15 | 2 | Two hands |
+| Longsword | 1.2 | 3 | Two hands by default |
+| Spear | 1.2 | 1 or 2 | One hand with a shield |
+| Tachi | 1.2 | 3 | Two hands |
+| Bokken | 1.6 | 3 | Sword |
+| Glove | 4.0 | 3 | Fist |
+| Uchigatana | 2.0 | 3 | Drawn |
+
+Speeds are Java attribute values. The individual animation phases determine when the next attack starts. A combo may accept the next input before its previous clip finishes.
+
+## Weight
+
+A standing player's base weight is about 40. Equipped armor contributes the following values from the Forge item capability files.
+
+| Armor | Helmet | Chest | Leggings | Boots | Full set added weight |
+|---|---:|---:|---:|---:|---:|
+| Leather | 1 | 3 | 2 | 1 | 7 |
+| Gold | 4 | 10 | 6 | 2 | 22 |
+| Chainmail | 4 | 10 | 8 | 2 | 24 |
+| Iron | 6 | 18 | 15 | 6 | 45 |
+| Diamond | 9 | 24 | 18 | 9 | 60 |
+| Netherite | 9 | 25 | 19 | 9 | 62 |
+
+The host applies the default 100% weight penalty above 40. A dagger's attack speed drops from 2.4 to 2.0 in full diamond. The effect on a greatsword is smaller. Custom armor weights, stamina costs and stun resistance remain open.
+
+## Coverage
+
+The registry covers 27 style records, 108 movement assignments and 65 attack phases. The converter produces 122 distinct stock-rig clips. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
+
+The current host checks one target per strike. Full dual-hand and multi-hit collision, special skill stances, lock-on, detailed 3D weapon models, held-item offsets, ranged transitions and the complete Java impact and armor systems are unfinished. The resource pack uses original item art on Bedrock's handheld geometry. Stone recipes use cobblestone. Bedrock pack order affects first-person visibility.
+
+[Java weapon presets](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/world/capabilities/item/WeaponCapabilityPresets.java) · [Weight calculation](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/world/capabilities/entitypatch/player/PlayerPatch.java) · [Host phases](../src/arsenal.hpp)

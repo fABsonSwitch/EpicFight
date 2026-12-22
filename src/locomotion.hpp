@@ -9,6 +9,7 @@ class Locomotion {
  unsigned remaining{},still{};
  Clip current{};
 public:
+ bool moving()const{return current==Clip::walk||current==Clip::run;}
  Clip tick(preview::Identity id,double x,double z,bool eligible,bool sprint,bool attack,bool locked=false){
   if(owner!=id){*this={};owner=id;lastX=x;lastZ=z;}
   auto dx=x-lastX,dz=z-lastZ;

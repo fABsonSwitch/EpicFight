@@ -1,5 +1,6 @@
 #pragma once
 #include "rig.hpp"
+#include "weapons.hpp"
 #include "sword_reference.hpp"
 #include <array>
 #include <optional>
@@ -12,10 +13,23 @@ struct Samples{
 // Transform the original OBB through an orthogonal affine socket. Preserve
 // column scales and local collider offset. Reject sheared or singular inputs
 // rather than approximating them as a larger hitbox.
-inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair=false){
+inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair=false,weapons::Family family=weapons::Family::SWORD){
  if(!source::affine(m))return {};
  collision::OBB out{};
- out.center=pose::transformPoint(m,collision::swordOffset);
+ auto half=collision::swordHalf,offset=collision::swordOffset;
+ using F=weapons::Family;
+ switch(family){
+ case F::GREATSWORD:half={.5,.8,1};offset.z=-1;break;
+ case F::SPEAR:half={.6,.6,1};offset.z=-1;break;
+ case F::DAGGER:half.z=.6;offset.z=-.1;break;
+ case F::FIST:half.z=.4;offset.z=0;break;
+ case F::LONGSWORD:half.z=.8;offset.z=-.75;break;
+ case F::TACHI:half.z=.95;offset.z=-.95;break;
+ case F::UCHIGATANA:offset.z=-.7;break;
+ case F::AXE:case F::HOE:case F::PICKAXE:case F::SHOVEL:half.z=.55;offset.z=-.25;break;
+ default:break;
+ }
+ out.center=pose::transformPoint(m,offset);
  std::array<double,3> scale{};
  for(unsigned i=0;i<3;++i){
   collision::Vec c{m.m[i],m.m[4+i],m.m[8+i]};
@@ -23,7 +37,7 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
   if(!std::isfinite(scale[i])||scale[i]<1e-8)return {};
   out.axis[i]=c*(1/scale[i]);
  }
- out.half={collision::swordHalf.x*scale[0],collision::swordHalf.y*scale[1],collision::swordHalf.z*scale[2]};
+ out.half={half.x*scale[0],half.y*scale[1],half.z*scale[2]};
  if(sourceRepair){
   auto fixed=collision::repairSourceAxes(out.axis);if(!fixed)return {};
   out.axis=*fixed;
@@ -45,7 +59,7 @@ inline std::optional<std::size_t> toolIndex(rig::Rig const& r){
 template<class ModelToWorld>
 bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
              reference::SwordPhase phase,double from,double to,double speed,int extra,
-             ModelToWorld&& worldAt,rig::Sample& scratch,Samples& out){
+             ModelToWorld&& worldAt,rig::Sample& scratch,Samples& out,weapons::Family family=weapons::Family::SWORD){
  out.count=0;
  if(tool>=r.joints.size()||r.joints[tool].name!="Tool_R"||
     !std::isfinite(from)||!std::isfinite(to)||from>to||from<0||
@@ -58,7 +72,7 @@ bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
   auto time=static_cast<float>(t);
   if(!rig::evaluate(r,clip,time,scratch))return false;
   auto world=worldAt(time);if(!world||!source::affine(*world))return false;
-  auto obb=box(pose::multiply(*world,scratch.model[tool]),true);if(!obb)return false;
+  auto obb=box(pose::multiply(*world,scratch.model[tool]),true,family);if(!obb)return false;
   out.boxes[i]=*obb;
  }
  out.count=count;return true;
