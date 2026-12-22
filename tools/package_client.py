@@ -19,6 +19,34 @@ PACK = "resource_packs/EpicFight/"
 UUID = "fb919a95-d73c-45b5-b423-5ccebfadc21c"
 
 
+def arm_motion(path, side, x, y, z, pitch, yaw, roll):
+    if path.startswith("combat/fist_"):
+        # A jab extends towards the crosshair. Blade roll would turn the
+        # glove sideways. Use inward wrist travel for punch extension.
+        sign = 1 if side == "rightarm" else -1
+        advance = max(0., min(1., -sign*x*3.2))
+        return ((11*x, 12*y+advance, 4.5*advance-3*z),
+                (-6*advance, sign*6*advance, -sign*4*advance))
+    return ((9*x, 8*y, -5*z), (.32*pitch, .28*yaw, .35*roll))
+
+
+def mix_stance(base, upper, repeats=1):
+    """Resample arm tracks onto the exact clock used by the legs."""
+    result = dict(base, bones=base["bones"].copy())
+    for joint in ("rightarm", "rightitem", "leftarm", "leftitem"):
+        frames = list(upper["bones"][joint]["rotation"].values())
+        times = list(base["bones"][joint]["rotation"])
+        curve = {}
+        for i, stamp in enumerate(times):
+            phase = i*repeats/(len(times)-1)
+            t = (1 if i == len(times)-1 else phase % 1)*(len(frames)-1)
+            a = int(t)
+            b = min(a+1, len(frames)-1)
+            curve[stamp] = [round(p+(q-p)*(t-a), 4) for p, q in zip(frames[a], frames[b])]
+        result["bones"][joint] = {"rotation": curve}
+    return result
+
+
 def animation_assets(folder, jar):
     exe = ROOT / "build/core/exportSword.exe"
     if not exe.exists():
@@ -58,15 +86,16 @@ def animation_assets(folder, jar):
             arm = track["bones"].setdefault(side, {"position": {}, "rotation": {}})
             # Adapt eye-space blocks to an additive offset on the arm.
             # Its child item receives the same transform exactly once.
-            arm["position"][stamp] = [round(v, 4) for v in (-8*x, 8*y, 6*z)]
-            arm["rotation"][stamp] = [round(v, 4) for v in (.35*pitch, .3*yaw, .4*roll)]
+            position, rotation = arm_motion(path, side, x, y, z, pitch, yaw, roll)
+            arm["position"][stamp] = [round(v, 4) for v in position]
+            arm["rotation"][stamp] = [round(v, 4) for v in rotation]
             continue
         frame, bone, *angles = row.split()
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
-    if len(animations) != 122:
-        raise ValueError("Expected 122 combat and movement clips")
+    if len(animations) != 140:
+        raise ValueError("Expected 140 combat and movement clips")
     for key,data in animations.items():
         if len(data["bones"]) != 9:
             raise ValueError("Missing joints")
@@ -90,10 +119,23 @@ def animation_assets(folder, jar):
         upper = animations["animation.epicfight.living.hold_"+stance]
         for event in motions:
             base = animations["animation.epicfight." + (event if event in ("walk","run") else "living."+event)]
-            mixed = dict(base, bones=base["bones"].copy())
-            for joint in ("rightarm","rightitem","leftarm","leftitem"):
-                mixed["bones"][joint] = upper["bones"][joint]
-            animations["animation.epicfight.layer."+stance+"."+event] = mixed
+            animations["animation.epicfight.layer."+stance+"."+event] = mix_stance(base, upper)
+    dig = animations["animation.epicfight.living.dig_mainhand"]
+    for state, key in (("idle", "living.idle"), ("walk", "walk")):
+        base = animations["animation.epicfight."+key]
+        repeats = max(1, round(base["animation_length"]/dig["animation_length"]))
+        animations["animation.epicfight.layer.dig."+state] = mix_stance(base, dig, repeats)
+    for name, clip in animations.items():
+        if ".layer." not in name:
+            continue
+        for channel in clip["bones"].values():
+            if max(map(float, channel["rotation"])) != clip["animation_length"]:
+                raise ValueError("Mismatched layer duration in "+name)
+        if name.endswith((".walk", ".run")):
+            for side in ("leftleg", "rightleg"):
+                pitch = [a[0] for a in clip["bones"][side]["rotation"].values()]
+                if max(pitch)-min(pitch) < 20:
+                    raise ValueError("Missing stride in "+name)
     if len(views) != 65:
         raise ValueError(f"Expected 65 first person motions, got {len(views)}")
     for clip in animations.values():
@@ -104,15 +146,15 @@ def animation_assets(folder, jar):
     # The extra layer adds an eye-space offset only in first person.
     fp = "(v.is_first_person ?? 0)"
     animations["animation.epicfight.arms"] = {"loop": True, "animation_length": 1, "bones": {
-        "rightarm": {"position": ["v.epicfight_body = 0.0; v.epicfight_hide_arms = 0.0; return -1.0 * "+fp+";", "1.75 * "+fp, 0]},
+        "rightarm": {"position": ["v.epicfight_body = 0.0; v.epicfight_hide_arms = 0.0; return -1.0 * "+fp+";", "1.75 * "+fp, "1.25 * "+fp]},
         "leftarm": {"position": ["-16.25 * "+fp, "-10.75 * "+fp, "9 * "+fp],
                     "rotation": ["40 * "+fp, "-20 * "+fp, "-155 * "+fp]}}}
     # Both fists use the same guard height. The left and right tool
     # tracks drive punches independently of the standing guard.
     animations["animation.epicfight.gauntlet"] = {"loop": True, "animation_length": 1, "bones": {
         "rightarm": {"position": ["v.epicfight_body = 0.0; v.epicfight_hide_arms = 0.0; return -1.0 * "+fp+";",
-                                  "2.25 * "+fp, 0]},
-        "leftarm": {"position": ["-12.5 * "+fp, "-7.75 * "+fp, "12 * "+fp],
+                                  "2.25 * "+fp, "1.0 * "+fp]},
+        "leftarm": {"position": ["-12.5 * "+fp, "-7.75 * "+fp, "13 * "+fp],
                     "rotation": ["95 * "+fp, "45 * "+fp, "-115 * "+fp]}}}
     # Keep the normal eye point and cancel the stock first-person
     # pitch on the torso when looking down. Leave the head hidden.
@@ -124,8 +166,8 @@ def animation_assets(folder, jar):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 14], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 14],
+                "uuid": UUID, "version": [0, 1, 15], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 15],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

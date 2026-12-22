@@ -4,7 +4,7 @@ import json
 import unittest
 import zipfile
 
-from package_client import PACK, check_player_scope
+from package_client import PACK, arm_motion, check_player_scope, mix_stance
 from weapon_pack import first_person, solid_blade, HANDLES, HELD_POSES
 
 
@@ -40,9 +40,35 @@ class PackScope(unittest.TestCase):
                 self.assertLessEqual(pivot, origin + size)
 
     def test_perspectives(self):
-        self.assertNotEqual(HELD_POSES["world"], HELD_POSES["blade"])
-        self.assertNotEqual(HELD_POSES["pole"], HELD_POSES["blade"])
-        self.assertEqual(HELD_POSES["glove"], [0, 0, 0])
+        self.assertEqual(set(HELD_POSES), set(HANDLES))
+        for family, poses in HELD_POSES.items():
+            self.assertEqual(set(poses), {"world", "view"})
+            self.assertNotEqual(poses["world"], poses["view"])
+            for angles, offset in poses.values():
+                self.assertEqual(len(angles), 3)
+                self.assertLessEqual(max(map(abs, offset)), 1)
+        self.assertEqual(HELD_POSES["glove"]["view"][0], [0, 0, 0])
+
+    def test_punch(self):
+        for hand, sign in (("rightarm", -1), ("leftarm", 1)):
+            position, rotation = arm_motion("combat/fist_auto1", hand, sign*.3, .05, .02, 60, 90, 80)
+            self.assertGreater(position[0]*sign, 0)
+            self.assertGreater(position[2], 3)
+            self.assertLessEqual(max(map(abs, rotation)), 6)
+            for v in arm_motion("combat/fist_auto1", hand, 0, 0, 0, 0, 0, 0):
+                self.assertEqual(v, (0, 0, 0))
+
+    def test_stance_clock(self):
+        def clip(stamps):
+            return {"bones": {joint: {"rotation": {t: [i, 0, 0] for i, t in enumerate(stamps)}}
+                    for joint in ("rightarm", "leftarm", "rightitem", "leftitem", "rightleg", "leftleg")}}
+        run = clip(["0", ".25", ".5"])
+        hold = clip(["0", ".6", "1.2", "1.8", "2.4"])
+        mixed = mix_stance(run, hold)
+        for part in mixed["bones"].values():
+            self.assertEqual(list(part["rotation"]), ["0", ".25", ".5"])
+        self.assertEqual(mixed["bones"]["rightarm"]["rotation"][".25"], [2, 0, 0])
+        self.assertEqual(mixed["bones"]["leftleg"], run["bones"]["leftleg"])
 
     def test_mob_files(self):
         for path in ("entity/cow.entity.json", "models/entity/pig.geo.json",

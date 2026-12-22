@@ -1,5 +1,14 @@
 # Changes
 
+## 0.1.0-beta.15 · Movement and grip adjustments
+
+- Add Everyday movement and Transition time to ModMenuBE. Existing settings keep their values.
+- Add empty-hand and ordinary item movement, water and flight poses, climbing, digging, eating, drinking, map and spyglass poses. Axe and pickaxe combat share a chain and still allow mining.
+- Fit the arm tracks to each stride. Check both leg curves before packaging.
+- Give each held model separate first-person and third-person transforms. Drive glove punches from the wrist instead of the blade angle.
+- Use the host recovery clock for input. Keep the attack lock when briefly leaving the ground. Limit compensating motion to 0.14 extra blocks per tick.
+- Check the world's item registry before enabling packaged combat. Exercise 90 attack and weapon combinations against standing targets in four directions.
+
 ## 0.1.0-beta.14 · Weapon geometry and movement
 
 - Close the blade edges and map the weapon textures around each edge. Use separate first-person angles for blades, spears and the glove.

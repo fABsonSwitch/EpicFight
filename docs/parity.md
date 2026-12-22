@@ -7,7 +7,7 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 | Three sword attacks | [Source phases](sword-reference.md), basis 1.6 | Host melee combat, targeted_sword.hpp | host_sword and rigTests | Partial |
 | Sprint strike | [Java registry](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java#L897), 0.15–0.25 seconds, recovery 0.65 | Host melee combat | host_sword tested ticks 4–5 and 13, two live hits on tick 4 | Partial, local root motion and 1.1× damage hook |
 | Early input | ControlEngine.reserveKey, 8 ticks | Live client drops early presses | host_sword tests the stricter gate and the separate reserve logic | Intentional difference |
-| Walk and run | biped/living/walk and run, 0.7833 and 0.5333 seconds | Weapon movement | weapons tests motion transitions and attack priority | Partial, fixed playback speed |
+| Walk and run | biped/living/walk and run, 0.7833 and 0.5333 seconds | Weapon movement | weapons tests motion transitions and attack priority | Partial, fixed stride speed and configurable transition time |
 | Blade collision | ColliderPreset and Animations joint assignments | Native host, sword_sweep.hpp | 90 family and attack combinations, 65 attack windows, dash hit grid at four headings | Partial |
 | Local poses | 376 clips, 7,408 tracks, 35,181 keys | Attack animations, stock_preview.hpp | All clips read, four sword clips sampled on 20 joints | Partial |
 | Player layers | Bedrock-specific | 17, 22 and 26 bones | stock_preview tests | Partial, beta 3 resource clips visible in third person |
@@ -16,7 +16,7 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 | Skill effects and progression | 42 skill parameter records | No live skill book, loadout or unlock handling | See CSV | Missing |
 | Death, stamina, dodge, guard, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
 | Mob AI and boss attacks | Entity classes and animation paths | Diagnostic capture only | No behavioral tests | Missing |
-| Lock-on, camera, HUD, tutorials, commands and localization | Translation keys and client classes | F8 settings only | Four local controls | Missing |
+| Lock-on, camera, HUD, tutorials, commands and localization | Translation keys and client classes | F8 settings only | Five local switches and a transition duration | Missing |
 | Observer playback and dedicated server | Network classes | Integrated host only | No second client | Missing |
 
 At fixed 20 Hz, attack one can contact on ticks 1–2, attacks two and three on ticks 2–3. Recovery gates are 8, 8 and 12 ticks. The combo expires after 16 ticks in which another basic attack is available. Holding a direction can move the player between attacks. The default Java rule stiffComboAttacks locks walking from the start of a basic strike to its recovery point. The animation can still move the player forward. Bedrock applies that travel on the integrated host and local player. Exact travel, transitions and target selection still need comparison in game. Copper swords are a Bedrock extension. Untargeted acquisition is limited to monsters. An aimed swing first checks the selected target and can acquire a monster if that check fails.

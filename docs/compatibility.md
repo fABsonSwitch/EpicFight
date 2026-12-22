@@ -57,3 +57,7 @@ The initial beta 11 test logged invalid unlocks for the wooden dagger and greats
 In beta 13 the tachi completed two consecutive three-strike sequences. The earlier build restarted the opener. Hands were visible, but blades had open edges and first-person placement was incorrect. The tester also saw movement reverse after a forward step.
 
 Beta 14 adds separate host and local travel measurements. Compare planned distance, forward displacement and lateral drift on level ground. Include an attack without movement keys and a second sequence while holding forward. A swing log by itself does not establish player movement or visible contact.
+
+In beta 14 three spear contacts registered on tick five. Health changed from 18 to 14, 13 to 7 and 4 to 0. Four of 68 paired end-of-strike readings differed by over 0.15 blocks between the integrated host and local player. The largest gap measured 0.70 blocks. Those samples do not measure every frame of a strike. The glove and closed spear edges were visible. The spear crossed too much of the screen.
+
+Beta 15 separates grip transforms by perspective, retimes the stance tracks to the leg cycle and uses the host recovery clock to filter input. The live item registry recognized the weapon pack in the test world.

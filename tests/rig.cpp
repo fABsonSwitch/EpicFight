@@ -91,6 +91,32 @@ int main(int argc,char** argv){
      assert(targetedsword::overlaps(boxes,{box.center,{.01,.01,.01}}));
     }
     assert(!targetedsword::overlaps(boxes,{{0,100,0},{.3,.9,.3}}));
+    // Scan a standing target a quarter block at a time along the
+    // attacker's facing. Report gaps and compare all four headings.
+    unsigned baseline=0;
+    for(int angle:{0,90,180,-90}){
+     auto radians=angle*std::numbers::pi/180.;
+     collision::Vec forward{-std::sin(radians),0,std::cos(radians)};
+     unsigned mask=0;
+     for(double t=phase.preDelay;t<phase.contact-1e-7;t+=.05){
+      double end=std::min(t+.05,phase.contact);
+      auto world=[&](float at){
+       double distance=rig::attackTravel(*b,*bound,at).value();
+       return worldsword::modelToWorld({forward*distance,double(angle)});
+      };
+      assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,t,end,1.,extra,world,sample,boxes,combo.family));
+      for(unsigned i=2;i<=28;++i){
+       auto center=forward*(i*.25)+collision::Vec{0,.9,0};
+       if(targetedsword::overlaps(boxes,{center,{.3,.9,.3}}))mask|=1u<<i;
+      }
+     }
+     if(!angle)baseline=mask;
+     assert(mask==baseline);
+    }
+    assert(baseline!=0 && !(baseline&(1u<<28)));
+    std::cout<<"Grid "<<phase.clip<<" "<<int(combo.family)<<" ";
+    for(unsigned i=2;i<=28;++i)std::cout<<((baseline>>i)&1u);
+    std::cout<<std::endl;
     covered=true;++variants;
    }
    if(covered)++checked;else std::cerr<<"Uncovered "<<phase.clip<<std::endl;

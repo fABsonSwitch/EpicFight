@@ -7,6 +7,8 @@ int main(){
  assert(targetedsword::forwardStep(1.,0.,0.,false)==.65);
  assert(targetedsword::forwardStep(.5,.25,.4,false)<.101);
  assert(targetedsword::forwardStep(.4,.5,.5,false)==0.);
+ assert(targetedsword::forwardStep(.99,.99,.29,false)==.14);
+ assert(targetedsword::forwardStep(.99,.99,.29,true)==0.);
  assert(targetedsword::forwardStep(.8,.6,1.,false)==0.);
  assert(targetedsword::forwardStep(.8,.6,.6,true)==0.);
  assert(sweep::socket("biped/combat/fist_auto1",.1)=="Tool_L");

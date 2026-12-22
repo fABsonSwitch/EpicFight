@@ -164,7 +164,11 @@ inline double dashScale(worldsword::ActorPose actor,collision::Box target,double
 // not already delivered. Never drag an actor back to an earlier position.
 inline double forwardStep(double planned,double previous,double actual,bool finalTick){
  if(finalTick||!std::isfinite(planned)||!std::isfinite(previous)||!std::isfinite(actual))return 0.;
- return std::clamp(planned-std::max(previous,actual),0.,.65);
+ // Limit late compensation on a missed motion sample. Never bank
+ // travel against a wall or apply a correction on the release tick.
+ double remaining=planned-actual;
+ double allowance=std::max(0.,planned-previous)+.14;
+ return std::clamp(remaining,0.,std::min(.65,allowance));
 }
 struct Nearest {
  std::uint64_t id{};

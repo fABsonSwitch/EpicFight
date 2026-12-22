@@ -6,7 +6,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 14]
+VERSION = [0, 1, 15]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -119,17 +119,30 @@ def grip_animations(jar):
             "loop": True, "animation_length": 1, "bones": {"rightitem": {"scale": [1, 1, 1]}}}
     result["animation.epicfight.grip.reset"] = {"animation_length": .05,
         "bones": {"rightitem": {"scale": [1, 1, 1]}}}
-    for name, angles in HELD_POSES.items():
-        result["animation.epicfight.held."+name] = {
-            "loop": True, "bones": {"epicfight_grip": {"rotation": angles}}}
+    for family, poses in HELD_POSES.items():
+        for view, (angles, offset) in poses.items():
+            result["animation.epicfight.held."+family+"."+view] = {
+                "loop": True, "bones": {"epicfight_grip": {"rotation": angles, "position": offset}}}
     return result
 
 
-# Slot binding supplies the hand transform. Rotate the sprite diagonal
-# around the handle in the local basis of each camera. The spear points
-# farther into the scene to keep its shaft away from the near plane.
-HELD_POSES = {"world": [0, 90, 0], "blade": [-65, -70, -90],
-              "pole": [110, 30, -80], "glove": [0, 0, 0]}
+def grip(world, view, shift=(0, -.75, 0), hand=(0, 0, 0)):
+    # Both translations are in model pixels from the slot pivot. Only
+    # the camera-side pose accounts for the stock empty-hand rotation.
+    return {"world": (world, shift), "view": (view, hand)}
+
+
+HELD_POSES = {
+    "sword": grip([0, 90, 12], [75, -35, 110]),
+    "bokken": grip([0, 90, 10], [75, -35, 110]),
+    "dagger": grip([0, 90, 10], [90, -30, 125], hand=(0, .25, 0)),
+    "greatsword": grip([0, 90, 8], [-120, 45, 55], (0, -1, 0), (0, -.25, 0)),
+    "longsword": grip([0, 90, 12], [75, -35, 110], (0, -1, 0)),
+    "tachi": grip([0, 90, 10], [-120, 45, 55], (0, -1, 0)),
+    "uchigatana": grip([0, 90, 10], [-120, 45, 55]),
+    "spear": grip([0, 90, 5], [-70, 50, 65], (0, -1, 0), (0, .25, 0)),
+    "glove": grip([0, 0, 0], [0, 0, 0], (0, -.75, 0), (0, -1, 0)),
+}
 
 # Source sprite width and grip center measured from its lower left.
 # One model per silhouette. Textures remain in the owning pack.
@@ -231,7 +244,7 @@ def held_models(archive, items, jar):
                 u, v, u1, v1 = face["uv"]
                 faces[side] = {"uv": [u, v], "uv_size": [u1-u, v1-v]}
             half = 2 * scale[0]
-            columns = [{"origin": [-half, 23-half, -half], "size": [2*half]*3, "uv": faces}]
+            columns = [{"origin": [-half, 24-half, -half], "size": [2*half]*3, "uv": faces}]
         else:
             columns = solid_blade(family, scale, masks.get(family))
         models.append({"description": {"identifier": "geometry.epicfight."+family,
@@ -250,9 +263,8 @@ def held_models(archive, items, jar):
                              "enchanted": "textures/misc/enchanted_item_glint"},
                 "geometry": {"default": "geometry.epicfight."+family},
                 "render_controllers": ["controller.render.item_default"]}
-        pose = {"glove": "glove", "spear": "pole"}.get(family, "blade")
-        desc["animations"] = {"view": "animation.epicfight.held."+pose,
-                              "world": "animation.epicfight.held."+("glove" if family == "glove" else "world")}
+        desc["animations"] = {view: "animation.epicfight.held."+family+"."+view
+                              for view in ("world", "view")}
         desc["scripts"] = {"animate": [{"view": "c.is_first_person"}, {"world": "!c.is_first_person"}]}
         archive.writestr(RP+"attachables/epicfight."+key+".json",
                          encode({"format_version": "1.10.0", "minecraft:attachable": {"description": desc}}))

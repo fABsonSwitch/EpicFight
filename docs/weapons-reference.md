@@ -30,9 +30,25 @@ A standing player's base weight is about 40. Equipped armor contributes the foll
 
 The host applies the default 100% weight penalty above 40. A dagger's attack speed drops from 2.4 to 2.0 in full diamond. The effect on a greatsword is smaller. Custom armor weights, stamina costs and stun resistance remain open.
 
+## Simulated reach
+
+The rig test sweeps each attack against a stationary, upright target 0.6 blocks wide and 1.8 blocks tall. Target centers sit 0.5 to 7 blocks from the start, in quarter-block increments. Each test uses the original source travel at normal clip speed and checks all four cardinal headings. These results include forward motion. Obstacles, live movement, the selected target and the attack phase can change the actual contact distance.
+
+| Opening attack | Farthest sampled contact in blocks |
+|---|---:|
+| Glove | 2.00 |
+| Sword or bokken | 2.25 |
+| Dagger | 2.50 |
+| Tachi | 3.00 |
+| Longsword or uchigatana | 3.25 |
+| Greatsword | 3.75 |
+| Two-handed spear | 4.00 |
+
+The second greatsword and uchigatana strikes missed some close positions in this simulation. Their later arcs reached farther. Direct comparison with Java at those positions is pending.
+
 ## Coverage
 
-The registry covers 27 style records, 108 movement assignments and 65 attack phases. The converter produces 122 distinct stock-rig clips. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
+The registry covers 27 style records, 108 movement assignments and 65 attack phases. The converter produces 140 distinct stock-rig clips. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
 
 The current host checks one target per strike. Full dual-hand and multi-hit collision, special skill stances, lock-on, detailed 3D weapon models, held-item offsets, ranged transitions and the complete Java impact and armor systems are unfinished. The resource pack builds closed weapon meshes from the item art. The Java third-person display scale sets the dimensions. Each blade pivots at a measured handle pixel. Collision uses the source socket and collider, independently of how the item appears in the camera. Stone recipes use cobblestone. Bedrock pack order affects first-person visibility.
 

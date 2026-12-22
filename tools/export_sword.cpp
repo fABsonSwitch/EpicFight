@@ -36,6 +36,12 @@ int main(int argc,char** argv){
  auto profile=stockpreview::makeCompatible(bones,source);if(!profile)return 5;
  for(size_t i=0;i<n;++i)if(bones[i].name!=profile->bones[i].name)return 6;
  std::set<std::string_view> names{"biped/living/walk","biped/living/run","biped/living/fall","biped/living/jump"};
+ for(auto path:{"biped/living/idle","biped/living/sneak","biped/living/kneel","biped/living/swim",
+                "biped/living/float","biped/living/creative_idle","biped/living/creative_fly_forward",
+                "biped/living/creative_fly_backward","biped/living/climb","biped/living/fly","biped/living/mount",
+                "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
+                "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
+                "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
  for(auto const& c:weapons::combos){
   for(auto path:c.basic)names.insert(path);
   names.insert(c.dash);names.insert(c.air);names.insert(c.mount);
