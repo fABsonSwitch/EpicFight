@@ -1,5 +1,14 @@
 # Changes
 
+## 0.1.0-beta.32 · Mode controls
+
+- Switch between vanilla and EpicFight combat with Mouse 4. An existing binding takes precedence during migration. Optional perspective switching follows the mode.
+- Bind a shortcut to open EpicFight settings directly in ModMenuBE.
+
+## 0.1.0-beta.31 · Target guide test
+
+- Apply the highlight flag when Bedrock builds the actor frame. Check the held tool and block before highlighting an unlocked focus.
+
 ## 0.1.0-beta.30 · Health bar alignment
 
 - Draw the filled and empty portions alongside each other so the background cannot cover the current health value.

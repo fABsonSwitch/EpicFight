@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.30**
+**Combat test · 0.1.0-beta.32**
 
 Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
 
@@ -52,7 +52,9 @@ In a local world, use **middle mouse** to lock or release. Switch with **Left Ar
 
 Use **Targeting** to change the range, indicators, health bars and snapping. **Hurt** shows bars on injured mobs and mobs with an active effect. Choose **Target** for the current focus, **Target and hurt** for both groups or **None** to hide all bars.
 
-Under **Controls**, choose keys for lock, left, right, free shift, guard and an optional extra attack. Assigning a key that another EpicFight control uses swaps the two. A targeting action bound to middle mouse takes priority over Creative Pick Block while targeting is active. Rebind that action to keep Pick Block available.
+**Mouse 4** switches between combat and vanilla input in a local world. The host melee setting must be enabled. Turn on **Switch perspective** to enter third person for combat and first person for vanilla. This option starts off.
+
+Under **Controls**, choose keys for lock, left, right, free shift, guard, combat mode, an extra attack and a settings shortcut. The two shortcuts for extra attack and settings start unbound. Assigning a key that another EpicFight control uses swaps the two. A targeting action bound to middle mouse takes priority over Creative Pick Block while targeting is active. Rebind that action to keep Pick Block available.
 
 | Setting | Effect |
 | --- | --- |

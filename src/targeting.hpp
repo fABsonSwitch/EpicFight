@@ -1,6 +1,8 @@
 #pragma once
 #include <algorithm>
 #include <atomic>
+#include <array>
+#include <istream>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -77,6 +79,24 @@ struct Snap {
   return 0;
  }
 };
+
+// Versions 4 and 5 end after the first six bindings. Version 5 appends
+// the health display mode, so never interpret that field as a key.
+template<std::size_t N, class Valid>
+bool readKeys(std::istream& in,int version,std::array<int,N>& keys,Valid known){
+ static_assert(N>=6);
+ auto used=version<6?std::size_t{6}:N;
+ auto result=keys;
+ for(std::size_t i=0;i<used;++i){
+  int code;
+  if(!(in>>code)||code<0||(code&&(!known(code)||std::find(result.begin(),result.begin()+i,code)!=result.begin()+i)))return false;
+  result[i]=code;
+ }
+ for(std::size_t i=used;i<N;++i)
+  if(std::find(result.begin(),result.begin()+i,result[i])!=result.begin()+i)result[i]=0;
+ keys=result;
+ return true;
+}
 
 // A press can begin and end between two simulation ticks. Consume the
 // pending press only on the game thread, without repeating a held input.

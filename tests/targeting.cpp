@@ -1,6 +1,7 @@
 #include "targeting.hpp"
 #include "health.hpp"
 #include <cassert>
+#include <sstream>
 using namespace epic::targeting;
 
 int main(){
@@ -65,6 +66,21 @@ int main(){
  assert(snap.update(4)==1);
  for(int i=0;i<4;++i)assert(snap.update(-150)==0);
  assert(snap.update(-134)==-1);
+ std::array<int,8> keys{4,37,39,6,2,0,5,0};
+ auto known=[](int c){return c>=1&&c<200;};
+ std::istringstream oldConfig("4 37 39 6 2 0 3");
+ assert(readKeys(oldConfig,5,keys,known)&&keys[6]==5&&keys[7]==0);
+ int mode;
+ assert(oldConfig>>mode&&mode==3);
+ std::istringstream occupied("4 37 39 5 2 0");
+ assert(readKeys(occupied,4,keys,known)&&keys[3]==5&&keys[6]==0);
+ std::istringstream current("4 37 39 6 2 0 76 77 3 1");
+ assert(readKeys(current,6,keys,known)&&keys[6]==76&&keys[7]==77);
+ auto keep=keys;
+ for(auto invalid:{"4 37 39 6 2 0 4 0","4 37 39 6 2 0 76","4 37 39 6 2 0 76 -2","4 37 39 6 2 0 76 222"}){
+  std::istringstream bad(invalid);
+  assert(!readKeys(bad,6,keys,known)&&keys==keep);
+ }
  Button button;
  assert(!button.down()&&!button.press());
  button.update(true);

@@ -9,6 +9,8 @@
 #include "mc/client/player/LocalPlayer.h"
 #include "mc/client/options/IOptionRegistry.h"
 #include "mc/client/renderer/actor/v2/DataDrivenRendererV2.h"
+#include "mc/client/renderer/actor/v2/RequestedDataDrivenRender.h"
+#include "mc/client/renderer/actor/v2/GameplayRelatedRenderData.h"
 #include "mc/legacy/ActorRuntimeID.h"
 #include "cache.hpp"
 #include "rig.hpp"
@@ -84,6 +86,7 @@
 #include "targeting.hpp"
 #include <fstream>
 namespace epic_native {
+static std::atomic<bool> hostCombat{true},autoPerspective{};
 static std::atomic<bool> battle{true}, poses{true}, gait{true}, arms{true}, everyday{true};
 static std::atomic<std::int64_t> blendMs{160},digUntil{};
 
@@ -285,7 +288,8 @@ struct Binding {
 static Binding bindings[]{
  {"target_lock","Lock-on",VK_MBUTTON},{"target_left","Switch left",VK_LEFT},
  {"target_right","Switch right",VK_RIGHT},{"target_free","Free shift",VK_XBUTTON2},
- {"guard_key","Guard",VK_RBUTTON},{"attack_key","Extra attack key",0}
+ {"guard_key","Guard",VK_RBUTTON},{"attack_key","Extra attack key",0},
+ {"mode_key","Switch combat mode",VK_XBUTTON1},{"settings_key","Open EpicFight settings",0}
 };
 static ll::event::ListenerPtr keyboardListener,mouseListener;
 static std::atomic<bool> inputActive{},keyEvents{},mouseEvents{};
@@ -361,35 +365,44 @@ static KeyList const keyList;
 static std::atomic<int> targetRange{20},healthMode{3};
 static std::atomic<aim::Id> selectedTarget{},highlightTarget{};
 static std::atomic<bool> highlightHook{},highlightObserved{};
-LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDrivenRendererV2,&DataDrivenRendererV2::tryAddActor,bool,
- ::Actor& actor,std::shared_ptr<::ActorRenderer> const& renderer,::ShadowContext shadow){
+LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDrivenRendererV2,&DataDrivenRendererV2::generateFrame,uint,
+ ::GameplayRelatedRenderData const& data){
  auto id=highlightTarget.load();
- if(!id||!enabled||!inputActive||!targetGuide||!targetEnabled||!actor.hasRuntimeID()||actor.getRuntimeID().rawID!=id)
-  return origin(actor,renderer,shadow);
- // Expose the per-frame flag only during this actor's render submission.
- // Keep other highlight producers intact and never retain actor pointers.
- bool& flag=actor.mHighlightedThisFrame;
- struct Restore{bool& flag;bool old;~Restore(){flag=old;}} restore{flag,flag};
- flag=true;
- bool drawn=origin(actor,renderer,shadow);
- if(drawn&&!highlightObserved.exchange(true))logger().info("EPIC_HIGHLIGHT accepted");
- return drawn;
+ if(!id||!enabled||!inputActive||!targetGuide||!targetEnabled)return origin(data);
+ // tryAddActor queues a pointer. The frame builder reads actor state later.
+ // Override only the focused entry during that synchronous read.
+ for(auto const& request:*mRequestedActors){
+  auto* actor=request.mActor;
+  if(!actor||!actor->hasRuntimeID()||actor->getRuntimeID().rawID!=id)continue;
+  bool& flag=actor->mHighlightedThisFrame;
+  struct Restore{bool& flag;bool old;~Restore(){flag=old;}} restore{flag,flag};
+  flag=true;
+  auto drawn=origin(data);
+  if(!highlightObserved.exchange(true)){
+   size_t total=0,marked=0;
+   if(auto* scratch=mFrameScratch.get()){
+    auto& entries=*scratch->mActorDerivitiveData->mUniformEntries;
+    total=entries.size();
+    for(auto const& e:entries)if(e.mBits->mIsHighlighted)++marked;
+   }
+   logger().info("EPIC_HIGHLIGHT frame target={} marked={} entries={}",id,marked,total);
+  }
+  return drawn;
+ }
+ return origin(data);
 }
 static std::atomic<std::int64_t> lastHostTick{};
 static void resetTargetSettings(){
  targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
  for(auto& b:bindings)b.key=b.initial;
 }
-static void loadTargetSettings(std::istream& in){
+static void loadTargetSettings(std::istream& in,int version){
  bool on,icon,guide,snap;
  int range;
  std::array<int,std::size(bindings)> values{};
  if(!(in>>on>>icon>>guide>>snap>>range)||range<1||range>64)return;
- for(size_t i=0;i<values.size();++i){
-  int k;
-  if(!(in>>k)||(k&&(!keyList.index(k)||std::find(values.begin(),values.begin()+i,k)!=values.begin()+i)))return;
-  values[i]=k;
- }
+ for(size_t i=0;i<values.size();++i)values[i]=bindings[i].initial;
+ if(!aim::readKeys(in,version,values,[](int k){return keyList.index(k)!=0;}))return;
  targetEnabled=on;targetIndicator=icon;targetGuide=guide;targetSnap=snap;targetRange=range;
  for(size_t i=0;i<values.size();++i)bindings[i].key=values[i];
 }
@@ -427,18 +440,19 @@ static void registerTargetSettings(ModMenuApi const* api){
 static void changeSetting(void* option,int value){
  std::lock_guard lock(previewMutex);
  if(option)static_cast<std::atomic<bool>*>(option)->store(value!=0);
- else {battle=true;poses=true;gait=true;arms=true;everyday=true;blendMs=160;resetTargetSettings();}
- generation.fetch_add(1);hostSlots={};dash={};guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion={};wasAiming=false;localAudio=0;previewClock.clear();renderMailbox.clear();
+ else {hostCombat=true;autoPerspective=false;battle=true;poses=true;gait=true;arms=true;everyday=true;blendMs=160;resetTargetSettings();}
+ if(option==&hostCombat)battle=value!=0;
+ generation.fetch_add(1);hostSlots={};dash={};guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";wasAiming=false;localAudio=0;previewClock.clear();renderMailbox.clear();
 }
 static void saveSettings(void*){
  try{
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"5 "<<battle.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()<<' '<<blendMs.load()
+  std::ofstream out(temp);out<<"6 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()<<' '<<blendMs.load()
    <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
   for(auto& b:bindings)out<<' '<<b.key.load();
-  out<<' '<<healthMode.load();
+  out<<' '<<healthMode.load()<<' '<<autoPerspective.load();
   out<<'\n';out.close();
   if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
    logger().warn("Could not save combat.cfg");
@@ -447,18 +461,22 @@ static void saveSettings(void*){
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version,blend=160;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=5&&(version==1||(in>>move>>hands))&&
+ if(in>>version>>mode>>visuals&&version>=1&&version<=6&&(version==1||(in>>move>>hands))&&
     (version<3||(in>>normal>>blend))){
-  resetTargetSettings();if(version>=4)loadTargetSettings(in);
+  resetTargetSettings();if(version>=4)loadTargetSettings(in,version);
   int barMode;
-  if(version==5&&in>>barMode&&barMode>=0&&barMode<=3)healthMode=barMode;
-  battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;blendMs=std::clamp(blend,0,300);
+  if(version>=5&&in>>barMode&&barMode>=0&&barMode<=3)healthMode=barMode;
+  bool autoView=false;
+  if(version>=6&&in>>autoView)autoPerspective=autoView;
+  hostCombat=mode;battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;blendMs=std::clamp(blend,0,300);
  }
- else if(in.is_open()){battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
+ else if(in.is_open()){hostCombat=false;battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
  auto api=menuApi();
  if(!api||!api->beginScreen(modId,"EpicFight"))return;
  auto read=[](void* p)->int{return static_cast<std::atomic<bool>*>(p)->load();};
- api->addBool(modId,"battle","Host melee combat","Delay melee damage until blade contact in locally hosted worlds.",read,changeSetting,&battle);
+ api->addBool(modId,"battle","Host melee combat","Delay melee damage until blade contact in locally hosted worlds.",read,changeSetting,&hostCombat);
+ api->addBool(modId,"auto_view","Switch perspective","Use third person in combat and first person in vanilla mode.",read,
+  [](void*,int value){autoPerspective=value!=0;},&autoPerspective);
  api->addBool(modId,"poses","Attack animations","Apply local attack poses on supported player models.",read,changeSetting,&poses);
  api->addBool(modId,"motion","Weapon movement","Play stances, walking, running, jumping and falling with supported weapons.",read,changeSetting,&gait);
  api->addBool(modId,"arms","First-person arms","Show arms with melee weapons and the body when both hands are empty.",read,changeSetting,&arms);
@@ -551,7 +569,7 @@ struct HealthFrame {
 static HealthFrame healthFrame;
 static std::mutex healthMutex;
 static void readHealth(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
- if(!healthMode||!resourcePlayback||!inputActive)return;
+ if(!battle||!healthMode||!resourcePlayback||!inputActive)return;
  {std::lock_guard lock(previewMutex);if(id!=localIdentity)return;}
  auto now=nowMillis();
  static thread_local std::int64_t next{};
@@ -628,6 +646,21 @@ struct TargetState {
 static thread_local TargetState targetState;
 static void clearFocus(){suspendInput();targetState={};selectedTarget=0;highlightTarget=0;guardHeld=false;}
 
+static bool showGuide(LocalPlayer& player,bool locked){
+ if(!targetGuide)return false;
+ auto const& hit=player.getLevel().getHitResult();
+ if(locked||hit.mType!=HitResultType::Tile)return true;
+ // NeoForge checks the main hand first, then the offhand. Bedrock's
+ // tool effectiveness is the closest available harvest predicate.
+ auto const& main=player.getCarriedItem();
+ auto const& held=melee(main.getTypeName())?main:player.getOffhandSlot();
+ auto* item=held.mItem.get();
+ if(!item||!melee(held.getTypeName()))return false;
+ if(epic::arsenal::combatOnly(held.getTypeName()))return true;
+ auto const& block=player.getDimension().getBlockSourceFromMainChunkSource().getBlock(hit.mBlock);
+ return !item->canDestroySpecial(block);
+}
+
 static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,bool input){
  if(!input||!hostSwordEnabled||nowMillis()-lastHostTick.load()>350||player.isSpectator()){
   clearFocus();return;
@@ -635,6 +668,27 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  auto& state=targetState;
  if(state.owner!=owner||state.gen!=gen){clearFocus();state.owner=owner;state.gen=gen;}
  sampleInput();
+ if(bindings[7].press()){
+  if(auto api=menuApi();api&&api->openMenu){
+   clearFocus();api->openMenu(modId,1);return;
+  }
+ }
+ if(bindings[6].press()&&hostCombat){
+  bool next=!battle;
+  changeSetting(&battle,next);
+  if(autoPerspective)player.mClient.getOptions().setPlayerViewPerspective(next?1:0);
+  logger().info("EPIC_MODE combat={} perspective={}",next,player.mClient.getOptions().getPlayerViewPerspective());
+  state.gen=generation.load();
+  state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;
+  for(unsigned i=0;i<6;++i)bindings[i].button.clear();
+  mouseTravel=0;
+  return;
+ }
+ if(!battle){
+  for(unsigned i=0;i<6;++i)bindings[i].button.clear();
+  mouseTravel=0;guardHeld=false;selectedTarget=0;highlightTarget=0;
+  return;
+ }
  guardHeld=guardAvailable&&bindings[4].down();
  if(bindings[5].press()&&eligibleWeapon(player)&&!guardHeld)
   player.swing(::ActorSwingSource::Attack,::HandSlot::Mainhand);
@@ -733,7 +787,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(requested||side||state.locked!=lockedBefore||state.id!=previous)
   logger().info("EPIC_FOCUS target={} locked={} side={}",state.id,state.locked,side);
  selectedTarget=state.locked?state.id:0;
- highlightTarget=targetGuide?state.id:0;
+ highlightTarget=state.id&&showGuide(player,state.locked)?state.id:0;
  drawHealth(player,owner,gen,state.id);
  auto* mob=find(state.id);
  if(!mob)return;
@@ -794,7 +848,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    GetWindowThreadProcessId(GetForegroundWindow(),&focus);
    auto menu=menuApi();
    bool inMenu=menu&&menu->isMenuOpen&&menu->isMenuOpen();
-   bool input=!inMenu&&focus==GetCurrentProcessId()&&activeWorld()&&battle&&!sleeping&&
+   bool input=!inMenu&&focus==GetCurrentProcessId()&&activeWorld()&&!sleeping&&
     mClient.isInGameInputEnabled()&&mClient.getMouseGrabbed();
    static thread_local bool lastInput=false,previousInputReported=false;
    bool accepting=input&&hostSwordEnabled&&nowMillis()-lastHostTick.load()<=350&&!isSpectator();
@@ -1897,7 +1951,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.30 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.32 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

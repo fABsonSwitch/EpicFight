@@ -22,7 +22,8 @@ Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon vi
 | Death, shared stamina, dodge, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
 | Mob AI and boss attacks | Entity classes and animation paths | Diagnostic capture only | No behavioral tests | Missing |
 | Focus and lock-on | NeoForge EpicFightCameraAPI, TargetIndicator | F8 → Targeting, local mobs only | Direction, projection bounds, snapping and wrapped turn tests. [Target selection and death tests through beta 30](compatibility.md#targeting-and-controls) | Partial, camera tracking and marker placement need comparison |
-| Input bindings | EpicFightKeyMappings | F8 → Controls | Six keyboard or mouse choices, duplicate swap and reset | Partial, vanilla attack remains active. No gamepad or touch bindings |
+| Combat mode | NeoForge switch_mode on Mouse 4, camera_auto_switch false | Local host, F8 → Controls and Switch perspective | Config migration tests preserve custom Mouse 4 assignments | Partial, live switch and automatic mode rules pending |
+| Input bindings | EpicFightKeyMappings | F8 → Controls | Eight keyboard or mouse choices, duplicate swap, reset and migration tests | Partial, vanilla attack remains active. No gamepad or touch bindings |
 | Mob health bars | NeoForge HealthBar and Factions | Local host, F8 → Targeting | Four visibility rules, 20-block cutoff, texture tests and [local damage test](compatibility.md#targeting-and-controls) | Partial. Particle rendering, status icons, absorption and faction coverage need comparison |
 | Outline, tutorials, commands and localization | Java client classes | Native highlight request, fallback lock marker | No verified silhouette | Missing |
 | Observer playback and dedicated server | Network classes | Integrated host only | No second client | Missing |
