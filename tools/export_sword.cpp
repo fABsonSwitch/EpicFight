@@ -92,6 +92,7 @@ int main(int argc,char** argv){
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
  names.insert("biped/living/liechtenauer_ready");
+ names.insert("biped/skill/eviscerate_first");names.insert("biped/skill/eviscerate_second");
  for(auto path:{"biped/skill/roll_forward","biped/skill/roll_backward",
                 "biped/skill/pov/roll_forward","biped/skill/pov/roll_backward"})names.insert(path);
  for(auto hit:{"biped/skill/guard_sword_hit","biped/skill/guard_dualsword_hit",
@@ -126,7 +127,7 @@ int main(int argc,char** argv){
   double duration=0;
   for(auto const& track:bound->tracks)for(auto const& key:track)duration=std::max(duration,key.time);
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
-  if(path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
+  if(path.starts_with("biped/skill/eviscerate_")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
   bool melee=std::any_of(arsenal::phases.begin(),arsenal::phases.end(),[&](auto& p){return p.clip==path;});

@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace epic::innate {
 enum class Action {none,attack,skill};
@@ -16,6 +17,21 @@ struct Gesture {
   if(!held){pending=false;return Action::attack;}
   if(ticks++>threshold){pending=false;return Action::skill;}
   return Action::none;
+ }
+};
+
+struct Eviscerate {
+ static constexpr double capacity=25.;
+ double charge{};
+ void credit(double lost){
+  if(lost>0.&&std::isfinite(lost))charge=std::min(capacity,charge+lost);
+ }
+ bool ready(bool creative)const{return creative||charge>=capacity;}
+ static double bonus(std::string_view item,double maxHealth,double health){
+  if(!(health>0.)||!(maxHealth>health)||!std::isfinite(maxHealth))return 0.;
+  int tier=item=="epicfight:netherite_dagger"?4:item=="epicfight:diamond_dagger"?3:
+           item=="epicfight:iron_dagger"?2:item=="epicfight:stone_dagger"?1:0;
+  return std::min(20.,(maxHealth-health)*(.10+.05*tier));
  }
 };
 

@@ -46,8 +46,8 @@ class State{
  struct Intent{std::uint64_t target;unsigned at;};
  std::optional<Intent> reserved_;
  bool tracking_{},pending_{},issued_{},second_{};
- std::uint64_t serial_{};
- void invalidate(){reserved_.reset();if(++serial_==0)++serial_;issued_=false;}
+ std::uint64_t serial_{},stabVictim_{};
+ void invalidate(){stabVictim_=0;reserved_.reset();if(++serial_==0)++serial_;issued_=false;}
 public:
  std::optional<unsigned> startingClip()const{
   if(tracking_&&pending_&&age_==0)return clip_;
@@ -96,9 +96,32 @@ public:
  }
  bool pending()const{return pending_;}
  void clear(){invalidate();req_={};next_=clip_=age_=0;tracking_=pending_=false;}
+ bool stabHit(Contact const& c,std::uint64_t victim){
+  if(!tracking_||pending_||issued_||c.serial!=serial_||c.interval!=age_||c.clip!=arsenal::stab||
+     clip_!=arsenal::stab||stabVictim_||!victim||victim==req_.attacker.actor)return false;
+  stabVictim_=victim;return true;
+ }
+ std::uint64_t followTarget()const{
+  return stabVictim_&&!recovering(req_.attacker,req_.weapon)?stabVictim_:0;
+ }
+ void cancelFollow(){stabVictim_=0;}
+ bool eviscerate(Request req,bool follow=false){
+  if(!req.attacker.actor||req.target==req.attacker.actor||req.kit.air||req.kit.mounted||
+     weapons::classify(req.weapon)!=weapons::Family::DAGGER||req.kit.off==weapons::Family::DAGGER||
+     !worldsword::modelToWorld(req.pose)||recovering(req.attacker,req.weapon))return false;
+  if(follow&&(!followTarget()||req.target!=followTarget()||req.attacker!=req_.attacker||req.weapon!=req_.weapon))return false;
+  if(!follow&&stabVictim_)return false;
+  auto move=arsenal::select(req.weapon,req.kit,0,false);
+  if(!move)return false;
+  clear();req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
+  speed_=move->speed;clip_=follow?arsenal::cut:arsenal::stab;
+  tracking_=pending_=true;second_=false;
+  return true;
+ }
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut)))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_=std::move(req);return true;}
   if(recovering(req.attacker,req.weapon))return false;

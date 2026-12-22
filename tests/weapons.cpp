@@ -23,6 +23,14 @@ int main(){
   assert(g.update(false,true)==Action::none&&g.update(false,false)==Action::none);
   assert(g.update(true,true)==Action::none);
   g={};assert(g.update(false,false)==Action::none);
+  Eviscerate skill;
+  assert(!skill.ready(false)&&skill.ready(true));
+  skill.credit(24.);assert(!skill.ready(false));
+  skill.credit(5.);assert(skill.ready(false)&&skill.charge==25.);
+  assert(skill.bonus("epicfight:iron_dagger",20.,10.)==2.);
+  assert(skill.bonus("epicfight:diamond_dagger",20.,10.)==2.5);
+  assert(skill.bonus("epicfight:netherite_dagger",300.,10.)==20.);
+  assert(skill.bonus("epicfight:iron_dagger",20.,0.)==0.);
   Liechtenauer stance;
   assert(!stance.trigger(false));
   stance.contact(39.,50.,false);

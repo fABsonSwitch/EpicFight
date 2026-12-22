@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.40 · Eviscerate
+
+- Single daggers have a charge indicator and a two-stage weapon skill. The second strike checks the original victim and adds damage based on missing health and dagger material.
+- Added both attack clips in each view and the sound for the finishing cut.
+- Known issue in this build. Bedrock can push the target out of the follow-up or reduce the second hit during damage immunity.
+
 ## 0.1.0-beta.39 · Foot placement
 
 - The articulated rig now carries pelvis motion into the waist and both hips. Walking, ready stances and planted strikes use the lower foot to set the visual height.

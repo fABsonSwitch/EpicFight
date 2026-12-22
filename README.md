@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.39**
+**Combat test · 0.1.0-beta.40**
 
 Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
 
@@ -52,7 +52,9 @@ In a local world, use **middle mouse** to lock or release. Switch with **Left Ar
 
 Use **Targeting** to change the range, indicators, health bars and snapping. **Hurt** shows bars on injured mobs and mobs with an active effect. Choose **Target** for the current focus, **Target and hurt** for both groups or **None** to hide all bars.
 
-In Creative, equip a **Longsword**. Tap left mouse for a basic attack or hold it for **Liechtenauer**. Hold again to end the stance. In Survival, land basic hits to build 40 charge. The stance changes the attack chain and prevents sprinting for up to 12 seconds. Use **Controls → Weapon innate skill** to assign a separate key. This first implementation only covers the longsword.
+In Creative, equip a **Longsword**. Tap left mouse for a basic attack or hold it for **Liechtenauer**. Hold again to end the stance. In Survival, land basic hits to build 40 charge. The stance changes the attack chain and prevents sprinting for up to 12 seconds. Use **Controls → Weapon innate skill** to assign a separate key.
+
+With a single **Dagger**, the same control triggers **Eviscerate**. Build 25 charge through basic hits in Survival. The stab leads into a slash if the target survives and stays in reach. In Creative both skills work without charging.
 
 Press **Left Alt** on the ground to roll in the direction of movement. Without movement input the roll goes forward. The test build makes Roll available immediately. It shares stamina with Guard in Survival.
 

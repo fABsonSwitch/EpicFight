@@ -70,7 +70,10 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/combat/uchigatana_sheath_airslash",0.1,0.1,0.1,0.16,0.3,0.6167,2.0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_auto",0.05,0.0,0.0,0.1,0.65,0.8333,0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_dash",0.05,0.05,0.2,0.35,0.65,0.85,0},
+ reference::SwordPhase{"biped/skill/eviscerate_first",.08,0,.05,.15,.45,.45,2.4},
+ reference::SwordPhase{"biped/skill/eviscerate_second",.15,0,.04,.05,.4,.5,2.4},
 };
+inline constexpr unsigned stab=phases.size()-2,cut=phases.size()-1;
 inline bool combatOnly(std::string_view item){
  auto f=weapons::classify(item);
  return f==Family::SWORD||f==Family::SPEAR||f==Family::GREATSWORD||f==Family::LONGSWORD||

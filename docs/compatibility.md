@@ -84,7 +84,7 @@ In beta 36 on the slim rig, a close side view of a dagger strike showed continuo
 
 In beta 37, the iron dagger tip appeared just below the crosshair in both games, with the left arm higher in Bedrock. Two isolated openers returned to idle at 0.599 and 0.600 seconds, one tick short of the source. Three presses spaced 0.50 seconds apart selected dagger_auto1, dagger_auto2 and dagger_auto3. The last strike moved the client and host 1.346 blocks each.
 
-The beta 36 iron longsword displayed its cyan skill icon in the lower right in Creative. A short mouse gesture played longsword_auto1. Activation of the stance, its countdown and the Survival stamina bar remain open.
+The beta 36 iron longsword displayed its cyan skill icon in the lower right in Creative. A short mouse gesture played longsword_auto1. In beta 40, a separate key activated Liechtenauer for 240 ticks. The HUD showed 10 seconds remaining during longsword_liechtenauer_auto1. Survival stamina and shared-button activation still need testing.
 
 ## Targeting and controls
 

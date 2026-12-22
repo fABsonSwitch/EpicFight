@@ -252,6 +252,33 @@ int main(){
    }
   }
  }
+ {
+  auto req=air;req.weapon="epicfight:iron_dagger";
+  for(int test=0;test<4;++test){
+   state.clear();
+   assert(state.eviscerate(req)&&state.startingClip()==arsenal::stab);
+   assert(!state.begin(req));
+   for(int i=1;i<=9;++i){
+    auto hit=state.tick(attacker,req.weapon,at);
+    if(i==2&&test){
+     assert(hit&&state.consume(*hit));
+     if(test>=2)assert(state.stabHit(*hit,345));
+    }
+    if(i<9)assert(!state.followTarget());
+   }
+   assert(state.followTarget()==(test>=2?345:0));
+   auto follow=req;follow.target=345;
+   if(test==3)follow.weapon="epicfight:diamond_dagger";
+   if(test!=2){assert(!state.eviscerate(follow,true));continue;}
+   assert(state.eviscerate(follow,true)&&state.startingClip()==arsenal::cut);
+   auto cut=state.tick(attacker,req.weapon,at);
+   assert(cut&&cut->target==345&&cut->interval==1);
+   assert(state.consume(*cut)&&!state.consume(*cut));
+   assert(!state.stabHit(*cut,345)&&!state.followTarget());
+  }
+  state.clear();req.kit.off=weapons::Family::DAGGER;
+  assert(!state.eviscerate(req));
+ }
  auto dual=air;dual.weapon="epicfight:iron_dagger";dual.kit.off=weapons::Family::DAGGER;
  for(unsigned attack=0;attack<4;++attack){
   assert(state.begin(dual));unsigned hits=0;

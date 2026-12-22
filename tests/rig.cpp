@@ -97,7 +97,8 @@ int main(int argc,char** argv){
    }
    bool covered=false;
    for(auto const& combo:weapons::combos){
-    if(std::find(combo.basic.begin(),combo.basic.end(),phase.clip)==combo.basic.end()&&
+    bool innate=phase.clip.starts_with("biped/skill/eviscerate_")&&combo.family==weapons::Family::DAGGER&&combo.style==weapons::Style::ONE_HAND;
+    if(!innate&&std::find(combo.basic.begin(),combo.basic.end(),phase.clip)==combo.basic.end()&&
        combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
     int extra=combo.family==weapons::Family::UCHIGATANA?2:0;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));

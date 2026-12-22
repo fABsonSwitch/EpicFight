@@ -10,7 +10,7 @@ Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon vi
 | Early input | ControlEngine.reserveKey, 8 ticks | Live client drops early presses | host_sword tests the stricter gate and the separate reserve logic | Intentional difference |
 | Bare hands and glove | Animations.FIST_AUTO1–3, FIST_DASH at fixed speed | Everyday movement for empty hands, host combat for glove | host_sword covers both empty item IDs, glove, dash, air and mining | Partial, first-person wrist alignment unverified |
 | Walk and run | biped/living/walk and run, 0.7833 and 0.5333 seconds | Weapon movement | weapons tests motion transitions and attack priority | Partial, fixed stride speed and configurable transition time |
-| Blade collision | ColliderPreset and Animations joint assignments | Native host, sword_sweep.hpp | 90 family and attack combinations, 65 attack windows, dash hit grid at four headings | Partial |
+| Blade collision | ColliderPreset and Animations joint assignments | Native host, sword_sweep.hpp | 92 family and attack combinations, 67 attack windows, dash hit grid at four headings | Partial |
 | Local poses | 376 clips, 7,408 tracks, 35,181 keys | Attack animations, stock_preview.hpp | All clips read, four sword clips sampled on 20 joints | Partial |
 | Player layers | Bedrock-specific | 17, 22 and 26 bones | stock_preview tests | Partial, beta 3 resource clips visible in third person |
 | Elbows and knees | Hand_R/L and Leg_R/L | Optional [player rig](player-motion.md) | Wrist parenting, split UVs, joint coverage at 360 angles and sampled source curves | Partial, closed in one slim dagger pose. Classic model, other angles and clothing in motion pending |
@@ -19,7 +19,8 @@ Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon vi
 | Parry | Reference parry window 8 ticks | Portable core | No live input binding | Simulated |
 | Weapon styles | [Weapon reference](weapons-reference.md) | Native host and weapon pack | 27 combo records, 108 motion mappings, 65 attack windows tested | Partial |
 | Weapon art | Forge 20.15.2 and optional NeoForge 21.17.3.1 | [Build profiles](compatibility.md#weapon-visuals) | Inventory art, closed edges and grip pivots checked offline | Partial |
-| Liechtenauer | Forge LiechtenauerSkill, ControlEngine and ServerPlayerPatch | Longsword, hold Mouse 1 or assign a separate control | Gesture, charge, Ochs chain, deflection window, duration and refund tests | Partial, Creative HUD icon visible in beta 36. Countdown and activation pending |
+| Liechtenauer | Forge LiechtenauerSkill, ControlEngine and ServerPlayerPatch | Longsword, hold Mouse 1 or assign a separate control | Gesture, charge, Ochs chain, deflection window, duration and refund tests | Partial, Creative activation, countdown and first Ochs strike confirmed in beta 40. Survival and shared button pending |
+| Eviscerate | Forge EviscerateSkill, Animations and ExtraDamageInstance | Single dagger, same binding as Liechtenauer | Two hits on a husk at 1.8 and 2.15 blocks in beta 40, second strike missed at 1.55 with lock | Partial, knockback, damage cooldown, stun, armor and Survival pending |
 | Other weapon innate skills | [Skill catalog and related clips](weapons-reference.md#weapon-skills) | Java reference reader | Both pinned JARs checked. Equipment changes alone cannot prove activation | Missing in game |
 | Skill effects and progression | 42 skill parameter records | No live skill book, loadout or unlock handling | See CSV | Missing |
 | Death, stamina modifiers, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
