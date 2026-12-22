@@ -58,9 +58,9 @@ $backup="$state/$stamp"
 New-Item -ItemType Directory -Path $backup|Out-Null
 Copy-Item -LiteralPath $list -Destination $backup
 if(Test-Path $bpList){Copy-Item -LiteralPath $bpList -Destination $backup}
-$behaviors+=@{pack_id=$bpId;version=@(0,1,44)}
+$behaviors+=@{pack_id=$bpId;version=@(0,1,45)}
 [IO.File]::WriteAllText("$backup/installed-bp.json",(ConvertTo-Json -InputObject $behaviors -Depth 8))
-$entries+=@{pack_id=$id;version=@(0,1,44)}
+$entries+=@{pack_id=$id;version=@(0,1,45)}
 [IO.File]::WriteAllText("$backup/installed.json",(ConvertTo-Json -InputObject $entries -Depth 8))
 try{
  Copy-Item -LiteralPath $source -Destination $mod -Recurse

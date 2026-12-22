@@ -33,7 +33,7 @@ def arm_motion(path, side, x, y, z, pitch, yaw, roll):
 def mix_stance(base, upper, repeats=1, sides=('right', 'left')):
     """Resample arm tracks onto the exact clock used by the legs."""
     result = dict(base, bones=base["bones"].copy())
-    for joint in ("rightarm", "rightforearm", "rightitem", "leftarm", "leftforearm", "leftitem"):
+    for joint in ("rightarm", "rightforearm", "rightelbow", "rightitem", "leftarm", "leftforearm", "leftelbow", "leftitem"):
         if not joint.startswith(sides) or joint not in upper["bones"]:
             continue
         times = list(base["bones"][joint]["rotation"])
@@ -117,11 +117,12 @@ def animation_assets(folder, jar, joints=False, visuals=None):
     if len(animations) != 155:
         raise ValueError("Expected 155 combat, skill and movement clips")
     for key,data in animations.items():
-        if len(data["bones"]) != (13 if joints else 9):
+        if len(data["bones"]) != (17 if joints else 9):
             raise ValueError("Missing joints")
         for name, bone in data["bones"].items():
             keys = bone["rotation"]
-            if joints and name in ("rightarm", "leftarm", "rightitem", "leftitem", "waist", "rightleg", "leftleg"):
+            if joints and name in ("rightarm", "leftarm", "rightitem", "leftitem", "waist", "rightleg", "leftleg",
+                                   "rightelbow", "leftelbow", "rightknee", "leftknee"):
                 curve = bone["position"]
                 if curve.keys() != keys.keys() or any(len(v) != 3 or not all(map(math.isfinite, v)) for v in curve.values()):
                     raise ValueError("Incomplete socket motion in "+key+" "+name)
@@ -276,8 +277,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 44], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 44],
+                "uuid": UUID, "version": [0, 1, 45], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 45],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

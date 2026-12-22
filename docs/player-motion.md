@@ -21,6 +21,10 @@ In beta 44 the left arm appeared low on screen on the first iron dagger equip in
 
 ## Rig
 
+Beta 45 samples Elbow_R, Elbow_L, Knee_R and Knee_L in the frame of the upper limb. The rigid inserts slide over the inner joint using the displacement along that limb. Their outer faces use the boundary between the sixth and seventh rows of the skin. Compare with the separate vertices in the Java biped mesh. On the iron greatsword opener at 0.2 seconds, the right elbow extends 2.288 model pixels in the source and the export. At 0.1 seconds the right knee extends 1.680. The attack blend reduces the extension during entry and recovery.
+
+In Creative the light patch disappeared from the elbow during a side-on greatsword cut. The dagger lunge and tucked roll showed no open elbows or knees in the sampled views. A step was visible on the front of the bent knee and the roll exposed a gap at the hip.
+
 The jointed exporter reads Arm, Hand, Thigh and Leg on each side of the Java biped. Hand is the elbow pivot. Leg is the knee pivot. The lower sleeve, lower trouser layer and weapon sockets follow the lower limbs. With a supported weapon the optional rig uses the sampled joint rotations in both views. Its first-person camera basis and weapon texture pass are separate. The stock profile has rigid arms and a projected first-person motion.
 
 Beta 35 showed an open wedge between the limb halves at bent knees and a seam at the elbow. Beta 36 adds an inset octagonal core at each joint, with separate skin and clothing surfaces sampled from the adjacent rows. The offline check covers both arm widths and the full circle around each hinge. A dynamic skin mesh can deform differently. Check sleeve and trouser patterns in motion. The damage sweep always follows the original source joint.

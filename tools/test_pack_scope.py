@@ -107,7 +107,8 @@ class PackScope(unittest.TestCase):
                             self.assertAlmostEqual(c["origin"][axis]+c["size"][axis]/2, pivot[axis])
                         for face in ("north", "south", "west", "east"):
                             u, v = base["uv"][face]["uv"]
-                            self.assertEqual(c["uv"][face]["uv"], [u, v+5])
+                            self.assertEqual(c["uv"][face]["uv"], [u, v+5.98])
+                            self.assertEqual(c["uv"][face]["uv_size"][1], .04)
                     # A disk at 97% of the radius must be solid at every
                     # bend angle even if neither limb covers that point.
                     for angle in range(360):
@@ -117,6 +118,30 @@ class PackScope(unittest.TestCase):
                                     abs(math.cos(a))*.97*radius <= c["size"][2]/2)
                         self.assertTrue(any(map(covers, caps)), (upper, angle))
 
+    def test_outer_joint_seams(self):
+        for slim in (True, False):
+            bones = {b["name"]: b for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
+            for side in ("right", "left"):
+                for name, parent, layer, sign in (("Elbow", "Arm", "Sleeve", 1),
+                                                   ("Knee", "Leg", "Pants", -1)):
+                    pivot = bones[side+name]["pivot"]
+                    self.assertEqual(bones[side+name]["parent"], side+parent)
+                    self.assertEqual(bones[side+name+layer]["parent"], side+name)
+                    for suffix, owner in (("", parent), (layer, layer)):
+                        piece, = bones[side+name+suffix]["cubes"]
+                        skin = bones[side+owner]["cubes"][0]
+                        x, y, z = piece["origin"]
+                        w, h, d = piece["size"]
+                        self.assertAlmostEqual(x+w/2, pivot[0])
+                        self.assertEqual(y, pivot[1])
+                        self.assertAlmostEqual(z+d/2, pivot[2]+sign*d/2)
+                        self.assertAlmostEqual(d, 2+skin["inflate"]-.004)
+                        self.assertGreaterEqual(h, 3)
+                        face = "south" if sign == 1 else "north"
+                        u, v = skin["uv"][face]["uv"]
+                        self.assertEqual(piece["uv"][face]["uv"], [u, v+5.98])
+                        self.assertEqual(piece["uv"][face]["uv_size"][1], .04)
+
     def test_first_person_joint_visibility(self):
         rules = controllers(first_person())["render_controllers"]
         visible = {k: v for part in rules["controller.render.player.first_person"]["part_visibility"]
@@ -124,6 +149,8 @@ class PackScope(unittest.TestCase):
         self.assertEqual(visible["rightArm"], visible["rightForearm"])
         self.assertEqual(visible["leftLowerSleeve"], visible["leftSleeve"])
         self.assertEqual(visible["rightShin"], visible["rightLeg"])
+        self.assertEqual(visible["rightElbow"], visible["rightArm"])
+        self.assertEqual(visible["leftKneePants"], visible["leftPants"])
         self.assertNotIn("head", visible)
 
     def test_player(self):

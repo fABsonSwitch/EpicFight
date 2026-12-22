@@ -39,6 +39,22 @@ def geometry(slim=False):
         y0, y1 = (bottom, joint[1]) if lower else (joint[1], bottom+12)
         return block([x, y0, joint[2]-2], [width, y1-y0, 4], faces, inflate)
 
+    def seam(pivot, width, uv, arm, inflate):
+        # A sliding insert extends only the outside half of the bend.
+        # The rear elbow and front kneecap follow the mesh's separate
+        # translation tracks. Keep their sides just inside the limb.
+        x, y, z = pivot
+        u, v = uv
+        edge = width/2 + inflate - .004
+        depth = 2 + inflate - .004
+        def face(start, span):
+            return {"uv": [start, v+9.98], "uv_size": [span, .04]}
+        outer = face(u+8+width if arm else u+4, width)
+        faces = {"north": outer, "south": outer, "up": outer, "down": outer,
+                 "east": face(u+(0 if arm else 2), 2),
+                 "west": face(u+4+width+(2 if arm else 0), 2)}
+        return block([x-edge, y, z if arm else z-depth], [2*edge, 3, depth], faces)
+
     def hinge(pivot, width, uv, inflate):
         # Eight overlapping prisms form a 16-sided cross-section. Keep
         # the corners just inside the resting silhouette. Stagger the end
@@ -49,7 +65,7 @@ def geometry(slim=False):
         height = radius * math.sin(math.pi / 16)
         u, v = uv
         def strip(start, span):
-            return {"uv": [start, v+9], "uv_size": [span, 2]}
+            return {"uv": [start, v+9.98], "uv_size": [span, .04]}
         faces = {"north": strip(u+4, width), "south": strip(u+8+width, width),
                  "east": strip(u, 4), "west": strip(u+4+width, 4),
                  "up": strip(u+4, width), "down": strip(u+8+width, width)}
@@ -93,6 +109,9 @@ def geometry(slim=False):
                     clothes.extend(hinge(joint, w, outer, .21))
                 bone(name, upper if half else ("body" if arm else "root"), pivot, skin)
                 bone(side+("Lower" if half else "")+layer, name, pivot, clothes)
+            cap = side+("Elbow" if arm else "Knee")
+            bone(cap, upper, joint, [seam(joint, w, uv, arm, 0)])
+            bone(cap+layer, cap, joint, [seam(joint, w, outer, arm, .21)])
             if arm:
                 # Tool_R/L in the biped bind, converted to model pixels.
                 bone(side+"Item", lower, [x,13.15758,.46486])
@@ -180,7 +199,9 @@ def controllers(first):
     visible = {name: value for part in parts for name, value in part.items()}
     for side in ("right", "left"):
         for child, owner in (("Forearm", "Arm"), ("LowerSleeve", "Sleeve"),
-                             ("Shin", "Leg"), ("LowerPants", "Pants")):
+                             ("Shin", "Leg"), ("LowerPants", "Pants"),
+                             ("Elbow", "Arm"), ("ElbowSleeve", "Sleeve"),
+                             ("Knee", "Leg"), ("KneePants", "Pants")):
             parts.append({side+child: visible[side+owner]})
     rules[CONTROLLER] = {"geometry": "Geometry.epicfight", "materials": [{"*": "Material.default"}],
                          "textures": ["Texture.default"], "part_visibility": [{"*": True}]}

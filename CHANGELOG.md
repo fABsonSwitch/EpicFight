@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.45 · Elbows and knees
+
+- The articulated model now follows the four outer joint tracks on the Java biped. The elbow and kneecap move independently of the wrist and shin.
+- Sample the narrow seam between adjacent skin rows on the joint and its clothing layer. This removes a light spot seen on the bent elbow in a greatsword cut.
+
 ## 0.1.0-beta.44 · Initial stance
 
 - Reapply the grip, arms and idle pose once the game accepts movement input after loading a world. A first attack is no longer needed to bring the dagger stance into view.

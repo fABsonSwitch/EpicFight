@@ -84,6 +84,18 @@ int main(int argc,char** argv){
   sockets.push_back({i,parent,pose::transformPoint(*rest,{})});
  }
  if(joints&&sockets.size()!=7)return 13;
+ // The outer vertices of each hinge use a separate translation in the
+ // Java mesh. Measure that displacement in its upper limb's frame.
+ struct Seam {size_t index; std::string_view name;};
+ std::vector<Seam> seams;
+ if(joints)for(size_t i=0;i<source.joints.size();++i){
+  auto const& name=source.joints[i].name;
+  if(name=="Elbow_R")seams.push_back({i,"rightelbow"});
+  if(name=="Elbow_L")seams.push_back({i,"leftelbow"});
+  if(name=="Knee_R")seams.push_back({i,"rightknee"});
+  if(name=="Knee_L")seams.push_back({i,"leftknee"});
+ }
+ if(joints&&seams.size()!=4)return 13;
  std::set<std::string_view> names{"biped/living/walk","biped/living/run","biped/living/fall","biped/living/jump"};
  for(auto path:{"biped/living/idle","biped/living/sneak","biped/living/kneel","biped/living/swim",
                 "biped/living/float","biped/living/creative_idle","biped/living/creative_fly_forward",
@@ -139,6 +151,18 @@ int main(int argc,char** argv){
    auto t=frame*duration/frames;
    adapter::Result pose{};
    if(!rig::evaluate(source,*bound,float(t),sample)){std::cerr<<"Sample "<<path<<" "<<t;return 9;}
+   for(auto const& s:seams){
+    auto const& joint=source.joints[s.index];
+    if(joint.parent<0)return 14;
+    auto inv=source::inverseAffine(sample.model[joint.parent]);
+    if(!inv)return 14;
+    auto local=pose::transformPoint(*inv,pose::transformPoint(sample.model[s.index],{}));
+    auto extension=(local.y-joint.bind.m[7])*16.;
+    if(!std::isfinite(extension))return 14;
+    auto w=moving?1.:render::blendWeight(t,duration);
+    std::cout<<"offset "<<frame<<" "<<s.name<<" 0 "<<-std::clamp(extension,0.,3.)*w<<" 0\n";
+    std::cout<<frame<<" "<<s.name<<" 0 0 0\n";
+   }
    for(auto const& s:sockets){
     auto child=profile->bones[s.index].source;
     auto world=pose::transformPoint(sample.skin[child],s.bind);
