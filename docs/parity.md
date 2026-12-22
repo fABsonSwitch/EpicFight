@@ -5,8 +5,11 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 | Feature | Java reference and default | Bedrock path | Evidence | Status |
 |---|---|---|---|---|
 | Three sword attacks | [Source phases](sword-reference.md), basis 1.6 | Host sword combat, targeted_sword.hpp | host_sword and rigTests | Partial |
+| Sprint strike | [Java registry](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java#L897), 0.15–0.25 seconds, recovery 0.65 | Host sword combat | host_sword tested ticks 4–5 and 13 | Partial, no forced displacement |
+| Early input | ControlEngine.reserveKey, 8 ticks | One integrated host intent | host_sword tests coalescing, expiry and equipment change | Partial |
+| Walk and run | biped/living/walk and run, 0.7833 and 0.5333 seconds | Sword walk and run | weapons tests motion transitions and attack priority | Partial, fixed playback speed |
 | Blade collision | ColliderPreset.SWORD, three oriented boxes, one strike for each of six vanilla swords | Native host, sword_sweep.hpp | SAT and world tests, one observed health drop in beta 1 | Partial |
-| Local poses | 376 clips, 7,408 tracks, 35,181 keys | Attack animations, stock_preview.hpp | All clips read, three sword clips sampled on 20 joints | Partial |
+| Local poses | 376 clips, 7,408 tracks, 35,181 keys | Attack animations, stock_preview.hpp | All clips read, four sword clips sampled on 20 joints | Partial |
 | Player layers | Bedrock-specific | 17, 22 and 26 bones | stock_preview tests | Partial, beta 3 resource clips visible in third person |
 | Roll and parry | Roll costs 4, reference parry window 8 ticks | Portable core | No live input binding | Simulated |
 | Weapon styles | [Weapon reference](weapons-reference.md) | Weapon preview catalog | 27 combo records, 108 motions, 15 skill references | Partial |
@@ -17,6 +20,10 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 | Observer playback and dedicated server | Network classes | Integrated host only | No second client | Missing |
 
 At fixed 20 Hz, attack one can contact on ticks 1–2, attacks two and three on ticks 2–3. Recovery gates are 8, 8 and 12 ticks. The current timeout is 16 ticks. Source speed scaling, animation transitions and the exact selection policy remain open. Copper swords are a Bedrock extension. Untargeted acquisition is limited to monsters. Targeted swings keep the selected target.
+
+## First-person rendering
+
+The [Forge renderer](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/client/renderer/FirstPersonRenderer.java) samples the player's first-person pose, calculates armature transforms and draws the animated mesh. Forge exposes separate settings for the first-person model and camera movement. The Bedrock test samples the source Tool_R matrix and sword trail endpoints, projects the blade into the held-item pass and uses each forearm transform to estimate the wrist. The native hand renderer uses a different mesh and offsets. This is a view adaptation. Full Java skinning, sleeves, armor and camera integration remain open.
 
 ## Reference comparison
 

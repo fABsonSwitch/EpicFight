@@ -23,17 +23,21 @@ int main(int argc,char** argv){
  auto profile=stockpreview::makeCompatible(bones,source);if(!profile)return 5;
  for(size_t i=0;i<n;++i)if(bones[i].name!=profile->bones[i].name)return 6;
  int index=0;
- for(auto const& phase:reference::sword){
+ auto clips=reference::swordActions;
+ for(unsigned action=0;action<clips.size()+2;++action){
+  bool moving=action>=clips.size();
+  auto phase=moving?reference::SwordPhase{action==4?"biped/living/walk":"biped/living/run",0,0,0,0,0,action==4?.7833:.5333,0}:clips[action];
+  int frames=static_cast<int>(std::round(60*phase.duration));
   ++index;
   auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==phase.clip;});
   if(clip==lib.clips.end())return 7;
   auto bound=rig::bind(source,*clip);if(!bound)return 8;
   rig::Sample sample;adapter::Result previous{};
-  for(int frame=0;frame<=36;++frame){
-   auto t=frame/60.;
+  for(int frame=0;frame<=frames;++frame){
+   auto t=frame*phase.duration/frames;
    adapter::Result pose{};
    if(!rig::evaluate(source,*bound,float(t),sample)||!stockpreview::projectRigidArms(*arms,source,sample)||
-      !adapter::evaluate(*profile,bones,{sample.skin.data(),source.joints.size()},pose,render::blendWeight(t,phase.duration)))return 9;
+      !adapter::evaluate(*profile,bones,{sample.skin.data(),source.joints.size()},pose,moving?1.:render::blendWeight(t,phase.duration)))return 9;
    if(frame)adapter::maintainContinuity(pose,previous,n,profile->radiansPerUnit);
    for(size_t i=0;i<n;++i)if(profile->bones[i].source>=0){
     auto a=pose.rotation[i];

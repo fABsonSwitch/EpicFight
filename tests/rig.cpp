@@ -1,3 +1,4 @@
+#include "first_person.hpp"
 #include "rig.hpp"
 #include <cassert>
 #include <iostream>
@@ -10,9 +11,15 @@ int main(int argc,char** argv){
   assert(rigs.size()==14);std::size_t total=0;for(auto const& r:rigs)total+=r.joints.size();assert(total==250);
   auto lib=cache::load(argv[2]);auto b=std::find_if(rigs.begin(),rigs.end(),[](auto const& r){return r.name=="entity/biped";});assert(b!=rigs.end());
   auto tool=std::find_if(b->joints.begin(),b->joints.end(),[](auto const& j){return j.name=="Tool_R";});assert(tool!=b->joints.end());
-  for(auto const& phase:std::array<std::string_view,3>{"biped/combat/sword_auto1","biped/combat/sword_auto2","biped/combat/sword_auto3"}){
+  for(auto const& phase:std::array<std::string_view,4>{"biped/combat/sword_auto1","biped/combat/sword_auto2","biped/combat/sword_auto3","biped/combat/sword_dash"}){
    auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==phase;});assert(c!=lib.clips.end());auto bound=rig::bind(*b,*c);assert(bound);
    rig::Sample sample;for(unsigned frame=0;frame<=12;++frame)assert(rig::evaluate(*b,*bound,frame/20.f,sample));
+   for(unsigned tick=0;tick<=144;++tick){
+    auto t=tick/240.f;assert(rig::evaluate(*b,*bound,t,sample));
+    auto view=firstperson::project(sample.model[tool-b->joints.begin()],t,.6);
+    assert(view&&std::abs(view->x)<=.681&&std::abs(view->roll)<=93.01);
+    if(!tick||tick==144)assert(view->x==0&&view->yaw==0);
+   }
    std::cout<<phase<<" sampled with "<<b->joints.size()<<" source joints\n";
   }
   return 0;

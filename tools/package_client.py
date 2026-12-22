@@ -27,26 +27,29 @@ def animation_assets(folder):
     animations = {}
     for row in samples.splitlines():
         clip, frame, bone, *angles = row.split()
-        key = "animation.epicfight.sword_" + clip
-        data = animations.setdefault(key, {"animation_length": 0.6, "loop": False,
+        key = "animation.epicfight." + {"5":"walk", "6":"run"}.get(clip, "sword_" + clip)
+        duration, steps = {"5":(.7833,47), "6":(.5333,32)}.get(clip,(.6,36))
+        data = animations.setdefault(key, {"animation_length": duration, "loop": (steps != 36),
                                            "override_previous_animation": True, "bones": {}})
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
         # The animation JSON uses a Y-up model, the native player has Y-down pivots.
         x, y, z = map(float, angles)
-        rotation[str(round(int(frame)/60, 6))] = [round(v, 4) for v in (-x, y, -z)]
-    if len(animations) != 3:
-        raise ValueError("Expected three sword clips")
+        rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
+    if len(animations) != 6:
+        raise ValueError("Expected four sword clips and two movement loops")
     for data in animations.values():
         if len(data["bones"]) != 9:
             raise ValueError("Missing joints")
         for name, bone in data["bones"].items():
             keys = bone["rotation"]
-            if len(keys) != 37 or any(not math.isfinite(v) for a in keys.values() for v in a):
+            if len(keys) != round(60*data["animation_length"])+1 or any(not math.isfinite(v) for a in keys.values() for v in a):
                 raise ValueError(name)
+    animations["animation.epicfight.release"] = {"animation_length": .05,
+        "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 3], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 3],
+                "uuid": UUID, "version": [0, 1, 6], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 6],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

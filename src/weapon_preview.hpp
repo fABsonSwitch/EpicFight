@@ -23,7 +23,7 @@ public:
   for(auto const& track:bound->tracks)for(auto const& key:track)duration=std::max(duration,key.time);
   for(auto const& key:bound->coord)duration=std::max(duration,key.time);
   double recovery=duration;
-  for(auto const& s:reference::sword)if(s.clip==clip.name){duration=s.duration;recovery=s.recovery;}
+  for(auto const& s:reference::swordActions)if(s.clip==clip.name){duration=s.duration;recovery=s.recovery;}
   if(!std::isfinite(duration)||duration>60||entries_.size()>=cache::maxClips){++rejected;return false;}
   // Static hold poses are valid assets; not eligible as timed attacks.
   rig::Sample scratch;
@@ -71,6 +71,19 @@ class Clock {
  static unsigned timeout(Entry const& e){return std::max(preview::comboTimeoutTicks,static_cast<unsigned>(std::ceil(e.duration*20.-1e-5))+4);}
 public:
  bool active()const{return sequence_!=nullptr;}
+ bool recovering(preview::Identity id)const{
+  return active()&&id==id_&&current_<reference::swordActions.size()&&
+   static_cast<double>(age_)/20.+1e-6<reference::swordActions[current_].recovery;
+ }
+ // Align an integrated-host acceptance, including reserved attacks,
+ // without replaying vanilla input or advancing the damage clock.
+ bool align(preview::Identity id,Sequence const* seq,unsigned clip,bool force){
+  if(!seq||seq->count!=3||clip>=reference::swordActions.size())return false;
+  if(!force&&sequence_==seq&&id==id_&&current_==clip&&age_<=2)return false;
+  id_=id;sequence_=seq;current_=clip;age_=0;
+  next_=clip==reference::dash?0:(clip+1)%3;
+  return true;
+ }
  // Publish the first pose synchronously at accepted swing time without
  // advancing the tick-based recovery or contact clock.
  std::optional<preview::Frame> initial(Catalog const& cat)const{

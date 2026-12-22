@@ -98,12 +98,49 @@ int main(){
  assert(!state.begin(request(0)));
  auto air=request(0);air.sweepOnly=true;
  assert(state.begin(air));assert(state.begin(request(3)));
+ assert(state.startingClip()==0);
+ assert(state.recovering(attacker,air.weapon));
+ assert(!state.recovering({attacker.actor,1},air.weapon));
+ assert(!state.recovering(attacker,"minecraft:diamond_sword"));
  auto paired=state.tick(attacker,air.weapon,at);
+ assert(!state.startingClip());
  assert(paired&&paired->target==3&&paired->clip==0);
  assert(state.consume(*paired));assert(!state.consume(*paired));
  state.clear();assert(state.begin(air));
  auto swing=state.tick(attacker,air.weapon,at);
  assert(swing&&!swing->target&&state.consume(*swing));
+ // Paired events in the same tick do not queue a second attack.
+ state.clear();assert(state.begin(air));
+ assert(!state.reserve(attacker,air.weapon,7));
+ state.tick(attacker,air.weapon,at);
+ for(unsigned i=0;i<16;++i)assert(state.reserve(attacker,air.weapon,7));
+ assert(state.reserve(attacker,air.weapon,8));
+ for(unsigned i=1;i<8;++i){
+  assert(!state.resume(attacker,air.weapon,at));state.tick(attacker,air.weapon,at);
+ }
+ assert(state.resume(attacker,air.weapon,at));
+ assert(!state.resume(attacker,air.weapon,at));
+ assert(state.startingClip()==1);
+ state.tick(attacker,air.weapon,at);
+ auto buffered=state.tick(attacker,air.weapon,at);assert(buffered&&buffered->target==8);
+ for(unsigned i=2;i<8;++i)state.tick(attacker,air.weapon,at);
+ assert(state.begin(air));assert(state.startingClip()==2);
+ state.tick(attacker,air.weapon,at);assert(state.reserve(attacker,air.weapon,0));
+ for(unsigned i=1;i<12;++i)state.tick(attacker,air.weapon,at);
+ assert(!state.resume(attacker,air.weapon,at)); // expired during finisher
+ state.clear();assert(state.begin(air));state.tick(attacker,air.weapon,at);
+ assert(state.reserve(attacker,air.weapon,8));
+ assert(!state.resume(attacker,"minecraft:stone_sword",at));
+ for(unsigned i=1;i<8;++i)state.tick(attacker,air.weapon,at);
+ assert(!state.resume(attacker,air.weapon,at));
+ state.clear();auto dash=air;dash.sprint=true;assert(state.begin(dash));
+ for(unsigned tick=1;tick<=13;++tick){
+  auto hit=state.tick(attacker,dash.weapon,at);
+  assert(bool(hit)==(tick==4||tick==5));
+  if(hit)assert(hit->clip==reference::dash);
+  assert(state.recovering(attacker,dash.weapon)==(tick<13));
+ }
+ assert(state.begin(air));assert(state.startingClip()==0);
  targetedsword::Nearest selected;
  selected.consider(5,{2,0,0});selected.consider(3,{1,0,0});selected.consider(2,{1,0,0});
  selected.consider(1,{NAN,0,0});selected.consider(0,{0,0,0});

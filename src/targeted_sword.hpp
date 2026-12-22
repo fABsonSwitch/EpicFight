@@ -27,19 +27,41 @@ struct Request{
  std::uint64_t target{};
  std::string weapon;
  worldsword::ActorPose pose;
- bool sweepOnly{};
+ bool sweepOnly{},sprint{};
 };
 struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};};
 class State{
  Request req_;
  unsigned next_{},clip_{},age_{};
+ // ControlEngine.reserveKey retains one attack for up to eight ticks.
+ // Keep only the latest intent. Never retain an actor pointer.
+ struct Intent{std::uint64_t target;unsigned at;};
+ std::optional<Intent> reserved_;
  bool tracking_{},pending_{},issued_{};
  std::uint64_t serial_{};
- void invalidate(){if(++serial_==0)++serial_;issued_=false;}
+ void invalidate(){reserved_.reset();if(++serial_==0)++serial_;issued_=false;}
 public:
  std::optional<unsigned> startingClip()const{
   if(tracking_&&pending_&&age_==0)return clip_;
   return {};
+ }
+ bool recovering(preview::Identity actor,std::string_view weapon)const{
+  return tracking_&&actor==req_.attacker&&weapon==req_.weapon&&
+   static_cast<double>(age_)/20.+1e-8<reference::swordActions[clip_].recovery;
+ }
+ bool reserve(preview::Identity actor,std::string_view weapon,std::uint64_t target){
+  if(!age_||!recovering(actor,weapon)||target==actor.actor)return false;
+  reserved_=Intent{target,age_};return true;
+ }
+ bool resume(preview::Identity actor,std::string_view weapon,worldsword::ActorPose now,bool sprint=false){
+  if(!reserved_)return false;
+  if(!tracking_||actor!=req_.attacker||weapon!=req_.weapon||age_-reserved_->at>8||
+     !worldsword::interpolate(req_.pose,now,1)){
+   reserved_.reset();return false;
+  }
+  if(recovering(actor,weapon))return false;
+  auto target=reserved_->target;reserved_.reset();
+  return begin({actor,target,std::string(weapon),now,target==0,sprint});
  }
  bool pending()const{return pending_;}
  void clear(){invalidate();req_={};next_=clip_=age_=0;tracking_=pending_=false;}
@@ -48,8 +70,10 @@ public:
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>preview::comboTimeoutTicks))clear();
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_=std::move(req);return true;}
-  if(tracking_&&static_cast<double>(age_)/20.+1e-8<reference::sword[clip_].recovery)return false;
-  req_=std::move(req);clip_=next_;next_=(next_+1)%static_cast<unsigned>(reference::sword.size());
+  if(recovering(req.attacker,req.weapon))return false;
+  req_=std::move(req);
+  clip_=req_.sprint?reference::dash:next_;
+  next_=req_.sprint?0:(next_+1)%static_cast<unsigned>(reference::sword.size());
   invalidate();age_=0;tracking_=pending_=true;return true;
  }
  // Call once per server player tick. Consume each interval even when the
@@ -62,7 +86,7 @@ public:
   if(age_>preview::comboTimeoutTicks){clear();return {};}
   auto from=static_cast<double>(age_++)/20.,to=static_cast<double>(age_)/20.;
   if(!pending_)return {};
-  auto const& phase=reference::sword[clip_];
+  auto const& phase=reference::swordActions[clip_];
   auto lo=std::max(from,phase.preDelay),hi=std::min(to,phase.contact);
   if(to>=phase.contact-1e-8)pending_=false;
   if(hi-lo<=1e-8)return {};
@@ -81,12 +105,12 @@ public:
  }
 };
 inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,rig::Sample& scratch,sweep::Samples& boxes){
- if(c.clip>=reference::sword.size()||c.to<=c.from)return false;
+ if(c.clip>=reference::swordActions.size()||c.to<=c.from)return false;
  auto world=[&](float t)->std::optional<pose::Matrix>{
   auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.));
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
- return sweep::collect(r,clip,tool,reference::sword[c.clip],c.from,c.to,1,0,world,scratch,boxes);
+ return sweep::collect(r,clip,tool,reference::swordActions[c.clip],c.from,c.to,1,0,world,scratch,boxes);
 }
 inline bool overlaps(sweep::Samples const& boxes,collision::Box target){
  if(!collision::finite(target.center)||!collision::validHalf(target.half))return false;

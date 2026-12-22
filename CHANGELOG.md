@@ -1,6 +1,14 @@
 # Changes
 
-## 0.1.0-beta.3 � Sword combat prerelease
+## 0.1.0-beta.6 · Sword movement test
+
+- Add the sprint strike, walking and running clips from Forge 20.15.2.
+- Keep one early input for up to eight ticks and request swing audio when the host starts an attack.
+- Sample the weapon socket in first person. Add separate settings for arm rendering and movement.
+- Filter extra miss events during recovery and prevent the default mainhand animation from interrupting the resource clip.
+- Migrate previous menu settings when saved.
+
+## 0.1.0-beta.3 · Sword combat prerelease
 
 - Sample three original sword clips at 60 Hz into a namespaced Bedrock resource pack.
 - Start the animation on the first host tick of a sword action and blend out over 80 ms.

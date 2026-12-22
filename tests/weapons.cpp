@@ -1,3 +1,5 @@
+#include "locomotion.hpp"
+#include "first_person.hpp"
 #include "weapons.hpp"
 #include "weapon_preview.hpp"
 #include "render_snapshot.hpp"
@@ -30,11 +32,11 @@ int main(){
   epic::cache::Key k;k.encoding=epic::cache::Encoding::trs;k.values[3]=1;k.values[7]=k.values[8]=k.values[9]=1;
   track.keys.push_back(k);k.seconds=duration;track.keys.push_back(k);clip.tracks.push_back(track);return clip;
  };
- for(auto const& phase:epic::reference::sword)assert(cat.add(rig,make(phase.clip,.6)));
+ for(auto const& phase:epic::reference::swordActions)assert(cat.add(rig,make(phase.clip,.6)));
  assert(cat.add(rig,make("biped/combat/axe_auto1",.8)));
  assert(cat.add(rig,make("biped/combat/axe_auto2",1.2)));
  auto bad=make("bad",.5);bad.tracks[0].name="Unmatched";assert(!cat.add(rig,bad));
- assert(cat.add(rig,make("biped/combat/sword_dash",.7)));
+ assert(cat.find("biped/combat/sword_dash")==epic::reference::dash);
  assert(cat.add(rig,make("biped/combat/sword_airslash",.5)));
  assert(cat.add(rig,make("biped/combat/sword_mount_attack",.9)));
  assert(cat.add(rig,make("biped/living/hold_dual",0)));
@@ -56,23 +58,52 @@ int main(){
  auto sword=cat.select("minecraft:iron_sword");auto axe=cat.select("minecraft:iron_axe");
  assert(sword&&axe&&!cat.select("tacz:iron_sword")&&!cat.select("minecraft:iron_hoe"));
  epic::weaponpreview::Clock clock;epic::preview::Identity id{42,0};
+ assert(clock.align(id,sword,epic::reference::dash,true));
+ assert(clock.initial(cat)->clip==epic::reference::dash);
+ assert(!clock.align(id,sword,epic::reference::dash,false));
+ clock.clear();
  assert(!clock.initial(cat));assert(clock.swing(id,sword,cat));
+ epic::movement::Locomotion locomotion;
+ using Move=epic::movement::Clip;
+ auto move=[&](double x,bool sprint=false,bool attack=false,bool eligible=true){
+  return locomotion.tick(id,x,0,eligible,sprint,attack);
+ };
+ assert(move(0)==Move::idle);
+ assert(move(.2)==Move::walk);assert(move(.4)==Move::idle);
+ assert(move(.7,true)==Move::run);
+ assert(move(1,true,true)==Move::idle);
+ for(int i=1;i<12;++i)assert(move(1+i*.1,true)==Move::idle);
+ assert(move(2.2,true)==Move::run);
+ assert(move(2.2,true)==Move::idle);assert(move(2.2,true)==Move::idle);
+ assert(move(2.2,true)==Move::release);
+ assert(move(2.4)==Move::walk);
+ assert(move(2.6,false,false,false)==Move::release);
+ assert(move(2.8,false,false,false)==Move::idle);
  auto initial=clock.initial(cat);assert(initial&&initial->clip==0&&initial->seconds==0.f);
  assert(clock.initial(cat));assert(!clock.swing(id,sword,cat));
+ assert(clock.recovering(id));assert(!clock.recovering({0,0}));
+ auto identity=epic::pose::Matrix{};
+ auto grip=epic::firstperson::blade(identity);assert(grip&&grip->grip.z==-.13&&grip->tip.z==-.95);
+ assert(epic::firstperson::project(identity,0,.6)->x==0);
+ assert(epic::firstperson::project(identity,.6,.6)->yaw==0);
+ assert(epic::firstperson::project(identity,.2,.6)->yaw<0);
+ identity.m[0]=NAN;assert(!epic::firstperson::project(identity,.2,.6));
+
  for(unsigned i=0;i<8;++i){auto f=clock.tick(id,sword,cat);assert(f&&f->clip==0);}
+ assert(!clock.recovering(id));
  assert(!clock.initial(cat));assert(clock.swing(id,sword,cat));assert(clock.initial(cat)->clip==1);assert(clock.tick(id,sword,cat)->clip==1);
  assert(!clock.tick(id,axe,cat));assert(clock.swing(id,axe,cat));
- auto f=clock.tick(id,axe,cat);assert(f&&f->clip==3&&std::abs(f->duration-.8)<1e-6);
+ auto f=clock.tick(id,axe,cat);assert(f&&f->clip==4&&std::abs(f->duration-.8)<1e-6);
  assert(!clock.swing(id,axe,cat));
  for(unsigned i=1;i<16;++i)assert(clock.tick(id,axe,cat));
- assert(clock.swing(id,axe,cat));assert(clock.tick(id,axe,cat)->clip==4);
+ assert(clock.swing(id,axe,cat));assert(clock.tick(id,axe,cat)->clip==5);
  assert(!clock.tick({42,1},axe,cat));
  auto dash=cat.attack(Family::SWORD,Style::ONE_HAND,epic::weaponpreview::Catalog::AttackEvent::dash);
  assert(dash&&clock.swing(id,sword,cat,dash));
  auto dashFrame=clock.tick(id,sword,cat);
  assert(dashFrame&&dashFrame->clip==*dash);
  assert(!clock.swing(id,sword,cat));
- for(unsigned i=1;i<14;++i)assert(clock.tick(id,sword,cat)->clip==*dash);
+ for(unsigned i=1;i<13;++i)assert(clock.tick(id,sword,cat)->clip==*dash);
  assert(clock.swing(id,sword,cat));assert(clock.tick(id,sword,cat)->clip==0);
  assert(!clock.tick(id,dual,cat));assert(clock.swing(id,dual,cat));
  assert(clock.tick(id,dual,cat)->clip==dual->ids[0]);

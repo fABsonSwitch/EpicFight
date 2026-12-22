@@ -15,3 +15,11 @@
 The client samples a local attack against a validated model at the geometry consumer. It leaves player.json, resource controllers and the camera alone. Extra layers must pass name and pivot checks. Animation requests through scripts cannot guarantee compatible bones. Beta 3 uses world resource animations for hosted sword chains and suppresses the competing local pose writer during that path. Standard bone names are required. No player definition or behavior pack is supplied.
 
 Beta 1 recorded four contacts. One reduced health from 18 to 13. Three were rejected with unchanged health. The original two-argument hook did not record the expected targeted request. Beta 2 hooks the parameterized attack path. The targeted request was deferred and health fell 18 to 13 on tick 1 of the opener and 12 to 6 on tick 3 of the second strike. A burning target complicates total damage comparisons.
+
+## Stock sword sequence
+
+Beta 3 produced three distinct visible swings and a normal return to idle. Against a zombie, the host recorded clip 1 on tick 1 (18 to 13 HP), clip 2 on tick 3 (12 to 6 HP) and clip 3 on tick 2 (6 to 0 HP). All three contacts fell within their expected windows. The target also took environmental damage between hits. Repeated clicks were audible during recovery. The attack was not visible in first person.
+
+## Sword movement test
+
+Beta 5 blocked the extra native swings during rapid clicks. Its missed-swing filter also silenced normal air attacks. Beta 6 requests a single sound from the host for each accepted action. The stock test log records all four sword clips, transitions between walking, sprinting and idle, and three reserved sprint inputs released after recovery. Packet dispatch does not establish visual alignment or sound quality. The first-person arm renderer is experimental.
