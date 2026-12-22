@@ -13,8 +13,8 @@ int main(){
  assert(replay.claim(&attackerToken,&targetToken)==Decision::allow);
  assert(replay.claim(&attackerToken,&targetToken)==Decision::duplicate);
  assert(replay.claim(&otherAttacker,&targetToken)==Decision::unrelated);
- targetedsword::ReplayGate invalid(nullptr,&targetToken);
- assert(invalid.claim(nullptr,&targetToken)==Decision::unrelated);
+ targetedsword::ReplayGate invalidReplay(nullptr,&targetToken);
+ assert(invalidReplay.claim(nullptr,&targetToken)==Decision::unrelated);
  rig::Rig r;rig::Joint root;root.name="Root";root.sourceId=0;
  rig::Joint tool;tool.name="Tool_R";tool.sourceId=1;tool.parent=0;r.joints={root,tool};
  std::array<rig::BoundClip,3> clips;
