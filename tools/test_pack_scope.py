@@ -5,6 +5,7 @@ import unittest
 import zipfile
 
 from package_client import PACK, arm_motion, check_player_scope, mix_stance
+from player_rig import geometry, controllers
 from weapon_pack import first_person, solid_blade, HANDLES, HELD_POSES
 
 
@@ -13,6 +14,32 @@ class PackScope(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(), "w") as archive:
             archive.writestr(PACK + path, json.dumps(data))
             check_player_scope(archive)
+
+    def test_joint_sockets(self):
+        for slim in (True, False):
+            model, = geometry(slim)["minecraft:geometry"]
+            bones = {bone["name"]: bone for bone in model["bones"]}
+            self.assertEqual(len(bones), len(model["bones"]))
+            for side in ("left", "right"):
+                self.assertEqual(bones[side+"Item"]["parent"], side+"Forearm")
+                for lower, upper, clothing in (("Forearm", "Arm", "LowerSleeve"), ("Shin", "Leg", "LowerPants")):
+                    child, parent = bones[side+lower], bones[side+upper]
+                    self.assertEqual(child["parent"], side+upper)
+                    self.assertEqual(bones[side+clothing]["parent"], side+lower)
+                    a, b = child["cubes"][0], parent["cubes"][0]
+                    self.assertEqual(a["origin"][1]+a["size"][1], b["origin"][1])
+                    self.assertEqual(a["uv"]["north"]["uv"][1], b["uv"]["north"]["uv"][1]+6)
+                    self.assertEqual(child["pivot"][1], b["origin"][1])
+                    self.assertEqual(a["size"][0], 3 if slim and upper == "Arm" else 4)
+
+    def test_first_person_joint_visibility(self):
+        rules = controllers(first_person())["render_controllers"]
+        visible = {k: v for part in rules["controller.render.player.first_person"]["part_visibility"]
+                   for k, v in part.items()}
+        self.assertEqual(visible["rightArm"], visible["rightForearm"])
+        self.assertEqual(visible["leftLowerSleeve"], visible["leftSleeve"])
+        self.assertEqual(visible["rightShin"], visible["rightLeg"])
+        self.assertNotIn("head", visible)
 
     def test_player(self):
         self.check("render_controllers/arms.json", first_person())

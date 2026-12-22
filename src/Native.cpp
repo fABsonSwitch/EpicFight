@@ -61,6 +61,7 @@
 #include "mc/network/packet/AnimateEntityPacket.h"
 #include "first_person.hpp"
 #include "locomotion.hpp"
+#include "guard.hpp"
 #include "mc/deps/audio/SoundPlayerInterface.h"
 #include "mc/deps/audio/ServerSoundHandle.h"
 #include "mc/entity/components/MoveInputComponent.h"
@@ -111,6 +112,10 @@ static epic::movement::Locomotion locomotion;
 static std::string activeMotion;
 static bool wasAiming=false;
 static unsigned armLayer=0;
+static epic::guard::State guardState;
+static std::atomic<bool> guardHeld{},guardAvailable{};
+static bool guardView=false;
+static std::int64_t nowMillis();
 static std::string_view activeGrip;
 static std::atomic<unsigned> localAudio{};
 static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt"};
@@ -260,7 +265,7 @@ static void changeSetting(void* option,int value){
  std::lock_guard lock(previewMutex);
  if(option)static_cast<std::atomic<bool>*>(option)->store(value!=0);
  else {battle=true;poses=true;gait=true;arms=true;everyday=true;blendMs=160;}
- generation.fetch_add(1);hostSlots={};dash={};locomotion={};activeMotion={};wasAiming=false;localAudio=0;previewClock.clear();renderMailbox.clear();
+ generation.fetch_add(1);hostSlots={};dash={};guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion={};wasAiming=false;localAudio=0;previewClock.clear();renderMailbox.clear();
 }
 static void saveSettings(void*){
  try{
@@ -336,26 +341,31 @@ static std::optional<::Vec3> attackStep(Player& player,bool host){
  ++age;
  return ::Vec3(float(-std::sin(theta)*step),0.f,float(std::cos(theta)*step));
 }
-// Bedrock maintains processed, raw and analog movement independently.
-// Preserve non-directional controls and let the next input poll read held keys.
-static void suppressWalk(Player& player){
- auto input=player.getEntityContext().tryGetComponent<::MoveInputComponent>();
- if(!input)return;
- *input->mMove=::Vec2{0.f,0.f};
- for(auto* state:{&*input->mInputState,&*input->mRawInputState}){
-  *state->mAnalogMoveVector=::Vec2{0.f,0.f};
-  for(unsigned i=unsigned(::MoveInputState::Flag::UpLeft);i<=unsigned(::MoveInputState::Flag::Right);++i)
-   state->mFlagValues->set(i,false);
- }
-}
+// Input is edge driven. Mask only the simulation step and put the
+// directions back before Bedrock handles the next key-up or stick update.
 template<class RunTick> static void movementTick(Player& player,bool host,RunTick run){
  auto step=attackStep(player,host);
  if(!step){run();return;}
- suppressWalk(player);
+ auto input=player.getEntityContext().tryGetComponent<::MoveInputComponent>();
  auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
  v.x=step->x;v.z=step->z;
+ if(!input){run();return;}
+ auto move=*input->mMove;
+ auto processed=*input->mInputState,raw=*input->mRawInputState;
+ auto directions=[](MoveInputState& dest,MoveInputState const* source){
+  *dest.mAnalogMoveVector=source?*source->mAnalogMoveVector:Vec2{0.f,0.f};
+  for(unsigned i=unsigned(::MoveInputState::Flag::UpLeft);i<=unsigned(::MoveInputState::Flag::Right);++i)
+   dest.mFlagValues->set(i,source&&source->mFlagValues->test(i));
+ };
+ *input->mMove=Vec2{0.f,0.f};
+ directions(*input->mInputState,nullptr);
+ directions(*input->mRawInputState,nullptr);
  run();
- suppressWalk(player);
+ if(auto live=player.getEntityContext().tryGetComponent<::MoveInputComponent>();live&&live==input){
+  *live->mMove=move;
+  directions(*live->mInputState,&processed);
+  directions(*live->mRawInputState,&raw);
+ }
 }
 LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$normalTick,void){
  movementTick(*this,false,[&]{origin();});
@@ -374,16 +384,21 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
  static thread_local Observation previous;
  try{
    auto g=generation.load();
-   if(!isAlive()||!hasRuntimeID()){previous={};std::lock_guard lock(previewMutex);localIdentity={};armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
+   if(!isAlive()||!hasRuntimeID()){previous={};std::lock_guard lock(previewMutex);localIdentity={};guardHeld=false;guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
    auto id=static_cast<std::uint64_t>(getRuntimeID().rawID);
    auto dim=static_cast<int>(getDimensionId());auto sleeping=isSleeping();
    if(!previous.ready||previous.gen!=g||previous.id!=id||previous.dim!=dim||previous.sleeping!=sleeping){
       logger().info("Epic Fight native lifecycle observer: dimension={} sleeping={}",dim,sleeping);
       previous={g,id,dim,true,sleeping};
    }
+   // Only sample the guard button in a focused, mouse-captured game.
+   DWORD focus=0;
+   GetWindowThreadProcessId(GetForegroundWindow(),&focus);
+   guardHeld=guardAvailable&&focus==GetCurrentProcessId()&&activeWorld()&&battle&&!sleeping&&
+    mClient.isInGameInputEnabled()&&mClient.getMouseGrabbed()&&(GetAsyncKeyState(VK_RBUTTON)&0x8000);
    if(sleeping){std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();return;}
    std::lock_guard lock(previewMutex);
-   if(localIdentity!=epic::preview::Identity{id,dim}){armLayer=0;activeGrip={};activeMotion={};locomotion={};}
+   if(localIdentity!=epic::preview::Identity{id,dim}){guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};}
    localIdentity={id,dim};
    if(!enabled.load()||g!=generation.load()||!swordPoses||!previewClock.active()){renderMailbox.clear();return;}
    auto currentWorld=worldProbe?worldPose(*this):std::nullopt;
@@ -439,9 +454,20 @@ static bool blockMining(Player& player){
  if(!seen.exchange(true))logger().info("EPIC_MINING weapon break suppressed");
  return true;
 }
+// A press aimed at a block never reaches missedSwing. Forward only the
+// initial press, once, through the ordinary local mainhand attack path.
+static void strikeAtBlock(Player& player){
+ if(!player.isClientSide()||!localSword(player))return;
+ static thread_local std::int64_t previous=0;
+ auto now=nowMillis();
+ if(now-previous<70)return;
+ previous=now;
+ auto accepted=player.swing(::ActorSwingSource::Attack,::HandSlot::Mainhand);
+ logger().info("EPIC_BLOCK_ATTACK accepted={}",accepted);
+}
 LL_TYPE_INSTANCE_HOOK(StartMine,ll::memory::HookPriority::Normal,GameMode,&GameMode::$startDestroyBlock,bool,
  ::BlockPos const& pos,uchar face,bool& broken){
- if(blockMining(mPlayer)){broken=false;return false;}
+ if(blockMining(mPlayer)){broken=false;strikeAtBlock(mPlayer);return false;}
  return origin(pos,face,broken);
 }
 LL_TYPE_INSTANCE_HOOK(ContinueMine,ll::memory::HookPriority::Normal,GameMode,&GameMode::$continueDestroyBlock,bool,
@@ -470,6 +496,7 @@ static bool suppressRepeat(Player& p,InputPath path){
  {
   std::lock_guard lock(previewMutex);
   auto* slot=hostSlot(id,false);
+  if(id==localIdentity&&(guardState.broken||(guardHeld&&guardState.blocking())))return true;
   // The preview clock has only four fixed sword timings. It cannot
   // decide readiness for a different weapon or a scaled animation.
   if(!slot||!slot->state.recovering(id,main))return false;
@@ -632,6 +659,7 @@ LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,s
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   std::unique_lock lock(previewMutex);
   auto* slot=hostSlot(id,true);
+  if(id==localIdentity&&(guardState.broken||(guardHeld&&guardState.blocking())))return noHostHit();
   if(!enabled||!battle||!hostSwordEnabled||!swordPoses||!slot){
    lock.unlock();return origin(target,cause,parameters);
   }
@@ -646,6 +674,7 @@ LL_TYPE_INSTANCE_HOOK(HostSwing,ll::memory::HookPriority::Normal,ServerPlayer,&S
   epic::preview::Identity id{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   std::lock_guard lock(previewMutex);
   auto slot=hostSlot(id,false);
+  if(id==localIdentity&&(guardState.broken||(guardHeld&&guardState.blocking())))return false;
   if(slot&&slot->state.recovering(id,getCarriedItem().getTypeName())&&!slot->state.startingClip()){
    noteRepeat(InputPath::host);return false;
   }
@@ -773,6 +802,26 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
  if(!moving)return living("IDLE","idle");
  return player.isSprinting()?living("RUN","run"):living("WALK","walk");
 }
+// Guard only local frontal melee. Vanilla shields, projectiles and
+// environmental damage continue through the normal damage pipeline.
+LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Player::$_hurt,::ActorHurtResult,
+ ::ActorDamageSource const& source,float damage,::HurtParameters const& params){
+ if(enabled&&hostSwordEnabled&&battle&&activeWorld()&&guardHeld&&!isClientSide()&&damage>0&&
+    hasRuntimeID()&&source.mCause==::SharedTypes::Legacy::ActorDamageCause::EntityAttack&&source.isEntitySource()){
+  auto attacker=getLevel().fetchEntity(source.getEntityUniqueID(),false);
+  auto pose=epic::guard::pose(gear::classify(getCarriedItem().getTypeName()),gear::classify(getOffhandSlot().getTypeName()));
+  if(attacker&&attacker!=this&&!pose.empty()&&eligibleWeapon(*this)){
+   auto d=attacker->getPosition()-getPosition(),look=getViewVector(1.f);
+   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
+   std::lock_guard lock(previewMutex);
+   if(id==localIdentity&&pose==guardState.stance&&guardState.intercept(d.x*look.x+d.z*look.z)){
+    logger().info("EPIC_GUARD blocked={} stamina={} breakTicks={}",damage,guardState.stamina,guardState.broken);
+    return noHostHit();
+   }
+  }
+ }
+ return origin(source,damage,params);
+}
 LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlayer,&ServerPlayer::$normalTick,void){
  // The DLL is installed per instance. A different world may have
  // neither pack. Check the live item registry before accepting input.
@@ -785,7 +834,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   }catch(...){}
   if(worldWeapons.exchange(installed)!=installed){
    std::lock_guard lock(previewMutex);
-   hostSlots={};dash={};locomotion={};armLayer=0;activeGrip={};activeMotion={};
+   hostSlots={};dash={};guardState={};guardHeld=false;guardView=false;locomotion={};armLayer=0;activeGrip={};activeMotion={};
    lastHostTick=0;localAudio=0;previewClock.clear();renderMailbox.clear();
    logger().info("EPIC_WORLD weapons={}",installed);
   }
@@ -803,7 +852,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   std::optional<unsigned> starting;
   bool whoosh=false,holdingDash=false;
   double rate=1.;
-  std::string transition;
+  std::string transition,viewTransition;
   std::string_view armTransition,gripTransition;
   auto p=battle&&hostEligible(*this)?worldPose(*this):std::nullopt;
   {
@@ -873,15 +922,28 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     unsigned view=punching?4u:showArms?(family==gear::Family::FIST?3u:1u):body?2u:0u;
     if(view!=armLayer){armLayer=view;armTransition=punching?"unarmed_guard":view==3?"gauntlet":showArms?"arms":body?"unarmed_body":"arms_off";}
     bool attacking=holdingDash||(slot&&slot->state.recovering(id,item));
+    auto block=guardHeld&&p&&!attacking&&!starting&&!getVehicle()?epic::guard::pose(family,gear::classify(getOffhandSlot().getTypeName())):std::string_view{};
+    guardState.tick(block);
+    bool guarding=poses&&(guardState.blocking()||guardState.broken);
+    if(guardView&&(!guarding||!arms)){
+     if(!starting)viewTransition="release";
+     guardView=false;
+    }
     locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,isSprinting(),false,attacking);
     if(starting)activeMotion={};
     else if(!attacking){
-     auto name=movementEnabled?livingTrack(*this,family,style,locomotion.moving()):std::string{};
+     auto name=guarding?guardState.clip():movementEnabled?livingTrack(*this,family,style,locomotion.moving()):std::string{};
+     if(guarding){
+      auto clip=name;
+      if(!guardState.reaction&&locomotion.moving())name+=".walk";
+      if(arms&&(!guardView||name!=activeMotion)){viewTransition=clip;guardView=true;}
+     }
      if(name!=activeMotion){transition=name.empty()?"release":name;activeMotion=name;}
     }
    }
   }
   if(enabled&&gen==generation.load()){
+   if(!viewTransition.empty())playTrack(*this,viewTransition,false,1.,true);
    if(!gripTransition.empty())playTrack(*this,gripTransition);
    if(!armTransition.empty())playTrack(*this,armTransition);
    if(whoosh&&battle)try{playSwordSound(*this,"epicfight.sword.swing");}
@@ -1393,7 +1455,7 @@ class Mod{
      logger().info("Epic Fight: original biped clips bound; experimental automatic stock-rig basic attack rendering available unless disabled");
    }catch(std::exception const& e){logger().warn("Epic Fight: local armature cache rejected: {}",e.what());}
  }
- void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;worldWeapons=false;hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};locomotion={};activeMotion={};wasAiming=false;localAudio=0;worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
+ void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;worldWeapons=false;hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion={};wasAiming=false;localAudio=0;worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
  static inline int moduleAnchor=0;
  void loadAssets(){
    // Resolve alongside this DLL, never from the process working directory.
@@ -1420,10 +1482,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.17 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.18 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -1463,6 +1525,8 @@ public:
        finishMine=FinishMine::hook(true)==0;
        logger().info("EPIC_MINING start={} continue={} finish={}",startMine,continueMine,finishMine);
       }
+      guardAvailable=GuardDamage::hook(true)==0;
+      logger().info("EPIC_GUARD hook={}",guardAvailable.load());
       missInstalled=MissedSword::hook(true)==0;
       logger().info("EPIC_INPUT missedSwing={}",missInstalled);
       passInstalled=FirstPass::hook(true)==0;
@@ -1474,6 +1538,7 @@ public:
  bool disable(){
    if(auto api=menuApi())api->unregister(modId);
    enabled=false;mobCapture=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=true;
+   if(guardAvailable){if(GuardDamage::unhook(true))guardAvailable=false;else ok=false;}
    if(startMine){if(StartMine::unhook(true))startMine=false;else ok=false;}
    if(continueMine){if(ContinueMine::unhook(true))continueMine=false;else ok=false;}
    if(finishMine){if(FinishMine::unhook(true))finishMine=false;else ok=false;}

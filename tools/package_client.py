@@ -27,13 +27,15 @@ def arm_motion(path, side, x, y, z, pitch, yaw, roll):
         advance = max(0., min(1., -sign*x*3.2))
         return ((11*x, 12*y+advance, 4.5*advance-3*z),
                 (-6*advance, sign*6*advance, -sign*4*advance))
-    return ((9*x, 8*y, -5*z), (.32*pitch, .28*yaw, .35*roll))
+    return ((7*x, 6.5*y, -4*z), (.27*pitch, .23*yaw, .26*roll))
 
 
 def mix_stance(base, upper, repeats=1):
     """Resample arm tracks onto the exact clock used by the legs."""
     result = dict(base, bones=base["bones"].copy())
-    for joint in ("rightarm", "rightitem", "leftarm", "leftitem"):
+    for joint in ("rightarm", "rightforearm", "rightitem", "leftarm", "leftforearm", "leftitem"):
+        if joint not in upper["bones"]:
+            continue
         frames = list(upper["bones"][joint]["rotation"].values())
         times = list(base["bones"][joint]["rotation"])
         curve = {}
@@ -47,12 +49,12 @@ def mix_stance(base, upper, repeats=1):
     return result
 
 
-def animation_assets(folder, jar):
+def animation_assets(folder, jar, joints=False):
     exe = ROOT / "build/core/exportSword.exe"
     if not exe.exists():
         exe = ROOT / "build/baseline/exportSword.exe"
     samples = subprocess.check_output(
-        [exe, folder/"armatures.efrg", folder/"animations.efac"], text=True)
+        [exe, folder/"armatures.efrg", folder/"animations.efac"] + (["--joints"] if joints else []), text=True)
     animations = {}
     views = {}
     layers = set()
@@ -98,10 +100,10 @@ def animation_assets(folder, jar):
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
-    if len(animations) != 140:
-        raise ValueError("Expected 140 combat and movement clips")
+    if len(animations) != 148:
+        raise ValueError("Expected 148 combat and movement clips")
     for key,data in animations.items():
-        if len(data["bones"]) != 9:
+        if len(data["bones"]) != (13 if joints else 9):
             raise ValueError("Missing joints")
         for name, bone in data["bones"].items():
             keys = bone["rotation"]
@@ -142,7 +144,42 @@ def animation_assets(folder, jar):
                     raise ValueError("Missing stride in "+name)
     if len(views) != 65:
         raise ValueError(f"Expected 65 first person motions, got {len(views)}")
+    # Keep the camera pose separate from the model-space guard. Carry
+    # the source recoil and stance through both forearms, keeping the
+    # weapon parented to the wrist throughout the transition.
+    for key, clip in animations.items():
+        if ".skill.guard_" not in key:
+            continue
+        guard = {"loop": clip["loop"], "animation_length": clip["animation_length"],
+                 "blend_weight": "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)", "bones": {}}
+        for arm, sign in (("rightarm", -1), ("leftarm", 1)):
+            rotation, position = {}, {}
+            for t, (x, y, z) in clip["bones"][arm]["rotation"].items():
+                raise_arm = min(1., max(0., -x/100.))
+                rotation[t] = [round(.17*x, 3), round(.17*y, 3), round(.36*z, 3)]
+                position[t] = [round(sign*(1.5+2.5*raise_arm), 3), round(1.+2.5*raise_arm, 3), 1.25]
+            guard["bones"][arm] = {"position": position, "rotation": rotation}
+        views[key.replace("animation.epicfight.", "animation.epicfight.view.")] = guard
+    if len(views) != 79:
+        raise ValueError("Incomplete first-person guard set")
+    for name in ("sword", "longsword", "dualsword", "spear", "uchigatana", "greatsword"):
+        key = "animation.epicfight.skill.guard_"+name
+        animations[key+".walk"] = mix_stance(animations["animation.epicfight.walk"], animations[key])
+    if joints:
+        # Carry the actual elbow curve into eye space. Restrict the
+        # angle there because the stock camera sits inside the shoulder.
+        for key, view in views.items():
+            source = animations[key.replace("animation.epicfight.view.", "animation.epicfight.")]
+            for side in ("right", "left"):
+                joint = side+"forearm"
+                curve = source["bones"][joint]["rotation"]
+                view["bones"][joint] = {"rotation": {
+                    t: [round(.32*max(-135.,min(15.,a[0])), 3), round(.15*a[1], 3), round(.15*a[2], 3)]
+                    for t, a in curve.items()}}
     for clip in animations.values():
+        # Let the current skin and look controller own the head. The
+        # rotation track on the parent torso still follows the source.
+        clip["bones"].pop("head", None)
         clip["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
     animations.update(views)
     animations.update(grip_animations(jar))
@@ -170,12 +207,19 @@ def animation_assets(folder, jar):
         "body": {"rotation": ["v.epicfight_body = 1.0; v.epicfight_hide_arms = 1.0; return (v.is_first_person ?? 0) ? -q.target_x_rotation : 0.0;", 0, 0]}}}
     animations["animation.epicfight.arms_off"] = {"animation_length": .05,
         "bones": {"rightarm": {"position": ["v.epicfight_body = 0.0; v.epicfight_hide_arms = 1.0; return 0.0;", 0, 0]}}}
+    # The stock empty-hand pose places the pivot seven pixels below
+    # the shoulder. Centre it a further two pixels down inside the fist.
+    for name in (() if joints else ("arms", "gauntlet")):
+        animations["animation.epicfight."+name]["bones"]["rightitem"] = {
+            "position": [0, "-2.0 * "+fp, 0]}
+    animations["animation.epicfight.view.release"] = {"animation_length": .05, "bones": {
+        side: {"position": [0, 0, 0], "rotation": [0, 0, 0]} for side in ("rightarm", "leftarm")}}
     animations["animation.epicfight.release"] = {"animation_length": .05,
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 17], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 17],
+                "uuid": UUID, "version": [0, 1, 18], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 18],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -204,7 +248,7 @@ def sword_audio(jar, archive):
         "format_version": "1.26.60", "sound_definitions": definitions}))
 
 
-def check_player_scope(archive):
+def check_player_scope(archive, player=None, slim=False):
     """Keep the combat pack out of the rest of the entity stack."""
     allowed_controller = "controller.render.player.first_person"
     for file in archive.namelist():
@@ -213,6 +257,12 @@ def check_player_scope(archive):
             continue
         relative = path.split("/", 2)[-1]
         folder = relative.partition("/")[0]
+        if player and relative in {"entity/player.entity.json", "models/entity/epicfight.player.geo.json"}:
+            from player_rig import geometry, adapt_player
+            expected = adapt_player(player) if folder == "entity" else geometry(slim)
+            if json.loads(archive.read(file)) != expected:
+                raise ValueError("Unexpected player override")
+            continue
         if relative == "models/entity/epicfight.held.geo.json":
             models = json.loads(archive.read(file))["minecraft:geometry"]
             if {m["description"]["identifier"] for m in models} != {"geometry.epicfight."+k for k in HANDLES}:
@@ -240,7 +290,7 @@ def check_player_scope(archive):
             raise ValueError("Unexpected entity override in " + file)
         if folder == "render_controllers":
             definitions = json.loads(archive.read(file))["render_controllers"]
-            if set(definitions) != {allowed_controller}:
+            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player"} if player else {allowed_controller}):
                 raise ValueError("Unexpected render controller in " + file)
         if folder == "animations":
             names = json.loads(archive.read(file))["animations"]
@@ -248,7 +298,7 @@ def check_player_scope(archive):
                 raise ValueError("Unscoped animation in " + file)
 
 
-def package(jar):
+def package(jar, player=None, slim=False):
     icon = (ROOT / "icon.png").read_bytes()
     if hashlib.sha256(icon).hexdigest() != ICON:
         raise ValueError("Unexpected icon")
@@ -267,9 +317,9 @@ def package(jar):
             z.write(ROOT / "Install.ps1", "Install.ps1")
             for name in files:
                 z.write(stage / name, prefix + name)
-            add_weapons(jar, z, icon, UUID)
+            add_weapons(jar, z, icon, UUID, player, slim)
             sword_audio(jar, z)
-            manifest_json, clips = animation_assets(stage / "resources", jar)
+            manifest_json, clips = animation_assets(stage / "resources", jar, bool(player))
             z.writestr(PACK + "manifest.json", manifest_json)
             z.writestr(PACK + "pack_icon.png", icon)
             z.writestr(PACK + "animations/epicfight.animation.json", clips)
@@ -277,8 +327,9 @@ def package(jar):
             z.writestr(prefix + "icon.png", icon)
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
-            check_player_scope(z)
-            if z.testzip() or len(z.namelist()) != 165 or len(set(z.namelist())) != 165 or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
+            check_player_scope(z, player, slim)
+            expected_count = 167 if player else 165
+            if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n")
@@ -286,4 +337,10 @@ def package(jar):
 
 
 if __name__ == "__main__":
-    package(Path(sys.argv[1]))
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("--player", type=Path, help="Local player.entity.json for the jointed test build")
+    parser.add_argument("--slim", action="store_true")
+    args = parser.parse_args()
+    package(args.jar, args.player, args.slim)

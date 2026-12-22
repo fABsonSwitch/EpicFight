@@ -1,0 +1,103 @@
+"""Articulated local player with continuous skin UVs and wrist sockets."""
+import json
+from pathlib import Path
+
+MODEL = "geometry.epicfight.player"
+CONTROLLER = "controller.render.epicfight.player"
+
+
+def geometry(slim=False):
+    bones = []
+
+    def bone(name, parent, pivot, cubes=()):
+        data = {"name": name, "pivot": pivot}
+        if parent:
+            data["parent"] = parent
+        if cubes:
+            data["cubes"] = list(cubes)
+        bones.append(data)
+
+    def block(origin, size, uv, inflate=0):
+        return {"origin": origin, "size": size, "uv": uv, "inflate": inflate}
+
+    def split(x, bottom, width, uv, lower, inflate):
+        # Keep each side's texels continuous across the hinge. Expose
+        # a narrow strip of the adjacent row inside the bent joint.
+        u, v = uv
+        y = v+4+(6 if lower else 0)
+        def face(a, b, w, h):
+            return {"uv": [a, b], "uv_size": [w, h]}
+        faces = {"north": face(u+4, y, width, 6),
+                 "south": face(u+8+width, y, width, 6),
+                 "west": face(u+4+width, y, 4, 6),
+                 "east": face(u, y, 4, 6),
+                 "up": face(u+4, y if lower else v, width, 1 if lower else 4),
+                 "down": face(u+4+width, v+4, width, -4) if lower else face(u+4, y+5, width, 1)}
+        return block([x, bottom+(0 if lower else 6), -2], [width, 6, 4], faces, inflate)
+
+    bone("root", None, [0, 0, 0])
+    bone("waist", "root", [0, 12, 0])
+    bone("body", "waist", [0, 24, 0], [block([-4,12,-2], [8,12,4], [16,16])])
+    bone("jacket", "body", [0,24,0], [block([-4,12,-2], [8,12,4], [16,32], .25)])
+    bone("head", "body", [0,24,0], [block([-4,24,-4], [8,8,8], [0,0])])
+    bone("hat", "head", [0,24,0], [block([-4,24,-4], [8,8,8], [32,0], .5)])
+    bone("cape", "body", [0,24,3])
+    for side, sign in (("right", -1), ("left", 1)):
+        width = 3 if slim else 4
+        for arm in (True, False):
+            w = width if arm else 4
+            x = sign*(4+w/2 if arm else 1.9)
+            top = [sign*5,22,0] if arm else [x,12,0]
+            base = 12 if arm else 0
+            joint = [x,base+6,0]
+            upper = side+("Arm" if arm else "Leg")
+            lower = side+("Forearm" if arm else "Shin")
+            layer = "Sleeve" if arm else "Pants"
+            if arm:
+                uv, outer = ((40,16),(40,32)) if sign == -1 else ((32,48),(48,48))
+            else:
+                uv, outer = ((0,16),(0,32)) if sign == -1 else ((16,48),(0,48))
+            for half in (False, True):
+                name = lower if half else upper
+                pivot = joint if half else top
+                bone(name, upper if half else ("body" if arm else "root"), pivot,
+                     [split(x-w/2, base, w, uv, half, 0)])
+                bone(side+("Lower" if half else "")+layer, name, pivot,
+                     [split(x-w/2, base, w, outer, half, .21)])
+            if arm:
+                bone(side+"Item", lower, [x,15,0])
+    return {"format_version": "1.16.0", "minecraft:geometry": [{
+        "description": {"identifier": MODEL, "texture_width": 64, "texture_height": 64,
+                        "visible_bounds_width": 5, "visible_bounds_height": 5,
+                        "visible_bounds_offset": [0, 1.5, 0]}, "bones": bones}]}
+
+
+def adapt_player(source):
+    # Derived from the local client's configuration at build time.
+    # Leave map, spectators and other players on their original controller.
+    entity = json.loads(Path(source).read_text(encoding="utf-8-sig"))
+    desc = entity["minecraft:client_entity"]["description"]
+    if desc["identifier"] != "minecraft:player":
+        raise ValueError("Expected player definition")
+    desc["geometry"]["epicfight"] = MODEL
+    third = "controller.render.player.third_person"
+    rule, = [r for r in desc["render_controllers"] if third in r]
+    when = rule[third]
+    rule[third] = f"({when}) && !q.is_local_player"
+    desc["render_controllers"].append({CONTROLLER: f"({when}) && q.is_local_player"})
+    return entity
+
+
+def controllers(first):
+    rules = first["render_controllers"]
+    hand = rules["controller.render.player.first_person"]
+    hand["geometry"] = "Geometry.epicfight"
+    parts = hand["part_visibility"]
+    visible = {name: value for part in parts for name, value in part.items()}
+    for side in ("right", "left"):
+        for child, owner in (("Forearm", "Arm"), ("LowerSleeve", "Sleeve"),
+                             ("Shin", "Leg"), ("LowerPants", "Pants")):
+            parts.append({side+child: visible[side+owner]})
+    rules[CONTROLLER] = {"geometry": "Geometry.epicfight", "materials": [{"*": "Material.default"}],
+                         "textures": ["Texture.default"], "part_visibility": [{"*": True}]}
+    return first

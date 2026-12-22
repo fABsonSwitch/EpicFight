@@ -48,7 +48,7 @@ The second greatsword and uchigatana strikes missed some close positions in this
 
 ## Coverage
 
-The registry covers 27 style records, 108 movement assignments and 65 attack phases. The converter produces 140 distinct stock-rig clips. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
+The registry covers 27 style records, 108 movement assignments and 65 attack phases. The converter produces 148 source clips including the six guard reactions and two guard breaks. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
 
 The current host checks one target per strike. Full dual-hand and multi-hit collision, special skill stances, lock-on, detailed 3D weapon models, held-item offsets, ranged transitions and the complete Java impact and armor systems are unfinished. The resource pack builds closed weapon meshes from the item art. The Java third-person display scale sets the dimensions. Each blade pivots at a measured handle pixel. Collision uses the source socket and collider, independently of how the item appears in the camera. Stone recipes use cobblestone. Bedrock pack order affects first-person visibility.
 

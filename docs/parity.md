@@ -12,10 +12,12 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 | Blade collision | ColliderPreset and Animations joint assignments | Native host, sword_sweep.hpp | 90 family and attack combinations, 65 attack windows, dash hit grid at four headings | Partial |
 | Local poses | 376 clips, 7,408 tracks, 35,181 keys | Attack animations, stock_preview.hpp | All clips read, four sword clips sampled on 20 joints | Partial |
 | Player layers | Bedrock-specific | 17, 22 and 26 bones | stock_preview tests | Partial, beta 3 resource clips visible in third person |
+| Elbows and knees | Hand_R/L and Leg_R/L | Optional [player rig](player-motion.md) | Wrist parenting, split UVs and sampled source curves | Partial, awaiting visual verification |
+| Guard | GuardSkill, 0.6 penalty increment per hit | Local host, right mouse | Frontal, rear, break and recovery tests in weapons | Partial, no unlocks, custom impact or controller bindings |
 | Roll and parry | Roll costs 4, reference parry window 8 ticks | Portable core | No live input binding | Simulated |
 | Weapon styles | [Weapon reference](weapons-reference.md) | Native host and weapon pack | 27 combo records, 108 motion mappings, 65 attack windows tested | Partial |
 | Skill effects and progression | 42 skill parameter records | No live skill book, loadout or unlock handling | See CSV | Missing |
-| Death, stamina, dodge, guard, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
+| Death, shared stamina, dodge, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
 | Mob AI and boss attacks | Entity classes and animation paths | Diagnostic capture only | No behavioral tests | Missing |
 | Lock-on, camera, HUD, tutorials, commands and localization | Translation keys and client classes | F8 settings only | Five local switches and a transition duration | Missing |
 | Observer playback and dedicated server | Network classes | Integrated host only | No second client | Missing |

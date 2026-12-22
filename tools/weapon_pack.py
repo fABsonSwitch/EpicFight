@@ -6,7 +6,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 17]
+VERSION = [0, 1, 18]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -42,7 +42,7 @@ def first_person():
         "part_visibility": parts}}}
 
 
-def add_weapons(jar, archive, icon, rp_id):
+def add_weapons(jar, archive, icon, rp_id, player=None, slim=False):
     items = {tier+"_"+family: (base+bonus, durability)
              for tier, (bonus, durability) in TIERS.items() for family, base in DAMAGE.items()}
     items.update(uchigatana=(6, 1625), glove=(2, 255), bokken=(3, 59))
@@ -109,7 +109,13 @@ def add_weapons(jar, archive, icon, rp_id):
         "resource_pack_name": "EpicFight", "texture_name": "atlas.items", "texture_data": atlas}))
     archive.writestr(RP+"texts/languages.json", '["en_US"]')
     archive.writestr(RP+"texts/en_US.lang", "\n".join(lang)+"\n")
-    archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(first_person()))
+    rules = first_person()
+    if player:
+        from player_rig import geometry, controllers, adapt_player
+        rules = controllers(rules)
+        archive.writestr(RP+"entity/player.entity.json", encode(adapt_player(player)))
+        archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(geometry(slim)))
+    archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(rules))
     held_models(archive, items, jar)
 
 def grip_animations(jar):
@@ -127,22 +133,22 @@ def grip_animations(jar):
     return result
 
 
-def grip(world, view, shift=(0, -.75, 0), hand=(0, 0, 0)):
+def grip(world, view, shift=(0, -.25, 0), hand=(0, -.5, 0)):
     # Both translations are in model pixels from the slot pivot. Only
     # the camera-side pose accounts for the stock empty-hand rotation.
     return {"world": (world, shift), "view": (view, hand)}
 
 
 HELD_POSES = {
-    "sword": grip([0, 90, 12], [75, -35, 110]),
-    "bokken": grip([0, 90, 10], [75, -35, 110]),
-    "dagger": grip([0, 90, 10], [90, -30, 125], hand=(0, .25, 0)),
-    "greatsword": grip([0, 90, 8], [-120, 45, 55], (0, -1, 0), (0, -.25, 0)),
-    "longsword": grip([0, 90, 12], [75, -35, 110], (0, -1, 0)),
-    "tachi": grip([0, 90, 10], [-120, 45, 55], (0, -1, 0)),
-    "uchigatana": grip([0, 90, 10], [-120, 45, 55]),
-    "spear": grip([0, 90, 5], [-70, 50, 65], (0, -1, 0), (0, .25, 0)),
-    "glove": grip([0, 0, 0], [0, 0, 0], (0, -.75, 0), (0, -1, 0)),
+    "sword": grip([155, 65, 0], [50, -5, 115]),
+    "bokken": grip([155, 65, 0], [50, -5, 115]),
+    "dagger": grip([145, 60, 0], [60, -10, 115], hand=(0, .25, 0)),
+    "greatsword": grip([0, 90, 8], [-100, 65, 70], (0, -1, 0), (0, -.25, 0)),
+    "longsword": grip([155, 65, 0], [50, -5, 115], (0, -1, 0)),
+    "tachi": grip([0, 90, 10], [-100, 65, 70], (0, -1, 0)),
+    "uchigatana": grip([0, 90, 10], [-100, 65, 70]),
+    "spear": grip([0, 90, 5], [-85, 50, 70], (0, -1, 0), (0, .25, 0)),
+    "glove": grip([0, 0, 0], [0, 0, 0], (0, -.5, 0), (0, 0, 0)),
 }
 
 # Source sprite width and grip center measured from its lower left.

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0-beta.18 · Guard and articulated player test
+
+- Preserve held directions during attack recovery. Forward the first mining press with a dedicated weapon to the attack path while leaving the block intact.
+- Add right-mouse Guard, separate camera poses, frontal melee checks, rising stamina cost and guard breaks. Carry walking motion through the guard stance.
+- Change the sword carry angle and hand offsets separately for each camera. Keep head movement under the skin's look controller.
+- Add a local player rig with separate elbows, knees, wrist sockets and clothing segments. Keep the stock rig available as a separate build.
+
 ## 0.1.0-beta.17 · Movement transitions
 
 - Apply the saved transition duration to Bedrock animation requests. The previous two builds always sent 80 ms. Movement defaults to 160 ms and attacks use up to 65 ms. Set the slider to zero for immediate changes.

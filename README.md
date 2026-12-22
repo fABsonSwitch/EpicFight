@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.17**
+**Combat test · 0.1.0-beta.18**
 
 Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
 
@@ -32,13 +32,17 @@ The DLL applies to the instance. The installer activates the animation and weapo
 
 You can also [build the test ZIP locally](docs/sword-combat-quickstart.md) with an authorized reference. The CI kit contains code only.
 
+The [jointed player test](docs/player-motion.md) adds elbows and knees to a standard skin. Use the stock build for custom player models and to isolate pack conflicts.
+
 ## Play
 
 Find the weapons under Equipment in Creative. Try **Iron Dagger**, **Iron Greatsword** and **Iron Spear** first. A shield switches the spear to a one-handed grip. Equip a second dagger in the offhand to use the dual chain where Bedrock allows it.
 
 Use the normal attack control. A vanilla sword chains three swings. With Everyday movement enabled, empty hands chain three punches. Sprint with an empty hand or glove to dash into a punch. Sprint and attack for a dash or strike while falling for an air slash. Clicks during recovery are discarded. Start the next swing within 16 ticks after recovery to continue a chain. During a grounded attack the clip controls forward travel. You can start an attack while walking. The strike locks walking until recovery. Direct attacks check the selected target. A swing through empty space can catch one monster in the blade path.
 
-With host combat enabled, swords and dedicated melee weapons block mining. Switch to an empty hand or a tool to break blocks.
+With host combat enabled, swords and dedicated melee weapons block mining. Aim at grass or a block and tap attack to swing. Switch to an empty hand or a tool to break blocks.
+
+Hold **right mouse** to guard against a melee attack from the front. Try a sword, greatsword, axe, two-handed spear, longsword, tachi or uchigatana. Blocking repeatedly costs more stamina. Guard is available immediately for testing. Shields use the normal Bedrock controls. Remapped use controls, gamepad guard, Parrying and Impact Guard are pending.
 
 Armor affects recovery. The [weapon reference](docs/weapons-reference.md) lists attack speeds, armor weights and differences from Java.
 

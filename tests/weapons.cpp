@@ -1,4 +1,5 @@
 #include "locomotion.hpp"
+#include "guard.hpp"
 #include "first_person.hpp"
 #include "weapons.hpp"
 #include "weapon_preview.hpp"
@@ -6,6 +7,24 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ {
+  using epic::guard::pose;
+  epic::guard::State state;
+  auto swordGuard=pose(Family::SWORD,Family::FIST);
+  assert(pose(Family::SWORD,Family::SHIELD).empty()&&pose(Family::DAGGER,Family::FIST).empty());
+  assert(pose(Family::TACHI,Family::FIST)=="biped/skill/guard_longsword");
+  assert(pose(Family::SPEAR,Family::FIST)=="biped/skill/guard_spear");
+  assert(!state.intercept(1.));
+  state.tick(swordGuard);
+  assert(!state.intercept(-1.)&&!state.intercept(0.));
+  assert(state.intercept(1.)&&state.clip()=="biped/skill/guard_sword_hit");
+  for(int t=0;t<10;++t)state.tick(swordGuard);
+  assert(state.clip()==swordGuard);
+  for(int t=0;t<15&&state.blocking();++t)assert(state.intercept(1.));
+  assert(!state.intercept(1.)&&state.clip()=="biped/skill/guard_break1");
+  for(int t=0;t<160;++t)state.tick({});
+  assert(state.stamina==15.&&!state.hits&&!state.blocking());
+ }
  using epic::movement::transitionSeconds;
  static_assert(transitionSeconds(0,false)==0.f&&transitionSeconds(-1,true)==0.f);
  static_assert(transitionSeconds(160,false)==.16f&&transitionSeconds(400,false)==.30f);

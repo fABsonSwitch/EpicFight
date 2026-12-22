@@ -67,3 +67,7 @@ In beta 15 the largest difference between paired end-of-strike readings was 0.61
 ## Movement checks
 
 Beta 17 packages 47 stance combinations and two digging poses. The tachi walk and sprint loops last 0.7833 and 0.5333 seconds. Their left leg pitch spans 54.8° and 93.6° respectively in the resource file. To check playback, walk and sprint on flat ground, jump, land and continue forward without releasing the movement key. Compare the same sequence with Transition time set to 0 and 160 ms. The log records the requested blend duration. Visible motion still needs an in-game check.
+
+## Beta 18 test profiles
+
+The [articulated profile](player-motion.md) uses a local player definition and a slim or classic mesh. It can conflict with packs that replace the player. The stock profile omits that definition and the extra mesh. Both still use the first-person render controller. Neither profile ships a mob controller or mob geometry. Mob packs, armor, custom skins and both pack orders require separate visual checks. The installed test profile is slim.
