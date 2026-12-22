@@ -9,14 +9,14 @@ class Locomotion {
  unsigned remaining{},still{};
  Clip current{};
 public:
- Clip tick(preview::Identity id,double x,double z,bool eligible,bool sprint,bool attack){
+ Clip tick(preview::Identity id,double x,double z,bool eligible,bool sprint,bool attack,bool locked=false){
   if(owner!=id){*this={};owner=id;lastX=x;lastZ=z;}
   auto dx=x-lastX,dz=z-lastZ;
   lastX=x;lastZ=z;
   if(attack){remaining=12;current=Clip::idle;return Clip::idle;}
   if(remaining)--remaining;
   auto distance=dx*dx+dz*dz;
-  if(!eligible||remaining||!std::isfinite(distance)||distance>4)still=3;
+  if(!eligible||locked||remaining||!std::isfinite(distance)||distance>4)still=3;
   else if(distance>.0004)still=0;
   else if(still<3)++still;
   auto next=still>=3?Clip::idle:(sprint?Clip::run:Clip::walk);

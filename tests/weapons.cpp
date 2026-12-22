@@ -73,6 +73,7 @@ int main(){
  assert(move(.7,true)==Move::run);
  assert(move(1,true,true)==Move::idle);
  for(int i=1;i<12;++i)assert(move(1+i*.1,true)==Move::idle);
+ assert(locomotion.tick(id,2.15,0,true,true,false,true)==Move::idle);
  assert(move(2.2,true)==Move::run);
  assert(move(2.2,true)==Move::idle);assert(move(2.2,true)==Move::idle);
  assert(move(2.2,true)==Move::release);

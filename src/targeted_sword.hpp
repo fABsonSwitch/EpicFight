@@ -63,6 +63,12 @@ public:
   auto target=reserved_->target;reserved_.reset();
   return begin({actor,target,std::string(weapon),now,target==0,sprint});
  }
+ std::uint64_t target()const{return tracking_?req_.target:0;}
+ bool startsSwingSound()const{
+  if(!tracking_||!pending_)return false;
+  auto delay=reference::swordActions[clip_].preDelay;
+  return age_==static_cast<unsigned>(std::lround(delay*20.));
+ }
  bool pending()const{return pending_;}
  void clear(){invalidate();req_={};next_=clip_=age_=0;tracking_=pending_=false;}
  bool begin(Request req){
@@ -119,6 +125,17 @@ inline bool overlaps(sweep::Samples const& boxes,collision::Box target){
 }
 inline bool touches(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,collision::Box target,rig::Sample& scratch,sweep::Samples& boxes){
  return sample(c,r,clip,tool,scratch,boxes)&&overlaps(boxes,target);
+}
+// TRACE_TARGET_DISTANCE for a level, one-handed dash. Reduce travel
+// according to the initial aim and combined widths, never extend reach.
+inline double dashScale(worldsword::ActorPose actor,collision::Box target,double actorWidth,double travel){
+ auto delta=target.center-actor.feet;
+ auto range=std::hypot(delta.x,delta.z);
+ if(!std::isfinite(range)||range<1e-6||travel<=0)return 0.;
+ auto yaw=actor.yawDegrees*std::numbers::pi/180.;
+ auto facing=std::clamp((delta.z*std::cos(yaw)-delta.x*std::sin(yaw))/range,0.,1.);
+ auto clearance=std::max(0.,range-.7*(actorWidth+2*target.half.x));
+ return std::min(1.,std::lerp(1.,clearance/travel,facing));
 }
 struct Nearest {
  std::uint64_t id{};

@@ -23,3 +23,7 @@ Beta 3 produced three distinct visible swings and a normal return to idle. Again
 ## Sword movement test
 
 Beta 5 blocked the extra native swings during rapid clicks. Its missed-swing filter also silenced normal air attacks. Beta 6 requests a single sound from the host for each accepted action. The stock test log records all four sword clips, transitions between walking, sprinting and idle, and three reserved sprint inputs released after recovery. Packet dispatch does not establish visual alignment or sound quality. The first-person arm renderer is experimental.
+
+In a later beta 6 session with additional client mods, a sprint attack reduced a target from 10 to 3 HP on tick 4. The player reported missing hands and silent swings even though both wrist samples were logged. Neither symptom establishes a conflict with another pack.
+
+Beta 7 checks dash contacts using the original rig at four headings. The simulated standing target measures 0.6 × 1.8 × 0.6 blocks. It intersects the unobstructed blade sweep at half-block intervals from 1 through 4 blocks from the start. These are simulated results. Movement against terrain, actual hit damage, audible events and hand visibility require live verification.

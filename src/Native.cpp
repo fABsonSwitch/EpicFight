@@ -58,7 +58,8 @@
 #include "mc/network/packet/AnimateEntityPacket.h"
 #include "first_person.hpp"
 #include "locomotion.hpp"
-#include "mc/deps/shared_types/legacy/LevelSoundEvent.h"
+#include "mc/network/packet/PlaySoundPacket.h"
+#include "mc/entity/components/MoveInputComponent.h"
 #include "mc/client/game/IClientInstance.h"
 #include "mc/client/renderer/game/ItemInHandRenderer.h"
 #include "mc/client/renderer/BaseActorRenderContext.h"
@@ -101,6 +102,22 @@ struct SwordPoseAssets{
 static std::mutex previewMutex;
 static epic::preview::Identity localIdentity{};
 static epic::movement::Locomotion locomotion;
+struct DashMotion{
+ epic::preview::Identity id{};
+ std::string weapon;
+ unsigned age{};
+ double yaw{};
+ double scale{1.};
+ epic::collision::Vec start{};
+};
+static DashMotion dash;
+static thread_local Mob const* dashAttacker{};
+static thread_local Actor const* dashTarget{};
+LL_TYPE_INSTANCE_HOOK(DashDamage,ll::memory::HookPriority::Normal,Mob,&Mob::calculateAttackDamage,float,
+ ::Actor const& target,::CalculateAttackDamageSettings const& settings){
+ auto amount=origin(target,settings);
+ return this==dashAttacker && &target==dashTarget&&amount>0.f?amount*1.1f:amount;
+}
 static std::shared_ptr<SwordPoseAssets const> swordPoses;
 static std::atomic<std::shared_ptr<SwordPoseAssets const>> renderAssets;
 static epic::weaponpreview::Clock previewClock;
@@ -207,7 +224,7 @@ static void changeSetting(void* option,int value){
  std::lock_guard lock(previewMutex);
  if(option)static_cast<std::atomic<bool>*>(option)->store(value!=0);
  else {battle=true;poses=true;gait=true;arms=true;}
- generation.fetch_add(1);hostSlots={};previewClock.clear();renderMailbox.clear();
+ generation.fetch_add(1);hostSlots={};dash={};locomotion={};previewClock.clear();renderMailbox.clear();
 }
 static void saveSettings(void*){
  try{
@@ -245,10 +262,39 @@ static bool versionOK(){
  if(!VerQueryValueW(data.data(),L"\\",reinterpret_cast<void**>(&f),&size)||!f||size<sizeof(*f)||f->dwSignature!=0xfeef04bd)return false;
  return HIWORD(f->dwFileVersionMS)==1&&LOWORD(f->dwFileVersionMS)==26&&HIWORD(f->dwFileVersionLS)==60&&LOWORD(f->dwFileVersionLS)==5;
 }
+// Only the integrated host can grant a dash. Feed horizontal displacement to
+// normal movement so the engine retains vertical motion and block collisions.
+static bool localSword(Player& p);
+static std::optional<::Vec3> dashStep(LocalPlayer& player){
+ if(!enabled||!hostSwordEnabled||!battle||!player.hasRuntimeID())return {};
+ std::lock_guard lock(previewMutex);
+ if(!dash.id.actor)return {};
+ epic::preview::Identity id{static_cast<std::uint64_t>(player.getRuntimeID().rawID),static_cast<int>(player.getDimensionId())};
+ if(id!=dash.id||!swordPoses||!localSword(player)||player.isFlying()||
+    player.getCarriedItem().getTypeName()!=dash.weapon||dash.age>=13){dash={};return {};}
+ auto const& clip=swordPoses->catalog.entries()[epic::reference::dash].pose;
+ auto at=[&](unsigned tick){return epic::rig::dashDistance(swordPoses->rig,clip,std::min(tick,12u)/20.f);};
+ auto from=at(dash.age),to=at(dash.age+1);
+ if(!from||!to){dash={};return {};}
+ if(dash.age<2)dash.yaw=player.getRotation().y;
+ auto theta=dash.yaw*std::numbers::pi/180.;
+ auto step=(*to-*from)*dash.scale;
+ ++dash.age;
+ return ::Vec3(float(-std::sin(theta)*step),0.f,float(std::cos(theta)*step));
+}
 LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$normalTick,void){
- origin();
+ auto step=dashStep(*this);
+ if(step){
+  auto input=getEntityContext().tryGetComponent<::MoveInputComponent>();
+  ::Vec2 move{};
+  if(input){move=*input->mMove;*input->mMove=::Vec2{0.f,0.f};}
+  auto& v=*mBuiltInComponents->mStateVectorComponent->mPosDelta;
+  v.x=step->x;v.z=step->z;
+  origin();
+  if(auto current=getEntityContext().tryGetComponent<::MoveInputComponent>();input&&current&&
+     current->mMove->x==0.f&&current->mMove->y==0.f)*current->mMove=move;
+ }else origin();
  if(!enabled.load())return;
- // Read-only diagnostic: no camera, input, animations, damage or movement mutation.
  struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};};
  static thread_local Observation previous;
  try{
@@ -348,40 +394,6 @@ LL_TYPE_INSTANCE_HOOK(FirstPass,ll::memory::HookPriority::Normal,ItemInHandRende
  ::BaseActorRenderContext& context,::Matrix const& projection,::ItemContextFlags flags){
  struct Depth{Depth(){++firstDepth;}~Depth(){--firstDepth;}} guard;
  origin(context,projection,flags);
- if(!enabled||!poses||!arms||firstDepth!=1)return;
- auto* player=context.mClientInstance.getLocalPlayer();
- if(!player||!player->hasRuntimeID()||player->isInvisible()||player->isSpectator()||
-    !epic::preview::sword(player->getCarriedItem().getTypeName())||!player->getOffhandSlot().isNull())return;
- epic::preview::Identity id{static_cast<std::uint64_t>(player->getRuntimeID().rawID),static_cast<int>(player->getDimensionId())};
- auto now=std::chrono::steady_clock::now();
- static thread_local epic::render::Frame f;
- if(!renderMailbox.read(id,generation.load(),now,f)||f.clip.clip>=4)return;
- auto data=renderAssets.load(std::memory_order_acquire);
- auto t=epic::render::renderTime(f,now);
- if(!data||!t||!data->rigidArms||f.clip.clip>=data->catalog.entries().size())return;
- auto const& motion=data->catalog.entries()[f.clip.clip];
- auto weight=static_cast<float>(epic::render::blendWeight(*t,motion.duration));
- if(weight<.01f)return;
- static thread_local epic::rig::Sample body;
- if(!epic::rig::evaluate(data->rig,motion.pose,*t,body))return;
- auto& stack=*context.mScreenContext.camera.worldMatrixStack;
- if(stack.stack->empty())return;
- auto const& rig=*data->rigidArms;
- for(unsigned side=0;side<2;++side){
-  auto shoulder=epic::pose::transformPoint(body.model[rig.arm[side]],{});
-  auto wrist=epic::pose::transformPoint(body.model[rig.tool[side]],rig.distalLocal[side]);
-  auto direction=wrist-shoulder;
-  if(!epic::collision::finite(wrist)||!epic::collision::finite(direction))continue;
-  auto scope=stack.push(false);
-  auto& matrix=stack.getTop();
-  auto sign=side==0?1.f:-1.f;
-  matrix.translate(.46f*float(wrist.x-.4*sign),.44f*float(wrist.y-1.2)-.7f*(1-weight),.24f*float(wrist.z+.6));
-  matrix.rotate(-65.f*float(direction.x),0,0,1);
-  matrix.rotate(58.f*float(direction.y),1,0,0);
-  _renderMiniMapHand(context,*player,side==1);
- }
- static std::atomic<bool> seen{};
- if(!seen.exchange(true))logger().info("EPIC_ARMS sampled both wrists");
 }
 LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderItem,void,
  ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,bool json,::ItemContextFlags flags,bool asIs,bool mainHand){
@@ -403,6 +415,33 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
  auto const& arc=*offset;
  auto& stack=*context.mScreenContext.camera.worldMatrixStack;
  if(stack.stack->empty())return draw();
+ // Submit both skinned hands while the first-person item projection and
+ // depth state are still active. Do not inherit the weapon's equip matrix.
+ auto* player=context.mClientInstance.getLocalPlayer();
+ if(arms&&firstDepth==1&&player==&actor&&!player->isInvisible()&&!player->isSpectator()&&
+    player->getOffhandSlot().isNull()&&assets->rigidArms){
+  auto const& rig=*assets->rigidArms;
+  auto weight=float(epic::render::blendWeight(*t,motion.duration));
+  for(unsigned side=0;side<2&&weight>.01f;++side){
+   auto shoulder=epic::pose::transformPoint(handPose.model[rig.arm[side]],{});
+   auto wrist=epic::pose::transformPoint(handPose.model[rig.tool[side]],rig.distalLocal[side]);
+   auto direction=wrist-shoulder;
+   if(!epic::collision::finite(wrist)||!epic::collision::finite(direction))continue;
+   auto handScope=stack.pushIdentity(false);
+   auto& hand=stack.getTop();
+   auto sideSign=side==0?1.f:-1.f;
+   auto dx=side==0?arc.x:.46f*float(wrist.x+.4);
+   auto dy=side==0?arc.y:.44f*float(wrist.y-1.2);
+   auto dz=side==0?arc.z:.24f*float(wrist.z+.6);
+   hand.translate(std::clamp(dx,-.48f,.48f)-.14f*sideSign,
+                  std::clamp(dy,-.22f,.36f)+.16f-.75f*(1-weight),-.38f+std::clamp(dz,-.2f,.2f));
+   hand.rotate(-50.f*float(direction.x),0,0,1);
+   hand.rotate(35.f*float(direction.y),1,0,0);
+   _renderMiniMapHand(context,*player,side==1);
+   static std::atomic<bool> seen{};
+   if(side==1&&!seen.exchange(true))logger().info("EPIC_ARMS submitted inside first-person item pass");
+  }
+ }
  auto scope=stack.push(false);
  auto& matrix=stack.getTop();
  matrix.translate(arc.x,arc.y,arc.z);
@@ -552,6 +591,18 @@ LL_TYPE_INSTANCE_HOOK(HostSwing,ll::memory::HookPriority::Normal,ServerPlayer,&S
 // Ask Bedrock to evaluate the resource clip as a separate controller.
 // Never submit a command or replace the default animation controller.
 
+static void playSwordSound(ServerPlayer& player,char const* sound){
+ if(!resourcePlayback)return;
+ auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::PlaySound);
+ if(!packet||packet->getId()!=::MinecraftPacketIds::PlaySound)return;
+ auto& payload=static_cast<::PlaySoundPacket&>(*packet);
+ auto p=player.getPosition();
+ *payload.mName=sound;
+ *payload.mPos=::BlockPos(int(std::floor(p.x*8)),int(std::floor(p.y*8)),int(std::floor(p.z*8)));
+ payload.mVolume=1.f;payload.mPitch=1.f;payload.mLoopCount=0;payload.mBypassListenerRangeCheck=true;
+ player.sendNetworkPacket(*packet);
+ logger().info("EPIC_AUDIO {}",sound);
+}
 static void playSword(ServerPlayer& player,unsigned clip){
  if(!resourcePlayback||(!poses&&clip!=6)||clip>6)return;
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
@@ -579,6 +630,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   auto gen=generation.load();
   std::optional<epic::targetedsword::Contact> contact;
   std::optional<unsigned> starting;
+  bool whoosh=false,holdingDash=false;
   using Motion=epic::movement::Clip;
   Motion transition=Motion::idle;
   auto p=battle&&hostEligible(*this)?worldPose(*this):std::nullopt;
@@ -586,11 +638,33 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    std::lock_guard lock(previewMutex);
    auto* slot=hostSlot(id,false);
    if(slot&&(!p||!swordPoses))slot->state.clear();
+   if(id==localIdentity&&(!p||!slot||!swordPoses))dash={};
    if(slot&&p&&swordPoses){
     auto const& weapon=getCarriedItem().getTypeName();
     bool buffered=slot->state.resume(id,weapon,*p,isSprinting());
     starting=slot->state.startingClip();
+    whoosh=slot->state.startsSwingSound();
+    if(id==localIdentity&&starting){
+     dash={};
+     if(*starting==epic::reference::dash){
+      dash={id,weapon,0,p->yawDegrees,1.,p->feet};
+      if(auto aimed=slot->state.target()){
+       auto* target=getLevel().getRuntimeEntity(::ActorRuntimeID{aimed},false);
+       auto actor=actorBounds(*this);
+       auto travel=epic::rig::dashDistance(swordPoses->rig,swordPoses->catalog.entries()[*starting].pose,.6f);
+       if(target&&actor&&travel)if(auto box=actorBounds(*target))
+        dash.scale=epic::targetedsword::dashScale(*p,*box,2*actor->half.x,*travel);
+      }
+      logger().info("EPIC_DASH movement scale={}",dash.scale);
+     }
+    }
+    if(id==localIdentity&&dash.id.actor&&dash.age>=2&&dash.age<13)p->yawDegrees=dash.yaw;
+    holdingDash=id==localIdentity&&dash.id.actor&&dash.age<13;
     contact=slot->state.tick(id,weapon,*p);
+    if(contact&&contact->clip==epic::reference::dash&&id==localIdentity&&dash.id.actor){
+     auto delta=p->feet-dash.start;
+     logger().info("EPIC_DASH interval={} distance={}",contact->interval,std::hypot(delta.x,delta.z));
+    }
     if(starting&&id==localIdentity){
      auto const& off=getOffhandSlot().getTypeName();
      auto const& cat=swordPoses->catalog;
@@ -603,13 +677,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      if(buffered)logger().info("EPIC_BUFFER accepted clip={}",*starting);
     }
    }
-   if(id==localIdentity)transition=locomotion.tick(id,p?p->feet.x:0,p?p->feet.z:0,p&&poses&&gait&&!isSneaking(),isSprinting(),starting.has_value());
+   if(id==localIdentity)transition=locomotion.tick(id,p?p->feet.x:0,p?p->feet.z:0,p&&poses&&gait&&!isSneaking(),isSprinting(),starting.has_value(),holdingDash);
   }
   if(enabled&&gen==generation.load()){
-   if(starting&&battle){
-    // One sound per accepted action, including buffered attacks.
-    try{playSound(getDimension().getBlockSourceFromMainChunkSource(),::SharedTypes::Legacy::LevelSoundEvent::AttackNoDamage,getPosition(),-1);}
+   if(whoosh&&battle)try{playSwordSound(*this,"epicfight.sword.swing");}
     catch(...){logger().warn("Swing sound unavailable");}
+   if(starting&&battle){
     try{playSword(*this,*starting);}catch(...){logger().warn("Sword animation dispatch failed");}
    }else if(transition!=Motion::idle)playSword(*this,3+static_cast<unsigned>(transition));
   }
@@ -628,6 +701,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    return box&&epic::targetedsword::overlaps(samples,*box)&&canAttack(*a)&&canSee(a->getHeadPos(),::ShapeType::Collision);
   };
   auto targetId=contact->target;
+  // The aimed mob can leave the arc during wind-up. Keep Java's blade test
+  // and allow another eligible monster in the sweep to take that contact.
+  if(contact->clip==epic::reference::dash&&targetId&&!eligible(getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false)))targetId=0;
   if(!targetId){
    auto area=epic::host::SwordCombat::bounds(samples.view());if(!area)return;
    auto vec=[](epic::collision::Vec v){return ::Vec3(float(v.x),float(v.y),float(v.z));};
@@ -659,8 +735,18 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    Replay(Player* attacker,::Actor* target):gate(attacker,target),previous(hostReplay){hostReplay=&gate;}
    ~Replay(){hostReplay=previous;}
   } replay(static_cast<Player*>(this),target);
+  struct Bonus{
+   Mob const* previousAttacker=dashAttacker;
+   Actor const* previousTarget=dashTarget;
+   Bonus(Mob* actor,Actor* victim,bool active){
+    dashAttacker=active?actor:nullptr;dashTarget=active?victim:nullptr;
+   }
+   ~Bonus(){dashAttacker=previousAttacker;dashTarget=previousTarget;}
+  } bonus(this,target,contact->clip==epic::reference::dash);
+  bool wooden=getCarriedItem().getTypeName()=="minecraft:wooden_sword";
   auto hp=target->getHealth();
   auto result=static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
+  if(static_cast<bool>(result))try{playSwordSound(*this,wooden?"epicfight.sword.blunt":"epicfight.sword.blade");}catch(...){}
   auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false);
   logger().info("EPIC_HOST_SWORD_CONTACT clip={} tick={} nativeAttackAccepted={} hpBefore={} hpAfter={}",
     contact->clip,contact->interval,static_cast<bool>(result),hp,after?after->getHealth():-1);
@@ -1002,7 +1088,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  return bones;
 }
 class Mod{
- bool tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
+ bool damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false;
  bool hostSwingInstalled=false;
  bool legacyController=false;
@@ -1093,7 +1179,7 @@ class Mod{
      logger().info("Epic Fight: original biped clips bound; experimental automatic stock-rig basic attack rendering available unless disabled");
    }catch(std::exception const& e){logger().warn("Epic Fight: local armature cache rejected: {}",e.what());}
  }
- void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;hostSwordEnabled=false;requestHostSword=false;hostSlots={};worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
+ void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};locomotion={};worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
  static inline int moduleAnchor=0;
  void loadAssets(){
    // Resolve alongside this DLL, never from the process working directory.
@@ -1120,10 +1206,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.6 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.7 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -1149,7 +1235,7 @@ public:
       if(requestHostSword&&swordPoses){
        if(HostPlayerTick::hook(true)==0){
         hostTickInstalled=true;
-        if(HostTargetAttack::hook(true)==0){hostAttackInstalled=true;hostSwingInstalled=HostSwing::hook(true)==0;hostSwordEnabled=true;logger().info("EPIC_SWEEP hostSwing={}",hostSwingInstalled);logger().warn("Epic Fight: experimental host targeted sword enabled; disposable test worlds only");}
+        if(HostTargetAttack::hook(true)==0){hostAttackInstalled=true;damageInstalled=DashDamage::hook(true)==0;logger().info("EPIC_DASH damageHook={}",damageInstalled);hostSwingInstalled=HostSwing::hook(true)==0;hostSwordEnabled=true;logger().info("EPIC_SWEEP hostSwing={}",hostSwingInstalled);logger().warn("Epic Fight: experimental host targeted sword enabled; disposable test worlds only");}
         else logger().warn("Epic Fight: host attack hook unavailable; vanilla damage retained");
        }else logger().warn("Epic Fight: host tick hook unavailable; vanilla damage retained");
       }
@@ -1172,6 +1258,7 @@ public:
    if(handInstalled){if(FirstSword::unhook(true))handInstalled=false;else ok=false;}
    if(passInstalled){if(FirstPass::unhook(true))passInstalled=false;else ok=false;}
    if(hostSwingInstalled){if(HostSwing::unhook(true))hostSwingInstalled=false;else ok=false;}
+   if(damageInstalled){if(DashDamage::unhook(true))damageInstalled=false;else ok=false;}
    if(hostAttackInstalled){if(HostTargetAttack::unhook(true))hostAttackInstalled=false;else ok=false;}
    if(hostTickInstalled){if(HostPlayerTick::unhook(true))hostTickInstalled=false;else ok=false;}
    if(skeletalInstalled){if(SkeletalPose::unhook(true))skeletalInstalled=false;else ok=false;}

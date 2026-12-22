@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0-beta.7 · Dash and sword audio
+
+- Use the sword dash root track for movement. Remove the same horizontal offset from blade collision and first-person poses.
+- Reduce the lunge for nearby targets. Hold movement during the 13-tick recovery and apply the dash damage modifier to the native attack calculation.
+- Play the original sword whoosh at the attack window. Use separate blade and wooden impact sounds on accepted hits.
+- Draw the hands inside the held-item pass. Hand placement remains experimental.
+
 ## 0.1.0-beta.6 · Sword movement test
 
 - Add the sprint strike, walking and running clips from Forge 20.15.2.

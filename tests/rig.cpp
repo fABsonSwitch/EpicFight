@@ -1,4 +1,5 @@
 #include "first_person.hpp"
+#include "targeted_sword.hpp"
 #include "rig.hpp"
 #include <cassert>
 #include <iostream>
@@ -14,6 +15,37 @@ int main(int argc,char** argv){
   for(auto const& phase:std::array<std::string_view,4>{"biped/combat/sword_auto1","biped/combat/sword_auto2","biped/combat/sword_auto3","biped/combat/sword_dash"}){
    auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==phase;});assert(c!=lib.clips.end());auto bound=rig::bind(*b,*c);assert(bound);
    rig::Sample sample;for(unsigned frame=0;frame<=12;++frame)assert(rig::evaluate(*b,*bound,frame/20.f,sample));
+   if(bound->dashRoot){
+    double last=0;
+    for(int i=0;i<=12;++i){
+     auto d=rig::dashDistance(*b,*bound,i/20.f);assert(d&&*d>=last-.00001);
+     assert(rig::evaluate(*b,*bound,i/20.f,sample));
+     assert(near(sample.model[0].m[11],b->joints[0].bind.m[11]));
+     last=*d;
+    }
+    std::cout<<"Dash distance "<<last<<" blocks\n";
+    assert(last>1.47&&last<1.49);
+    for(int angle:{0,90,180,-90}){
+     auto rad=angle*std::numbers::pi/180.;
+     collision::Vec forward{-std::sin(rad),0,std::cos(rad)};
+     auto actor=[&](float t){return worldsword::ActorPose{forward*rig::dashDistance(*b,*bound,t).value(),double(angle)};};
+     std::array<bool,12> hits{};
+     for(unsigned tick:{4u,5u}){
+      auto a=(tick-1)/20.f,z=tick/20.f;
+      targetedsword::Contact contact{0,reference::dash,a,z,actor(a),actor(z)};
+      sweep::Samples sweep;
+      assert(targetedsword::sample(contact,*b,*bound,tool-b->joints.begin(),sample,sweep));
+      for(int i=0;i<12;i++){
+       auto center=forward*(i*.5)+collision::Vec{0,.9,0};
+       hits[i]=hits[i]||targetedsword::overlaps(sweep,{center,{.3,.9,.3}});
+      }
+     }
+     std::cout<<"Dash hit grid at "<<angle<<" degrees: ";
+     for(bool x:hits)std::cout<<x;
+     std::cout<<"\n";
+     for(int i=0;i<12;++i)assert(hits[i]==(i>=2&&i<=8));
+    }
+   }
    for(unsigned tick=0;tick<=144;++tick){
     auto t=tick/240.f;assert(rig::evaluate(*b,*bound,t,sample));
     auto view=firstperson::project(sample.model[tool-b->joints.begin()],t,.6);

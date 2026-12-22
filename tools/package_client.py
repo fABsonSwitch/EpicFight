@@ -48,10 +48,34 @@ def animation_assets(folder):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 6], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 6],
+                "uuid": UUID, "version": [0, 1, 7], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 7],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
+
+
+def sword_audio(jar, archive):
+    events = {"swing": "entity.weapon.whoosh", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt"}
+    definitions = {}
+    with zipfile.ZipFile(jar) as source:
+        sounds = json.loads(source.read("assets/epicfight/sounds.json"))
+        for name, event in events.items():
+            files = []
+            for entry in sounds[event]["sounds"]:
+                path = entry["name"].removeprefix("epicfight:")
+                if not path.startswith("entity/") or ".." in path:
+                    raise ValueError(path)
+                data = source.read("assets/epicfight/sounds/" + path + ".ogg")
+                if not data.startswith(b"OggS"):
+                    raise ValueError(path)
+                asset = "sounds/epicfight/" + path
+                archive.writestr(PACK + asset + ".ogg", data)
+                files.append(asset)
+            if len(files) != (1 if name == "swing" else 3):
+                raise ValueError("Unexpected audio variants for " + name)
+            definitions["epicfight.sword." + name] = {"category": "player", "sounds": files}
+    archive.writestr(PACK + "sounds/sound_definitions.json", json.dumps({
+        "format_version": "1.14.0", "sound_definitions": definitions}))
 
 
 def package(jar):
@@ -73,6 +97,7 @@ def package(jar):
             z.write(ROOT / "Install.ps1", "Install.ps1")
             for name in files:
                 z.write(stage / name, prefix + name)
+            sword_audio(jar, z)
             manifest_json, clips = animation_assets(stage / "resources")
             z.writestr(PACK + "manifest.json", manifest_json)
             z.writestr(PACK + "pack_icon.png", icon)
@@ -81,7 +106,7 @@ def package(jar):
             z.writestr(prefix + "icon.png", icon)
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
-            if z.testzip() or len(z.namelist()) != 13 or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
+            if z.testzip() or len(z.namelist()) != 21 or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n")

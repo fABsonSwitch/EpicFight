@@ -45,7 +45,7 @@ $stamp=Get-Date -Format yyyyMMddHHmmssfff
 $backup="$state/$stamp"
 New-Item -ItemType Directory -Path $backup|Out-Null
 Copy-Item -LiteralPath $list -Destination $backup
-$entries+=@{pack_id=$id;version=@(0,1,6)}
+$entries+=@{pack_id=$id;version=@(0,1,7)}
 [IO.File]::WriteAllText("$backup/installed.json",(ConvertTo-Json -InputObject $entries -Depth 8))
 try{
  Copy-Item -LiteralPath $source -Destination $mod -Recurse

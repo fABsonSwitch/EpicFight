@@ -4,7 +4,7 @@
 
 Time your sword strikes as a three-hit chain. The Windows client samples the original Epic Fight animations and checks where the blade travels during each swing.
 
-**Combat test · 0.1.0-beta.6**
+**Combat test · 0.1.0-beta.7**
 
 Use a disposable world. Three distinct grounded swings and a return to idle were observed with a stock player. Skills, progression and multiplayer playback are unfinished.
 
@@ -33,7 +33,7 @@ You can also [build the test ZIP locally](docs/sword-combat-quickstart.md) with 
 
 ## Play
 
-Equip a vanilla sword, keep your offhand empty and stand on solid ground. Use your normal attack control. Space the first three swings roughly half a second apart. Wait a second to restart the chain. Sprint and attack on level ground for the dash strike. Early clicks can reserve one follow-up for up to eight ticks. A direct attack checks the selected target. A swing through empty space can catch one monster in the blade path.
+Equip a vanilla sword, keep your offhand empty and stand on solid ground. Use your normal attack control. Space the first three swings roughly half a second apart. Wait a second to restart the chain. Sprint and attack on level ground for the dash strike. The dash uses a short lunge, then holds movement through recovery. A nearby target shortens the lunge. Early clicks can reserve one follow-up for up to eight ticks. A direct attack checks the selected target. A swing through empty space can catch one monster in the blade path.
 
 Open **F8 → EpicFight** to change the following settings. Reset enables all four.
 
@@ -52,4 +52,4 @@ Open **F8 → EpicFight** to change the following settings. Reset enables all fo
 
 ## Credits and permissions
 
-[Java Epic Fight](https://github.com/Antikythera-Studios/epicfight/tree/5c7f6e796a9ee239ffc59b812e15368a1038c34c) by Antikythera Studios and contributors. Bedrock port by fABsonSwitch. The converted animations and armatures in authorized builds retain the upstream notices in `resources/upstream-notices.json`. Permission for this distribution does not grant general reuse rights. [ModMenuBE API license](ModMenuBE-MIT.txt).
+[Java Epic Fight](https://github.com/Antikythera-Studios/epicfight/tree/5c7f6e796a9ee239ffc59b812e15368a1038c34c) by Antikythera Studios and contributors. Bedrock port by fABsonSwitch. The converted animations, sounds and armatures in authorized builds retain the upstream notices in `resources/upstream-notices.json`. Permission for this distribution does not grant general reuse rights. [ModMenuBE API license](ModMenuBE-MIT.txt).

@@ -4,6 +4,11 @@
 #include <cassert>
 using namespace epic;
 int main(){
+ collision::Box close{{0,.9,1.5},{.3,.9,.3}};
+ auto scale=targetedsword::dashScale({},close,.6,1.47772);
+ assert(std::abs(scale*1.47772-.66)<.0001);
+ close.center.z=4;assert(targetedsword::dashScale({},close,.6,1.47772)==1);
+ close.center.z=.6;assert(targetedsword::dashScale({},close,.6,1.47772)==0);
  // Native replay bypass must be one-shot and scoped to the exact pair.
  int attackerToken{},targetToken{},otherAttacker{},otherTarget{};
  targetedsword::ReplayGate replay(&attackerToken,&targetToken);
@@ -135,12 +140,27 @@ int main(){
  assert(!state.resume(attacker,air.weapon,at));
  state.clear();auto dash=air;dash.sprint=true;assert(state.begin(dash));
  for(unsigned tick=1;tick<=13;++tick){
+  assert(state.startsSwingSound()==(tick==4));
   auto hit=state.tick(attacker,dash.weapon,at);
   assert(bool(hit)==(tick==4||tick==5));
   if(hit)assert(hit->clip==reference::dash);
   assert(state.recovering(attacker,dash.weapon)==(tick<13));
  }
  assert(state.begin(air));assert(state.startingClip()==0);
+ // Each accepted strike sounds once at its own attack window.
+ for(unsigned clip=0;clip<3;++clip){
+  if(clip)assert(state.begin(air));
+  assert(state.startingClip()==clip);
+  unsigned sounds=0;
+  for(unsigned tick=0;tick<12;++tick){
+   if(state.startsSwingSound()){
+    ++sounds;
+    assert(tick==(clip==0?0:1));
+   }
+   state.tick(attacker,air.weapon,at);
+  }
+  assert(sounds==1);
+ }
  targetedsword::Nearest selected;
  selected.consider(5,{2,0,0});selected.consider(3,{1,0,0});selected.consider(2,{1,0,0});
  selected.consider(1,{NAN,0,0});selected.consider(0,{0,0,0});

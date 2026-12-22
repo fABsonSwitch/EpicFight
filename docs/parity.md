@@ -5,7 +5,7 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 | Feature | Java reference and default | Bedrock path | Evidence | Status |
 |---|---|---|---|---|
 | Three sword attacks | [Source phases](sword-reference.md), basis 1.6 | Host sword combat, targeted_sword.hpp | host_sword and rigTests | Partial |
-| Sprint strike | [Java registry](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java#L897), 0.15–0.25 seconds, recovery 0.65 | Host sword combat | host_sword tested ticks 4–5 and 13 | Partial, no forced displacement |
+| Sprint strike | [Java registry](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java#L897), 0.15–0.25 seconds, recovery 0.65 | Host sword combat | host_sword tested ticks 4–5 and 13 | Partial, local root motion and 1.1× damage hook |
 | Early input | ControlEngine.reserveKey, 8 ticks | One integrated host intent | host_sword tests coalescing, expiry and equipment change | Partial |
 | Walk and run | biped/living/walk and run, 0.7833 and 0.5333 seconds | Sword walk and run | weapons tests motion transitions and attack priority | Partial, fixed playback speed |
 | Blade collision | ColliderPreset.SWORD, three oriented boxes, one strike for each of six vanilla swords | Native host, sword_sweep.hpp | SAT and world tests, one observed health drop in beta 1 | Partial |
@@ -16,10 +16,16 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 | Skill effects and progression | 42 skill parameter records | No live skill book, loadout or unlock handling | See CSV | Missing |
 | Death, stamina, dodge, guard, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
 | Mob AI and boss attacks | Entity classes and animation paths | Diagnostic capture only | No behavioral tests | Missing |
-| Lock-on, camera, HUD, tutorials, commands and localization | Translation keys and client classes | F8 settings only | Two local controls | Missing |
+| Lock-on, camera, HUD, tutorials, commands and localization | Translation keys and client classes | F8 settings only | Four local controls | Missing |
 | Observer playback and dedicated server | Network classes | Integrated host only | No second client | Missing |
 
 At fixed 20 Hz, attack one can contact on ticks 1–2, attacks two and three on ticks 2–3. Recovery gates are 8, 8 and 12 ticks. The current timeout is 16 ticks. Source speed scaling, animation transitions and the exact selection policy remain open. Copper swords are a Bedrock extension. Untargeted acquisition is limited to monsters. Targeted swings keep the selected target.
+
+## Dash and sword audio
+
+[DashAttackAnimation](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/api/animation/types/DashAttackAnimation.java) locks movement and gives dash strikes a 1.1× damage modifier and 1.4× impact modifier. Beta 7 applies horizontal root motion on the integrated client. The actor supplies world travel to the contact sweep. The original collider dimensions are unchanged. Close targets shorten the lunge using their width and the initial aim. Java's continuous target tracking, impact and stun system, attack speed scaling and camera turning lock remain open. The native damage hook depends on Bedrock calling the damage calculator during the replay.
+
+The resource pack includes the original whoosh and three variants each of blade and blunt impacts. The integrated host sends a sound event for the start of the attack window and another after native hit acceptance. Remote listeners are untested.
 
 ## First-person rendering
 
