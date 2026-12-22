@@ -79,3 +79,7 @@ Beta 19 packages both the default Forge art and a separately selectable NeoForge
 ## Targeting and controls
 
 In beta 20, the local client opened both new settings tabs. Assigning Left to Lock-on moved Mouse 3 to Switch left, and the settings file retained both changes. Short taps during play did not produce a lock event with animals in view. The slim profile also showed a greatsword angled down across the back at rest. Both issues need client retests.
+
+In beta 21, a short key press reached the search, acquired a mob and drew both markers. Reset bindings restored the middle mouse button and arrow keys while preserving the 300 ms transition. Middle mouse toggled lock, and pausing disabled input. The camera stayed off center and switched between two targets without mouse movement.
+
+In beta 22, yaw settled on the target but pitch moved away from it. In beta 23, with an iron sword in Creative and three stationary mobs, middle mouse selected the cow ten blocks ahead over a closer pig to the left. Left, Right, Right selected the pig, cow and sheep in sequence. Another Right kept the sheep selected. On these changes, yaw and pitch errors fell below 0.2° by tick 10 and rounded to 0.00° by tick 30. The rear camera left the mob behind the player's head. The renderer accepted the highlight request, but the outline was obscured. Over a stone wall, middle mouse also triggered Pick Block.

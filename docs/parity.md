@@ -1,6 +1,6 @@
 # Java parity
 
-The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](reference.csv) covers 2,406 paths and translation keys across both releases. Entries include class names and data records, so their count cannot measure gameplay completion. Registry construction, config defaults and code-only mechanics still require individual review.
+Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon visuals and demonstrated skills use 21.17.3.1 for NeoForge 1.21.1 as the visual reference. [Reference inventory](reference.csv) covers 2,406 paths and translation keys across both releases. Entries include class names and data records, so their count cannot measure gameplay completion. Registry construction, config defaults and code-only mechanics still require individual review.
 
 | Feature | Java reference and default | Bedrock path | Evidence | Status |
 |---|---|---|---|---|
@@ -21,9 +21,9 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 | Skill effects and progression | 42 skill parameter records | No live skill book, loadout or unlock handling | See CSV | Missing |
 | Death, shared stamina, dodge, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
 | Mob AI and boss attacks | Entity classes and animation paths | Diagnostic capture only | No behavioral tests | Missing |
-| Focus and lock-on | NeoForge EpicFightCameraAPI, TargetIndicator | F8 → Targeting, local mobs only | Direction, projection bounds, snapping and wrapped turn tests | Partial, camera tracking and marker placement need comparison |
+| Focus and lock-on | NeoForge EpicFightCameraAPI, TargetIndicator | F8 → Targeting, local mobs only | Direction, projection bounds, snapping and wrapped turn tests. [Beta 23 three-mob test](compatibility.md#targeting-and-controls) | Partial, camera tracking and marker placement need comparison |
 | Input bindings | EpicFightKeyMappings | F8 → Controls | Six keyboard or mouse choices, duplicate swap and reset | Partial, vanilla attack remains active. No gamepad or touch bindings |
-| Outline, health bars, tutorials, commands and localization | Java client classes | Second lock marker only | No silhouette renderer | Missing |
+| Outline, health bars, tutorials, commands and localization | Java client classes | Native highlight request, fallback lock marker | No verified silhouette | Missing |
 | Observer playback and dedicated server | Network classes | Integrated host only | No second client | Missing |
 
 At fixed 20 Hz, attack one can contact on ticks 1–2, attacks two and three on ticks 2–3. Recovery gates are 8, 8 and 12 ticks. The combo expires after 16 ticks in which another basic attack is available. Holding a direction can move the player between attacks. The default Java rule stiffComboAttacks locks walking from the start of a basic strike to its recovery point. The animation can still move the player forward. Bedrock applies that travel on the integrated host and local player. Exact travel, transitions and target selection still need comparison in game. Copper swords are a Bedrock extension. Untargeted acquisition is limited to monsters. An aimed swing first checks the selected target and can acquire a monster if that check fails.

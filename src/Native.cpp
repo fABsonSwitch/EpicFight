@@ -1,9 +1,13 @@
 #include "ll/api/Versions.h"
+#include "ll/api/event/EventBus.h"
+#include "ll/api/event/input/KeyInputEvent.h"
+#include "ll/api/event/input/MouseInputEvent.h"
 #include "ll/api/mod/NativeMod.h"
 #include "ll/api/mod/RegisterHelper.h"
 #include "ll/api/memory/Hook.h"
 #include "ll/api/memory/Symbol.h"
 #include "mc/client/player/LocalPlayer.h"
+#include "mc/client/renderer/actor/v2/DataDrivenRendererV2.h"
 #include "mc/legacy/ActorRuntimeID.h"
 #include "cache.hpp"
 #include "rig.hpp"
@@ -270,14 +274,60 @@ struct Binding {
  char const* title;
  int initial;
  std::atomic<int> key;
+ aim::Button button;
  Binding(char const* id,char const* title,int initial):id(id),title(title),initial(initial),key(initial){}
- bool down() const {int k=key.load();return k&&(GetAsyncKeyState(k)&0x8000);}
+ bool down() const {return button.down();}
+ bool press(){return button.press();}
 };
 static Binding bindings[]{
  {"target_lock","Lock-on",VK_MBUTTON},{"target_left","Switch left",VK_LEFT},
  {"target_right","Switch right",VK_RIGHT},{"target_free","Free shift",VK_XBUTTON2},
  {"guard_key","Guard",VK_RBUTTON},{"attack_key","Extra attack key",0}
 };
+static ll::event::ListenerPtr keyboardListener,mouseListener;
+static std::atomic<bool> inputActive{},keyEvents{},mouseEvents{};
+static std::atomic<int> mouseTravel{};
+static void suspendInput(){
+ inputActive=false;mouseTravel=0;
+ for(auto& b:bindings)b.button.clear();
+}
+static void dispatchButton(int code,bool down){
+ if(!code||!inputActive)return;
+ for(auto& b:bindings)if(b.key==code)b.button.update(down);
+}
+static void listenInput(){
+ auto& bus=ll::event::EventBus::getInstance();
+ keyboardListener=bus.emplaceListener<ll::event::KeyInputEvent>([](ll::event::KeyInputEvent& e){
+  int k=e.keyCode();
+  if(k==VK_MENU)k=VK_LMENU;
+  if(k==VK_SHIFT)k=VK_LSHIFT;
+  if(k==VK_CONTROL)k=VK_LCONTROL;
+  if(k>VK_XBUTTON2)dispatchButton(k,e.isDown());
+ });
+ mouseListener=bus.emplaceListener<ll::event::MouseInputEvent>([](ll::event::MouseInputEvent& e){
+  if(!inputActive)return;
+  auto action=e.actionButtonId();
+  if((action==0||action==7)&&e.dx())mouseTravel.fetch_add(e.dx());
+  dispatchButton(aim::mouseKey(action),e.buttonData()!=0);
+ });
+ keyEvents=bool(keyboardListener);mouseEvents=bool(mouseListener);
+ logger().info("EPIC_INPUT keyboardEvents={} mouseEvents={}",keyEvents.load(),mouseEvents.load());
+}
+static bool removeInput(){
+ suspendInput();
+ keyEvents=false;mouseEvents=false;
+ auto& bus=ll::event::EventBus::getInstance();
+ for(auto* p:{&keyboardListener,&mouseListener})if(*p&&bus.removeListener(*p))p->reset();
+ return !keyboardListener&&!mouseListener;
+}
+static void sampleInput(){
+ inputActive=true;
+ for(auto& b:bindings){
+  int key=b.key;
+  if(key&&!(key<=VK_XBUTTON2?mouseEvents.load():keyEvents.load()))
+   b.button.update((GetAsyncKeyState(key)&0x8000)!=0);
+ }
+}
 struct KeyList {
  std::vector<int> codes;
  std::string labels;
@@ -300,7 +350,22 @@ struct KeyList {
 static KeyList const keyList;
 static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> targetRange{20};
-static std::atomic<aim::Id> selectedTarget{};
+static std::atomic<aim::Id> selectedTarget{},highlightTarget{};
+static std::atomic<bool> highlightHook{},highlightObserved{};
+LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDrivenRendererV2,&DataDrivenRendererV2::tryAddActor,bool,
+ ::Actor& actor,std::shared_ptr<::ActorRenderer> const& renderer,::ShadowContext shadow){
+ auto id=highlightTarget.load();
+ if(!id||!enabled||!inputActive||!targetGuide||!targetEnabled||!actor.hasRuntimeID()||actor.getRuntimeID().rawID!=id)
+  return origin(actor,renderer,shadow);
+ // Expose the per-frame flag only during this actor's render submission.
+ // Keep other highlight producers intact and never retain actor pointers.
+ bool& flag=actor.mHighlightedThisFrame;
+ struct Restore{bool& flag;bool old;~Restore(){flag=old;}} restore{flag,flag};
+ flag=true;
+ bool drawn=origin(actor,renderer,shadow);
+ if(drawn&&!highlightObserved.exchange(true))logger().info("EPIC_HIGHLIGHT accepted");
+ return drawn;
+}
 static std::atomic<std::int64_t> lastHostTick{};
 static void resetTargetSettings(){
  targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;
@@ -325,7 +390,7 @@ static void registerTargetSettings(ModMenuApi const* api){
  auto write=[](void* p,int value){static_cast<std::atomic<bool>*>(p)->store(value!=0);};
  api->addBool(modId,"focus","Targeting","Focus nearby mobs in local combat.",read,write,&targetEnabled);
  api->addBool(modId,"marker","Target indicator","Show the marker above your target.",read,write,&targetIndicator);
- api->addBool(modId,"guide","Target highlight","Show a second marker on a locked target.",read,write,&targetGuide);
+ api->addBool(modId,"guide","Target highlight","Highlight the focused mob. A second lock marker is the fallback.",read,write,&targetGuide);
  api->addBool(modId,"snap","Lock-on snapping","Flick sideways to switch. On death, look for another target.",read,write,&targetSnap);
  api->addInt(modId,"range","Focus range","In blocks. Weapon reach stays unchanged.",1,64,
   [](void*)->int64_t{return targetRange.load();},[](void*,int64_t v){targetRange=int(std::clamp<int64_t>(v,1,64));},nullptr);
@@ -336,11 +401,13 @@ static void registerTargetSettings(ModMenuApi const* api){
   [](void* p,int64_t v){
    if(v<0||size_t(v)>=keyList.codes.size())return;
    auto& bind=*static_cast<Binding*>(p);
+   suspendInput();
    int key=keyList.codes[size_t(v)];
    for(auto& other:bindings)if(&other!=&bind&&key&&other.key==key)other.key=bind.key.load();
    bind.key=key;
   },&b);
  api->addButton(modId,"reset_keys","Reset bindings","Restore the original combat controls.",[](void*){
+  suspendInput();
   for(auto& b:bindings)b.key=b.initial;
  },nullptr);
 }
@@ -460,12 +527,11 @@ struct TargetState {
  unsigned gen{};
  aim::Id id{};
  bool locked{};
- double yaw{};
+ unsigned trackTicks{};
  aim::Snap snap;
- aim::Edge toggle,left,right,attack;
 };
 static thread_local TargetState targetState;
-static void clearFocus(){targetState={};selectedTarget=0;}
+static void clearFocus(){suspendInput();targetState={};selectedTarget=0;highlightTarget=0;guardHeld=false;}
 
 static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,bool input){
  if(!input||!hostSwordEnabled||nowMillis()-lastHostTick.load()>350||player.isSpectator()){
@@ -473,24 +539,27 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  auto& state=targetState;
  if(state.owner!=owner||state.gen!=gen){clearFocus();state.owner=owner;state.gen=gen;}
- if(state.attack.press(bindings[5].down())&&eligibleWeapon(player)&&!guardHeld)
+ sampleInput();
+ guardHeld=guardAvailable&&bindings[4].down();
+ if(bindings[5].press()&&eligibleWeapon(player)&&!guardHeld)
   player.swing(::ActorSwingSource::Attack,::HandSlot::Mainhand);
- if(!targetEnabled){auto attack=state.attack;clearFocus();targetState.owner=owner;targetState.gen=gen;targetState.attack=attack;return;}
+ bool toggle=bindings[0].press();
+ bool requested=toggle;
+ int side=int(bindings[2].press())-int(bindings[1].press());
+ int motion=mouseTravel.exchange(0);
+ if(!targetEnabled){state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;return;}
  auto& level=player.getLevel();
  auto eye=player.getHeadPos();
  auto rot=player.getRotation();
  auto look=player.getViewVector(1.f);
  double range=targetRange.load();
- bool toggle=state.toggle.press(bindings[0].down());
- int side=int(state.right.press(bindings[2].down()))-int(state.left.press(bindings[1].down()));
  bool freeLook=bindings[3].down();
  bool lockedBefore=state.locked;
  auto previous=state.id;
  if(state.locked&&targetSnap&&!freeLook){
-  auto snap=state.snap.update(aim::delta(rot.y-state.yaw));
+  auto snap=state.snap.update(motion);
   if(!side)side=snap;
  }else state.snap={};
- state.yaw=rot.y;
  auto find=[&](aim::Id id)->Actor*{return id?level.getRuntimeEntity(::ActorRuntimeID{id},false):nullptr;};
  auto valid=[&](Actor* mob){
   if(!mob||mob==&player||!mob->hasRuntimeID()||mob->isPlayer()||!mob->hasCategory(ActorCategory::Mob)||
@@ -532,6 +601,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
    double x=std::abs(projection[0][0]),y=std::abs(projection[1][1]);
    if(x>.05&&x<20&&y>.05&&y<20){projX=x;projY=y;}
   }
+  size_t visible=0;
   for(size_t i=0;i<n;++i){
    auto* a=find(ids[i]);if(!a||a==&player||!a->isAlive())continue;
    auto box=actorBounds(*a);if(!box)continue;
@@ -541,24 +611,36 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
    double sx=-(x*std::cos(yaw)+z*std::sin(yaw))/depth;
    double sy=(y*std::cos(pitch)+(z*std::cos(yaw)-x*std::sin(yaw))*std::sin(pitch))/depth;
    auto d=a->getPosition()-player.getPosition();
-   if(valid(a))pick.offer(ids[i],sx*projX,sy*projY,d.x*d.x+d.y*d.y+d.z*d.z,range);
+   if(!valid(a))continue;
+   ++visible;
+   double distanceSquared=d.x*d.x+d.y*d.y+d.z*d.z;
+   if(requested&&visible<=6)logger().info("EPIC_FOCUS candidate={} x={:.2f} y={:.2f} distance={:.2f}",ids[i],sx*projX,sy*projY,std::sqrt(distanceSquared));
+   pick.offer(ids[i],sx*projX,sy*projY,distanceSquared,range);
   }
+  logger().info("EPIC_FOCUS search mobs={} visibleAhead={} scale={:.2f},{:.2f} choice={}",n,visible,projX,projY,pick.id);
   if(pick.id)state.id=pick.id;
  }
  if(toggle||replace)state.locked=state.id!=0;
- if(state.locked!=lockedBefore||state.id!=previous)
+ if(state.locked!=lockedBefore||state.id!=previous)state.trackTicks=0;
+ if(requested||side||state.locked!=lockedBefore||state.id!=previous)
   logger().info("EPIC_FOCUS target={} locked={} side={}",state.id,state.locked,side);
  selectedTarget=state.locked?state.id:0;
+ highlightTarget=targetGuide?state.id:0;
  auto* mob=find(state.id);
  if(!mob)return;
  auto box=actorBounds(*mob);
  if(!box)return;
  auto c=box->center;
  if(state.locked&&!freeLook){
-  auto next=aim::turn({rot.x,rot.y},aim::angles(c.x-eye.x,c.y-eye.y,c.z-eye.z));
+  auto goal=aim::angles(c.x-eye.x,c.y-eye.y,c.z-eye.z);
+  auto next=aim::turnInput({rot.x,rot.y},goal);
   if(std::isfinite(next.pitch)&&std::isfinite(next.yaw)){
-   player.setRotationWrapped(::Vec2(float(next.pitch),float(next.yaw)));
-   state.yaw=player.getRotation().y;
+   ::Vec2 step(float(next.pitch),float(next.yaw));
+   player.localPlayerTurn(step);
+   if(state.trackTicks==0||state.trackTicks==1||state.trackTicks==10||state.trackTicks==30){
+    logger().info("EPIC_TRACK tick={} pitch={:.2f} yaw={:.2f} error=({:.2f},{:.2f})",state.trackTicks,rot.x,rot.y,goal.pitch-rot.x,aim::delta(goal.yaw-rot.y));
+   }
+   ++state.trackTicks;
   }
  }
  if(!resourcePlayback)return;
@@ -566,7 +648,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(dx*dx+dy*dy+dz*dz>=400.)return;
  static const HashedString marker("epicfight:focus"),highlight("epicfight:locked");
  if(targetIndicator)level.addParticleEffect(marker,::Vec3(float(c.x),float(c.y+box->half.y+.45),float(c.z)),*player.mMolangVariables);
- if(state.locked&&targetGuide){
+ if(state.locked&&targetGuide&&!highlightObserved){
   double depth=std::max(.01,std::sqrt(dx*dx+dy*dy+dz*dz));
   double scale=std::max(0.,1.-(std::max(box->half.x,box->half.z)+.14)/depth);
   level.addParticleEffect(highlight,::Vec3(float(eye.x+dx*scale),float(eye.y+dy*scale),float(eye.z+dz*scale)),*player.mMolangVariables);
@@ -601,7 +683,12 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    GetWindowThreadProcessId(GetForegroundWindow(),&focus);
    bool input=focus==GetCurrentProcessId()&&activeWorld()&&battle&&!sleeping&&
     mClient.isInGameInputEnabled()&&mClient.getMouseGrabbed();
-   guardHeld=guardAvailable&&input&&bindings[4].down();
+   static thread_local bool lastInput=false,previousInputReported=false;
+   bool accepting=input&&hostSwordEnabled&&nowMillis()-lastHostTick.load()<=350&&!isSpectator();
+   if(accepting!=lastInput||!previousInputReported){
+    logger().info("EPIC_INPUT active={} focused={} game={} grabbed={} host={}",accepting,focus==GetCurrentProcessId(),mClient.isInGameInputEnabled(),mClient.getMouseGrabbed(),nowMillis()-lastHostTick.load()<=350);
+    lastInput=accepting;previousInputReported=true;
+   }
    try{updateFocus(*this,{id,dim},g,input);}
    catch(...){clearFocus();if(targetEnabled.exchange(false))logger().warn("Targeting unavailable");}
    if(sleeping){std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();return;}
@@ -1695,7 +1782,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.20 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.23 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
@@ -1738,6 +1825,10 @@ public:
        finishMine=FinishMine::hook(true)==0;
        logger().info("EPIC_MINING start={} continue={} finish={}",startMine,continueMine,finishMine);
       }
+      highlightObserved=false;
+      highlightHook=FocusHighlight::hook(true)==0;
+      logger().info("EPIC_HIGHLIGHT renderer={}",highlightHook.load());
+      listenInput();
       guardAvailable=GuardDamage::hook(true)==0;
       logger().info("EPIC_GUARD hook={}",guardAvailable.load());
       missInstalled=MissedSword::hook(true)==0;
@@ -1750,7 +1841,8 @@ public:
  }
  bool disable(){
    if(auto api=menuApi())api->unregister(modId);
-   enabled=false;mobCapture=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=true;
+   enabled=false;mobCapture=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=removeInput();selectedTarget=0;highlightTarget=0;guardHeld=false;
+   if(highlightHook){if(FocusHighlight::unhook(true))highlightHook=false;else ok=false;}
    if(guardAvailable){if(GuardDamage::unhook(true))guardAvailable=false;else ok=false;}
    if(startMine){if(StartMine::unhook(true))startMine=false;else ok=false;}
    if(continueMine){if(ContinueMine::unhook(true))continueMine=false;else ok=false;}

@@ -26,10 +26,42 @@ int main(){
  assert(step.yaw>179&&step.yaw<181);
  assert(focusThreshold(0)==.8&&std::abs(focusThreshold(64)-.96)<1e-6);
  Snap snap;
- assert(!snap.update(20));
- assert(snap.update(1)==1);
- for(int i=0;i<4;++i)assert(snap.update(-30)==0);
- assert(snap.update(-21)==-1);
- Edge button;
- assert(!button.press(true)&&!button.press(false)&&button.press(true)&&!button.press(true));
+ assert(std::abs(step.yaw-179.8)<1e-6);
+ assert(turn({0,0},{50,120}).yaw==30.);
+ assert(turn({0,0},{50,120}).pitch==20.);
+ Aim observed{.07,-4.74},goal{-10,-47.09};
+ for(int i=0;i<20;++i){
+  auto input=turnInput(observed,goal);
+  observed.pitch-=input.pitch;
+  observed.yaw+=input.yaw;
+ }
+ assert(std::abs(observed.pitch-goal.pitch)<.002);
+ assert(std::abs(observed.yaw-goal.yaw)<.002);
+ assert(turnInput({0,0},{40,10}).pitch==-16.);
+ for(int i=0;i<100;++i){
+  step=turn(step,{0,double(i%2?140:-130)});
+  assert(!snap.update(0));
+ }
+ assert(!snap.update(133));
+ assert(snap.update(4)==1);
+ for(int i=0;i<4;++i)assert(snap.update(-150)==0);
+ assert(snap.update(-134)==-1);
+ Button button;
+ assert(!button.down()&&!button.press());
+ button.update(true);
+ button.update(false);
+ assert(!button.down()&&button.press()&&!button.press());
+ button.update(true);
+ assert(button.press()&&button.down());
+ button.update(true);
+ assert(!button.press());
+ button.update(false);
+ button.update(true);
+ assert(button.press());
+ button.update(false);
+ button.update(true);
+ button.clear();
+ assert(!button.down()&&!button.press());
+ static_assert(mouseKey(0)==0&&mouseKey(1)==1&&mouseKey(2)==2&&mouseKey(3)==4);
+ static_assert(mouseKey(4)==0&&mouseKey(5)==5&&mouseKey(6)==6&&mouseKey(7)==0);
 }

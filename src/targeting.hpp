@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -19,10 +20,17 @@ inline Aim angles(double x, double y, double z) {
 
 inline Aim turn(Aim current, Aim goal) {
  auto step = [](double diff) {
-  return std::abs(diff)<.15 ? diff : std::clamp(diff*.55,-30.,30.);
+  return std::clamp(delta(diff)*.4,-30.,30.);
  };
  return {std::clamp(current.pitch+step(goal.pitch-current.pitch),-89.9,89.9),
-         current.yaw+step(delta(goal.yaw-current.yaw))};
+         current.yaw+step(goal.yaw-current.yaw)};
+}
+
+// LocalPlayer::localPlayerTurn applies vertical input with the opposite
+// sign to ActorRotationComponent pitch on the following frame.
+inline Aim turnInput(Aim current, Aim goal) {
+ auto next=turn(current,goal);
+ return {current.pitch-next.pitch,delta(next.yaw-current.yaw)};
 }
 
 inline double focusThreshold(double distanceSquared) {
@@ -42,12 +50,14 @@ struct Pick {
  }
 };
 
+// Use relative mouse counts only. Changes in player yaw include our own
+// camera correction and can make two valid targets switch indefinitely.
 struct Snap {
  double sum{};
  unsigned delay{};
- int update(double yawChange) {
+ int update(int mouseX) {
   if(delay)--delay;
-  else sum+=yawChange;
+  else sum+=mouseX*.15;
   if(std::abs(sum)>20.){
    auto direction=sum>0?1:-1;
    sum=0;delay=4;return direction;
@@ -57,12 +67,28 @@ struct Snap {
  }
 };
 
-struct Edge {
- bool previous{true};
- bool press(bool down) {
-  bool started=down&&!previous;
-  previous=down;
-  return started;
+// A press can begin and end between two simulation ticks. Consume the
+// pending press only on the game thread, without repeating a held input.
+class Button {
+ static constexpr unsigned held=1, pending=2;
+ std::atomic<unsigned> bits{};
+public:
+ void update(bool down) {
+  if(!down){bits.fetch_and(~held);return;}
+  unsigned old=bits.load();
+  while(!(old&held)&&!bits.compare_exchange_weak(old,held|pending)){}
  }
+ bool press(){return (bits.fetch_and(~pending)&pending)!=0;}
+ bool down()const{return (bits.load()&held)!=0;}
+ void clear(){bits=0;}
 };
+
+// MouseAction has a wheel slot at 4. Windows reserves 3 for VK_CANCEL.
+constexpr int mouseKey(int button) {
+ switch(button){
+  case 1:case 2:case 5:case 6:return button;
+  case 3:return 4;
+  default:return 0;
+ }
+}
 }

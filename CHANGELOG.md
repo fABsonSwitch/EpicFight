@@ -1,5 +1,21 @@
 # Changes
 
+## 0.1.0-beta.23 · Focused mobs
+
+- Correct vertical tracking. When a target stood above the player, the previous camera control turned toward the floor.
+- Test the Bedrock render highlight on the focused mob, with the second lock marker available if the renderer cannot submit a highlight.
+
+## 0.1.0-beta.22 · Camera tracking
+
+- Use relative mouse motion for target switches. Automatic turns previously triggered repeated switches with a stationary mouse.
+- Use the Java camera's 40% turn step and 30° limit. Route turns through the local player.
+- Change the rear-view greatsword angle independently of the view in first person.
+
+## 0.1.0-beta.21 · Combat controls
+
+- Retain a quick press between ticks using LeviLamina keyboard and mouse events. Clear pending actions when gameplay loses focus.
+- Log the result of a target search, including searches with no valid candidates.
+
 ## 0.1.0-beta.20 · Targeting test
 
 - Add focus, camera tracking, directional target switching, free shift and mouse snapping for local mobs. The host checks reach and visibility before it can prioritize a locked mob.
