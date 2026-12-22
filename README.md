@@ -2,11 +2,11 @@
 
 # EpicFight
 
-Time your sword strikes as a three-hit chain. The Windows client samples the original Epic Fight animations and checks where the blade travels during each swing.
+Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.7**
+**Combat test · 0.1.0-beta.14**
 
-Use a disposable world. Three distinct grounded swings and a return to idle were observed with a stock player. Skills, progression and multiplayer playback are unfinished.
+Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
 
 [Releases](https://github.com/fABsonSwitch/EpicFight/releases) · [Changes](CHANGELOG.md) · [Compatibility](docs/compatibility.md) · [Java comparison](docs/parity.md)
 
@@ -20,36 +20,43 @@ For a clean installation, back up a disposable world, close the game and extract
 .\Install.ps1 -Instance "$env:LOCALAPPDATA\LeviLauncher\Instances\EpicFight Test" -World "My World"
 ```
 
-The DLL applies to the instance. The installer activates the animation pack in the named world only. Repeat with `-Rollback` to move the installed files to backups and restore the original pack list. This installer expects a clean instance and a unique world name.
+The DLL applies to the instance. The installer activates the animation and weapon packs in the named world only. Repeat with `-Rollback` to move the installed files to backups and restore the original pack lists. Removing the behavior pack can remove its items. Restore a world backup to recover inventories. This installer expects a clean instance and a unique world name.
 
 ### Manual installation
 
 1. Close Minecraft. Move any previous EpicFight folder outside `mods`. Keep its config for rollback.
 2. Extract `EpicFight-client-windows-x64.zip` into the instance folder. Check for `mods/EpicFightLeviLamina/manifest.json`.
 3. Copy the extracted `resource_packs/EpicFight` folder into the instance's `com.mojang/resource_packs` folder. Activate **EpicFight** in the test world's Resource Packs screen.
-4. Start the world with other packs disabled. No commands or experiments are required.
+4. Copy the extracted `behavior_packs/EpicFight` folder into `com.mojang/behavior_packs` and activate **EpicFight Weapons** in the same world.
+5. Start the world with other packs disabled. No commands or experiments are required.
 
 You can also [build the test ZIP locally](docs/sword-combat-quickstart.md) with an authorized reference. The CI kit contains code only.
 
 ## Play
 
-Equip a vanilla sword, keep your offhand empty and stand on solid ground. Use your normal attack control. Space the first three swings roughly half a second apart. Wait a second to restart the chain. Sprint and attack on level ground for the dash strike. The dash uses a short lunge, then holds movement through recovery. A nearby target shortens the lunge. Early clicks can reserve one follow-up for up to eight ticks. A direct attack checks the selected target. A swing through empty space can catch one monster in the blade path.
+Find the weapons under Equipment in Creative. Try **Iron Dagger**, **Iron Greatsword** and **Iron Spear** first. A shield switches the spear to a one-handed grip. Equip a second dagger in the offhand to use the dual chain where Bedrock allows it.
+
+Use the normal attack control. A vanilla sword chains three swings. Sprint and attack for a dash or strike while falling for an air slash. Clicks during recovery are discarded. Start the next swing within 16 ticks after recovery to continue a chain. During a grounded attack the clip controls forward travel. Direct attacks check the selected target. A swing through empty space can catch one monster in the blade path.
+
+With host combat enabled, swords and dedicated melee weapons block mining. Switch to an empty hand or a tool to break blocks.
+
+Armor affects recovery. The [weapon reference](docs/weapons-reference.md) lists attack speeds, armor weights and differences from Java.
 
 Open **F8 → EpicFight** to change the following settings. Reset enables all four.
 
 | Setting | Effect |
 | --- | --- |
-| Host sword combat | Checks the blade at contact time in locally hosted worlds. |
-| Attack animations | Plays the sword clips on the local player. |
-| Sword walk and run | Uses Epic Fight movement while a sword is equipped. Turn this off to keep another pack's movement. |
-| First-person arms | Tests Bedrock's skinned hand renderer with the animated wrists. Turn this off if your hands and weapon do not line up. |
+| Host melee combat | Checks the blade at contact time in locally hosted worlds. |
+| Attack animations | Plays weapon clips on the local player. |
+| Weapon movement | Uses weapon stances, walking, running, jumping and falling. Turn this off to keep another pack's movement. |
+| First-person arms | Enables the separate arm animation during melee attacks and a test body view with empty hands. |
 
 ## Troubleshooting
 
 - **Missing poses** — Try a stock skin and check the animation toggle. The pack requires standard humanoid bone names.
 - **Unexpected damage** — Disable host combat and record the weapon, target and distance. Include the relevant `EPIC_HOST_SWORD_CONTACT` lines from `logs/latest.log`. Remove personal identifiers before sharing logs.
-- **Rollback** — Close Minecraft, deactivate the resource pack, move the installed mod outside `mods` and put your previous folder back. Keep only one installed copy.
+- **Rollback** — Close Minecraft, deactivate both packs, move the installed mod outside `mods` and put your previous folder back. Keep only one installed copy.
 
 ## Credits and permissions
 
-[Java Epic Fight](https://github.com/Antikythera-Studios/epicfight/tree/5c7f6e796a9ee239ffc59b812e15368a1038c34c) by Antikythera Studios and contributors. Bedrock port by fABsonSwitch. The converted animations, sounds and armatures in authorized builds retain the upstream notices in `resources/upstream-notices.json`. Permission for this distribution does not grant general reuse rights. [ModMenuBE API license](ModMenuBE-MIT.txt).
+[Java Epic Fight](https://github.com/Antikythera-Studios/epicfight/tree/5c7f6e796a9ee239ffc59b812e15368a1038c34c) by Antikythera Studios and contributors. Bedrock port by fABsonSwitch. The converted textures, animations, sounds and armatures in authorized builds retain the upstream notices in `resources/upstream-notices.json`. Permission for this distribution does not grant general reuse rights. [ModMenuBE API license](ModMenuBE-MIT.txt).

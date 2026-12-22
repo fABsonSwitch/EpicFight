@@ -4,32 +4,38 @@ The target is Epic Fight 20.15.2 for Forge 1.20.1. [Reference inventory](referen
 
 | Feature | Java reference and default | Bedrock path | Evidence | Status |
 |---|---|---|---|---|
-| Three sword attacks | [Source phases](sword-reference.md), basis 1.6 | Host sword combat, targeted_sword.hpp | host_sword and rigTests | Partial |
-| Sprint strike | [Java registry](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java#L897), 0.15–0.25 seconds, recovery 0.65 | Host sword combat | host_sword tested ticks 4–5 and 13 | Partial, local root motion and 1.1× damage hook |
-| Early input | ControlEngine.reserveKey, 8 ticks | One integrated host intent | host_sword tests coalescing, expiry and equipment change | Partial |
-| Walk and run | biped/living/walk and run, 0.7833 and 0.5333 seconds | Sword walk and run | weapons tests motion transitions and attack priority | Partial, fixed playback speed |
-| Blade collision | ColliderPreset.SWORD, three oriented boxes, one strike for each of six vanilla swords | Native host, sword_sweep.hpp | SAT and world tests, one observed health drop in beta 1 | Partial |
+| Three sword attacks | [Source phases](sword-reference.md), basis 1.6 | Host melee combat, targeted_sword.hpp | host_sword and rigTests | Partial |
+| Sprint strike | [Java registry](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java#L897), 0.15–0.25 seconds, recovery 0.65 | Host melee combat | host_sword tested ticks 4–5 and 13, two live hits on tick 4 | Partial, local root motion and 1.1× damage hook |
+| Early input | ControlEngine.reserveKey, 8 ticks | Live client drops early presses | host_sword tests the stricter gate and the separate reserve logic | Intentional difference |
+| Walk and run | biped/living/walk and run, 0.7833 and 0.5333 seconds | Weapon movement | weapons tests motion transitions and attack priority | Partial, fixed playback speed |
+| Blade collision | ColliderPreset and Animations joint assignments | Native host, sword_sweep.hpp | 90 family and attack combinations, 65 attack windows, dash hit grid at four headings | Partial |
 | Local poses | 376 clips, 7,408 tracks, 35,181 keys | Attack animations, stock_preview.hpp | All clips read, four sword clips sampled on 20 joints | Partial |
 | Player layers | Bedrock-specific | 17, 22 and 26 bones | stock_preview tests | Partial, beta 3 resource clips visible in third person |
 | Roll and parry | Roll costs 4, reference parry window 8 ticks | Portable core | No live input binding | Simulated |
-| Weapon styles | [Weapon reference](weapons-reference.md) | Weapon preview catalog | 27 combo records, 108 motions, 15 skill references | Partial |
+| Weapon styles | [Weapon reference](weapons-reference.md) | Native host and weapon pack | 27 combo records, 108 motion mappings, 65 attack windows tested | Partial |
 | Skill effects and progression | 42 skill parameter records | No live skill book, loadout or unlock handling | See CSV | Missing |
 | Death, stamina, dodge, guard, stun, armor formulas | Java combat and skill classes | Native vanilla rules where available | No verified Java state machine in game | Missing |
 | Mob AI and boss attacks | Entity classes and animation paths | Diagnostic capture only | No behavioral tests | Missing |
 | Lock-on, camera, HUD, tutorials, commands and localization | Translation keys and client classes | F8 settings only | Four local controls | Missing |
 | Observer playback and dedicated server | Network classes | Integrated host only | No second client | Missing |
 
-At fixed 20 Hz, attack one can contact on ticks 1–2, attacks two and three on ticks 2–3. Recovery gates are 8, 8 and 12 ticks. The current timeout is 16 ticks. Source speed scaling, animation transitions and the exact selection policy remain open. Copper swords are a Bedrock extension. Untargeted acquisition is limited to monsters. Targeted swings keep the selected target.
+At fixed 20 Hz, attack one can contact on ticks 1–2, attacks two and three on ticks 2–3. Recovery gates are 8, 8 and 12 ticks. The combo expires after 16 ticks in which another basic attack is available. Holding a direction can move the player between attacks. The default Java rule stiffComboAttacks locks walking from the start of a basic strike to its recovery point. The animation can still move the player forward. Bedrock applies that travel on the integrated host and local player. Exact travel, transitions and target selection still need comparison in game. Copper swords are a Bedrock extension. Untargeted acquisition is limited to monsters. An aimed swing first checks the selected target and can acquire a monster if that check fails.
 
 ## Dash and sword audio
 
 [DashAttackAnimation](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/api/animation/types/DashAttackAnimation.java) locks movement and gives dash strikes a 1.1× damage modifier and 1.4× impact modifier. Beta 7 applies horizontal root motion on the integrated client. The actor supplies world travel to the contact sweep. The original collider dimensions are unchanged. Close targets shorten the lunge using their width and the initial aim. Java's continuous target tracking, impact and stun system, attack speed scaling and camera turning lock remain open. The native damage hook depends on Bedrock calling the damage calculator during the replay.
 
-The resource pack includes the original whoosh and three variants each of blade and blunt impacts. The integrated host sends a sound event for the start of the attack window and another after native hit acceptance. Remote listeners are untested.
+The resource pack includes the original whoosh and three variants each of blade and blunt impacts. The integrated host queues one sound at the start of the attack window and another after native hit acceptance. The local client plays the queued events. No remote playback is implemented.
+
+## Player skeleton
+
+The Forge biped has 20 joints. The stock exporter samples them and writes nine Bedrock rotation channels. It reduces the shoulder-to-wrist and hip-to-ankle chains to one rigid segment each. Weapon orientation survives this projection, but wrist position can drift when the elbow bends.
+
+A separate player rig would need upper and lower limbs, matching skin and sleeve geometry, and tool bones parented to the forearms. First-person arms and weapons would need the same pose and camera transform. Classic skins, slim skins and armor each need visual checks. The current build uses the stock rigid limbs.
 
 ## First-person rendering
 
-The [Forge renderer](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/client/renderer/FirstPersonRenderer.java) samples the player's first-person pose, calculates armature transforms and draws the animated mesh. Forge exposes separate settings for the first-person model and camera movement. The Bedrock test samples the source Tool_R matrix and sword trail endpoints, projects the blade into the held-item pass and uses each forearm transform to estimate the wrist. The native hand renderer uses a different mesh and offsets. This is a view adaptation. Full Java skinning, sleeves, armor and camera integration remain open.
+The [Forge renderer](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/client/renderer/FirstPersonRenderer.java) samples the player's first-person pose, calculates armature transforms and draws the animated mesh. Forge exposes separate settings for the first-person model and camera movement. The Bedrock pack samples both tool joints, with a left wrist fallback when a clip hides the offhand item. It applies the resulting motions to the skin arms. The held mesh follows the equipped slot with a separate viewing angle for the blade, pole or glove. The player controller also offers an empty-handed torso and legs. The camera, elbow deformation, skinning, armor and weapon offsets still need direct comparison against Java.
 
 ## Reference comparison
 

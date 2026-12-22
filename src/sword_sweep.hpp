@@ -1,5 +1,6 @@
 #pragma once
 #include "rig.hpp"
+#include "weapons.hpp"
 #include "sword_reference.hpp"
 #include <array>
 #include <optional>
@@ -9,13 +10,44 @@ struct Samples{
  unsigned count{};
  std::span<const collision::OBB> view()const{return {boxes.data(),count};}
 };
+// Animations.java overrides the equipped item collider for a few attacks.
+inline std::string_view socket(std::string_view path,double time){
+ if(path=="biped/combat/fist_auto1"||path=="biped/combat/fist_auto3"||
+    path=="biped/combat/sword_dual_auto2"||path=="biped/combat/dagger_dual_auto2"||
+    (path=="biped/combat/dagger_dual_auto4"&&time<.2))return "Tool_L";
+ if(path=="biped/combat/fist_dash")return "Shoulder_R";
+ if(path.ends_with("_dual_airslash"))return "Torso";
+ if(path=="biped/combat/uchigatana_sheath_auto"||path=="biped/combat/uchigatana_sheath_dash")return "Root";
+ return "Tool_R";
+}
+inline bool paired(std::string_view path){
+ return path=="biped/combat/sword_dual_auto3"||path.ends_with("_dual_dash");
+}
 // Transform the original OBB through an orthogonal affine socket. Preserve
 // column scales and local collider offset. Reject sheared or singular inputs
 // rather than approximating them as a larger hitbox.
-inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair=false){
+inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair=false,weapons::Family family=weapons::Family::SWORD,
+ std::string_view path={},bool finalSample=false){
  if(!source::affine(m))return {};
  collision::OBB out{};
- out.center=pose::transformPoint(m,collision::swordOffset);
+ auto half=collision::swordHalf,offset=collision::swordOffset;
+ using F=weapons::Family;
+ switch(family){
+ case F::GREATSWORD:half={.5,.8,1};offset.z=-1;break;
+ case F::SPEAR:half={.6,.6,1};offset.z=-1;break;
+ case F::DAGGER:half.z=.6;offset.z=-.1;break;
+ case F::FIST:half.z=.4;offset.z=0;break;
+ case F::LONGSWORD:half.z=.8;offset.z=-.75;break;
+ case F::TACHI:half.z=.95;offset.z=-.95;break;
+ case F::UCHIGATANA:offset.z=-.7;break;
+ case F::AXE:case F::HOE:case F::PICKAXE:case F::SHOVEL:half.z=.55;offset.z=-.25;break;
+ default:break;
+ }
+ if(path=="biped/combat/sword_dual_airslash"){half={.8,.4,1};offset={0,.5,-.5};}
+ if(path=="biped/combat/dagger_dual_airslash"){half={.8,.4,.75};offset={0,.5,-.5};}
+ if(path=="biped/combat/uchigatana_sheath_auto"){half={3,.4,1.5};offset={0,1.2,-1};}
+ if(path=="biped/combat/uchigatana_sheath_dash"){half={finalSample?1.5:.7,.7,1};offset={0,1,-1};}
+ out.center=pose::transformPoint(m,offset);
  std::array<double,3> scale{};
  for(unsigned i=0;i<3;++i){
   collision::Vec c{m.m[i],m.m[4+i],m.m[8+i]};
@@ -23,7 +55,7 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
   if(!std::isfinite(scale[i])||scale[i]<1e-8)return {};
   out.axis[i]=c*(1/scale[i]);
  }
- out.half={collision::swordHalf.x*scale[0],collision::swordHalf.y*scale[1],collision::swordHalf.z*scale[2]};
+ out.half={half.x*scale[0],half.y*scale[1],half.z*scale[2]};
  if(sourceRepair){
   auto fixed=collision::repairSourceAxes(out.axis);if(!fixed)return {};
   out.axis=*fixed;
@@ -45,7 +77,7 @@ inline std::optional<std::size_t> toolIndex(rig::Rig const& r){
 template<class ModelToWorld>
 bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
              reference::SwordPhase phase,double from,double to,double speed,int extra,
-             ModelToWorld&& worldAt,rig::Sample& scratch,Samples& out){
+             ModelToWorld&& worldAt,rig::Sample& scratch,Samples& out,weapons::Family family=weapons::Family::SWORD){
  out.count=0;
  if(tool>=r.joints.size()||r.joints[tool].name!="Tool_R"||
     !std::isfinite(from)||!std::isfinite(to)||from>to||from<0||
@@ -53,14 +85,27 @@ bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
  auto count=collision::sampleCount(speed,extra);if(!count)return false;
  auto a=std::max(from,phase.preDelay),b=std::min(to,phase.contact);
  if(a>b||to==from)return true;
+ auto find=[&](std::string_view joint){
+  if(joint=="Tool_R")return tool;
+  auto it=std::find_if(r.joints.begin(),r.joints.end(),[&](auto const& j){return j.name==joint;});
+  return static_cast<std::size_t>(it-r.joints.begin());
+ };
+ auto primary=find(socket(phase.clip,a));
+ auto secondary=paired(phase.clip)?find("Tool_L"):primary;
+ unsigned hands=paired(phase.clip)?2:1;
+ if(primary>=r.joints.size()||secondary>=r.joints.size()||hands*count>out.boxes.size())return false;
  for(unsigned i=0;i<count;++i){
   auto t=a+(b-a)*static_cast<double>(i)/(count-1);
   auto time=static_cast<float>(t);
   if(!rig::evaluate(r,clip,time,scratch))return false;
   auto world=worldAt(time);if(!world||!source::affine(*world))return false;
-  auto obb=box(pose::multiply(*world,scratch.model[tool]),true);if(!obb)return false;
-  out.boxes[i]=*obb;
+  for(unsigned h=0;h<hands;++h){
+   auto joint=h?secondary:primary;
+   auto obb=box(pose::multiply(*world,scratch.model[joint]),true,family,phase.clip,i+1==count);
+   if(!obb)return false;
+   out.boxes[i*hands+h]=*obb;
+  }
  }
- out.count=count;return true;
+ out.count=count*hands;return true;
 }
 }

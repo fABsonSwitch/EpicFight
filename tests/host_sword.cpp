@@ -4,6 +4,21 @@
 #include <cassert>
 using namespace epic;
 int main(){
+ assert(targetedsword::forwardStep(1.,0.,0.,false)==.65);
+ assert(targetedsword::forwardStep(.5,.25,.4,false)<.101);
+ assert(targetedsword::forwardStep(.4,.5,.5,false)==0.);
+ assert(targetedsword::forwardStep(.8,.6,1.,false)==0.);
+ assert(targetedsword::forwardStep(.8,.6,.6,true)==0.);
+ assert(sweep::socket("biped/combat/fist_auto1",.1)=="Tool_L");
+ assert(sweep::socket("biped/combat/fist_auto2",.1)=="Tool_R");
+ assert(sweep::socket("biped/combat/fist_dash",.2)=="Shoulder_R");
+ assert(sweep::socket("biped/combat/dagger_dual_auto4",.2)=="Tool_R");
+ assert(arsenal::combatOnly("minecraft:iron_sword"));
+ assert(arsenal::combatOnly("epicfight:iron_greatsword"));
+ assert(!arsenal::combatOnly("minecraft:iron_pickaxe"));
+ assert(!arsenal::combatOnly("minecraft:iron_axe"));
+ assert(!arsenal::combatOnly("minecraft:air"));
+ assert(!arsenal::combatOnly("other:iron_sword"));
  collision::Box close{{0,.9,1.5},{.3,.9,.3}};
  auto scale=targetedsword::dashScale({},close,.6,1.47772);
  assert(std::abs(scale*1.47772-.66)<.0001);
@@ -160,6 +175,61 @@ int main(){
    state.tick(attacker,air.weapon,at);
   }
   assert(sounds==1);
+ }
+ for(auto const& phase:arsenal::phases){
+  assert(phase.preDelay<phase.contact&&phase.contact<=phase.recovery);
+ }
+ assert(arsenal::armor("minecraft:netherite_chestplate")==25);
+ assert(arsenal::modifiedSpeed(2.4,40)==2.4);
+ assert(std::abs(arsenal::modifiedSpeed(2.4,100)-2.)<1e-5);
+ for(auto name:{"epicfight:iron_dagger","epicfight:wooden_tachi","epicfight:iron_longsword",
+                "epicfight:diamond_spear","epicfight:netherite_greatsword","epicfight:uchigatana",
+                "epicfight:bokken","epicfight:glove","minecraft:iron_axe","minecraft:iron_hoe"}){
+  for(int event=0;event<3;++event){
+   state.clear();auto item=air;item.weapon=name;item.kit.air=event==1;item.sprint=event==2;item.kit.weight=100;
+   assert(state.begin(item));assert(state.startingClip());
+   unsigned sounds=0,hits=0;
+   for(unsigned t=0;t<100;++t){
+    sounds+=state.startsSwingSound();
+    auto hit=state.tick(attacker,name,at);
+    if(hit&&state.consume(*hit))++hits;
+   }
+   assert(sounds==1&&hits==1);
+  }
+ }
+ // Reject every premature request. No additional press after the
+ // recovery boundary means no new attack, sound or movement.
+ for(auto [name,ticks]:{std::pair{"epicfight:iron_tachi",std::array{11,10,17}},
+                         std::pair{"minecraft:iron_sword",std::array{8,8,12}}}){
+  state.clear();auto request=air;request.weapon=name;
+  for(int window:ticks){
+   assert(state.begin(request));
+   for(int tick=0;tick<window;++tick){
+    assert(state.recovering(attacker,name));
+    if(tick)for(int i=0;i<8;++i)assert(!state.begin(request));
+    state.tick(attacker,name,at);
+   }
+   assert(!state.recovering(attacker,name)&&!state.hasReservation());
+  }
+ }
+ for(unsigned spacing:{20u,27u,28u}){
+  state.clear();auto request=air;request.weapon="epicfight:iron_tachi";
+  assert(state.begin(request));
+  for(unsigned n=0;n<spacing;++n)state.tick(attacker,request.weapon,at);
+  assert(state.begin(request));
+  auto clip=state.startingClip();assert(clip);
+  assert(arsenal::phases[*clip].clip==(spacing<=27?"biped/combat/tachi_auto2":"biped/combat/tachi_auto1"));
+ }
+ state.clear();
+ auto dual=air;dual.weapon="epicfight:iron_dagger";dual.kit.off=weapons::Family::DAGGER;
+ for(unsigned attack=0;attack<4;++attack){
+  assert(state.begin(dual));unsigned hits=0;
+  for(int tick=0;tick<14;++tick){
+   if(auto contact=state.tick(attacker,dual.weapon,at)){
+    assert(state.consume(*contact));assert(!state.consume(*contact));++hits;
+   }
+  }
+  assert(hits==(attack==3?2u:1u));
  }
  targetedsword::Nearest selected;
  selected.consider(5,{2,0,0});selected.consider(3,{1,0,0});selected.consider(2,{1,0,0});

@@ -1,5 +1,6 @@
 #include "first_person.hpp"
 #include "targeted_sword.hpp"
+#include "weapon_preview.hpp"
 #include "rig.hpp"
 #include <cassert>
 #include <iostream>
@@ -54,6 +55,49 @@ int main(int argc,char** argv){
    }
    std::cout<<phase<<" sampled with "<<b->joints.size()<<" source joints\n";
   }
+  weaponpreview::Catalog catalog;
+  for(auto const& clip:lib.clips)if(clip.name.starts_with("biped/")&&!catalog.add(*b,clip))
+   std::cout<<"Unbound "<<clip.name<<std::endl;
+  catalog.buildSequences();
+  auto audit=weapons::audit([&](std::string_view path){return catalog.find(path).has_value();});
+  std::cout<<audit.missing<<" missing runtime weapon references of "<<audit.references<<std::endl;
+  assert(!audit.missing);
+  unsigned checked=0,variants=0;
+  for(auto phase:arsenal::phases){
+   auto name=weapons::asset(phase.clip);
+   auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==name;});
+   assert(clip!=lib.clips.end());
+   auto bound=rig::bind(*b,*clip);assert(bound);
+   auto identity=[](float)->std::optional<pose::Matrix>{return pose::Matrix{};};
+   rig::Sample sample;sweep::Samples boxes;
+   for(int i=0;i<=20;i++)assert(rig::attackTravel(*b,*bound,float(phase.recovery*i*.05)));
+   if(name=="biped/combat/tachi_auto1"){
+    assert(rig::evaluate(*b,*bound,0,sample));
+    assert(near(sample.model[0].m[7],.688773));
+    assert(sample.model[0].m[5]>.99);
+    auto travel=rig::attackTravel(*b,*bound,.55f);
+    assert(travel&&*travel>1.2&&*travel<1.3);
+    std::cout<<"Tachi opener height "<<sample.model[0].m[7]<<" travel "<<*travel<<std::endl;
+   }
+   bool covered=false;
+   for(auto const& combo:weapons::combos){
+    if(std::find(combo.basic.begin(),combo.basic.end(),phase.clip)==combo.basic.end()&&
+       combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
+    int extra=combo.family==weapons::Family::UCHIGATANA?2:0;
+    assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));
+    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(3u+extra));
+    for(auto const& box:boxes.view()){
+     assert(collision::valid(box));
+     assert(targetedsword::overlaps(boxes,{box.center,{.01,.01,.01}}));
+    }
+    assert(!targetedsword::overlaps(boxes,{{0,100,0},{.3,.9,.3}}));
+    covered=true;++variants;
+   }
+   if(covered)++checked;else std::cerr<<"Uncovered "<<phase.clip<<std::endl;
+  }
+  std::cout<<variants<<" weapon and attack combinations tested"<<std::endl;
+  std::cout<<checked<<" valid melee sweeps of "<<arsenal::phases.size()<<std::endl;
+  assert(checked==arsenal::phases.size());
   return 0;
  }
  assert(rigs.size()==1);auto const& r=rigs[0];assert(r.joints.size()==3&&r.joints[1].sourceId==2&&r.joints[2].sourceId==1);

@@ -1,0 +1,264 @@
+"""Build Bedrock items from the authorized Forge 20.15.2 reference."""
+import json
+import zipfile
+import zlib
+
+RP = "resource_packs/EpicFight/"
+BP = "behavior_packs/EpicFight/"
+BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
+VERSION = [0, 1, 14]
+TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
+         "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
+DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
+
+
+def encode(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def first_person():
+    # Only replace the stock first-person visibility rule. Leave geometry,
+    # player.entity, third-person renderers and animation controllers alone.
+    main = "q.get_equipped_item_name(0,1)"
+    off = "q.get_equipped_item_name('off_hand')"
+    right = f"{main}=='' || {main}=='filled_map'"
+    left = (f"({main}=='filled_map' && {off}!='shield') || "
+            f"(!q.item_is_charged && ({off}=='filled_map' || "
+            "((v.item_use_normalized ?? 0)>0 && (v.item_use_normalized ?? 0)<1)))")
+    vanilla = ["minecraft:"+tier+"_sword" for tier in (*TIERS, "copper")]
+    held = "q.is_item_name_any('slot.weapon.mainhand',0," + ",".join(repr(i) for i in vanilla) + ")"
+    visible = f"({held} || q.equipped_item_any_tag('slot.weapon.mainhand','epicfight:weapon','minecraft:is_sword','minecraft:is_axe','minecraft:is_hoe','minecraft:is_pickaxe','minecraft:is_shovel')) && !(v.epicfight_hide_arms ?? 0)"
+    parts = [{"*": False}]
+    body = f"{main}=='' && {off}=='' && (v.epicfight_body ?? 0)"
+    for piece in ("body", "jacket", "leftLeg", "rightLeg", "leftPants", "rightPants"):
+        parts.append({piece: body})
+    for side, default in (("right", right), ("left", left)):
+        for part in ["Arm", "Sleeve"]:
+            parts.append({side + part: f"({default}) || ({visible})"})
+    return {"format_version": "1.10.0", "render_controllers": {
+        "controller.render.player.first_person": {"geometry": "Geometry.default",
+        "materials": [{"*": "Material.default"}], "textures": ["Texture.default"],
+        "part_visibility": parts}}}
+
+
+def add_weapons(jar, archive, icon, rp_id):
+    items = {tier+"_"+family: (base+bonus, durability)
+             for tier, (bonus, durability) in TIERS.items() for family, base in DAMAGE.items()}
+    items.update(uchigatana=(6, 1625), glove=(2, 255), bokken=(3, 59))
+    atlas = {}
+    lang = []
+    recipe_count = 0
+    with zipfile.ZipFile(jar) as source:
+        names = json.loads(source.read("assets/epicfight/lang/en_us.json"))
+        for key, (damage, durability) in items.items():
+            identifier = "epicfight:" + key
+            texture = "textures/items/epicfight/" + key
+            png = source.read("assets/epicfight/textures/item/" + key + ".png")
+            if not png.startswith(b"\x89PNG"):
+                raise ValueError(key)
+            archive.writestr(RP + texture + ".png", png)
+            atlas["epicfight_"+key] = {"textures": texture}
+            lang.append(f"item.{identifier}.name=" + names["item.epicfight."+key])
+            components = {"minecraft:icon": {"textures": {"default": "epicfight_"+key}},
+                          "minecraft:display_name": {"value": f"item.{identifier}.name"},
+                          "minecraft:max_stack_size": 1, "minecraft:hand_equipped": True,
+                          "minecraft:damage": damage,
+                          "minecraft:durability": {"max_durability": durability},
+                          "minecraft:tags": {"tags": ["epicfight:weapon"]}}
+            if key.endswith("_dagger"):
+                components["minecraft:allow_off_hand"] = True
+            item = {"format_version": "1.21.90", "minecraft:item": {
+                "description": {"identifier": identifier, "menu_category": {"category": "equipment"}},
+                "components": components}}
+            archive.writestr(BP+"items/"+key+".json", encode(item))
+            path = "data/epicfight/recipes/" + key + ".json"
+            if path not in source.namelist():
+                continue
+            raw = json.loads(source.read(path))
+            recipe = {"description": {"identifier": identifier}, "result": raw["result"]}
+            if raw["type"] == "minecraft:crafting_shaped":
+                recipe.update(tags=["crafting_table"], pattern=raw["pattern"], key=raw["key"])
+                for entry in recipe["key"].values():
+                    if entry.get("tag") == "minecraft:stone_tool_materials":
+                        entry.clear()
+                        entry["item"] = "minecraft:cobblestone"
+                unlock = next((v for v in recipe["key"].values() if "item" in v and
+                               v["item"] != "minecraft:stick"), None)
+                # Bedrock takes a single object for context unlocks and
+                # an array for ingredient unlocks.
+                recipe["unlock"] = [unlock] if unlock else {"context": "AlwaysUnlocked"}
+                kind = "minecraft:recipe_shaped"
+            elif raw["type"] == "minecraft:smithing_transform":
+                recipe.update(tags=["smithing_table"], base=raw["base"], template=raw["template"],
+                              addition=raw["addition"])
+                kind = "minecraft:recipe_smithing_transform"
+            else:
+                raise ValueError(path)
+            archive.writestr(BP+"recipes/"+key+".json", encode({"format_version": "1.21.90", kind: recipe}))
+            recipe_count += 1
+    if (len(items), recipe_count) != (33, 31):
+        raise ValueError("Incomplete weapon roster")
+    archive.writestr(BP+"manifest.json", encode({"format_version": 2, "header": {
+        "name": "EpicFight Weapons", "description": "Melee weapons and crafting recipes",
+        "uuid": BP_ID, "version": VERSION, "min_engine_version": [1, 21, 90]},
+        "modules": [{"type": "data", "uuid": "a8e553b3-c09a-422f-bccf-2cc89ec95be1", "version": VERSION}],
+        "dependencies": [{"uuid": rp_id, "version": VERSION}]}))
+    archive.writestr(BP+"pack_icon.png", icon)
+    archive.writestr(RP+"textures/item_texture.json", encode({
+        "resource_pack_name": "EpicFight", "texture_name": "atlas.items", "texture_data": atlas}))
+    archive.writestr(RP+"texts/languages.json", '["en_US"]')
+    archive.writestr(RP+"texts/en_US.lang", "\n".join(lang)+"\n")
+    archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(first_person()))
+    held_models(archive, items, jar)
+
+def grip_animations(jar):
+    # The held mesh carries its size. Never apply display scale twice.
+    result = {}
+    for name in (*DAMAGE, "bokken", "glove", "uchigatana"):
+        result["animation.epicfight.grip."+name] = {
+            "loop": True, "animation_length": 1, "bones": {"rightitem": {"scale": [1, 1, 1]}}}
+    result["animation.epicfight.grip.reset"] = {"animation_length": .05,
+        "bones": {"rightitem": {"scale": [1, 1, 1]}}}
+    for name, angles in HELD_POSES.items():
+        result["animation.epicfight.held."+name] = {
+            "loop": True, "bones": {"epicfight_grip": {"rotation": angles}}}
+    return result
+
+
+# Slot binding supplies the hand transform. Rotate the sprite diagonal
+# around the handle in the local basis of each camera. The spear points
+# farther into the scene to keep its shaft away from the near plane.
+HELD_POSES = {"world": [0, 90, 0], "blade": [-65, -70, -90],
+              "pole": [110, 30, -80], "glove": [0, 0, 0]}
+
+# Source sprite width and grip center measured from its lower left.
+# One model per silhouette. Textures remain in the owning pack.
+HANDLES = {
+    "glove": (16, 0, 0), "sword": (16, 3.5, 3.5), "greatsword": (32, 7, 7),
+    "tachi": (32, 6, 6), "spear": (32, 12, 12),
+    "longsword": (32, 6.5, 6.5), "dagger": (16, 4, 4),
+    "uchigatana": (32, 4.5, 4.5), "bokken": (32, 4.5, 4.5)
+}
+OWNER = "q.is_owner_identifier_any('minecraft:player')"
+BINDING = "q.item_slot_to_bone_name(c.item_slot)"
+
+
+def silhouette(png, pixels):
+    """Read the nontransparent cells of the pinned, unfiltered palette sprites."""
+    chunks = {}
+    pos = 8
+    while pos + 12 <= len(png):
+        length = int.from_bytes(png[pos:pos+4], "big")
+        kind = png[pos+4:pos+8]
+        chunks[kind] = chunks.get(kind, b"") + png[pos+8:pos+8+length]
+        pos += length + 12
+    header = chunks[b"IHDR"]
+    bits = header[8]
+    if (header[:8] != pixels.to_bytes(4, "big") * 2 or bits not in (4, 8)
+            or header[9:] != bytes([3, 0, 0, 0])):
+        raise ValueError("Unexpected held texture format")
+    alpha = chunks[b"tRNS"].ljust(256, b"\xff")
+    rows = zlib.decompress(chunks[b"IDAT"])
+    stride = 1 + pixels * bits // 8
+    if len(rows) != pixels * stride or any(rows[::stride]):
+        raise ValueError("Unexpected texture filter")
+    cells = set()
+    for v in range(pixels):
+        for u in range(pixels):
+            value = rows[v * stride + 1 + u * bits // 8]
+            index = value if bits == 8 else (value & 15 if u % 2 else value >> 4)
+            if alpha[index]:
+                cells.add((u, v))
+    if not cells:
+        raise ValueError("Empty weapon texture")
+    return cells
+
+
+def solid_blade(family, scale, cells):
+    # One closed prism per contiguous column of opaque pixels. The front,
+    # back and both edges sample the same column. Cap each end with its
+    # adjacent pixel. Vanilla textures come from the active pack, so keep
+    # each pixel independent and let alpha testing determine their shape.
+    pixels, x, y = HANDLES[family]
+    unit = 16 * scale[0] / pixels
+    depth = scale[2]
+    cubes = []
+    for u in range(pixels):
+        v = 0
+        while v < pixels:
+            start = v
+            v += 1
+            if cells is not None:
+                if (u, start) not in cells:
+                    continue
+                while (u, v) in cells:
+                    v += 1
+            count = v-start
+            uv = {side: {"uv": [u, start], "uv_size": [1, count]}
+                  for side in ("north", "south", "east", "west")}
+            uv["up"] = {"uv": [u, start], "uv_size": [1, 1]}
+            uv["down"] = {"uv": [u, v-1], "uv_size": [1, 1]}
+            cubes.append({"origin": [(u-x)*unit, 24+(pixels-v-y)*unit, -depth/2],
+                          "size": [unit, count*unit, depth], "uv": uv})
+    return cubes
+
+
+def held_models(archive, items, jar):
+    models = []
+    scales = {"sword": [1.0, 1.0, 1.0]}
+    masks = {}
+    with zipfile.ZipFile(jar) as source:
+        glove = json.loads(source.read("assets/epicfight/models/item/glove.json"))["elements"][0]
+        for family in HANDLES.keys() - scales.keys():
+            obj = json.loads(source.read("assets/epicfight/models/item/"+family+".json"))
+            scales[family] = obj.get("base", obj)["display"]["thirdperson_righthand"]["scale"]
+        for key in items:
+            family = key.split("_")[-1]
+            if family == "glove":
+                continue
+            png = source.read("assets/epicfight/textures/item/"+key+".png")
+            cells = silhouette(png, HANDLES[family][0])
+            if masks.setdefault(family, cells) != cells:
+                # Keep a boundary wherever any tier has a transparent pixel.
+                masks[family] = None
+    for family, (pixels, x, y) in HANDLES.items():
+        scale = scales[family]
+        if scale[0] != scale[1] or min(scale) <= 0:
+            raise ValueError("Unexpected weapon proportions for "+family)
+        if family == "glove":
+            faces = {}
+            for side, face in glove["faces"].items():
+                u, v, u1, v1 = face["uv"]
+                faces[side] = {"uv": [u, v], "uv_size": [u1-u, v1-v]}
+            half = 2 * scale[0]
+            columns = [{"origin": [-half, 23-half, -half], "size": [2*half]*3, "uv": faces}]
+        else:
+            columns = solid_blade(family, scale, masks.get(family))
+        models.append({"description": {"identifier": "geometry.epicfight."+family,
+                       "texture_width": pixels, "texture_height": pixels,
+                       "visible_bounds_width": 5, "visible_bounds_height": 5,
+                       "visible_bounds_offset": [0, 1.5, 0]},
+                       "bones": [{"name": "epicfight_grip", "pivot": [0, 24, 0],
+                                  "binding": BINDING, "cubes": columns}]})
+    archive.writestr(RP+"models/entity/epicfight.held.geo.json",
+                     encode({"format_version": "1.16.0", "minecraft:geometry": models}))
+
+    def attach(key, identifier, texture, family):
+        desc = {"identifier": identifier, "item": {identifier: OWNER},
+                "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
+                "textures": {"default": "textures/items/"+texture,
+                             "enchanted": "textures/misc/enchanted_item_glint"},
+                "geometry": {"default": "geometry.epicfight."+family},
+                "render_controllers": ["controller.render.item_default"]}
+        pose = {"glove": "glove", "spear": "pole"}.get(family, "blade")
+        desc["animations"] = {"view": "animation.epicfight.held."+pose,
+                              "world": "animation.epicfight.held."+("glove" if family == "glove" else "world")}
+        desc["scripts"] = {"animate": [{"view": "c.is_first_person"}, {"world": "!c.is_first_person"}]}
+        archive.writestr(RP+"attachables/epicfight."+key+".json",
+                         encode({"format_version": "1.10.0", "minecraft:attachable": {"description": desc}}))
+
+    for key in items:
+        attach(key, "epicfight:"+key, "epicfight/"+key, key.split("_")[-1])
+    for tier in (*TIERS, "copper"):
+        texture = {"wooden": "wood", "golden": "gold"}.get(tier, tier)
+        attach(tier+"_sword", "minecraft:"+tier+"_sword", texture+"_sword", "sword")

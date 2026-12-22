@@ -21,7 +21,7 @@ int main(){
  static_assert(motion(Family::BOW,Style::ONE_HAND,"AIM")->count==4);
  static_assert(motion(Family::LONGSWORD,Style::TWO_HAND,"IDLE")->variants[0]=="biped/living/hold_longsword");
  for(auto const& c:combos){assert(c.count<=4);if(c.style==Style::MOUNT){assert(!c.mount.empty()&&!c.count);}else{assert(c.count&&!c.dash.empty()&&!c.air.empty());}}
- auto a=audit([](auto p){return !expectedMissing(p);});assert(a.missing==2&&a.knownMissing==2);
+ auto a=audit([](auto p){return !expectedMissing(p);});assert(a.missing==0&&a.knownMissing==0);
  auto b=audit([](auto){return false;});assert(b.missing==b.references&&b.knownMissing==2);
  // Synthetic local cache: verify source binding, sword parity, independent
  // combo state, missing-clip rejection, and non-sword render duration.

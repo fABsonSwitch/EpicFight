@@ -1,5 +1,45 @@
 # Changes
 
+## 0.1.0-beta.14 · Weapon geometry and movement
+
+- Close the blade edges and map the weapon textures around each edge. Use separate first-person angles for blades, spears and the glove.
+- Sample both hands for first-person swings. Use a raised guard for the glove.
+- Apply the remaining forward step on the local player and integrated host. Suppress directional input while a grounded strike locks movement.
+- Follow the left hand, shoulder, torso or paired weapons where the source attack requires them. Allow a second contact on the fourth dual-dagger attack.
+- Check 90 weapon and attack combinations against the original biped. Test closed geometry and hand pivots during packaging.
+
+## 0.1.0-beta.13 · Attack timing and held weapons
+
+- Start the 16-tick combo timer at the end of recovery. Discard clicks made too early to start another attack.
+- Use the animation's ground travel while a melee attack locks walking. Return movement control at recovery.
+- Correct the double rotation on clips with separate movement tracks, including the tachi chain.
+- Play separate arm and full-body clips. Use the Java tool joint for 65 first-person motions.
+- Attach 33 weapons and seven vanilla swords to the player's equipped hand. Set grip size from the item display data and use the glove's six original faces.
+
+## 0.1.0-beta.11 · Grips and movement
+
+- Preserve the held item pivot and scale each weapon uniformly in third person. Leave first-person item scale alone.
+- Keep the legs moving during the tachi stance. Combine the upper-body stances with walk, run, jump and fall tracks for 11 movement variants.
+- Block mining with swords and dedicated melee weapons during host combat. Keep tool mining available.
+- Update first-person map checks and sound definitions for the target client. Add recipe unlock items.
+- Check the packaged files for unintended overrides of mob models, controllers and animations.
+
+## 0.1.0-beta.9 · Animation and audio fixes
+
+- Keep movement loops active until the player changes state.
+- Use equipped item checks to show the skin arms and sleeves. Keep the first-person pose active while a melee weapon is equipped.
+- Use separate grip transforms for eight weapon models, derived from the Forge display settings.
+- Remove full-turn snaps at the edges of attack clips. Reject airborne rotations with a single-frame change above 150 degrees during packaging.
+- Play the original weapon sounds through the local client and log the playback result.
+
+## 0.1.0-beta.8 · Weapons
+
+- Add a behavior pack with 33 weapons and 31 recipes, including netherite smithing upgrades.
+- Select basic, airborne, sprint and mounted attacks by equipped weapon and style. Apply the Java armor weight penalty to the host attack clock.
+- Export 122 weapon and movement clips, including jump and fall. Resolve the hoe opener and dual-dagger air slash to their shared source animations.
+- Request the player's arms and sleeves through a first-person visibility rule. This replaces the experimental map-hand renderer.
+- Back up both pack lists on installation and restore them on rollback.
+
 ## 0.1.0-beta.7 · Dash and sword audio
 
 - Use the sword dash root track for movement. Remove the same horizontal offset from blade collision and first-person poses.

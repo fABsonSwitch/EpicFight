@@ -6,13 +6,13 @@
 | Original client at b392771, LeviLamina 26.60.13 | Compiled separately. No live test on this loader. |
 | ModMenuBE 0.3.0 | Beta 1 registered its screen and saved both settings. |
 | Stock player | Beta 1 rejected both layered models. Beta 2 writes had no visible effect. Beta 3 showed three distinct third-person swings with an iron sword and a normal return to idle. First-person alignment remains unverified. |
-| Actions & Stuff 1.13 | Local archive identified. Geometry, held items and pose blending unverified. |
+| Actions & Stuff 1.13 | The local archive defines the same first-person player controller. Pack order and visual output remain untested. |
 | Smooth Moves and Prizma Visuals | Exact local versions unconfirmed. Animation, materials, lighting and shaders unverified. |
 | CameraOverhaul 2.0.8, CinematicSleep 1.0.4, tacz 1.2.0-beta.3 | Installed in a separate instance. Camera, sleeping, weapon and input transitions untested. |
 | Combined packs, reversed orders, Vibrant Visuals, custom skins | Untested. |
 | LAN, remote observers, PvP and dedicated server | Untested. No server build. |
 
-The client samples a local attack against a validated model at the geometry consumer. It leaves player.json, resource controllers and the camera alone. Extra layers must pass name and pivot checks. Animation requests through scripts cannot guarantee compatible bones. Beta 3 uses world resource animations for hosted sword chains and suppresses the competing local pose writer during that path. Standard bone names are required. No player definition or behavior pack is supplied.
+The earlier client samples a local attack against a validated model at the geometry consumer. It leaves player.json, resource controllers and the camera alone. Extra layers must pass name and pivot checks. Animation requests through scripts cannot guarantee compatible bones. Beta 3 uses world resource animations for hosted sword chains and suppresses the competing local pose writer during that path. Standard bone names are required. Beta 8 adds a behavior pack for weapons. It leaves the player entity definition intact.
 
 Beta 1 recorded four contacts. One reduced health from 18 to 13. Three were rejected with unchanged health. The original two-argument hook did not record the expected targeted request. Beta 2 hooks the parameterized attack path. The targeted request was deferred and health fell 18 to 13 on tick 1 of the opener and 12 to 6 on tick 3 of the second strike. A burning target complicates total damage comparisons.
 
@@ -26,4 +26,34 @@ Beta 5 blocked the extra native swings during rapid clicks. Its missed-swing fil
 
 In a later beta 6 session with additional client mods, a sprint attack reduced a target from 10 to 3 HP on tick 4. The player reported missing hands and silent swings even though both wrist samples were logged. Neither symptom establishes a conflict with another pack.
 
-Beta 7 checks dash contacts using the original rig at four headings. The simulated standing target measures 0.6 × 1.8 × 0.6 blocks. It intersects the unobstructed blade sweep at half-block intervals from 1 through 4 blocks from the start. These are simulated results. Movement against terrain, actual hit damage, audible events and hand visibility require live verification.
+Beta 7 checks dash contacts using the original rig at four headings. The simulated standing target measures 0.6 × 1.8 × 0.6 blocks. It intersects the unobstructed blade sweep at half-block intervals from 1 through 4 blocks from the start. These are simulated results. The animation track advances 1.478 blocks before terrain and target adjustments.
+
+In My World with beta 7, two dash attacks landed on tick 4 (20 to 13 HP and 3 to 0 HP). In a sample of 40 actions the host requested 40 whooshes and 23 blade impacts for 23 accepted hits. Both hands reached the item render pass. Sound requests and render calls alone cannot establish what the player heard or saw. The instance also loaded CameraOverhaul 2.0.8. No isolated camera comparison was performed.
+
+The beta 7 tester confirmed audible swings and impacts, dash damage and a stop after the lunge. The map-hand renderer produced no visible hands. One sprint strike measured 2.30 blocks from the starting point on tick 4, compared with about 0.83 on most attempts. The cause is unresolved.
+
+## Weapon pack
+
+Beta 8 overrides only the stock first-person player render controller to expose the original skin arms. Another pack defining the same controller can win by pack order. The F8 arm toggle controls the arm animation request. It cannot remove the controller file. No third-party packs were edited. The startup audit found all 216 animation references and bound all 18 basic sequences. The separate Blade Rush skill clip uses left and right inverse kinematics tracks outside the stock rig. It is excluded. All 216 references in the weapon registry bound successfully. Live verification is separate from that audit.
+
+The beta 8 host recorded sword, spear, tachi and greatsword attacks. A greatsword combo took a target from 16 to 2 HP on tick 4 and from 2 to 0 HP on tick 10. The client requested jumps, falls, air slashes and first-person animations. The tester reported missing hands and audio, intermittent vanilla movement and twisting limbs. Beta 9 changes these paths. The earlier observations do not verify the revised presentation.
+
+## Animation packs
+
+The local Actions & Stuff archive labeled 1.13 declares version 1.1.68 in its manifest. A read-only check found separate definitions for the player, cow, pig, cat, chicken, sheep and zombie. It also defines `controller.render.player.first_person`, which overlaps EpicFight. The files were inspected separately. No combined in-game test has been run.
+
+Beta 11 supplies no mob entity definitions, models or animation controllers. Its animation names use the EpicFight namespace. The package check rejects a new entity override, shared animation name or additional render controller until its scope has been reviewed. Currently all mob presentation comes from Bedrock and the user's other packs. A Java rig in the conversion cache does not activate a mob animation.
+
+For a combined test, start with EpicFight above one visual pack. Verify walking and attacking in both views, then compare a cow and a zombie against the visual pack by itself. Repeat in reverse order. If two visual packs replace the same definition, the pack stack can select one version. Their animations do not automatically merge.
+
+## Client checks
+
+Beta 9 showed stretched weapons, detached grips, missing hands and intermittent movement. Beta 11 reached My World, registered all three mining hooks and logged a suppressed block break. Repeat input was rejected on both the local and host paths. Playback requests alone cannot verify hand visibility, gait or contact between a weapon and its grip.
+
+The initial beta 11 test logged invalid unlocks for the wooden dagger and greatsword. The revised recipes use a single AlwaysUnlocked context object. The client also logged a sound version warning for 1.14.0 and unnamed Molang variables. The bundled sound file declares 1.26.60. Attribution of those warnings is unresolved.
+
+## Held weapons and movement
+
+In beta 13 the tachi completed two consecutive three-strike sequences. The earlier build restarted the opener. Hands were visible, but blades had open edges and first-person placement was incorrect. The tester also saw movement reverse after a forward step.
+
+Beta 14 adds separate host and local travel measurements. Compare planned distance, forward displacement and lateral drift on level ground. Include an attack without movement keys and a second sequence while holding forward. A swing log by itself does not establish player movement or visible contact.
