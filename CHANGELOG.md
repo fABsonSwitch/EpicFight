@@ -1,5 +1,21 @@
 # Changes
 
+## 0.1.0-beta.11 · Grips and movement
+
+- Preserve the held item pivot and scale each weapon uniformly in third person. Leave first-person item scale alone.
+- Keep the legs moving during the tachi stance. Combine the upper-body stances with walk, run, jump and fall tracks for 11 movement variants.
+- Block mining with swords and dedicated melee weapons during host combat. Keep tool mining available.
+- Update first-person map checks and sound definitions for the target client. Add recipe unlock items.
+- Check the packaged files for unintended overrides of mob models, controllers and animations.
+
+## 0.1.0-beta.9 · Animation and audio fixes
+
+- Keep movement loops active until the player changes state.
+- Use equipped item checks to show the skin arms and sleeves. Keep the first-person pose active while a melee weapon is equipped.
+- Use separate grip transforms for eight weapon models, derived from the Forge display settings.
+- Remove full-turn snaps at the edges of attack clips. Reject airborne rotations with a single-frame change above 150 degrees during packaging.
+- Play the original weapon sounds through the local client and log the playback result.
+
 ## 0.1.0-beta.8 · Weapons
 
 - Add a behavior pack with 33 weapons and 31 recipes, including netherite smithing upgrades.

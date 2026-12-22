@@ -25,11 +25,17 @@ At fixed 20 Hz, attack one can contact on ticks 1–2, attacks two and three on 
 
 [DashAttackAnimation](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/api/animation/types/DashAttackAnimation.java) locks movement and gives dash strikes a 1.1× damage modifier and 1.4× impact modifier. Beta 7 applies horizontal root motion on the integrated client. The actor supplies world travel to the contact sweep. The original collider dimensions are unchanged. Close targets shorten the lunge using their width and the initial aim. Java's continuous target tracking, impact and stun system, attack speed scaling and camera turning lock remain open. The native damage hook depends on Bedrock calling the damage calculator during the replay.
 
-The resource pack includes the original whoosh and three variants each of blade and blunt impacts. The integrated host sends a sound event for the start of the attack window and another after native hit acceptance. Remote listeners are untested.
+The resource pack includes the original whoosh and three variants each of blade and blunt impacts. The integrated host queues one sound at the start of the attack window and another after native hit acceptance. The local client plays the queued events. No remote playback is implemented.
+
+## Player skeleton
+
+The Forge biped has 20 joints. The stock exporter samples them and writes nine Bedrock rotation channels. It reduces the shoulder-to-wrist and hip-to-ankle chains to one rigid segment each. Weapon orientation survives this projection, but wrist position can drift when the elbow bends.
+
+A separate player rig would need upper and lower limbs, matching skin and sleeve geometry, and tool bones parented to the forearms. First-person arms and weapons would need the same pose and camera transform. Classic skins, slim skins and armor each need visual checks. This rig is not included in beta 11.
 
 ## First-person rendering
 
-The [Forge renderer](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/client/renderer/FirstPersonRenderer.java) samples the player's first-person pose, calculates armature transforms and draws the animated mesh. Forge exposes separate settings for the first-person model and camera movement. The Bedrock test samples the source Tool_R matrix and sword trail endpoints, projects the blade into the held-item pass and uses each forearm transform to estimate the wrist. Beta 8 changes visibility on the first-person render controller and adds a separate arm pose to the resource attack animation. Bedrock uses rigid limbs and different offsets. This is a view adaptation. Full Java skinning, sleeves, armor and camera integration remain open.
+The [Forge renderer](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/client/renderer/FirstPersonRenderer.java) samples the player's first-person pose, calculates armature transforms and draws the animated mesh. Forge exposes separate settings for the first-person model and camera movement. The Bedrock test samples the source Tool_R matrix and sword trail endpoints, projects the blade into the held-item pass and uses each forearm transform to estimate the wrist. The first-person controller requests arm visibility for supported items. The tester still saw no hands in beta 9. Beta 9 keeps the arm pose active while the weapon is equipped. Bedrock uses rigid limbs and different offsets. This is a view adaptation. Full Java skinning, sleeves, armor and camera integration remain open.
 
 ## Reference comparison
 

@@ -4,6 +4,12 @@
 #include <cassert>
 using namespace epic;
 int main(){
+ assert(arsenal::combatOnly("minecraft:iron_sword"));
+ assert(arsenal::combatOnly("epicfight:iron_greatsword"));
+ assert(!arsenal::combatOnly("minecraft:iron_pickaxe"));
+ assert(!arsenal::combatOnly("minecraft:iron_axe"));
+ assert(!arsenal::combatOnly("minecraft:air"));
+ assert(!arsenal::combatOnly("other:iron_sword"));
  collision::Box close{{0,.9,1.5},{.3,.9,.3}};
  auto scale=targetedsword::dashScale({},close,.6,1.47772);
  assert(std::abs(scale*1.47772-.66)<.0001);

@@ -6,7 +6,7 @@
 | Original client at b392771, LeviLamina 26.60.13 | Compiled separately. No live test on this loader. |
 | ModMenuBE 0.3.0 | Beta 1 registered its screen and saved both settings. |
 | Stock player | Beta 1 rejected both layered models. Beta 2 writes had no visible effect. Beta 3 showed three distinct third-person swings with an iron sword and a normal return to idle. First-person alignment remains unverified. |
-| Actions & Stuff 1.13 | Local archive identified. Geometry, held items and pose blending unverified. |
+| Actions & Stuff 1.13 | The local archive defines the same first-person player controller. Pack order and visual output remain untested. |
 | Smooth Moves and Prizma Visuals | Exact local versions unconfirmed. Animation, materials, lighting and shaders unverified. |
 | CameraOverhaul 2.0.8, CinematicSleep 1.0.4, tacz 1.2.0-beta.3 | Installed in a separate instance. Camera, sleeping, weapon and input transitions untested. |
 | Combined packs, reversed orders, Vibrant Visuals, custom skins | Untested. |
@@ -35,3 +35,19 @@ The beta 7 tester confirmed audible swings and impacts, dash damage and a stop a
 ## Weapon pack
 
 Beta 8 overrides only the stock first-person player render controller to expose the original skin arms. Another pack defining the same controller can win by pack order. The F8 arm toggle controls the arm animation request. It cannot remove the controller file. No third-party packs were edited. The startup audit found all 216 animation references and bound all 18 basic sequences. The separate Blade Rush skill clip uses left and right inverse kinematics tracks outside the stock rig. It is excluded. All 216 references in the weapon registry bound successfully. Live verification is separate from that audit.
+
+The beta 8 host recorded sword, spear, tachi and greatsword attacks. A greatsword combo took a target from 16 to 2 HP on tick 4 and from 2 to 0 HP on tick 10. The client requested jumps, falls, air slashes and first-person animations. The tester reported missing hands and audio, intermittent vanilla movement and twisting limbs. Beta 9 changes these paths. The earlier observations do not verify the revised presentation.
+
+## Animation packs
+
+The local Actions & Stuff archive labeled 1.13 declares version 1.1.68 in its manifest. A read-only check found separate definitions for the player, cow, pig, cat, chicken, sheep and zombie. It also defines `controller.render.player.first_person`, which overlaps EpicFight. The files were inspected separately. No combined in-game test has been run.
+
+Beta 11 supplies no mob entity definitions, models or animation controllers. Its animation names use the EpicFight namespace. The package check rejects a new entity override, shared animation name or additional render controller until its scope has been reviewed. Currently all mob presentation comes from Bedrock and the user's other packs. A Java rig in the conversion cache does not activate a mob animation.
+
+For a combined test, start with EpicFight above one visual pack. Verify walking and attacking in both views, then compare a cow and a zombie against the visual pack by itself. Repeat in reverse order. If two visual packs replace the same definition, the pack stack can select one version. Their animations do not automatically merge.
+
+## Client checks
+
+Beta 9 showed stretched weapons, detached grips, missing hands and intermittent movement. Beta 11 reached My World, registered all three mining hooks and logged a suppressed block break. Repeat input was rejected on both the local and host paths. Playback requests alone cannot verify hand visibility, gait or contact between a weapon and its grip.
+
+The initial beta 11 test logged invalid unlocks for the wooden dagger and greatsword. The revised recipes use a single AlwaysUnlocked context object. The client also logged a sound version warning for 1.14.0 and unnamed Molang variables. The bundled sound file declares 1.26.60. Attribution of those warnings is unresolved.

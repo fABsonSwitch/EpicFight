@@ -43,6 +43,7 @@ int main(int argc,char** argv){
   int frames=std::max(1,int(std::round(60*duration)));
   std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<"\n";
   rig::Sample sample;adapter::Result previous{};
+  std::vector<adapter::Result> keys;
   for(int frame=0;frame<=frames;++frame){
    auto t=frame*duration/frames;
    adapter::Result pose{};
@@ -60,13 +61,25 @@ int main(int argc,char** argv){
     mat.m={x.x,y.x,z.x,0,x.y,y.y,z.y,0,x.z,y.z,z.z,0,0,0,0,1};
    }
    if(!stockpreview::projectRigidArms(*arms,source,sample)||
-      !adapter::evaluate(*profile,bones,{sample.skin.data(),source.joints.size()},pose,moving?1.:render::blendWeight(t,duration))){std::cerr<<"Map "<<path<<" "<<t;return 9;}
-   if(frame)adapter::maintainContinuity(pose,previous,n,profile->radiansPerUnit);
+      !adapter::evaluate(*profile,bones,{sample.skin.data(),source.joints.size()},pose,1.)){std::cerr<<"Map "<<path<<" "<<t;return 9;}
+   // Unwrap the full pose first. Blending model-space quaternions toward
+   // rest independently can flip the arm chain at the 180-degree boundary.
+   if(!frame)previous.write=pose.write;
+   adapter::maintainContinuity(pose,previous,n,profile->radiansPerUnit);
+   keys.push_back(pose);previous=pose;
+  }
+  auto rest=previous;rest.rotation={};
+  adapter::maintainContinuity(rest,previous,n,profile->radiansPerUnit);
+  for(int frame=0;frame<=frames;++frame){
+   auto weight=moving?1.:render::blendWeight(frame*duration/frames,duration);
    for(size_t i=0;i<n;++i)if(profile->bones[i].source>=0){
-    auto a=pose.rotation[i];
+    auto a=keys[frame].rotation[i];
+    for(unsigned axis=0;axis<3;++axis){
+     auto end=frame>frames/2?rest.rotation[i][axis]:0.f;
+     a[axis]=float(a[axis]*weight+end*(1.-weight));
+    }
     std::cout<<frame<<" "<<bones[i].name<<" "<<a[0]<<" "<<a[1]<<" "<<a[2]<<"\n";
    }
-   previous=pose;
   }
  }
 }

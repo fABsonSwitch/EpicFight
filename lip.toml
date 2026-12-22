@@ -1,12 +1,12 @@
 format = 4
 id = "github.com/fABsonSwitch/EpicFight"
-version = "0.1.0-beta.8"
+version = "0.1.0-beta.11"
 
 [info]
 name = "EpicFight"
 description = "Sword combos, a sprint strike and optional walk and run cycles. Activate the included resource pack in your test world."
 tags = ["gameplay"]
-logo = "https://raw.githubusercontent.com/fABsonSwitch/EpicFight/v0.1.0-beta.8/icon.png"
+logo = "https://raw.githubusercontent.com/fABsonSwitch/EpicFight/v0.1.0-beta.11/icon.png"
 
 [[variants.""]]
 side = "client"

@@ -71,6 +71,11 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/combat/uchigatana_sheath_auto",0.05,0.0,0.0,0.1,0.65,0.8333,0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_dash",0.05,0.05,0.2,0.35,0.65,0.85,0},
 };
+inline bool combatOnly(std::string_view item){
+ auto f=weapons::classify(item);
+ return f==Family::SWORD||f==Family::SPEAR||f==Family::GREATSWORD||f==Family::LONGSWORD||
+  f==Family::DAGGER||f==Family::UCHIGATANA||f==Family::TACHI||item=="epicfight:glove";
+}
 inline double armor(std::string_view name){
  if(name=="minecraft:chainmail_boots")return 2.0;
  if(name=="minecraft:chainmail_chestplate")return 10.0;

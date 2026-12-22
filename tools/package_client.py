@@ -8,7 +8,7 @@ import sys
 import tempfile
 import zipfile
 from prepare_local import prepare
-from weapon_pack import add_weapons
+from weapon_pack import add_weapons, grip_animations
 
 ROOT = Path(__file__).resolve().parents[1]
 MOD = "EpicFightLeviLamina"
@@ -19,7 +19,7 @@ PACK = "resource_packs/EpicFight/"
 UUID = "fb919a95-d73c-45b5-b423-5ccebfadc21c"
 
 
-def animation_assets(folder):
+def animation_assets(folder, jar):
     exe = ROOT / "build/core/exportSword.exe"
     if not exe.exists():
         exe = ROOT / "build/baseline/exportSword.exe"
@@ -57,21 +57,44 @@ def animation_assets(folder):
             keys = bone["rotation"]
             if len(keys) != max(1,round(60*data["animation_length"]))+1 or any(not math.isfinite(v) for a in keys.values() for v in a):
                 raise ValueError(key+" "+name)
-    # A short-lived visibility signal lets the stock skin supply the arms.
+    for key, data in animations.items():
+        if not key.endswith("airslash"):
+            continue
+        for bone in data["bones"].values():
+            values = list(bone["rotation"].values())
+            if any(abs(a-b) > 150 for u,v in zip(values, values[1:]) for a,b in zip(u,v)):
+                raise ValueError("Discontinuous airborne rotation in " + key)
+    # Several Java stances are upper-body layers, not replacement gaits.
+    # Preserve the lower-body motion and use the stance at matching phase.
+    for stance, motions in {"tachi": ("walk","run","fall"), "dual": ("walk","fall"),
+                            "uchigatana": ("fall",), "uchigatana_sheath": ("fall",),
+                            "greatsword": ("jump",), "longsword": ("jump",),
+                            "liechtenauer": ("run","jump")}.items():
+        upper = animations["animation.epicfight.living.hold_"+stance]
+        for event in motions:
+            base = animations["animation.epicfight." + (event if event in ("walk","run") else "living."+event)]
+            mixed = dict(base, bones=base["bones"].copy())
+            for joint in ("rightarm","rightitem","leftarm","leftitem"):
+                mixed["bones"][joint] = upper["bones"][joint]
+            animations["animation.epicfight.layer."+stance+"."+event] = mixed
+    animations.update(grip_animations(jar))
+    # Keep a separate arm layer active throughout weapon use.
     # The extra layer adds an eye-space offset only in first person.
     fp = "v.is_first_person"
-    animations["animation.epicfight.arms"] = {"animation_length": .6, "bones": {
-        "rightarm": {"position": ["v.epicfight_arm_time = q.life_time + 0.09; return 12.5 * v.is_first_person;",
+    animations["animation.epicfight.arms"] = {"loop": True, "animation_length": 1, "bones": {
+        "rightarm": {"position": ["v.epicfight_hide_arms = 0.0; return 12.5 * v.is_first_person;",
                                   "-7.5 * "+fp, "5.25 * "+fp],
                      "rotation": ["77.5 * "+fp, "7.5 * "+fp, "160 * "+fp]},
         "leftarm": {"position": ["-16.25 * "+fp, "-10.75 * "+fp, "9 * "+fp],
                     "rotation": ["40 * "+fp, "-20 * "+fp, "-155 * "+fp]}}}
+    animations["animation.epicfight.arms_off"] = {"animation_length": .05,
+        "bones": {"rightarm": {"position": ["v.epicfight_hide_arms = 1.0; return 0.0;", 0, 0]}}}
     animations["animation.epicfight.release"] = {"animation_length": .05,
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 8], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 8],
+                "uuid": UUID, "version": [0, 1, 11], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 11],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -97,7 +120,28 @@ def sword_audio(jar, archive):
                 raise ValueError("Unexpected audio variants for " + name)
             definitions["epicfight.sword." + name] = {"category": "player", "sounds": files}
     archive.writestr(PACK + "sounds/sound_definitions.json", json.dumps({
-        "format_version": "1.14.0", "sound_definitions": definitions}))
+        "format_version": "1.26.60", "sound_definitions": definitions}))
+
+
+def check_player_scope(archive):
+    """Keep the combat pack out of the rest of the entity stack."""
+    allowed_controller = "controller.render.player.first_person"
+    for file in archive.namelist():
+        path = file.casefold()
+        if not path.startswith(("resource_packs/", "behavior_packs/")):
+            continue
+        relative = path.split("/", 2)[-1]
+        folder = relative.partition("/")[0]
+        if folder in {"entity", "entities", "animation_controllers", "models", "attachables"}:
+            raise ValueError("Unexpected entity override in " + file)
+        if folder == "render_controllers":
+            definitions = json.loads(archive.read(file))["render_controllers"]
+            if set(definitions) != {allowed_controller}:
+                raise ValueError("Unexpected render controller in " + file)
+        if folder == "animations":
+            names = json.loads(archive.read(file))["animations"]
+            if any(not key.startswith("animation.epicfight.") for key in names):
+                raise ValueError("Unscoped animation in " + file)
 
 
 def package(jar):
@@ -121,7 +165,7 @@ def package(jar):
                 z.write(stage / name, prefix + name)
             add_weapons(jar, z, icon, UUID)
             sword_audio(jar, z)
-            manifest_json, clips = animation_assets(stage / "resources")
+            manifest_json, clips = animation_assets(stage / "resources", jar)
             z.writestr(PACK + "manifest.json", manifest_json)
             z.writestr(PACK + "pack_icon.png", icon)
             z.writestr(PACK + "animations/epicfight.animation.json", clips)
@@ -129,6 +173,7 @@ def package(jar):
             z.writestr(prefix + "icon.png", icon)
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
+            check_player_scope(z)
             if z.testzip() or len(z.namelist()) != 124 or len(set(z.namelist())) != 124 or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()

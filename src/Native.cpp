@@ -58,7 +58,8 @@
 #include "mc/network/packet/AnimateEntityPacket.h"
 #include "first_person.hpp"
 #include "locomotion.hpp"
-#include "mc/network/packet/PlaySoundPacket.h"
+#include "mc/deps/audio/SoundPlayerInterface.h"
+#include "mc/deps/audio/ServerSoundHandle.h"
 #include "mc/entity/components/MoveInputComponent.h"
 #include "mc/deps/shared_types/legacy/actor/ArmorSlot.h"
 #include "mc/client/game/IClientInstance.h"
@@ -105,6 +106,10 @@ static epic::preview::Identity localIdentity{};
 static epic::movement::Locomotion locomotion;
 static std::string_view activeMotion;
 static bool wasAiming=false;
+static bool armLayer=false;
+static std::string_view activeGrip;
+static std::atomic<unsigned> localAudio{};
+static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt"};
 struct DashMotion{
  epic::preview::Identity id{};
  std::string weapon;
@@ -244,7 +249,7 @@ static void changeSetting(void* option,int value){
  std::lock_guard lock(previewMutex);
  if(option)static_cast<std::atomic<bool>*>(option)->store(value!=0);
  else {battle=true;poses=true;gait=true;arms=true;}
- generation.fetch_add(1);hostSlots={};dash={};locomotion={};activeMotion={};wasAiming=false;previewClock.clear();renderMailbox.clear();
+ generation.fetch_add(1);hostSlots={};dash={};locomotion={};activeMotion={};wasAiming=false;localAudio=0;previewClock.clear();renderMailbox.clear();
 }
 static void saveSettings(void*){
  try{
@@ -315,11 +320,21 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      current->mMove->x==0.f&&current->mMove->y==0.f)*current->mMove=move;
  }else origin();
  if(!enabled.load())return;
+ auto audio=localAudio.exchange(0);
+ if(audio&&battle&&hasRuntimeID()&&isAlive()){
+  try{
+   auto engine=getLevel().getSoundPlayer();
+   for(unsigned i=0;i<swordAudio.size();++i)if(audio&(1u<<i)){
+    auto handle=engine->play(swordAudio[i],getPosition(),1.f,1.f,std::nullopt);
+    logger().info("EPIC_LOCAL_AUDIO {} handle={} playing={}",swordAudio[i],handle,engine->isPlayingSound(handle));
+   }
+  }catch(...){logger().warn("Client audio unavailable");}
+ }
  struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};};
  static thread_local Observation previous;
  try{
    auto g=generation.load();
-   if(!isAlive()||!hasRuntimeID()){previous={};std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();return;}
+   if(!isAlive()||!hasRuntimeID()){previous={};std::lock_guard lock(previewMutex);localIdentity={};armLayer=false;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
    auto id=static_cast<std::uint64_t>(getRuntimeID().rawID);
    auto dim=static_cast<int>(getDimensionId());auto sleeping=isSleeping();
    if(!previous.ready||previous.gen!=g||previous.id!=id||previous.dim!=dim||previous.sleeping!=sleeping){
@@ -328,6 +343,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    }
    if(sleeping){std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();return;}
    std::lock_guard lock(previewMutex);
+   if(localIdentity!=epic::preview::Identity{id,dim}){armLayer=false;activeGrip={};activeMotion={};locomotion={};}
    localIdentity={id,dim};
    if(!enabled.load()||g!=generation.load()||!swordPoses||!previewClock.active()){renderMailbox.clear();return;}
    auto currentWorld=worldProbe?worldPose(*this):std::nullopt;
@@ -374,6 +390,29 @@ static std::int64_t nowMillis(){
 }
 static bool localSword(Player& p){
  return enabled&&battle&&hostSwordEnabled&&nowMillis()-lastHostTick.load()<=350&&eligibleWeapon(p);
+}
+static bool blockMining(Player& player){
+ if(!enabled||!battle||!hostSwordEnabled||!player.isAlive()||player.isSpectator()||
+    !epic::arsenal::combatOnly(player.getCarriedItem().getTypeName()))return false;
+ if(player.isClientSide()&&nowMillis()-lastHostTick.load()>350)return false;
+ static std::atomic<bool> seen{};
+ if(!seen.exchange(true))logger().info("EPIC_MINING weapon break suppressed");
+ return true;
+}
+LL_TYPE_INSTANCE_HOOK(StartMine,ll::memory::HookPriority::Normal,GameMode,&GameMode::$startDestroyBlock,bool,
+ ::BlockPos const& pos,uchar face,bool& broken){
+ if(blockMining(mPlayer)){broken=false;return false;}
+ return origin(pos,face,broken);
+}
+LL_TYPE_INSTANCE_HOOK(ContinueMine,ll::memory::HookPriority::Normal,GameMode,&GameMode::$continueDestroyBlock,bool,
+ ::BlockPos const& pos,uchar face,::Vec3 const& at,bool& broken){
+ if(blockMining(mPlayer)){broken=false;return false;}
+ return origin(pos,face,at,broken);
+}
+LL_TYPE_INSTANCE_HOOK(FinishMine,ll::memory::HookPriority::Normal,GameMode,&GameMode::$destroyBlock,bool,
+ ::BlockPos const& pos,uchar face){
+ if(blockMining(mPlayer))return false;
+ return origin(pos,face);
 }
 static std::atomic<bool> firstSeen{};
 enum class InputPath:unsigned{miss,local,target,host};
@@ -443,6 +482,7 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
 }
 // Exact signature observed in pinned 26.60.13 SDK LocalPlayer.h (CI run 47678436512).
 LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$swing,bool,::ActorSwingSource source,::HandSlot hand){
+ if(source==::ActorSwingSource::Mine&&hand==::HandSlot::Mainhand&&blockMining(*this))return false;
  bool sword=source==::ActorSwingSource::Attack&&hand==::HandSlot::Mainhand&&localSword(*this);
  if(sword&&suppressRepeat(*this,InputPath::local))return false;
  auto result=origin(source,hand);
@@ -579,17 +619,12 @@ LL_TYPE_INSTANCE_HOOK(HostSwing,ll::memory::HookPriority::Normal,ServerPlayer,&S
 // Ask Bedrock to evaluate the resource clip as a separate controller.
 // Never submit a command or replace the default animation controller.
 
-static void playSwordSound(ServerPlayer& player,char const* sound){
- if(!resourcePlayback)return;
- auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::PlaySound);
- if(!packet||packet->getId()!=::MinecraftPacketIds::PlaySound)return;
- auto& payload=static_cast<::PlaySoundPacket&>(*packet);
- auto p=player.getPosition();
- *payload.mName=sound;
- *payload.mPos=::BlockPos(int(std::floor(p.x*8)),int(std::floor(p.y*8)),int(std::floor(p.z*8)));
- payload.mVolume=1.f;payload.mPitch=1.f;payload.mLoopCount=0;payload.mBypassListenerRangeCheck=true;
- player.sendNetworkPacket(*packet);
- logger().info("EPIC_AUDIO {}",sound);
+static void playSwordSound(ServerPlayer& player,std::string_view sound){
+ if(!resourcePlayback||!player.hasRuntimeID())return;
+ std::lock_guard lock(previewMutex);
+ if(localIdentity.actor!=static_cast<std::uint64_t>(player.getRuntimeID().rawID)||
+    localIdentity.dimension!=static_cast<int>(player.getDimensionId()))return;
+ for(unsigned i=0;i<swordAudio.size();++i)if(sound==swordAudio[i])localAudio.fetch_or(1u<<i);
 }
 static std::string animationName(std::string_view path){
  if(path=="biped/living/walk")return "animation.epicfight.walk";
@@ -601,7 +636,7 @@ static std::string animationName(std::string_view path){
  return "animation.epicfight."+name;
 }
 static void playTrack(ServerPlayer& player,std::string_view path,bool action=false,double rate=1.){
- if(!resourcePlayback||(!poses&&path!="release"))return;
+ if(!resourcePlayback||(!poses&&path!="release"&&path!="arms_off"&&path!="grip.reset"))return;
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
  if(!packet||packet->getId()!=::MinecraftPacketIds::TriggerAnimation)return;
  auto& payload=static_cast<::AnimateEntityPacket&>(*packet);
@@ -609,13 +644,30 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
  *payload.mAnimation=animationName(path);
  *payload.mNextState="default";
  if(action)*payload.mStopExpression="v.epicfight_speed = "+std::to_string(rate)+"; return query.any_animation_finished;";
- else *payload.mStopExpression="query.any_animation_finished";
- *payload.mController=path=="arms"?"controller.animation.epicfight.arms":"controller.animation.epicfight.sword";
+ else if(path=="release"||path=="grip.reset"||path=="arms_off"||(path=="biped/living/jump"||path.ends_with(".jump"))||
+         path.find("_shot_")!=path.npos||path.find("_throw_")!=path.npos||path.ends_with("_reload"))
+  *payload.mStopExpression="query.any_animation_finished";
+ else *payload.mStopExpression="0.0";
+ *payload.mController=path.starts_with("grip.")?"controller.animation.epicfight.grip":(path=="arms"||path=="arms_off")?"controller.animation.epicfight.arms":"controller.animation.epicfight.sword";
  payload.mStopExpressionVersion=::MolangVersion::Latest;
  payload.mBlendOutTime=.08f;
  player.sendNetworkPacket(*packet);
  logger().info("EPIC_PLAYBACK {}",*payload.mAnimation);
- if(action&&arms&&player.getOffhandSlot().isNull()&&!player.isInvisible())playTrack(player,"arms");
+
+}
+static std::string_view gripFor(gear::Family f){
+ using F=gear::Family;
+ switch(f){
+ case F::GREATSWORD:return "grip.greatsword";
+ case F::DAGGER:return "grip.dagger";
+ case F::SPEAR:return "grip.spear";
+ case F::LONGSWORD:return "grip.longsword";
+ case F::TACHI:return "grip.tachi";
+ case F::UCHIGATANA:return "grip.uchigatana";
+ case F::SWORD:return "grip.bokken";
+ case F::FIST:return "grip.glove";
+ default:return {};
+ }
 }
 static std::string_view livingTrack(ServerPlayer& player,gear::Family family,gear::Style style,bool moving){
  using F=gear::Family;
@@ -638,11 +690,19 @@ static std::string_view livingTrack(ServerPlayer& player,gear::Family family,gea
  wasAiming=false;
  if(!player.isOnGround()){
   bool up=player.getPosDelta().y>.01f;
+  if(!up&&family==F::TACHI)return "layer.tachi.fall";
+  if(!up&&family==F::UCHIGATANA)return style==gear::Style::SHEATH?"layer.uchigatana_sheath.fall":"layer.uchigatana.fall";
+  if(!up&&(family==F::DAGGER||family==F::SWORD)&&style==gear::Style::TWO_HAND)return "layer.dual.fall";
+  if(up&&family==F::GREATSWORD)return "layer.greatsword.jump";
+  if(up&&family==F::LONGSWORD)return style==gear::Style::OCHS?"layer.liechtenauer.jump":"layer.longsword.jump";
   auto path=track(up?"JUMP":"FALL");
   return path.empty()?(up?"biped/living/jump":"biped/living/fall"):path;
  }
  if(player.isSneaking())return track(moving?"SNEAK":"KNEEL");
  if(!moving)return track("IDLE");
+ if(family==F::TACHI)return player.isSprinting()?"layer.tachi.run":"layer.tachi.walk";
+ if(!player.isSprinting()&&(family==F::DAGGER||family==F::SWORD)&&style==gear::Style::TWO_HAND)return "layer.dual.walk";
+ if(player.isSprinting()&&style==gear::Style::OCHS)return "layer.liechtenauer.run";
  auto path=track(player.isSprinting()?"RUN":"WALK");
  return path.empty()?(player.isSprinting()?"biped/living/run":"biped/living/walk"):path;
 }
@@ -659,7 +719,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   std::optional<unsigned> starting;
   bool whoosh=false,holdingDash=false;
   double rate=1.;
-  std::string_view transition;
+  std::string_view transition,armTransition,gripTransition;
   auto p=battle&&hostEligible(*this)?worldPose(*this):std::nullopt;
   {
    std::lock_guard lock(previewMutex);
@@ -715,8 +775,13 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     auto pose=worldPose(*this);
     bool movementEnabled=pose&&battle&&poses&&gait&&isAlive()&&!isSleeping()&&!isSpectator()&&
       (melee(item)||family==gear::Family::BOW||family==gear::Family::CROSSBOW||family==gear::Family::TRIDENT);
+    std::string_view itemName=item;
+    auto grip=poses&&battle&&itemName.starts_with("epicfight:")?gripFor(family):std::string_view{};
+    if(grip!=activeGrip){activeGrip=grip;gripTransition=grip.empty()?"grip.reset":grip;}
+    bool showArms=battle&&poses&&arms&&melee(item)&&isAlive()&&!isSleeping()&&!isSpectator()&&!isInvisible();
+    if(showArms!=armLayer){armLayer=showArms;armTransition=showArms?"arms":"arms_off";}
     bool attacking=holdingDash||(slot&&slot->state.playing());
-    locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,isSprinting(),starting.has_value(),attacking);
+    locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,isSprinting(),false,attacking);
     if(starting)activeMotion={};
     else if(!attacking){
      auto name=movementEnabled?livingTrack(*this,family,style,locomotion.moving()):std::string_view{};
@@ -725,6 +790,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    }
   }
   if(enabled&&gen==generation.load()){
+   if(!gripTransition.empty())playTrack(*this,gripTransition);
+   if(!armTransition.empty())playTrack(*this,armTransition);
    if(whoosh&&battle)try{playSwordSound(*this,"epicfight.sword.swing");}
     catch(...){logger().warn("Swing sound unavailable");}
    if(starting&&battle){
@@ -1138,6 +1205,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  return bones;
 }
 class Mod{
+ bool startMine=false,continueMine=false,finishMine=false;
  bool damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false;
  bool hostSwingInstalled=false;
@@ -1229,7 +1297,7 @@ class Mod{
      logger().info("Epic Fight: original biped clips bound; experimental automatic stock-rig basic attack rendering available unless disabled");
    }catch(std::exception const& e){logger().warn("Epic Fight: local armature cache rejected: {}",e.what());}
  }
- void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};locomotion={};activeMotion={};wasAiming=false;worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
+ void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};locomotion={};activeMotion={};wasAiming=false;localAudio=0;worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
  static inline int moduleAnchor=0;
  void loadAssets(){
    // Resolve alongside this DLL, never from the process working directory.
@@ -1256,10 +1324,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.8 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.11 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -1293,6 +1361,12 @@ public:
        if(SkeletalPose::hook(true)==0)skeletalInstalled=true;
        else logger().warn("Epic Fight: optional skeletal capture hook unavailable; controller capture remains enabled");
       }
+      if(hostSwordEnabled){
+       startMine=StartMine::hook(true)==0;
+       continueMine=ContinueMine::hook(true)==0;
+       finishMine=FinishMine::hook(true)==0;
+       logger().info("EPIC_MINING start={} continue={} finish={}",startMine,continueMine,finishMine);
+      }
       missInstalled=MissedSword::hook(true)==0;
       logger().info("EPIC_INPUT missedSwing={}",missInstalled);
       passInstalled=FirstPass::hook(true)==0;
@@ -1304,6 +1378,9 @@ public:
  bool disable(){
    if(auto api=menuApi())api->unregister(modId);
    enabled=false;mobCapture=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=true;
+   if(startMine){if(StartMine::unhook(true))startMine=false;else ok=false;}
+   if(continueMine){if(ContinueMine::unhook(true))continueMine=false;else ok=false;}
+   if(finishMine){if(FinishMine::unhook(true))finishMine=false;else ok=false;}
    if(missInstalled){if(MissedSword::unhook(true))missInstalled=false;else ok=false;}
    if(handInstalled){if(FirstSword::unhook(true))handInstalled=false;else ok=false;}
    if(passInstalled){if(FirstPass::unhook(true))passInstalled=false;else ok=false;}

@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.8**
+**Combat test · 0.1.0-beta.11**
 
 Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
 
@@ -27,7 +27,7 @@ The DLL applies to the instance. The installer activates the animation and weapo
 1. Close Minecraft. Move any previous EpicFight folder outside `mods`. Keep its config for rollback.
 2. Extract `EpicFight-client-windows-x64.zip` into the instance folder. Check for `mods/EpicFightLeviLamina/manifest.json`.
 3. Copy the extracted `resource_packs/EpicFight` folder into the instance's `com.mojang/resource_packs` folder. Activate **EpicFight** in the test world's Resource Packs screen.
-4. Copy the extracted 'behavior_packs/EpicFight' folder into 'com.mojang/behavior_packs' and activate **EpicFight Weapons** in the same world.
+4. Copy the extracted `behavior_packs/EpicFight` folder into `com.mojang/behavior_packs` and activate **EpicFight Weapons** in the same world.
 5. Start the world with other packs disabled. No commands or experiments are required.
 
 You can also [build the test ZIP locally](docs/sword-combat-quickstart.md) with an authorized reference. The CI kit contains code only.
@@ -38,6 +38,8 @@ Find the weapons under Equipment in Creative. Try **Iron Dagger**, **Iron Greats
 
 Use the normal attack control. A vanilla sword chains three swings. Sprint and attack for a dash or strike while falling for an air slash. An early click can reserve one follow-up for up to eight ticks. Direct attacks check the selected target. A swing through empty space can catch one monster in the blade path.
 
+With host combat enabled, swords and dedicated melee weapons block mining. Switch to an empty hand or a tool to break blocks.
+
 Armor affects recovery. The [weapon reference](docs/weapons-reference.md) lists attack speeds, armor weights and differences from Java.
 
 Open **F8 → EpicFight** to change the following settings. Reset enables all four.
@@ -47,7 +49,7 @@ Open **F8 → EpicFight** to change the following settings. Reset enables all fo
 | Host melee combat | Checks the blade at contact time in locally hosted worlds. |
 | Attack animations | Plays weapon clips on the local player. |
 | Weapon movement | Uses weapon stances, walking, running, jumping and falling. Turn this off to keep another pack's movement. |
-| First-person arms | Requests skin arms and sleeves during attacks. Turn this off if your hands and weapon do not line up. |
+| First-person arms | Requests skin arms and sleeves while holding a melee weapon. Turn this off if your hands and weapon do not line up. |
 
 ## Troubleshooting
 
