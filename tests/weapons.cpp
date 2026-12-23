@@ -38,6 +38,8 @@ int main(){
   static_assert(itemBonus("minecraft:diamond_shovel")==4.5f);
   static_assert(!itemBonus("minecraft:copper_sword")&&!itemBonus("epicfight:iron_spear"));
   static_assert(negation("minecraft:iron_axe",false,"biped/skill/the_guillotine")==40);
+  static_assert(negation("epicfight:iron_spear",true,"biped/skill/heartpiercer")==22);
+  static_assert(negation("epicfight:netherite_tachi",false,"biped/skill/rushing_tempo3")==60);
   static_assert(negation("minecraft:netherite_sword",false,"biped/skill/sweeping_edge")==30);
   static_assert(negation("epicfight:iron_dagger",false,"biped/skill/eviscerate_first")==10);
   static_assert(negation("epicfight:iron_dagger",false,"biped/skill/eviscerate_second")==60);

@@ -27,17 +27,14 @@ class PackScope(unittest.TestCase):
             archive.writestr(PACK + path, json.dumps(data))
             check_player_scope(archive)
 
-    def test_target_icons(self):
-        for name in ("focus", "locked"):
-            effect = target_effect(name)["particle_effect"]
-            self.assertEqual(effect["description"]["identifier"], "epicfight:"+name)
-            components = effect["components"]
-            billboard = components["minecraft:particle_appearance_billboard"]
-            self.assertEqual(billboard["uv"]["uv"], [97, 2])
-            self.assertEqual(billboard["uv"]["uv_size"], [31, 31])
-            self.assertLess(components["minecraft:particle_lifetime_expression"]["max_lifetime"], .1)
-        with self.assertRaises(ValueError):
-            target_effect("unknown")
+    def test_target_icon(self):
+        effect = target_effect()["particle_effect"]
+        self.assertEqual(effect["description"]["identifier"], "epicfight:focus")
+        components = effect["components"]
+        billboard = components["minecraft:particle_appearance_billboard"]
+        self.assertEqual(billboard["uv"]["uv"], [97, 2])
+        self.assertEqual(billboard["uv"]["uv_size"], [31, 31])
+        self.assertLess(components["minecraft:particle_lifetime_expression"]["max_lifetime"], .1)
 
     def test_health_bars(self):
         from package_client import health_effect
@@ -279,13 +276,34 @@ class PackScope(unittest.TestCase):
             self.assertEqual(len(slots), 6)
             self.assertEqual([entries[i][1][1] for i in slots], [family]*6)
 
+    def test_tool_grips(self):
+        from viewmodel import index_items, vanilla_items
+        from weapon_pack import weapon_items, TIERS, OWNER
+        stock = dict(vanilla_items(TIERS, False))
+        self.assertEqual(len(stock), 7)
+        self.assertTrue(all(key.endswith("_sword") for key in stock))
+        entries = dict(index_items(weapon_items(), TIERS))
+        for tier, texture in (("wooden", "wood"), ("golden", "gold"), ("stone", "stone"),
+                              ("iron", "iron"), ("diamond", "diamond"), ("netherite", "netherite"),
+                              ("copper", "copper")):
+            for tool in ("axe", "pickaxe", "shovel", "hoe"):
+                item = "minecraft:"+tier+"_"+tool
+                self.assertEqual(entries[item], ("textures/items/"+texture+"_"+tool, "sword"))
+        self.assertNotIn("minecraft:bow", entries)
+        item = "minecraft:iron_axe"
+        with self.assertRaises(ValueError):
+            self.check("attachables/axe.json", {"minecraft:attachable": {
+                "description": {"identifier": item, "item": {item: OWNER},
+                                "geometry": {"default": "geometry.epicfight.sword"},
+                                "textures": {"default": "textures/items/iron_axe"}}}})
+
     def test_wrist_mesh(self):
         from viewmodel import add_mesh, add_pass, index_items, CONTROLLER
         from weapon_pack import weapon_items, TIERS
         entries = index_items(weapon_items(), TIERS)
-        self.assertEqual(len(entries), 40)
+        self.assertEqual(len(entries), 68)
         rules = add_pass(controllers(first_person()), entries)["render_controllers"]
-        self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 40)
+        self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 68)
         self.assertIn({"efBlade_sword": False}, rules["controller.render.epicfight.player"]["part_visibility"])
         cube = {"origin": [0, 24, 0], "size": [1, 2, 3],
                 "uv": {"north": {"uv": [2, 5], "uv_size": [1, 3]}}}

@@ -85,15 +85,61 @@ inline double focusThreshold(double distanceSquared) {
  return .8 + .16*std::clamp((distanceSquared-9.)/55.,0.,1.);
 }
 
+// NeoForge postClientTick measures range between entity positions,
+// then tests the normalized camera-to-target direction against its cone.
+inline bool retainsFocus(collision::Vec player,collision::Vec camera,collision::Vec forward,collision::Vec target){
+ auto sight=target-camera,range=target-player;
+ auto square=collision::dot(sight,sight),distance=collision::dot(range,range);
+ if(!(square>1e-10)||!std::isfinite(square)||!std::isfinite(distance)||!collision::finite(forward))return false;
+ double length=std::sqrt(square);
+ return collision::dot({sight.x/length,sight.y/length,sight.z/length},forward)>=focusThreshold(distance);
+}
+
+// MathUtils.canBeSeen tests three heights, in order, against collision
+// shapes. The caller uses range on switch and range squared on retention.
+template<class Clear>
+bool canBeSeen(collision::Vec eye,collision::Vec feet,double height,double limit,Clear clear){
+ if(!(limit>0.)||!(height>0.)||!std::isfinite(limit)||!std::isfinite(height))return false;
+ for(double fraction:{.15,.5,.95}){
+  collision::Vec sample{feet.x,feet.y+height*fraction,feet.z};
+  auto d=sample-eye;
+  if(collision::dot(d,d)<limit*limit&&clear(sample))return true;
+ }
+ return false;
+}
+
+// Java rejects boxes outside the frustum and then compares just the
+// projected horizontal centers. A tall mob can straddle the upper plane.
+struct View {
+ collision::Vec origin,forward,right,up;
+ double scaleX,scaleY;
+ struct Screen {double x,y;};
+ std::optional<Screen> project(collision::Box const& box)const{
+  if(!collision::finite(box.center)||!collision::validHalf(box.half))return {};
+  auto d=box.center-origin;
+  auto depth=collision::dot(d,forward);
+  if(!(depth>.01)||!std::isfinite(depth)||!(scaleX>0)||!(scaleY>0))return {};
+  auto x=collision::dot(d,right)*scaleX/depth,y=collision::dot(d,up)*scaleY/depth;
+  if(!std::isfinite(x)||!std::isfinite(y)||std::abs(x)>1.)return {};
+  if(std::abs(y)>1.){
+   auto plane=forward-up*std::copysign(scaleY,y);
+   auto h=box.half;
+   auto radius=std::abs(plane.x)*h.x+std::abs(plane.y)*h.y+std::abs(plane.z)*h.z;
+   if(collision::dot(d,plane)+radius<0.)return {};
+  }
+  return Screen{x,y};
+ }
+};
+
 // EpicFightCameraAPI compares horizontal distance from screen center.
 // The caller filters dead, invisible, occluded and non-attackable entities.
 struct Pick {
  int side{};
  Id exclude{}, id{};
  double best{2.};
- void offer(Id candidate, double x, double y, double distanceSquared, double range) {
+ void offer(Id candidate, double x, double distanceSquared, double range) {
   if(!candidate || candidate==exclude || !(distanceSquared>=0 && distanceSquared<range*range)
-     || !(std::abs(x)<=1.) || !(std::abs(y)<=1.) || (side && side*x<=0))return;
+     || !(std::abs(x)<=1.) || (side && (side>0)!=(x>0.)))return;
   if(std::abs(x)<best){id=candidate;best=std::abs(x);}
  }
 };

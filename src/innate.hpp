@@ -73,6 +73,37 @@ template<int Cost> struct Charge {
  }
  bool ready(bool creative)const{return creative||charge>=capacity;}
 };
+// Skill.setConsumption grants at most one stack on a damage event.
+// Charge above the threshold is discarded, including when the stack fills.
+struct RushingTempo {
+ static constexpr double capacity=25,damage=1.7;
+ static constexpr unsigned maximum=3;
+ double charge{};
+ unsigned stacks{};
+ void credit(double lost){
+  if(stacks>=maximum||!std::isfinite(lost)||lost<=0.)return;
+  charge+=lost;
+  if(charge>=capacity){charge=0;++stacks;}
+ }
+ bool ready(bool creative)const{return creative||stacks;}
+ void spend(bool creative){if(!creative&&stacks)--stacks;}
+};
+struct Relentless:Charge<20> {
+ static constexpr double damage=.6;
+ static constexpr std::array<double,8> start{.016,.133,.25,.366,.483,.6,.716,.833};
+ static constexpr std::array<double,8> end{.066,.183,.3,.416,.533,.65,.766,.883};
+};
+struct DancingEdge:Charge<30> {
+ static constexpr std::array<double,3> start{.25,.4,.6};
+ static constexpr std::array<double,3> end{.4,.5,.7};
+};
+struct Heartpiercer:Charge<40> {
+ static constexpr std::array<double,3> start{.3,.5,.75};
+ static constexpr std::array<double,3> end{.36,.56,.81};
+};
+struct SharpStab:Charge<30> {
+ static constexpr double damage=.4;
+};
 using SweepingEdge=Charge<24>;
 using Guillotine=Charge<24>;
 struct Eviscerate:Charge<25> {

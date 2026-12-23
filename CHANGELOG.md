@@ -1,5 +1,41 @@
 # Changes
 
+## 0.1.0-beta.60 · Relentless Combo and Dancing Edge
+
+- Added the glove's eight punches and a three-cut skill for paired swords.
+- Added charge indicators for both skills and a local inventory rule for offhand swords.
+
+## 0.1.0-beta.59 · Heartpiercer
+
+- Equip a shield with your spear to use Heartpiercer. Each of the three thrusts can hit two targets.
+- Heartpiercer, Rushing Tempo and the opening thrust of Eviscerate stop the victim's movement on contact. Stun duration and hit reactions are still in development.
+
+## 0.1.0-beta.58 · Rushing Tempo
+
+- Follow a tachi swing with Rushing Tempo. Each of the three basic cuts leads into a different strike.
+- Store up to three uses in Survival. The next basic swing continues the combo after the follow-up connects or misses.
+
+## 0.1.0-beta.57 · Sharp Stab
+
+- A longsword paired with a shield gains Sharp Stab. The skill uses its own attack timing, charge meter and HUD icon.
+- Unequip the shield to return to Liechtenauer. Switching styles clears the previous stance and charge.
+
+## 0.1.0-beta.56 · Target outline
+
+- Target highlight now traces the focused mob in red. It follows the animated model and works independently of the overhead marker.
+- The outline uses the HUD and respects Hide HUD. Its shape can differ from transparent textures, custom geometry and equipped items.
+
+## 0.1.0-beta.55 · Target selection
+
+- Focus follows the camera in both third-person views. The distance check uses the player's position.
+- Lock-on checks the lower body, torso and head for a clear line of sight. A tall enemy can remain eligible with its center above the screen.
+- Switching considers the whole nearby group. Automatic switching on death keeps the best candidate in the search.
+
+## 0.1.0-beta.54 · Tool grips
+
+- The articulated player now holds axes, pickaxes, shovels and hoes at the animated wrist. These tools use the textures from your active resource packs.
+- This change applies to the optional local player rig. The stock package keeps its existing tool rendering.
+
 ## 0.1.0-beta.53 · Enchanted weapons
 
 - All 33 Epic Fight weapons can receive sword enchantments. Their enchantability follows the Java item tiers.

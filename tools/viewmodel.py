@@ -4,13 +4,25 @@ from copy import deepcopy
 CONTROLLER = "controller.render.epicfight.wrist"
 
 
+TOOLS = ("axe", "pickaxe", "hoe", "shovel")
+
+
+def vanilla_items(tiers, jointed):
+    # Vanilla handheld sprites share a 16px grip. Keep their textures
+    # in the active resource pack and use one closed mesh for all tiers.
+    kinds = ("sword", *TOOLS) if jointed else ("sword",)
+    for tier in (*tiers, "copper"):
+        texture = {"wooden": "wood", "golden": "gold"}.get(tier, tier)
+        for kind in kinds:
+            yield tier+"_"+kind, texture+"_"+kind
+
+
 def index_items(items, tiers):
     entries = {}
     for key in items:
         entries["epicfight:"+key] = ("textures/items/epicfight/"+key, key.split("_")[-1])
-    for tier in (*tiers, "copper"):
-        texture = {"wooden": "wood", "golden": "gold"}.get(tier, tier)
-        entries["minecraft:"+tier+"_sword"] = ("textures/items/"+texture+"_sword", "sword")
+    for key, texture in vanilla_items(tiers, True):
+        entries["minecraft:"+key] = ("textures/items/"+texture, "sword")
     return sorted(entries.items())
 
 
@@ -48,9 +60,10 @@ def equip_player(player, entries):
     # Pre-animation is local to the client entity. Keep the additional
     # texture pass out of the map, spectator, menu and remote player paths.
     scripts.append("v.ef_slot = -1;")
+    scripts.append("v.ef_select = q.is_local_player && v.is_first_person && !q.is_spectator && !(v.is_paperdoll ?? 0);")
     for i, (item, (texture, _)) in enumerate(entries):
         desc["textures"]["ef_weapon_"+str(i)] = texture
-        scripts.append(f"v.ef_slot = q.is_item_name_any('slot.weapon.mainhand',0,'{item}') ? {i} : v.ef_slot;")
+        scripts.append(f"v.ef_slot = v.ef_select && v.ef_slot < 0 && q.is_item_name_any('slot.weapon.mainhand',0,'{item}') ? {i} : v.ef_slot;")
     for family in ("greatsword", "dagger"):
         selected = " || ".join(f"v.ef_slot == {i}" for i, (_, value)
                                in enumerate(entries) if value[1] == family)

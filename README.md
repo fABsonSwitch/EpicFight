@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.53**
+**Combat test · 0.1.0-beta.60**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -48,7 +48,7 @@ Armor affects recovery. The [weapon reference](docs/weapons-reference.md) lists 
 
 Open **F8 → EpicFight** to change the following settings. Reset restores the combat switches, controls and 20-block focus range. The mod chooses transition times automatically from the Java animations.
 
-In a local world, use **middle mouse** to lock or release. Switch with **Left Arrow** and **Right Arrow**, or flick sideways with snapping enabled. Hold **Mouse 5** to look around and aim at a different mob. The overhead marker shows focus. The second marker on the mob indicates a lock. This is an experimental alternative to the Java outline.
+In a local world, use **middle mouse** to lock or release. Switch with **Left Arrow** and **Right Arrow**, or flick sideways with snapping enabled. Hold **Mouse 5** to look around and aim at a different mob. The overhead marker shows focus. **Target highlight** outlines the focused mob in red. You can switch the marker and outline off separately in ModMenuBE.
 
 Use **Targeting** to change the range, indicators, health bars and snapping. **Hurt** shows bars on injured mobs and mobs with an active effect. Choose **Target** for the current focus, **Target and hurt** for both groups or **None** to hide all bars.
 
@@ -56,7 +56,17 @@ With an **axe**, hold attack while facing a mob or open air for **The Guillotine
 
 With a single vanilla **Sword**, tap left mouse for a basic swing or hold it for **Sweeping Edge**. A basic swing can hit two targets. The skill doubles base damage and can hit three. In Survival, build 24 charge through basic hits. To use a separate key, open **Controls → Weapon innate skill**.
 
-In Creative, equip a **Longsword**. Tap left mouse for a basic attack or hold it for **Liechtenauer**. Hold again to end the stance. In Survival, land basic hits to build 40 charge. The stance changes the attack chain and prevents sprinting for up to 12 seconds.
+With a **Longsword**, tap left mouse for a basic attack or hold it for **Liechtenauer**. Hold again to end the stance. In Survival, land basic hits to build 40 charge. The stance changes the attack chain and prevents sprinting for up to 12 seconds.
+
+Equip a **shield** in your off hand to switch the longsword skill to **Sharp Stab**. Hold attack to lunge. In Survival, build 30 charge first. Changing styles resets the charge.
+
+With a **Tachi**, tap attack, then use **Rushing Tempo** after the blade passes through the target. Each basic cut has its own follow-up. Use the skill before the swing ends. The skill costs 25 charge per use and stores up to three uses. For precise timing, assign **Weapon innate skill** to a separate key.
+
+Hold attack with a **Glove** to start **Relentless Combo**. Stay close to your target for the eight punches. The skill takes 20 charge in Survival.
+
+**Dancing Edge** uses two swords. Hold attack to swing right, left and right. It takes 30 charge in Survival. Offhand sword support is experimental in local worlds.
+
+Equip a **Spear** and an offhand **shield** for **Heartpiercer**. Hold attack for three quick thrusts. In Survival, build 40 charge with basic hits first.
 
 With a single **Dagger**, the same control triggers **Eviscerate**. Build 25 charge through basic hits in Survival. The stab leads into a slash if the target survives and stays in reach.
 

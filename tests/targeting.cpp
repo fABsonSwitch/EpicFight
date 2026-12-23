@@ -1,15 +1,54 @@
 #include "targeting.hpp"
 #include "health.hpp"
 #include "battle_hud.hpp"
+#include "outline.hpp"
 #include <cassert>
 #include <sstream>
 using namespace epic::targeting;
 
 int main(){
+ {
+  using namespace epic::outline;
+  Camera camera{{0,0,10},{0,0,1},{-1,0,0},{0,1,0},1,1};
+  Corners box{};
+  for(int i=0;i<8;++i)box[i]={(i&1)?8.:-8.,(i&2)?24.:8.,(i&4)?16.:0.};
+  Polygon poly{};
+  assert(camera.project(box,poly));
+  assert(std::abs(poly[0].x-.525)<1e-6&&std::abs(poly[0].y-.45)<1e-6);
+  assert(poly[4].x>poly[0].x&&poly[1].x<.5);
+  camera.yaw=180;
+  assert(camera.project(box,poly)&&poly[0].x<.5&&poly[4].x>poly[0].x);
+  camera.relativeFeet.z=-1;
+  assert(!camera.project(box,poly));
+  static Mask mask;
+  auto rect=[&](double l,double t,double r,double b){
+   for(int i=0;i<8;++i)poly[i]={(i&1)?r:l,(i&2)?b:t};
+   mask.add(poly);
+  };
+  assert(mask.begin(100,100));
+  rect(.2,.2,.6,.6);rect(.4,.2,.8,.6);
+  rect(.9,.9,.92,.92);
+  int pixels=0;
+  auto count=[&](float x,float y,float r,float b){
+   assert(x>=0&&r<=1&&y>=0&&b<=1);
+   assert(r<=.2001||x>=.7999||b<=.2001||y>=.5999);
+   pixels+=int(std::round((r-x)*100)*std::round((b-y)*100));
+  };
+  mask.edge(count);
+  assert(pixels==208);
+  assert(mask.begin(50,50));
+  pixels=0;mask.edge(count);assert(!pixels);
+  assert(!mask.begin(0,0));
+ }
  using namespace epic::health;
  {
   using namespace epic::hud;
   Frame frame{15,20,0,true,false,false};
+  Frame tempo{};tempo.tempo=true;tempo.charge=12.5f;
+  assert(tempo.skill()&&tempo.value()==50);
+  tempo.stacks=3;assert(tempo.value()==100);
+  Frame sharp{};sharp.sharp=true;sharp.charge=15;
+  assert(sharp.skill()&&sharp.value()==50);
   assert(!frame.bar()&&frame.value()==50&&frame.progress()==.5f);
   frame.stamina=7.5f;frame.remaining=240;
   assert(frame.bar()&&frame.fill()==.5f&&frame.value()==12&&frame.progress()==1.f);
@@ -66,21 +105,51 @@ int main(){
  FocusRay badRay{{0,0,0},{0,NAN,0},20.};
  badRay.offer(1,{{0,0,0},{1,1,1}});
  assert(!badRay.id);
+ // The zoom threshold is based on feet, independent of camera distance.
+ assert(retainsFocus({0,0,0},{0,1.6,-4},{0,0,1},{0,0,2}));
+ assert(!retainsFocus({0,0,0},{0,1.6,0},{0,0,1},{0,0,2}));
+ assert(retainsFocus({0,0,0},{0,0,0},{0,0,1},{.6,0,.8}));
+ assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{1.8,0,2.4})); // 2.4/3 rounds below 0.8
+ int probes=0;
+ assert(canBeSeen({0,1.6,0},{0,0,6},2.,20.,[&](auto p){++probes;return p.y>1.8;}));
+ assert(probes==3);
+ probes=0;
+ assert(canBeSeen({0,1.6,0},{0,0,6},2.,20.,[&](auto p){++probes;return p.y<.4;}));
+ assert(probes==1);
+ assert(!canBeSeen({0,1.6,0},{0,0,20},2.,20.,[](auto){return true;}));
+ assert(!canBeSeen({0,1.6,0},{0,0,3},2.,20.,[](auto){return false;}));
+ assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{4,0,8}));
+ assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{0,0,0}));
+ assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{NAN,0,1}));
+ View view{{0,0,0},{0,0,1},{-1,0,0},{0,1,0},1.,1.};
+ auto upper=view.project({{2,11,10},{.5,1.2,.5}});
+ assert(upper&&upper->x==-.2&&upper->y>1.);
+ assert(view.project({{-2,-11,10},{.5,1.2,.5}}));
+ assert(!view.project({{0,12,10},{.5,1.2,.5}}));
+ assert(!view.project({{10.1,0,10},{.5,1.2,.5}}));
+ assert(!view.project({{0,0,-1},{.5,1.2,.5}}));
+ View front{{0,0,4},{0,0,-1},{1,0,0},{0,1,0},1.,1.};
+ assert(front.project({{2,0,0},{.5,1,.5}})->x==.5);
+ Pick crowd;
+ for(int i=1;i<=400;++i)crowd.offer(i,1./i,36,20);
+ assert(crowd.id==400);
  Pick center;
- center.offer(1,-.5,0,1,20);
- center.offer(2,.15,0,361,20);
- center.offer(3,.01,0,400,20);
- center.offer(4,0,1.01,3,20);
- center.offer(5,NAN,0,3,20);
+ center.offer(1,-.5,1,20);
+ center.offer(2,.15,361,20);
+ center.offer(3,.01,400,20);
+ center.offer(5,NAN,3,20);
  assert(center.id==2);
  Pick left{-1,2},right{1,2};
  for(auto pick : {&left,&right}){
-  pick->offer(2,.01,0,1,20);
-  pick->offer(3,.4,0,1,20);
-  pick->offer(4,-.3,0,1,20);
-  pick->offer(5,0,0,1,20);
+  pick->offer(2,.01,1,20);
+  pick->offer(3,.4,1,20);
+  pick->offer(4,-.3,1,20);
  }
  assert(left.id==4&&right.id==3);
+ // MathUtils.getSign(0) returns -1.
+ left.offer(5,0,1,20);
+ right.offer(5,0,1,20);
+ assert(left.id==5&&right.id==3);
  assert(angles(-1,0,0).yaw==90.);
  assert(angles(1,0,0).yaw==-90.);
  assert(angles(0,1,1).pitch<0);

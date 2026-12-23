@@ -187,3 +187,41 @@ The local host recorded the first contact against a fresh husk with two natural 
 | Iron dagger, Smite IV | 3 | 14 | 10% | 6.2016 | 1 |
 
 The first dagger test missed the undead bonus and consumed two durability points. A repeat after both fixes confirmed the ten-point Smite bonus and one point of wear. These tests used the articulated client with diagnostic logging. The dagger received its enchantment by command. Enchanting tables, Unbreaking, breakage, Protection and Bane of Arthropods still need gameplay checks. The axe appeared separate from the hand in first person.
+
+## Beta 54 · Articulated tool grips
+
+The first-person iron axe reached the right hand on the opening strike in Creative. There was no separate axe at the right edge in that frame. The diamond pickaxe head entered at the bottom of the frame, with its grip below the camera. Both tools played the axe opener. At 0.9× speed the iron axe moved 1.2900 blocks over 19 host ticks. At 1.2× speed the diamond pickaxe moved 1.2900 blocks over 15 ticks. The samples leave the full swing, off-camera grip, third-person alignment and mining unverified.
+
+The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
+
+## Beta 60 · Relentless Combo and Dancing Edge
+
+Two Creative trials in EF Range with a glove against a husk 1.05 blocks away gave eight contacts each, on ticks 2, 4, 7, 9, 11, 14, 16 and 18. Each hit did 1.7208 damage. Health dropped from 20 to 6.2336. The glove icon and hit flashes were visible. The damage still needs to distinguish left and right punches.
+
+With netherite in the main hand and iron in the offhand, Dancing Edge connected on ticks 8 and 12 in both trials at 1.6 blocks. The first two hits each removed 7.8848 health, including the left cut that should have used the iron sword. Knockback carried the husk out of range before a third hit. The arms obscured much of the first-person view. A world function equipped the swords, so manual inventory placement remains unverified.
+
+## Beta 59 · Heartpiercer and Rushing Tempo
+
+In EF Range, Creative, an iron spear with a shield landed all three Heartpiercer thrusts on one stationary husk. Host ticks 9, 13 and 18 took it from 20 to 14.07488, 8.14976 and 2.22464 health. The second and third contacts matched the prior strike on that target. The spear and shield were visible in first person.
+
+On a fresh husk, the tachi opener missed and Rushing Tempo hit at tick 6, taking health from 20 to 8.1952. The next trial reached the second basic cut, but the next skill input arrived 1.5 seconds later and was rejected. The second and third skill cuts still need an in-game check. These runs used separate attack and skill keys. Shared-button timing and Survival charge remain open.
+
+## Beta 57 · Sharp Stab
+
+An iron longsword with an offhand shield showed the Sharp Stab icon in Creative. A separate skill key played a forward thrust in first person. On a husk 2.1 blocks ahead, the host recorded exactly one contact at tick 4. Health went from 20 to 17.2672. The expected damage is 7 × 0.4 × (1 − 0.6 / 25) = 2.7328. The outline followed the husk during knockback.
+
+At weight 40, the 1.2-second clip and 1.2 attack speed produced a playback rate of 1.44. The transition was 150 ms in animation time. Tests cover contacts during ticks 4 and 5, recovery at tick 12 and at most three unique victims. Removing the shield switched back to Liechtenauer. The next activation started the 240-tick stance and displayed its countdown. No Survival or multiple-victim session was recorded for this skill.
+
+## Beta 56 · Target outline
+
+In Creative with the articulated player and the existing shader stack, the red outline followed the center husk ten blocks ahead, then a baby husk to the right. Switching left twice and changing to rear view showed the outline around an armored husk. Only the selected mob had an outline. The overhead marker stayed visible.
+
+The HUD projects animated cuboids and traces their combined silhouette. Armor showed a small gap along the helmet and shoulders. A dropped item carried by a husk extended beyond the line. Texture transparency, held items, extra cube rotations, partial cover and rapid camera motion need more work. First-person iron sword idle also left the blade outside the frame when looking straight ahead.
+
+## Beta 55 · Lock-on
+
+The local client acquired the central husk on a 9.60-block camera ray with two nearer husks to the sides. Locking in first person kept that target. Left selected the nearer left husk and Right returned to center. The yaw error on return was 0.19° at tick 10 and 0.00° to two decimal places at tick 30.
+
+In rear view the red indicator moved to the left husk after the center husk died. Right then selected the remaining husk on the right. At tick 30 the camera had settled at −30.62° and +30.72° yaw respectively. Releasing lock kept passive focus until the camera changed. No colored outline was visible with this shader.
+
+Regression tests cover three visibility samples, a tall box crossing the screen edge, exact range and direction boundaries, the reversed camera basis and a choice among 400 candidates. The live run used three stationary targets in open space.

@@ -106,13 +106,42 @@ int main(int argc,char** argv){
      assert(near(rig::attackHeight(*bound,.6167f).value(),.827413));
      assert(near(rig::attackHeight(*bound,1.1f).value(),-.023896));
     }
+    if(phase.clip=="biped/skill/sharp_stab"&&combo.family==weapons::Family::LONGSWORD&&combo.style==weapons::Style::ONE_HAND){
+     innate=true;
+     assert(bound->coord.size()==4);
+    }
+    bool glove=phase.clip=="biped/skill/relentless_combo";
+    if((glove&&combo.family==weapons::Family::FIST)||
+       (phase.clip=="biped/skill/dancing_edge"&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::TWO_HAND)){
+     innate=true;
+     auto skillIndex=glove?arsenal::flurry:arsenal::dance;
+     for(unsigned i=0;i<targetedsword::starts(skillIndex).size();++i){
+      auto part=phase;
+      part.preDelay=targetedsword::starts(skillIndex)[i];part.contact=targetedsword::ends(skillIndex)[i];
+      assert(sweep::socket(phase.clip,part.preDelay)==(glove?"Root":i==1?"Tool_L":"Tool_R"));
+      assert(sweep::collect(*b,*bound,tool-b->joints.begin(),part,part.preDelay,part.contact,1.,0,identity,sample,boxes,combo.family));
+      for(auto const& box:boxes.view())assert(collision::valid(box));
+     }
+    }
+    bool tempo=phase.clip.starts_with("biped/skill/rushing_tempo");
+    if(phase.clip=="biped/skill/heartpiercer"&&combo.family==weapons::Family::SPEAR&&combo.style==weapons::Style::ONE_HAND){
+     innate=true;
+     for(unsigned i=0;i<3;++i){
+      auto thrust=phase;
+      thrust.preDelay=epic::innate::Heartpiercer::start[i];thrust.contact=epic::innate::Heartpiercer::end[i];
+      assert(sweep::collect(*b,*bound,tool-b->joints.begin(),thrust,thrust.preDelay,thrust.contact,1.,0,identity,sample,boxes,combo.family));
+      assert(boxes.count==3);
+      for(auto const& box:boxes.view())assert(collision::valid(box));
+     }
+    }
+    if(tempo&&combo.family==weapons::Family::TACHI&&combo.style==weapons::Style::TWO_HAND)innate=true;
     bool edge=phase.clip=="biped/skill/sweeping_edge";
     if(edge&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)innate=true;
     bool spinning=phase.clip=="biped/skill/steel_whirlwind";
     if(spinning&&combo.family==weapons::Family::GREATSWORD)innate=true;
     if(!innate&&std::find(combo.basic.begin(),combo.basic.end(),phase.clip)==combo.basic.end()&&
        combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
-    int extra=combo.family==weapons::Family::UCHIGATANA?2:edge?1:0;
+    int extra=tempo||combo.family==weapons::Family::UCHIGATANA?2:edge?1:0;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));
     assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(spinning?8u:3u+extra));
     if(spinning){
