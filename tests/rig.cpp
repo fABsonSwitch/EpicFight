@@ -16,18 +16,42 @@ int main(int argc,char** argv){
   Registry registry;
   std::istringstream bad("44 86 bad");
   assert(!registry.load(bad)&&registry.items.empty());
+  // Values from NeoForge 21.17.3.1 CubicBezierCurve, range [1,3].
+  trail::Curve curve({0,0,0},{1,2,3},{2,-1,4},{3,4,-2});
+  double y[]={2,1.284375,.275,-.621875,-1,-.559375,.575,2.171875,4};
+  double z[]={3,3.678125,4.175,4.334375,4,3.06875,1.65,-.09375,-2};
+  for(int n=0;n<=8;++n){
+   auto v=curve.at(n/8.);
+   assert(near(v.x,1.+n*.25)&&near(v.y,y[n])&&near(v.z,z[n]));
+  }
   Strip s{};
   s.skin.life=4;
   s.keys={{0,{-1,0,-1},{-1,1,1}},{.1,{1,0,-1},{1,1,1}}};
   int triangles=0;
   auto frame=[&](double t){
-   ribbon(s,t,[](auto p,double){return p;},[&](Vertex a,Vertex b,Vertex c){
+   ribbon(s,t,[](auto p,double,bool){return p;},[&](Vertex a,Vertex b,Vertex c){
     for(auto v:{a,b,c})assert(v.p.z>.04999&&v.u>=0&&v.u<=1&&v.v>=0&&v.v<=1);
     ++triangles;
    });
   };
   frame(0);frame(.31);assert(!triangles);
   frame(.05);assert(triangles==2);
+  Attachment attachment;
+  Strip hand{};
+  hand.keys={{0,{0,1,0},{0,1,-1}},{.1,{0,1,0},{0,1,-1}}};
+  hand.hand=0;hand.localTip={0,0,-16};
+  pose::Matrix socket;
+  socket.m[7]=8;socket.m[3]=-1.6;
+  assert(near(attachment.track(hand,0,socket,false),.1));
+  socket.m[3]=-3.2;
+  assert(near(attachment.track(hand,.1,socket,false),.2));
+  assert(near(attachment.adjust({0,1,-1},.05,true).x,.15));
+  attachment.reset();
+  socket.m[0]=socket.m[10]=-1;socket.m[7]=8.8;socket.m[3]=1.6;
+  assert(near(attachment.track(hand,0,socket,true),.1));
+  assert(near(attachment.adjust({0,1,-1},0,true).z,-1.));
+  socket.m[3]=160;
+  assert(attachment.track(hand,.1,socket,true)>1&&near(attachment.adjust({},.1,false).x,0));
   Travel travel;
   travel.push(.10,{{0,0,0},179});
   travel.push(.15,{{1,0,0},-179});
@@ -158,7 +182,7 @@ int main(int argc,char** argv){
    double opacity=0;
    int count=0;
    auto draw=[&](double time){
-    trail::ribbon(spear[0],time,[](auto p,double){return collision::Vec{p.x,p.y-1.67,-p.z};},
+    trail::ribbon(spear[0],time,[](auto p,double,bool){return collision::Vec{p.x,p.y-1.67,-p.z};},
      [&](auto a,auto d,auto e){
       ++count;
       for(auto v:{a,d,e}){

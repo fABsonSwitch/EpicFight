@@ -430,3 +430,9 @@ The Forge 20.15.2 presets distinguish a single contact box from a sweep. Sweeps 
 Across 129 attack and weapon combinations at four headings, only the tachi opener changed its forward hit range at normal speed. Against the 0.6 by 1.8 block test target, the outermost quarter-block sample moved from three to four blocks. This is a model-space check including attack travel.
 
 In EF Range the opener registered one host hit on tick 10, taking health from 20 to 13.112. Rushing Tempo and the finisher also dealt damage. The renderer used the client animation clock on all four swings and detected 11 body boxes. Exact live starting distance, third-person occlusion and visual alignment remain unverified.
+
+## Beta 90 · Trail curves
+
+A four-point test of the two cubic segments reproduced all nine reference positions returned by NeoForge 21.17.3.1 CubicBezierCurve. The native renderer uses the item's interpolation count for each half tick. It stores past corrections per hand so a new wrist pose does not move the entire trail.
+
+Beta 89 recorded client animation timing in both perspectives. The first player model supplied eleven boxes, but the rear camera consistently reported six shadows. The new build prefers the articulated model when a simpler pass follows and records both counts. In-game confirmation is pending.

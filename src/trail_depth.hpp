@@ -28,6 +28,46 @@ public:
  }
 };
 
+// Record the difference between authored and rendered sockets. Keep
+// each old edge at its own correction when the current pose changes.
+class Attachment {
+ std::vector<Edge> offsets;
+public:
+ void reset(){offsets.clear();}
+ double track(Strip const& strip,double time,pose::Matrix const& joint,bool first){
+  if(strip.keys.size()<2||!std::isfinite(time)||time<strip.keys.front().time-.05||
+     time>strip.keys.back().time||strip.hand<0)return -1;
+  auto end=std::lower_bound(strip.keys.begin()+1,strip.keys.end(),time,
+    [](Edge const& key,double t){return key.time<t;});
+  auto begin=end-1;
+  double t=std::clamp((time-begin->time)/(end->time-begin->time),0.,1.);
+  auto delta=[&](Vec a,Vec b,Vec local){
+   auto p=pose::transformPoint(joint,local);
+   Vec point=first?Vec{p.x,24.-p.y+.8,-p.z}:Vec{-p.x,24.-p.y,p.z};
+   return point*(1./16.)-(a+(b-a)*t);
+  };
+  auto base=delta(begin->base,end->base,strip.localBase);
+  auto tip=delta(begin->tip,end->tip,strip.localTip);
+  auto gap=std::sqrt(std::max(collision::dot(base,base),collision::dot(tip,tip)));
+  // Reject unrelated geometry passes and invalid or collapsed sockets.
+  if(!collision::finite(base)||!collision::finite(tip))return -1;
+  if(gap>.5||time<strip.keys.front().time)return gap;
+  if(!offsets.empty()&&offsets.back().time>=time)offsets.pop_back();
+  if(!offsets.empty()&&offsets.back().time>=time)reset();
+  if(offsets.size()>=512)offsets.erase(offsets.begin(),offsets.begin()+128);
+  offsets.push_back({time,base,tip});
+  return gap;
+ }
+ Vec adjust(Vec original,double time,bool tip)const{
+  if(offsets.empty()||time<offsets.front().time-.04||time>offsets.back().time+.04)return original;
+  auto end=std::lower_bound(offsets.begin(),offsets.end(),time,[](Edge const& key,double t){return key.time<t;});
+  auto value=[&](Edge const& e){return tip?e.tip:e.base;};
+  if(end==offsets.end())return original+value(offsets.back());
+  if(end==offsets.begin())return original+value(*end);
+  auto begin=end-1;
+  return original+value(*begin)+(value(*end)-value(*begin))*((time-begin->time)/(end->time-begin->time));
+ }
+};
 using Triangle=std::array<Vertex,3>;
 using Box=std::array<Vec,8>;
 // In eye space a solid cuboid hides the volume behind its visible faces

@@ -61,9 +61,30 @@ struct Strip {
  Skin skin;
  bool fixedFade{};
  std::vector<Edge> keys;
+ int hand=-1;
+ Vec localBase{},localTip{};
  double expiry()const{return keys.back().time+skin.life*.05;}
 };
 using Motion=std::vector<Strip>;
+// AnimationTrailParticle appends segments 1 and 2 of a four-point
+// cubic spline. Solve the three control pairs once per edge and tick.
+struct Curve {
+ Vec first,mid,last,a,b,c,d;
+ Curve(Vec prev,Vec start,Vec middle,Vec end):first(start),mid(middle),last(end){
+  auto rhs=(start*4.+middle*2.-(prev+start*2.)*.5)*(1./3.5);
+  c=(middle*8.+end-rhs*2.)*(1./(7.-2./3.5));
+  a=rhs-c*(1./3.5);
+  b=middle*2.-c;
+  d=(c+end)*.5;
+ }
+ Vec at(double u)const{
+  auto segment=[](Vec p,Vec q,Vec r,Vec s,double t){
+   double v=1.-t;
+   return p*(v*v*v)+q*(3.*t*v*v)+r*(3.*t*t*v)+s*(t*t*t);
+  };
+  return u<=.5?segment(first,a,b,mid,2.*u):segment(mid,c,d,last,2.*u-1.);
+ }
+};
 // Sample both outer edges from the same source joint and animation clock.
 // The host already moves the player, so exclude root travel from the socket.
 inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::Catalog const& catalog,
@@ -81,19 +102,56 @@ inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::
   auto id=std::size_t(joint-rig.joints.begin());
   auto start=std::max(offset,w.start);
   auto elapsed=[&](double t){return link+(t-offset)/rate;};
-  int count=std::clamp(int(std::ceil((w.end-start)*40*skin.steps/rate-1.e-7)),2,256);
+  // The clock advances in game ticks, irrespective of attack speed.
+  // Keep the true boundary when a window starts between tick samples.
+  double begin=elapsed(start),end=elapsed(w.end);
+  double tick=link+.05*std::floor((begin-link)*20.+1.e-6);
+  tick=std::min(tick,begin);
+  if(end<=begin||end-tick>10.)continue;
   Strip strip{skin,w.fade>=0,{}};
-  strip.keys.reserve(count+1);
-  static thread_local epic::rig::Sample sample;
-  for(int i=0;i<=count;++i){
-   double t=std::lerp(start,w.end,double(i)/count);
-   if(!epic::rig::evaluate(rig,entry.pose,float(t),sample))break;
-   auto const& matrix=sample.model[id];
-   auto a=pose::transformPoint(matrix,skin.base),b=pose::transformPoint(matrix,skin.tip);
-   if(!collision::finite(a)||!collision::finite(b))break;
-   strip.keys.push_back({elapsed(t),a,b});
+  if(w.joint!="Root"){
+   auto bind=source::inverseAffine(joint->inverseGlobalBind);
+   if(!bind)continue;
+   strip.hand=w.joint=="Tool_L"?1:0;
+   // The rendered item already includes the skin rotation. Its local
+   // axis still needs the tool's rest rotation, around the grip pivot.
+   auto point=[&](Vec p){
+    auto v=pose::transformPoint(*bind,p)-pose::transformPoint(*bind,{});
+    return Vec{-v.x,-v.y,v.z}*16.;
+   };
+   strip.localBase=point(skin.base);strip.localTip=point(skin.tip);
   }
-  if(strip.keys.size()==std::size_t(count+1))result.push_back(std::move(strip));
+  strip.keys.reserve(size_t(std::ceil((end-tick)*20.))*2*skin.steps+2);
+  static thread_local epic::rig::Sample sample;
+  auto edge=[&](double time,Edge& e){
+   double t=std::clamp(offset+(time-link)*rate,offset,w.end);
+   if(!epic::rig::evaluate(rig,entry.pose,float(t),sample))return false;
+   auto const& matrix=sample.model[id];
+   e={time,pose::transformPoint(matrix,skin.base),pose::transformPoint(matrix,skin.tip)};
+   return collision::finite(e.base)&&collision::finite(e.tip);
+  };
+  Edge prev,first,mid,last;
+  if(!edge(tick-.025,prev)||!edge(tick,first))continue;
+  for(;tick<end-1.e-8;tick=last.time){
+   double stop=std::min(tick+.05,end);
+   if(!edge((tick+stop)*.5,mid)||!edge(stop,last))break;
+   Curve inner(prev.base,first.base,mid.base,last.base);
+   Curve outer(prev.tip,first.tip,mid.tip,last.tip);
+   auto append=[&](double time){
+    double u=std::clamp((time-tick)/(stop-tick),0.,1.);
+    strip.keys.push_back({time,inner.at(u),outer.at(u)});
+   };
+   if(strip.keys.empty())append(begin);
+   for(int i=1;i<=2*skin.steps;++i){
+    double time=std::lerp(tick,stop,double(i)/(2*skin.steps));
+    if(time>strip.keys.back().time+1.e-8)append(time);
+   }
+   // Java reuses the edge half an interpolation group behind the head.
+   double back=1.-double(skin.steps/2)/(2*skin.steps);
+   prev={0,inner.at(back),outer.at(back)};
+   first=last;
+  }
+  if(tick>=end-1.e-8&&strip.keys.size()>1)result.push_back(std::move(strip));
  }
  return result;
 }
@@ -129,7 +187,7 @@ template<class Transform,class Emit> void ribbon(Strip const& strip,double time,
  double fade=strip.fixedFade?std::ceil(remaining*strip.skin.life)/strip.skin.life:remaining;
  auto vertex=[&](Edge const& e,bool tip){
   double u=(e.time-tail)/(head-tail);
-  return Vertex{transform(tip?e.tip:e.base,e.time),u,tip?0.:1.,u*fade};
+  return Vertex{transform(tip?e.tip:e.base,e.time,tip),u,tip?0.:1.,u*fade};
  };
  for(size_t i=1;i<strip.keys.size();++i){
   auto const& a=strip.keys[i-1];auto const& b=strip.keys[i];

@@ -59,13 +59,24 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
    if(body)break; // omit clothing and the overlapping joint inserts
   }
  }
- if(body){
+ ribbons::Hands wrists;
+ if(body&&model.size()>6){
+  for(auto const& bone:bones){
+   auto name=bone.mName->getString();
+   if(name.size()!=9&&name.size()!=8)continue;
+   for(auto& c:name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+   if(name!="rightitem"&&name!="leftitem")continue;
+   auto const& m=*bone.mMatrix->_m;
+   epic::pose::Matrix socket;
+   for(int row=0;row<3;++row)for(int col=0;col<4;++col)socket.m[4*row+col]=m[col][row];
+   if(epic::retarget::rotation(socket,false,true))wrists[name=="rightitem"?0:1]=socket;
+  }
   static std::atomic<bool> checked{};
   if(bones.size()>20&&!checked.exchange(true))
    logger().info("EPIC_TRAIL_BODY bones={} cubes={}",bones.size(),model.size());
  }
  if(model.empty())return;
- if(body){ribbons::body(id,model);return;}
+ if(body){ribbons::body(id,model,wrists);return;}
  auto& f=outlineFrame;
  std::unique_lock lock(f.mutex,std::try_to_lock);
  if(!lock)return;

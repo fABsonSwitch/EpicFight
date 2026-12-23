@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.90 · Trail curves
+
+- Smooth both edges of a weapon trail along the swing.
+- Track the rendered grip separately for each hand. Camera alignment remains under review.
+
 ## 0.1.0-beta.89 · Weapon reach
 
 - Restore the missing part of the first tachi swing at the front of the arc.

@@ -25,6 +25,8 @@ static std::atomic<std::int64_t> until{};
 static bool active(){return actorId&&nowMillis()<until.load();}
 static std::vector<epic::trail::Box> bodyBoxes;
 static std::int64_t poseTime{},shapeTime{};
+using Hands=std::array<std::optional<epic::pose::Matrix>,2>;
+static Hands hands;
 static double playback{};
 static void sample(std::string_view name,std::string_view friendly,float time){
  if(!std::isfinite(time)||time<0)return;
@@ -45,11 +47,15 @@ static void sample(std::string_view name,std::string_view friendly,float time){
  playback=a.link+(double(time)-a.lead)/a.rate;
  poseTime=nowMillis();
 }
-static void body(std::uint64_t owner,std::vector<epic::trail::Box> const& boxes){
+static void body(std::uint64_t owner,std::vector<epic::trail::Box> const& boxes,Hands const& wrists){
  if(boxes.size()<4||boxes.size()>16)return;
  std::unique_lock lock(mutex,std::try_to_lock);
  if(!lock||actorId!=owner)return;
+ // The armour pass can follow the articulated body in the same frame.
+ // Do not replace that pose with the six rigid armour sections.
+ if(shapeTime&&nowMillis()-shapeTime<40&&bodyBoxes.size()>boxes.size())return;
  bodyBoxes=boxes;
+ hands=wrists;
  shapeTime=nowMillis();
 }
 static void start(::ServerPlayer& player,std::string_view path,std::string_view name,double lead,double link,double rate,bool quick){
@@ -91,6 +97,7 @@ static void render(::MinecraftUIRenderContext& ui,float width,float height){
  auto now=nowMillis();
  static thread_local std::vector<epic::trail::Box> boxes;
  boxes.clear();
+ Hands wrists;
  double seconds;
  bool sampled;
  std::shared_ptr<Action const> action;
@@ -100,12 +107,22 @@ static void render(::MinecraftUIRenderContext& ui,float width,float height){
   action=current;view=camera;
   sampled=poseTime>=action->start&&now-poseTime<80;
   seconds=sampled?playback:.001*double(now-action->start);
-  if(!view.first&&shapeTime>=action->start&&now-shapeTime<60)boxes=bodyBoxes;
+  if(shapeTime>=action->start&&now-shapeTime<60){
+   if(!view.first)boxes=bodyBoxes;
+   if(sampled&&now-shapeTime<35)wrists=hands;
+  }
  }
  if(now-view.time>100||view.time<action->start)return;
  static thread_local Travel history;
  static thread_local std::int64_t last{};
- if(last!=action->start||view.first)history.reset();
+ static thread_local bool previousFirst{};
+ static thread_local std::vector<Attachment> attachments;
+ if(last!=action->start||view.first!=previousFirst||attachments.size()!=action->motion.size()){
+  history.reset();
+  attachments.resize(action->motion.size());
+  for(auto& a:attachments)a.reset();
+  previousFirst=view.first;
+ }
  last=action->start;
  epic::worldsword::ActorPose feet{view.origin+view.cameraPos,view.yaw};
  if(!view.first)history.push(seconds,feet);
@@ -127,12 +144,17 @@ static void render(::MinecraftUIRenderContext& ui,float width,float height){
   Shadow shadow;
   if(shadow.create(box))shadows.push_back(shadow);
  }
- for(auto const& strip:action->motion){
+ for(size_t i=0;i<action->motion.size();++i){
+  auto const& strip=action->motion[i];
+  auto& attachment=attachments[i];
+  double gap=-1.;
+  if(strip.hand>=0&&wrists[strip.hand])gap=attachment.track(strip,seconds,*wrists[strip.hand],view.first);
+  auto attached=[&](Vec p,double time,bool tip){return transform(attachment.adjust(p,time,tip),time);};
   static thread_local std::vector<Vertex> vertices;
   vertices.clear();
   static thread_local std::vector<epic::trail::Triangle> fragments,next;
   fragments.clear();
-  ribbon(strip,seconds,transform,[&](Vertex a,Vertex b,Vertex c){fragments.push_back({a,b,c});});
+  ribbon(strip,seconds,attached,[&](Vertex a,Vertex b,Vertex c){fragments.push_back({a,b,c});});
   for(auto const& shadow:shadows){
    next.clear();
    for(auto const& face:fragments){
@@ -175,8 +197,8 @@ static void render(::MinecraftUIRenderContext& ui,float width,float height){
   static std::int64_t reported{};
   if(reported!=action->start){
    reported=action->start;
-   logger().info("EPIC_TRAIL first={} vertices={} time={} clipClock={} elapsedMs={} body={}",
-     view.first,vertices.size(),seconds,sampled,now-action->start,shadows.size());
+   logger().info("EPIC_TRAIL first={} vertices={} time={} clipClock={} elapsedMs={} body={} boxes={} wristGap={}",
+     view.first,vertices.size(),seconds,sampled,now-action->start,shadows.size(),boxes.size(),gap);
   }
  }
 }
