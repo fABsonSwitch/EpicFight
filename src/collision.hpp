@@ -67,11 +67,13 @@ inline bool intersects(OBB a,Box b){
 }
 // Source MultiCollider count formula. Bound extreme inputs as a safety policy;
 // a limit error must reject the sweep, rather than silently undersample.
-inline unsigned sampleCount(double speed,int extra=0){
- if(!std::isfinite(speed)||speed<=0||extra<0||extra>125)return 0;
- double n=(3.+extra)*speed;
- if(!std::isfinite(n)||n>=128.5)return 0;
- return std::max(3u,static_cast<unsigned>(std::floor(n+.5)));
+// Forge MultiCollider rounds (preset count + EXTRA_COLLIDERS) * speed
+// as a float, then clamps it to the number of shapes in the preset.
+inline unsigned sampleCount(double speed,int extra=0,unsigned base=3){
+ if(!std::isfinite(speed)||speed<=0||extra<0||base<2||base>128||unsigned(extra)>128-base)return 0;
+ float n=float(base+unsigned(extra))*float(speed);
+ if(!std::isfinite(n)||n>=128.5f)return 0;
+ return std::max(base,static_cast<unsigned>(std::floor(double(n)+.5)));
 }
 struct Target{std::uint64_t id{};Box bounds;};
 struct StrikeLedger{

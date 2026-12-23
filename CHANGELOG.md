@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.89 · Weapon reach
+
+- Restore the missing part of the first tachi swing at the front of the arc.
+- Match the number of hit checks to each weapon and skill as attack speed changes.
+
 ## 0.1.0-beta.88 · Weapon motion
 
 - Keep the standing camera in the same place when switching between single and paired weapons.

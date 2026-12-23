@@ -385,9 +385,12 @@ int main(int argc,char** argv){
     if(spinning&&combo.family==weapons::Family::GREATSWORD)innate=true;
     if(!innate&&std::find(combo.basic.begin(),combo.basic.end(),phase.clip)==combo.basic.end()&&
        combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
-    int extra=tempo||combo.family==weapons::Family::UCHIGATANA?2:edge?1:0;
-    assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));
-    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(heavyCounter?1u:(rushCombo||tidal)?2u:spinning?8u:3u+extra));
+    bool one=heavyCounter||glove||phase.clip.ends_with("_dual_airslash")||
+     phase.clip=="biped/combat/uchigatana_sheath_auto"||phase.clip=="biped/skill/battojutsu";
+    unsigned expected=one?1u:(rushCombo||tidal)?2u:spinning?8u:
+     phase.clip=="biped/combat/tachi_auto1"?6u:tempo||combo.family==weapons::Family::UCHIGATANA?5u:edge?4u:3u;
+    assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,0,identity,sample,boxes,combo.family));
+    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*expected);
     if(spinning){
      assert(sweep::socket(phase.clip,0.)=="Root"&&bound->coord.size()==8);
      auto turn=rig::attackTravel(*b,*bound,1.f).value();
@@ -415,7 +418,7 @@ int main(int argc,char** argv){
        double distance=(rushCombo||name=="biped/skill/greatsword_slam")?0.:rig::attackTravel(*b,*bound,at).value();
        return worldsword::modelToWorld({forward*distance,double(angle)});
       };
-      assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,t,end,1.,extra,world,sample,boxes,combo.family));
+      assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,t,end,1.,0,world,sample,boxes,combo.family));
       for(unsigned i=2;i<=48;++i){
        auto center=forward*(i*(tidal?.5:.25))+collision::Vec{0,.9,0};
        if(targetedsword::overlaps(boxes,{center,{.3,.9,.3}}))mask|=std::uint64_t{1}<<i;
@@ -431,6 +434,10 @@ int main(int argc,char** argv){
      // 7.82 blocks of travel plus a two-block body box and 0.3
      // target half-width. The last quarter-block sample is 10.0.
      assert(baseline==(std::uint64_t{1}<<41)-4);
+    }else if(phase.clip=="biped/combat/tachi_auto1"){
+     // The three extra samples reach the forward part of the arc.
+     // The 0.6 x 1.8 dummy overlaps from 0.75 through 4 blocks.
+     assert(baseline==(std::uint64_t{1}<<17)-8);
     }else if(tidal){
      // Half-block resolution for the long Riptide sweeps. The trailing
      // edge is bounded by the last active Root sample and the body box.

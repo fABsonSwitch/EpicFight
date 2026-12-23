@@ -483,7 +483,7 @@ inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip
   phase.preDelay=starts(c.clip)[c.phase];phase.contact=ends(c.clip)[c.phase];
  }
  if(phase.clip=="biped/combat/dagger_dual_auto4"&&c.from>=.2-1e-8){phase.preDelay=.2;phase.contact=.3;}
- return sweep::collect(r,clip,tool,phase,c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA||arsenal::rushing(c.clip)?2:c.clip==arsenal::edge?1:0,world,scratch,boxes,c.family);
+ return sweep::collect(r,clip,tool,phase,c.from,c.to,c.speed,0,world,scratch,boxes,c.family);
 }
 inline bool overlaps(sweep::Samples const& boxes,collision::Box target){
  if(!collision::finite(target.center)||!collision::validHalf(target.half))return false;

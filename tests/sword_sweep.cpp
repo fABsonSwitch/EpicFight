@@ -3,6 +3,19 @@
 using namespace epic;
 bool near(double a,double b){return std::abs(a-b)<1e-6;}
 int main(){
+ using F=epic::weapons::Family;
+ using epic::sweep::sampleTotal;
+ assert(sampleTotal("biped/combat/tachi_auto1",F::TACHI,1)==6);
+ assert(sampleTotal("biped/combat/tachi_auto1",F::TACHI,1.25)==8);
+ assert(sampleTotal("biped/combat/tachi_auto2",F::TACHI,1)==3);
+ assert(sampleTotal("biped/combat/uchigatana_auto1",F::UCHIGATANA,.5)==5);
+ assert(sampleTotal("biped/skill/battojutsu",F::UCHIGATANA,2)==1);
+ assert(sampleTotal("biped/skill/battojutsu_dash",F::UCHIGATANA,.75)==5);
+ assert(sampleTotal("biped/skill/steel_whirlwind",F::GREATSWORD,.25)==4);
+ assert(sampleTotal("biped/skill/relentless_combo",F::FIST,2)==1);
+ assert(sampleTotal("biped/combat/dagger_dual_airslash",F::DAGGER,1)==1);
+ assert(sampleTotal("biped/skill/tsunami",F::TRIDENT,1.75)==4);
+
  rig::Rig r;r.name="synthetic";
  rig::Joint root;root.name="Root";root.sourceId=0;
  rig::Joint tool;tool.name="Tool_R";tool.sourceId=1;tool.parent=0;

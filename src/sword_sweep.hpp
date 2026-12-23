@@ -81,10 +81,28 @@ inline std::optional<std::size_t> toolIndex(rig::Rig const& r){
  if(it==r.joints.end())return {};
  return static_cast<std::size_t>(it-r.joints.begin());
 }
+// An OBBCollider samples the contact endpoint once. MultiOBBCollider
+// uses its own base count, independent of the animation's extra samples.
+inline unsigned sampleTotal(std::string_view path,weapons::Family family,double speed,int extra=0){
+ if(!(speed>0)||!std::isfinite(speed)||extra<0)return 0;
+ if(path=="zombie/attack3"||path=="biped/skill/revelation_twohand"||
+    path=="biped/skill/relentless_combo"||path.ends_with("_dual_airslash")||
+    path=="biped/skill/battojutsu"||path=="biped/combat/uchigatana_sheath_auto")return 1;
+ unsigned base=family==weapons::Family::UCHIGATANA?5:3;
+ int added=0;
+ if(path=="biped/skill/steel_whirlwind"){base=4;added=4;}
+ else if(path.starts_with("biped/skill/blade_rush_")||path.starts_with("biped/skill/tsunami"))base=2;
+ else if(path=="biped/skill/battojutsu_dash"||path=="biped/combat/uchigatana_sheath_dash")base=5;
+ else if(path=="biped/skill/revelation_normal"||path=="biped/skill/greatsword_slam")base=3;
+ else if(path=="biped/combat/tachi_auto1")added=3;
+ else if(path.starts_with("biped/skill/rushing_tempo"))added=2;
+ else if(path=="biped/skill/sweeping_edge")added=1;
+ if(extra>128-added)return 0;
+ return collision::sampleCount(speed,extra+added,base);
+}
 // Call only with the host's actual clip-time interval and verified world
 // transform provider. The preview uses identity, yielding MODEL-space samples.
-// Contact timing uses the recorded source phase limits; Java's speed scaling,
-// transition link behavior and attack-state logic still need integration.
+// The caller supplies the phase, speed and host motion interval.
 // Empty contact interval is a successful empty sample, not a hit.
 // No partial result is visible when any pose/transform is rejected.
 template<class ModelToWorld>
@@ -95,11 +113,8 @@ bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
  if(tool>=r.joints.size()||r.joints[tool].name!="Tool_R"||
     !std::isfinite(from)||!std::isfinite(to)||from>to||from<0||
     !std::isfinite(phase.preDelay)||!std::isfinite(phase.contact)||phase.preDelay<0||phase.contact<phase.preDelay)return false;
- bool spin=phase.clip=="biped/skill/steel_whirlwind";
- auto count=(phase.clip.starts_with("biped/skill/blade_rush_")||phase.clip.starts_with("biped/skill/tsunami"))?2u:collision::sampleCount(speed,spin?5:extra);if(!count)return false;
- if(phase.clip=="biped/skill/revelation_twohand"||phase.clip=="zombie/attack3")count=1;
- if(phase.clip=="biped/skill/revelation_normal")count=3;
- if(spin)count=std::max(4u,count); // four root boxes plus four extra samples
+ auto count=sampleTotal(phase.clip,family,speed,extra);
+ if(!count)return false;
  auto a=std::max(from,phase.preDelay),b=std::min(to,phase.contact);
  if(a>b||to==from)return true;
  auto find=[&](std::string_view joint){

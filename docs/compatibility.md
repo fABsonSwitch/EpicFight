@@ -422,3 +422,11 @@ The revised build reverses the triangle winding, maps the tip to V = 0, normaliz
 The standing melee camera uses the NeoForge biped eye offset of 0.05 block and no extra forward offset. The slim model keeps the three-pixel arm and rotates around the same shoulder, elbow and tool axis as the classic biped. The third-person floor adjustment no longer shifts the first-person waist. Across 5,693 samples in 96 attacks, the correction restored 2,353 heights in 41 clips. An offline check found a point on the handle inside the palm in 2,968 paired grip samples across swords, daggers and gloves. These checks cover model coordinates.
 
 The revised beta 87 showed a cyan greatsword arc in third person. The first beta 88 test showed the white spear trail in first person with a gap above the spearhead. The third-person greatsword arc still drew across the player. Both runs used host timing. The revised build enables the client animation clock independently of mob diagnostics and recognizes lowercase limb names. Live alignment still needs confirmation. Offline checks cover position history through a turn, a teleport reset and clipping triangles behind a box while preserving texture coordinates.
+
+## Beta 89 · Contact sampling
+
+The Forge 20.15.2 presets distinguish a single contact box from a sweep. Sweeps round the speed-scaled total of the preset and extra samples, with a minimum equal to the preset. For example, the tachi opener uses six samples at normal speed. Steel Whirlwind uses eight, with a minimum of four.
+
+Across 129 attack and weapon combinations at four headings, only the tachi opener changed its forward hit range at normal speed. Against the 0.6 by 1.8 block test target, the outermost quarter-block sample moved from three to four blocks. This is a model-space check including attack travel.
+
+In EF Range the opener registered one host hit on tick 10, taking health from 20 to 13.112. Rushing Tempo and the finisher also dealt damage. The renderer used the client animation clock on all four swings and detected 11 body boxes. Exact live starting distance, third-person occlusion and visual alignment remain unverified.
