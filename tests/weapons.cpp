@@ -270,9 +270,14 @@ int main(){
  assert(epic::firstperson::project(identity,.2,.6)->yaw<0);
  identity.m[0]=NAN;assert(!epic::firstperson::project(identity,.2,.6));
 
- for(unsigned i=0;i<8;++i){auto f=clock.tick(id,sword,cat);assert(f&&f->clip==0);}
+ assert(clock.initial(cat)->seconds==0.f);
+ for(unsigned i=1;i<=8;++i){auto f=clock.tick(id,sword,cat);assert(f&&f->clip==0&&std::abs(f->seconds-i/20.)<1e-6);}
  assert(!clock.recovering(id));
- assert(!clock.initial(cat));assert(clock.swing(id,sword,cat));assert(clock.initial(cat)->clip==1);assert(clock.tick(id,sword,cat)->clip==1);
+ assert(!clock.initial(cat));assert(clock.swing(id,sword,cat));assert(clock.initial(cat)->clip==1);
+ for(unsigned i=1;i<=8;++i){auto f=clock.tick(id,sword,cat);assert(f&&f->clip==1&&std::abs(f->seconds-i/20.)<1e-6);}
+ assert(clock.swing(id,sword,cat));assert(clock.initial(cat)->clip==2);
+ for(unsigned i=1;i<=12;++i){auto f=clock.tick(id,sword,cat);assert(f&&f->clip==2&&std::abs(f->seconds-i/20.)<1e-6);}
+ assert(clock.swing(id,sword,cat));assert(clock.initial(cat)->clip==0);
  assert(!clock.tick(id,axe,cat));assert(clock.swing(id,axe,cat));
  auto f=clock.tick(id,axe,cat);assert(f&&f->clip==4&&std::abs(f->duration-.8)<1e-6);
  assert(!clock.swing(id,axe,cat));
@@ -284,7 +289,9 @@ int main(){
  auto dashFrame=clock.tick(id,sword,cat);
  assert(dashFrame&&dashFrame->clip==*dash);
  assert(!clock.swing(id,sword,cat));
- for(unsigned i=1;i<13;++i)assert(clock.tick(id,sword,cat)->clip==*dash);
+ for(unsigned i=2;i<=12;++i){auto f=clock.tick(id,sword,cat);assert(f&&f->clip==*dash&&std::abs(f->seconds-i/20.)<1e-6);}
+ // Source dash visual ends at .60; its separate recovery gate is .65.
+ assert(!clock.swing(id,sword,cat));assert(!clock.tick(id,sword,cat));
  assert(clock.swing(id,sword,cat));assert(clock.tick(id,sword,cat)->clip==0);
  assert(!clock.tick(id,dual,cat));assert(clock.swing(id,dual,cat));
  assert(clock.tick(id,dual,cat)->clip==dual->ids[0]);

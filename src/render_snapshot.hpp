@@ -109,8 +109,8 @@ inline std::optional<float> renderTime(Frame const& f,Time now){
     f.clip.seconds>*length+1e-6||
     now<f.published||now-f.published>std::chrono::milliseconds(100))return {};
  // Anchor to the accepted swing, not each tick publication. The first
- // tick repeats sample zero; resetting interpolation there causes a visible
- // rewind. Nondecreasing tick times bound the visual clock to one tick ahead.
+ // tick advances to .05 after the immediate zero sample. Resetting the
+ // anchor on each publication causes a rewind. Bound to one tick ahead.
  auto base=static_cast<double>(f.clip.seconds);
  double elapsed=f.started?std::chrono::duration<double>(now-*f.started).count():
                          base+std::chrono::duration<double>(now-f.published).count();

@@ -112,7 +112,9 @@ public:
   if(!active()||!id.actor||id!=id_||seq!=sequence_){clear();return {};}
   auto const& entries=cat.entries();if(current_>=entries.size()){clear();return {};}
   auto const& e=entries[current_];if(age_>timeout(e)){clear();return {};}
-  double seconds=static_cast<double>(age_++)/20.;
+  // The accepted swing already publishes sample zero. Complete the first
+  // tick at .05 seconds so the fallback sweep covers [0,.05].
+  double seconds=static_cast<double>(++age_)/20.;
   if(seconds>e.duration+1e-6)return {};
   return preview::Frame{current_,static_cast<float>(seconds),e.duration};
  }
