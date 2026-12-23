@@ -132,6 +132,38 @@ int main(){
  assert(state.begin(request(3)));
  assert(!state.tick(attacker,"minecraft:iron_sword",{{100,0,0},0}));
  assert(!state.pending());
+ // Action tickets must not be valid in another player's state or in a
+ // replacement state for the same player, even with identical targets.
+ {
+  targetedsword::State a,b,c;
+  preview::Identity other{123,0};
+  assert(a.begin(request()));
+  assert(b.begin({other,1,"minecraft:iron_sword",at}));
+  assert(c.begin(request()));
+  auto ac=a.tick(attacker,"minecraft:iron_sword",at);
+  auto bc=b.tick(other,"minecraft:iron_sword",at);
+  auto cc=c.tick(attacker,"minecraft:iron_sword",at);
+  assert(ac&&bc&&cc);
+  assert(ac->serial!=bc->serial&&ac->serial!=cc->serial);
+  assert(!b.consume(*ac)&&!c.consume(*ac));
+  assert(!a.consume(*bc)&&!a.consume(*cc));
+  assert(a.consume(*ac)&&b.consume(*bc)&&c.consume(*cc));
+  a.clear();b.clear();
+  auto ar=request();ar.kit.off=weapons::Family::DAGGER;
+  ar.weapon="epicfight:iron_dagger";
+  auto br=ar;br.attacker=other;
+  assert(a.begin(ar)&&b.begin(br));
+  std::optional<targetedsword::Contact> ah,bh;
+  for(unsigned i=0;i<20&&!ah;++i){
+   ah=a.tick(attacker,ar.weapon,at);
+   bh=b.tick(other,br.weapon,at);
+  }
+  assert(ah&&bh&&ah->limit>=2&&bh->limit>=2);
+  targetedsword::ThrustHit prior;
+  assert(!a.claim(*bh,1,prior)&&!b.claim(*ah,1,prior));
+  assert(a.claim(*ah,1,prior)&&b.claim(*bh,1,prior));
+  assert(!a.claim(*ah,1,prior)&&!b.claim(*bh,1,prior));
+ }
  assert(!state.begin(request(0)));
  auto air=request(0);air.sweepOnly=true;
  assert(state.begin(air));assert(state.begin(request(3)));
