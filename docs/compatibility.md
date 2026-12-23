@@ -376,3 +376,9 @@ Live coverage does not yet include physical counter inputs, parries, target swit
 In Survival on the integrated host, two adult husks approached from six blocks away. Both started strikes at 1.70, 1.75 and 1.79 blocks. The host registered right fist, left fist and head contacts on ticks 11, 11 and 13 for each husk. Six contacts produced six damage events, each from 20 to 15.5 HP with six ticks of stagger. The test restored health between strikes. An earlier armed husk stayed on its native melee schedule.
 
 The client showed the unarmed approach. Exact pose alignment at impact still needs a frame comparison. Offline sweeps against a stationary player hit once at 1, 1.5 and 1.79 blocks for each attack and missed at four. The hit test uses the Java joints. The rendered mob uses Bedrock's rigid limbs.
+
+## Beta 82 · Armed undead
+
+Two adults approached from six blocks away in separate Survival tests. Health was restored between contacts. The iron-sword husk started at 1.93, 1.82 and 1.92 blocks and alternated cuts 1, 2, 1. Each took 13.5 HP on ticks 13, 12 and 13 respectively. The client showed the raised sword and turned torso. The stone-sword wither skeleton began at 1.86, 1.87 and 1.95 blocks and landed cuts 1, 2, 3 on ticks 10, 10 and 11. Each took 12.5 HP. Its red outline fell below its head during the approach. Only the husk triggered the player stagger handler.
+
+The offline suite checks 48 range cases across empty hands, swords, axes, shovels and skeleton cuts. It checks the part of each simulation tick within the Java contact window and rejects hits at four blocks. These tests still used a unit scale for skeletons. WitherSkeletonPatch applies 1.2 to its model matrix.

@@ -99,9 +99,22 @@ int main(int argc,char** argv){
   assert(!undead::canStart({0,0,1.81},1.62));
   assert(!undead::canStart({0,1.7,0},1.62));
   assert(undead::canStart({0,0,1.7},1.62));
-  for(double range:{1.,1.5,1.79,4.}){
+  using undead::select;
+  using undead::Pattern;
+  assert(select("minecraft:skeleton","minecraft:bow").pattern==Pattern::native);
+  assert(select("minecraft:drowned","minecraft:trident").pattern==Pattern::native);
+  assert(select("minecraft:stray","minecraft:iron_sword").pattern==Pattern::bones);
+  assert(select("minecraft:husk","minecraft:iron_hoe").pattern==Pattern::tool);
+  assert(select("minecraft:drowned","minecraft:iron_pickaxe").pattern==Pattern::tool);
+  for(auto style:{select("minecraft:husk",""),select("minecraft:zombie","minecraft:iron_sword"),
+                  select("minecraft:drowned","minecraft:iron_shovel"),select("minecraft:husk","minecraft:iron_axe"),
+                  select("minecraft:wither_skeleton","minecraft:stone_sword")}){
+   assert(!style.phases().empty());
+   assert(!undead::canStart({0,0,style.range()},1.62,style.range()));
+   for(double range:{1.,1.5,style.range()-.01,4.}){
    undead::Series series;
-   for(auto phase:undead::combo){
+   series.equip(style);
+   for(auto phase:style.phases()){
     auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==phase.clip;});
     assert(clip!=lib.clips.end());
     auto pose=rig::bind(*b,*clip);assert(pose&&pose->separateTravel);
@@ -117,14 +130,23 @@ int main(int argc,char** argv){
      auto at=series.at(series.age+1);
      auto z=rig::attackTravel(*b,*pose,float(at)).value()*series.scale;
      if(series.sample(*b,*pose,tool-b->joints.begin(),{{0,0,z},0},target,scratch,boxes)){
-      ++hits;assert(at>phase.preDelay&&at<=phase.contact+.0001);
-      assert(boxes.count==(series.index==2?1:3));
+      // A final fractional tick ends after contact. Only the
+      // intersection of this tick and the strike window is swept.
+      ++hits;
+      auto previous=series.at(series.age-1);
+      assert(at>phase.preDelay&&previous<phase.contact);
+      assert(std::min(at,phase.contact)>std::max(previous,phase.preDelay));
+      assert(boxes.count==(phase.clip=="zombie/attack3"?1:3));
      }
     }
     std::cout<<"Undead "<<phase.clip<<" range="<<range<<" hits="<<hits<<std::endl;
     assert(swings==1&&hits==(range<2.));
    }
    assert(!series.next);
+   series.begin({{},0},1);
+   series.equip({});
+   assert(!series.attacking()&&!series.next);
+   }
   }
   unsigned checked=0,variants=0,grapples=0;
   for(auto phase:arsenal::phases){

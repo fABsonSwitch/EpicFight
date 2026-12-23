@@ -623,9 +623,13 @@ struct UndeadGroup{
   if(!undeadEnabled||!enabled||!hostSwordEnabled||!battle||gen!=generation.load()||!activeWorld()||
      mob.isClientSide()||mob.isPlayer()||!mob.hasRuntimeID()||int(mob.getDimensionId())!=owner.dimension)return false;
   auto name=mob.getTypeName();
-  if((name!="minecraft:zombie"&&name!="minecraft:husk")||mob.isBaby()||mob.getVehicle()||mob.isInWater())return false;
-  auto const& item=mob.getCarriedItem().getTypeName();
-  return item.empty()||item=="minecraft:air";
+  if(name!="minecraft:zombie"&&name!="minecraft:husk"&&name!="minecraft:drowned"&&
+     name!="minecraft:stray"&&name!="minecraft:skeleton"&&name!="minecraft:wither_skeleton")return false;
+  if(mob.isBaby()||mob.getVehicle()||mob.isInWater())return false;
+  auto style=epic::undead::select(name,mob.getCarriedItem().getTypeName());
+  if(style.pattern==epic::undead::Pattern::native)return false;
+  return style.weapon!=epic::weapons::Family::SWORD||
+    epic::weapons::classify(mob.getOffhandSlot().getTypeName())!=epic::weapons::Family::SWORD;
  }
 };
 static thread_local UndeadGroup undead;
@@ -2157,6 +2161,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      !undead.controls(static_cast<::Mob&>(*entity))){it=group.erase(it);continue;}
   ++it;
   auto& mob=static_cast<::Mob&>(*entity);
+  action.equip(epic::undead::select(mob.getTypeName(),mob.getCarriedItem().getTypeName()));
   if(reactions.held(id)){action.cancel();continue;}
   auto now=worldPose(mob);
   auto box=actorBounds(mob);
@@ -2169,9 +2174,9 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto const& cat=data->catalog;
   if(!action.attacking()){
    action.active=false;
-   if(goal&&epic::undead::canStart({d.x,d.y,d.z},mob.getEyePos().y-pos.y)&&
+   if(goal&&epic::undead::canStart({d.x,d.y,d.z},mob.getEyePos().y-pos.y,action.style.range())&&
       mob.canSee(player.getHeadPos(),::ShapeType::Collision)){
-    auto& phase=epic::undead::combo[action.next];
+    auto const& phase=action.style.phases()[action.next];
     auto index=cat.find(phase.clip);
     if(!index)continue;
     auto travel=epic::rig::attackTravel(rig,cat.entries()[*index].pose,float(phase.recovery));
@@ -2184,9 +2189,9 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     auto v=mob.getPosDelta();
     auto kind=std::hypot(v.x,v.z)<.012?Motion::idle:goal?Motion::chase:Motion::walk;
     if(action.pose!=kind||undead.tick>=action.refresh){
-     auto path=kind==Motion::idle?"zombie/idle":kind==Motion::chase?"zombie/chase":"zombie/walk";
-     playReaction(player,mob,path,.1f);
-     action.refresh=undead.tick+(kind==Motion::idle?53:kind==Motion::chase?10:14);
+     auto gait=epic::undead::gait(action.style,kind);
+     playReaction(player,mob,gait.clip,gait.blend);
+     action.refresh=undead.tick+gait.ticks;
      action.pose=kind;
     }
     continue;
@@ -4548,7 +4553,7 @@ class Mod{
      // Import all compatible original biped clips once. Unbindable clips
      // remain unavailable, never replaced with an unrelated animation.
      for(auto const& clip:assets->inventory().clips)
-       if(clip.name.starts_with("biped/")||clip.name.starts_with("zombie/"))candidate->catalog.add(candidate->rig,clip);
+       if(clip.name.starts_with("biped/")||clip.name.starts_with("zombie/")||clip.name.starts_with("wither_skeleton/"))candidate->catalog.add(candidate->rig,clip);
      candidate->catalog.buildSequences();
      logger().info("EPIC_BIPED_PLAYBACK clips={} rejected={} completeBasicSequences={} (non-sword timing provisional)",
        candidate->catalog.entries().size(),candidate->catalog.rejected,candidate->catalog.sequences().size());
@@ -4604,7 +4609,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.81 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.82 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
@@ -4660,8 +4665,11 @@ public:
       if(hostSwordEnabled){
        stunMovementInstalled=StunMovement::hook(true)==0;
        stunAttackInstalled=StunAttack::hook(true)==0;
+       auto available=[](auto const& series){
+        return std::all_of(series.begin(),series.end(),[](auto const& p){return swordPoses->catalog.find(p.clip).has_value();});
+       };
        undeadEnabled=stunMovementInstalled&&stunAttackInstalled&&resourcePlayback&&swordPoses&&
-        std::all_of(epic::undead::combo.begin(),epic::undead::combo.end(),[](auto const& p){return swordPoses->catalog.find(p.clip).has_value();});
+        available(epic::undead::combo)&&available(epic::undead::oneHand)&&available(epic::undead::skeleton);
        logger().info("EPIC_STUN_HOOK move={} attack={}",stunMovementInstalled,stunAttackInstalled);
        startMine=StartMine::hook(true)==0;
        continueMine=ContinueMine::hook(true)==0;

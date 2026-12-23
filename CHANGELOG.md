@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.82 · Armed undead
+
+- Zombies, husks and drowned alternate two swings with a sword or tool on land.
+- Sword-carrying skeletons, strays and wither skeletons have a separate three-cut sequence and chase animation.
+- Switching weapon families interrupts a pending attack.
+
 ## 0.1.0-beta.81 · Unarmed zombies
 
 - Adult zombies and husks now chase the local host, punch with each hand and follow up with a headbutt in battle mode.
