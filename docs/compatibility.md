@@ -566,3 +566,11 @@ The focused actor keeps its own silhouette. During a swing, the renderer also co
 The targeting test checks both camera lenses with a blade in front of the target and partially behind a second body. It checks the same blade in front of both bodies, distance ordering, repeated IDs and out-of-range actors.
 
 In EF Range, two scripted iron tachi chains each faced a central husk and two flanking husks. The host applied 28 health reductions over 12 strikes with no repeated target in a strike. Each central target took six hits and each flanking target took four. Both views submitted six trails. A diagnostic measured projected triangle area immediately before and after clipping against the flanking models. Three third-person swings and two first-person swings crossed the 1% threshold, including Rushing Tempo in both views. This measures geometry before the final screen crop. It does not measure pixel agreement with Java.
+
+## Beta 108 · Swordmaster
+
+Forge 20.15.2 and NeoForge 21.17.3.1 both apply the Swordmaster trail modifier after the attack has selected its trail. The lifetime grows by two ticks, independent of attack speed. Standard slashes use the Swordmaster texture. A dedicated katana trail keeps its own texture. The current HUD material does not reproduce the Java block-light increase.
+
+The swing event comes from the weapon unless an attack phase overrides it. Swordmaster replaces the ordinary swing only. The dagger uses the small swing, the greatsword uses the heavy swing and the spear uses the rod swing. Impact selection follows the striking hand. A wooden axe, pickaxe or hoe still uses the tool's blade impact.
+
+The rig tests compare expiry and sample counts for an accelerated iron sword, the katana texture on Rushing Tempo and an unaffected spear. The archive checker compares six swing definitions and their recordings against the supplied Forge JAR, along with the three trail textures.

@@ -15,6 +15,16 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ static_assert(swingSound(Family::DAGGER,false,true)=="epicfight.sword.small");
+ static_assert(swingSound(Family::GREATSWORD,false,false)=="epicfight.sword.hard");
+ static_assert(swingSound(Family::SPEAR,false,false)=="epicfight.sword.rod");
+ static_assert(swingSound(Family::TRIDENT,false,true)=="epicfight.sword.swing");
+ static_assert(swingSound(Family::TACHI,true,true)=="epicfight.sword.sharp");
+ static_assert(swingSound(Family::SWORD,false,true)=="epicfight.sword.swordmaster");
+ static_assert(bluntHit("epicfight:bokken")&&bluntHit("minecraft:wooden_sword"));
+ static_assert(bluntHit("epicfight:wooden_greatsword")&&bluntHit("epicfight:wooden_dagger"));
+ static_assert(bluntHit("minecraft:iron_shovel")&&!bluntHit("minecraft:wooden_axe"));
+ static_assert(!bluntHit("epicfight:iron_spear")&&!bluntHit("minecraft:diamond_sword"));
  {
   RangedPose pose;
   using F=Family;

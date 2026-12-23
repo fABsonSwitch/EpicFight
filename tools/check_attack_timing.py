@@ -126,6 +126,24 @@ def check_emotes(tracks, installed):
                 raise ValueError(f"{name} moves the {side} weapon away from the back")
 
 
+def check_swing_audio(pack, jar_path):
+    prefix = "resource_packs/EpicFight/sounds/"
+    definitions = json.loads(pack.read(prefix + "sound_definitions.json"))["sound_definitions"]
+    with zipfile.ZipFile(jar_path) as jar:
+        events = json.loads(jar.read("assets/epicfight/sounds.json"))
+        for key, event in (("swing", "entity.weapon.whoosh"), ("hard", "entity.weapon.whoosh_hard"),
+                           ("small", "entity.weapon.whoosh_small"), ("rod", "entity.weapon.whoosh_rod"),
+                           ("sharp", "entity.weapon.whoosh_sharp"), ("swordmaster", "skill.swordmaster")):
+            sources = [s["name"].removeprefix("epicfight:") for s in events[event]["sounds"]]
+            actual = definitions["epicfight.sword." + key]["sounds"]
+            if actual != ["sounds/epicfight/" + name for name in sources]:
+                raise ValueError(f"Unexpected swing event for {key}")
+            for name in sources:
+                source = jar.read("assets/epicfight/sounds/" + name + ".ogg")
+                if source != pack.read(prefix + "epicfight/" + name + ".ogg"):
+                    raise ValueError(f"Unexpected swing audio for {key}")
+
+
 def check_trails(pack, jar_path):
     from trail_pack import TEXTURES, trail_data
     registry = pack.read("mods/EpicFightLeviLamina/resources/trails.txt")
@@ -175,6 +193,7 @@ def main():
             tracks = json.loads(pack.read(
                 "resource_packs/EpicFight/animations/epicfight.animation.json"))["animations"]
             check_trails(pack, args.jar)
+            check_swing_audio(pack, args.jar)
             check_emotes(tracks, "mods/EpicFightLeviLamina/resources/emotes.flag" in pack.namelist())
         for name, (lead, end) in expected.items():
             check_clip(name, tracks[name], lead, end)

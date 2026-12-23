@@ -247,7 +247,9 @@ static std::int64_t nowMillis();
 static std::string_view activeGrip;
 static std::atomic<unsigned> localAudio{};
 static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate","epicfight.sword.sharp","epicfight.sword.sheath","item.trident.thunder","item.trident.riptide_3","item.trident.return","epicfight.sword.rod","epicfight.sword.swordmaster","epicfight.sword.technician","epicfight.sword.neutralize","epicfight.sword.tumble","epicfight.sword.rocket_jump","epicfight.sword.entity_move","epicfight.sword.hypervitality","epicfight.sword.forbidden_strength","epicfight.sword.adrenaline","epicfight.sword.vengeance",
- "epicfight.sword.adaptive_skin_increase","epicfight.sword.adaptive_skin_decrease","epicfight.sword.catharsis","epicfight.sword.emergency_escape","mob.wither.ambient","epicfight.sword.endurance"};
+ "epicfight.sword.adaptive_skin_increase","epicfight.sword.adaptive_skin_decrease","epicfight.sword.catharsis","epicfight.sword.emergency_escape","mob.wither.ambient","epicfight.sword.endurance",
+ "epicfight.sword.small","epicfight.sword.hard"};
+static_assert(swordAudio.size()<=std::numeric_limits<unsigned>::digits);
 struct AttackMotion{
  epic::preview::Identity id{};
  std::string weapon;
@@ -3899,8 +3901,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(bladeSound&&battle)playSwordSound(*this,"epicfight.sword.blade");
    if(sheathSound&&battle)playSwordSound(*this,"epicfight.sword.sheath");
    if(whoosh&&battle)try{
-    bool master=traitsOf(*this).has(epic::skills::Id::swordmaster)&&epic::guard::parryWeapon(gear::classify(getCarriedItem().getTypeName()));
-    playSwordSound(*this,master?"epicfight.sword.swordmaster":sharpSound?"epicfight.sword.sharp":"epicfight.sword.swing");}
+    bool master=traitsOf(*this).has(epic::skills::Id::swordmaster);
+    playSwordSound(*this,gear::swingSound(gear::classify(getCarriedItem().getTypeName()),sharpSound,master));}
     catch(...){logger().warn("Swing sound unavailable");}
    if((recall.calling||recall.caught)&&battle){
     auto path=recall.caught?"biped/skill/everlasting_allegiance_catch":"biped/skill/everlasting_allegiance_call";
@@ -4059,7 +4061,6 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(executing){negationPercent=100;extraDamage=2147483647.f;}
    bool counter=epic::arsenal::revelation(contact->clip);
    if(counter){attackScale=0;extraDamage=2.f;negationPercent=0;}
-   bool blunt=counter||contact->family==gear::Family::FIST||getCarriedItem().getTypeName()=="minecraft:wooden_sword";
    auto traits=traitsOf(*this);
    bool bones=traits.has(epic::skills::Id::bonebreaker);
    if(bones)fractures.begin(contact->serial,contact->phase);
@@ -4070,6 +4071,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    bool stab=contact->clip==epic::arsenal::stab;
    bool hold=drawing||stab||punching||hooking||piercing||epic::arsenal::rushing(contact->clip);
    auto const& strikingItem=strikeHand==StrikeHand::main?getCarriedItem():getOffhandSlot();
+   bool blunt=counter||strikeHand==StrikeHand::empty||gear::bluntHit(strikingItem.getTypeName());
    int knockback=strikeHand!=StrikeHand::empty&&strikingItem.isEnchanted()?
      ::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,strikingItem):0;
    auto impact=epic::stun::impact(strikeHand==StrikeHand::empty?std::string_view{}:std::string_view(strikingItem.getTypeName()),
@@ -4800,7 +4802,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.107 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.108 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

@@ -103,9 +103,9 @@ static void publish(std::shared_ptr<Action> action){
  std::lock_guard lock(mutex);
  auto now=action->start;
  bool carry=current&&current->actor==action->actor&&current->gen==action->gen&&now<until.load();
- // The registry caps a trail at 32 ticks. A recovery or a new strike
+ // The registry caps a trail at 32 ticks plus two from Swordmaster. A recovery or a new strike
  // must keep the render hooks alive until the last old edge expires.
- auto end=carry?std::min<std::int64_t>(until.load(),now+1600):now;
+ auto end=carry?std::min<std::int64_t>(until.load(),now+1700):now;
  if(!action->motion.empty())end=std::max(end,now+std::int64_t(1000.*action->finish)+250);
  actorId=end>now?action->actor:0;
  poseTime=shapeTime=0;
@@ -122,7 +122,7 @@ static void start(::ServerPlayer& player,std::string_view path,std::string_view 
  auto assets=renderAssets.load();
  if(!assets||assets->trails.windows.empty())return;
  auto motion=build(assets->trails,assets->rig,assets->catalog,path,player.getCarriedItem().getTypeName(),
-                   player.getOffhandSlot().getTypeName(),link,rate,quick?.65:0.);
+                   player.getOffhandSlot().getTypeName(),link,rate,quick?.65:0.,traitsOf(player).has(epic::skills::Id::swordmaster));
  auto action=std::make_shared<Action>();
  action->name=name;action->lead=lead;action->rate=rate;action->link=link;
  action->gen=generation.load();action->actor=player.getRuntimeID().rawID;
@@ -269,7 +269,8 @@ static void render(::MinecraftUIRenderContext& ui,float width,float height){
    ::ScreenContext& screen=ui.mScreenContext;
    ::Tessellator& tess=screen.tessellator;
    if(tess.mTessellating)continue;
-   auto texture=ui.getTexture(::ResourceLocation{skin.texture?
+   auto texture=ui.getTexture(::ResourceLocation{skin.texture==2?
+     ::Core::PathView("textures/epicfight/swordmaster_trail") : skin.texture==1?
      ::Core::PathView("textures/epicfight/katana_trail") : ::Core::PathView("textures/epicfight/swing_trail")},false);
    auto* data=texture.mClientTexture.get();
    if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes)continue;

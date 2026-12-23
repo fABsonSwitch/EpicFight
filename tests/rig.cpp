@@ -281,6 +281,16 @@ int main(int argc,char** argv){
    assert(near(spear[0].keys.front().time,.3)&&near(spear[0].keys.back().time,.4));
    auto sword=sample("biped/combat/sword_auto1","minecraft:iron_sword","",2.);
    assert(sword.size()==1&&near(sword[0].keys.back().time,.15));
+   auto enhanced=[&](std::string_view path,std::string_view item,double rate=1.){
+    return trail::build(registry,*b,catalog,path,item,"",.1,rate,0.,true);
+   };
+   auto slash=enhanced("biped/combat/sword_auto1","minecraft:iron_sword",2.);
+   assert(slash.size()==1&&slash[0].skin.texture==2&&sword[0].skin.texture==0);
+   assert(near(slash[0].expiry()-sword[0].expiry(),.1)&&slash[0].keys.size()==sword[0].keys.size());
+   auto tempo=enhanced("biped/skill/rushing_tempo1","epicfight:iron_tachi");
+   assert(tempo.size()==1&&tempo[0].skin.texture==1&&tempo[0].skin.life==tachi[0].skin.life+2);
+   auto thrust=enhanced("biped/combat/spear_twohand_auto1","epicfight:iron_spear");
+   assert(thrust.size()==1&&thrust[0].skin.life==spear[0].skin.life&&thrust[0].skin.texture==spear[0].skin.texture);
    assert(sample("biped/combat/dagger_auto1","epicfight:iron_dagger").empty());
    auto paired=sample("biped/combat/dagger_dual_auto4","epicfight:diamond_dagger","epicfight:iron_dagger");
    assert(paired.size()==2&&paired[0].skin.r==216&&paired[1].skin.r==51);

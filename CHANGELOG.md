@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.108 · Weapon sounds and Swordmaster
+
+- Give daggers, greatswords and spears their own swing sounds. Wooden weapons and the bokken use blunt impacts, including offhand hits.
+- Extend Swordmaster trails by two ticks and use the passive's artwork for standard slashes. Rushing Tempo keeps its katana trail and sharp swing.
+
 ## 0.1.0-beta.107 · Trails in groups
 
 - Let nearby mobs hide the parts of a weapon trail that pass behind them. Only the targeted mob gets the red outline.

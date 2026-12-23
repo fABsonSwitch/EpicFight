@@ -32,10 +32,9 @@ struct Bonuses{
  }
  float damage(float hp,float max)const{return 1.f+.3f*missing(hp,max);}
  double speed(weapons::Family family,double base,float hp,float max)const{
-  using enum weapons::Family;
   if(has(Id::adrenaline_fiend))base*=1.1;
   if(has(Id::bonebreaker))base*=1.15;
-  if(has(Id::swordmaster)&&(family==SWORD||family==UCHIGATANA||family==LONGSWORD||family==TACHI))base*=1.3;
+  if(has(Id::swordmaster)&&weapons::swordmasterWeapon(family))base*=1.3;
   return has(Id::berserker)?std::min(5.,base*(1.+.5*missing(hp,max))):base;
  }
 };
