@@ -456,6 +456,37 @@ int main(){
   }
   assert(hits==(attack==3?2u:1u));
  }
+ // A connected idle player must not reserve a host slot indefinitely.
+ // Preserve recovery/combos, action ticket isolation and Eviscerate state.
+ {
+  targetedsword::Slots<2> slots;
+  auto now=std::chrono::steady_clock::time_point{};
+  preview::Identity other{100,0},third{101,0};
+  auto* first=slots.find(attacker,true,now);assert(first&&first->state.begin(request()));
+  auto* second=slots.find(other,true,now);assert(second&&second!=first);
+  assert(second->state.begin({other,1,"minecraft:iron_sword",at}));
+  assert(!slots.find(third,true,now));
+  auto old=first->state.tick(attacker,"minecraft:iron_sword",at);
+  assert(old&&first->state.consume(*old)&&first->state.tracking());
+  assert(!slots.find(third,true,now));
+  first->thrust={17,42};
+  for(unsigned tick=0;tick<100;++tick){
+   first->state.tick(attacker,"minecraft:iron_sword",at);
+   if(!first->state.tracking())break;
+   assert(slots.find(attacker,false,now)==first);
+  }
+  assert(!first->state.tracking());
+  assert(!slots.find(attacker,false,now));
+  auto* reused=slots.find(third,true,now);assert(reused==first&&!reused->thrust.victim);
+  assert(reused->state.begin({third,1,"minecraft:iron_sword",at}));
+  auto current=reused->state.tick(third,"minecraft:iron_sword",at);assert(current);
+  assert(!reused->state.consume(*old)&&reused->state.consume(*current));
+  assert(!slots.find({100,1},false,now));
+  assert(slots.find({100,1},true,now)==second&&!second->state.tracking());
+  // Failed allocations/requests cannot occupy a slot for a whole session.
+  assert(slots.find({102,0},true,now)==second);
+  assert(!slots.find(third,false,now+std::chrono::seconds(6)));
+ }
  targetedsword::Nearest selected;
  selected.consider(5,{2,0,0});selected.consider(3,{1,0,0});selected.consider(2,{1,0,0});
  selected.consider(1,{NAN,0,0});selected.consider(0,{0,0,0});
