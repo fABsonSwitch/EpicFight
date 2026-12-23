@@ -2,6 +2,21 @@
 
 Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon visuals and demonstrated skills use 21.17.3.1 for NeoForge 1.21.1 as the visual reference. [Reference inventory](reference.csv) covers 2,406 paths and translation keys across both releases. Entries include class names and data records, so their count cannot measure gameplay completion. Registry construction, config defaults and code-only mechanics still require individual review.
 
+## Registry checks and ownership
+
+Both pinned JARs match the hashes in `tools/inventory.py`. The 2,406 inventory keys agree with both archives combined. The checklist below tracks behavior separately. The following checks use registration code from the supplied JARs, including entries that have no standalone JSON.
+
+| Area | Java registration evidence | Verification owner |
+| --- | --- | --- |
+| Player equipment and motion | NeoForge WearableItemLayer limits first-person armor to the chest slot and both arms. The inventory preview uses the ordinary player. | Phase 1 covers both rigs, both modes and the two cameras. The lead checks combat rules, effects, crafting and projectiles. |
+| Skill and emote interfaces | EpicFightSkills uses basic_attack on Forge and combo_attacks on NeoForge. Check knockdown_wakeup and battojutsu_passive separately from learnable books. | Phase 2 covers skill behavior, UI, acquisition and loot integration. |
+| Living entities | NeoForge CommonEntityPatchProvider references zombie, creeper, enderman, skeleton, wither skeleton, stray, zombified piglin, zombie villager, husk, spider, cave spider, iron golem, vindicator, evoker, witch, drowned, pillager, ravager, vex, piglin, piglin brute, hoglin and zoglin. | Phase 3 checks each provider, variants, equipment conditions, AI and pack interaction. Check the Forge provider independently. |
+| Bosses and projectiles | The provider also references the Ender Dragon, Wither, wither skull, dragon fireball, arrow, spectral arrow and trident. | Phase 4 covers the two bosses and their projectiles. Other projectiles belong to player and mob combat. |
+| Rules and controls | EpicFightGameRules adds maxPassiveSkills in NeoForge. Check the separate mode, weight, cooldown, drops, fall animation, stun, skill retention and boss rules. AnimatorCommand, PlayerModeCommand, PlayerSkillCommand and PlayerStaminaCommand expose additional operations. | Lead checks rules, input, HUD, localization, commands, permissions and persistence. |
+| Network | EpicFightNetworkManager registers directional payloads for input, targets, animation, skills and entity state, including bidirectional animation variables, position and emote slots on NeoForge. | Lead checks state ownership, remote playback, reconnects, LAN and dedicated servers before release. |
+
+## Feature evidence
+
 | Feature | Java reference and default | Bedrock path | Evidence | Status |
 |---|---|---|---|---|
 | Survival wear | SwordItem and DiggerItem | One durability roll for Epic Fight weapons on confirmed melee hits, ordinary tool wear for axes | Iron sword and dagger each lost one point, iron axe lost two | Partial, breakage and Unbreaking need checks |
@@ -19,7 +34,7 @@ Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon vi
 | Local poses | 376 clips, 7,408 tracks, 35,181 keys | Attack animations, stock_preview.hpp | All clips read, four sword clips sampled on 20 joints | Partial |
 | Player layers | Bedrock-specific | 17, 22 and 26 bones | stock_preview tests | Partial, beta 3 resource clips visible in third person |
 | Elbows and knees | Hand_R/L and Leg_R/L | Optional [player rig](player-motion.md) | Wrist parenting, split UVs, joint coverage at 360 angles and sampled source curves | Partial, beta 46 slim dagger, greatsword and roll checks showed closed joints, including the front knee and hip. A color line remains at the waist. Classic model, other angles and clothing in motion pending |
-| Combat armor | Articulated player joints | Player helmet, chestplate, leggings and boots | [Armor and movement](compatibility.md#beta-115--armor-and-movement), pack tests for all seven vanilla sets | Partial. Check dyes, trims, glint and additional skins in game |
+| Combat armor | Articulated player joints | Player helmet, chestplate, leggings and boots | [Armor and movement](compatibility.md#beta-115--armor-and-movement), pack tests for all seven vanilla sets | Partial. [Mixed set and glove views](compatibility.md#beta-120--first-person-armor) checked. Verify first-person sleeves, dyes, trims, glint and additional skins in game |
 | Guard | GuardSkill, 0.6 penalty increment per hit | Local host, right mouse | Frontal, rear, break and recovery tests in weapons. [Melee block](compatibility.md#beta-115--armor-and-movement) in EF Range | Partial. Verify Guard unlocks, custom impact and controller bindings |
 | Parrying | ParryingSkill, 8 ticks and 16-tick retry threshold | Guard prerequisite, right mouse with compatible blade | [Scheduled blocks and parries](compatibility.md#beta-72--advanced-guards), tick boundary tests | Partial. Check actual input, projectile direction, posture and counter timing |
 | Impact Guard | ImpactGuardSkill, 0.2 superior penalty and 0.2 damage multiplier | Guard prerequisite, four supported weapon categories | [5 damage reduced to 1](compatibility.md#beta-72--advanced-guards), rear and explosion unit cases | Partial. Check real projectiles, source position, armor, knockback and effects |

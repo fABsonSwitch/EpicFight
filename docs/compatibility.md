@@ -623,3 +623,9 @@ Rolls keep the head tuck in third person and the horizon upright in first person
 In the beta 119 slim profile, the diamond helmet, chestplate and boots with gold leggings appeared together in the inventory and in combat. Both gloves appeared with a single equipped item. On level ground, client and host each measured 3.486 blocks backward and 3.514 forward. A scripted movement check under slabs selected the tachi kneel, sneak and kneel poses in sequence. The helmet can intersect a low ceiling.
 
 The first roll test showed alternating gold and diamond stripes at a deep knee bend. The knee inserts now sample inside the last row above the boot cuff. The shin keeps the original boot texture. The stripes were absent in the sampled forward recovery and backward tuck after reloading. In that session three back rolls again measured 3.325 blocks on the client and 3.464 on the host. Check frame timing and position after reconciliation before treating prediction as verified.
+
+## Beta 120 · First-person armor
+
+The combat pack now defines a separate chestplate mesh for the first-person camera. It follows the arm, elbow and forearm joints and excludes the torso, helmet and legs. This matches the part selection in NeoForge's WearableItemLayer. All 29 player armor definitions retain the installed game's material and texture assignments.
+
+In the slim profile, a diamond helmet, chestplate and boots with gold leggings sat on the correct parts in front, rear and inventory views. A single glove item showed both wrist pieces with an empty offhand. A first-person jab brought the glove into view but left the upper arm outside the frame. Sleeve visibility, surface effects and flicker throughout motion still need checks.

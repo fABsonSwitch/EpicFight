@@ -13,7 +13,7 @@ from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HEL
 
 class PackScope(unittest.TestCase):
     def test_player_armor(self):
-        from armor_rig import armor_assets, ACTIVE, CONTROL, PIVOT
+        from armor_rig import armor_assets, ACTIVE, CONTROL, PIVOT, SLEEVE_CONTROL, VIEW
         self.assertIn("!q.is_in_ui", ACTIVE)
         assets = armor_assets()
         armor = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
@@ -23,8 +23,13 @@ class PackScope(unittest.TestCase):
             if not path.startswith("attachables/"):
                 continue
             desc = data["minecraft:attachable"]["description"]
-            self.assertEqual(desc["render_controllers"],
-                             [{"controller.render.armor": "!"+ACTIVE}, {CONTROL: ACTIVE}])
+            chest = path.endswith("_chestplate.player.json")
+            stock = f"!({ACTIVE} || {VIEW})" if chest else "!"+ACTIVE
+            expected = [{"controller.render.armor": stock}, {CONTROL: ACTIVE}]
+            if chest:
+                expected.append({SLEEVE_CONTROL: VIEW})
+            self.assertEqual(desc["render_controllers"], expected)
+            self.assertEqual(desc["scripts"]["animate"], [{"offset": stock}])
             if path.endswith("_leggings.player.json"):
                 variants.add(path.split("/")[1].split("_")[0])
                 self.assertEqual(desc["geometry"]["combat"], "geometry.epicfight.armor.leggings")
@@ -48,6 +53,28 @@ class PackScope(unittest.TestCase):
                         self.assertAlmostEqual(top["origin"][1]-24+pivots[side+"Leg"][1]+lip,
                                                pivots[side+"Shin"][1])
                         self.assertEqual(top["uv"]["north"]["uv"][1]+6, bottom["uv"]["north"]["uv"][1])
+
+    def test_first_person_armor(self):
+        from armor_rig import armor_assets, CONTROL, SLEEVE_CONTROL, SLEEVES, VIEW
+        self.assertEqual(VIEW, "(c.is_first_person && !q.is_in_ui && (c.owning_entity->v.epicfight_rig ?? 0))")
+        for slim in (True, False):
+            assets = armor_assets(slim)
+            controllers = assets["render_controllers/epicfight.armor.json"]["render_controllers"]
+            self.assertEqual(controllers[SLEEVE_CONTROL], dict(controllers[CONTROL], geometry="Geometry.sleeves"))
+            models = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
+            bones = {m["description"]["identifier"]: {b["name"]: b for b in m["bones"]} for m in models}
+            chest = bones["geometry.epicfight.armor.chestplate"]
+            expected = {f"ef_{side}{part}" for side in ("left", "right") for part in ("Arm", "Forearm", "Elbow")}
+            self.assertEqual(bones[SLEEVES], {name: chest[name] for name in expected})
+            self.assertAlmostEqual(bones[SLEEVES]["ef_leftArm"]["cubes"][0]["size"][0],
+                                   3.851 if slim else 4.851)
+            plates = [a["minecraft:attachable"]["description"] for name, a in assets.items()
+                      if name.endswith("_chestplate.player.json")]
+            self.assertEqual(len(plates), 7)
+            for plate in plates:
+                self.assertEqual(plate["geometry"]["sleeves"], SLEEVES)
+                mat = "armor_leather" if "leather" in plate["identifier"] else "armor"
+                self.assertEqual(plate["materials"], {"default": mat, "enchanted": mat+"_enchanted"})
 
     def test_combat_armor_fit(self):
         from armor_rig import plate, PIVOT

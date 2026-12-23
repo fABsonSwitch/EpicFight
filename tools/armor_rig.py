@@ -5,9 +5,12 @@ LAYERS = {"helmet": "helmet", "chestplate": "chest", "leggings": "leg", "boots":
 SETS = {"leather": "leather", "copper": "copper", "chainmail": "chain", "iron": "iron",
         "golden": "gold", "diamond": "diamond", "netherite": "netherite", "turtle": "turtle"}
 CONTROL = "controller.render.epicfight.armor"
+SLEEVE_CONTROL = CONTROL + ".sleeves"
+SLEEVES = "geometry.epicfight.armor.sleeves"
 # Inventory previews have no world-pose joint bindings. Check the render
 # context as well as the owner, which can still carry the last world pose.
 ACTIVE = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_local ?? 0))"
+VIEW = "(c.is_first_person && !q.is_in_ui && (c.owning_entity->v.epicfight_rig ?? 0))"
 PIVOT = [0, 24, 0]
 
 
@@ -181,13 +184,20 @@ def plate(slot, slim=False):
 
 
 def armor_assets(slim=False):
+    # WearableItemLayer renders only the chestplate's two arms on the
+    # first-person mesh. Reuse their exact bindings, seams and atlas.
+    plates = {s: plate(s, slim) for s in LAYERS}
+    chest = plates["chestplate"]
+    sleeves = {"description": dict(chest["description"], identifier=SLEEVES),
+               "bones": [b for b in chest["bones"] if b["name"].endswith(("Arm", "Forearm", "Elbow"))]}
+    controller = {"geometry": "Geometry.combat",
+                  "materials": [{"*": "v.is_enchanted ? Material.enchanted : Material.default"}],
+                  "textures": ["v.has_trim ? v.trim_path : Texture.default", "Texture.enchanted"]}
     result = {"models/entity/epicfight.armor.geo.json": {
-        "format_version": "1.16.0", "minecraft:geometry": [plate(s, slim) for s in LAYERS]},
+        "format_version": "1.16.0", "minecraft:geometry": [*plates.values(), sleeves]},
         "render_controllers/epicfight.armor.json": {"format_version": "1.8.0",
-            "render_controllers": {CONTROL: {
-                "geometry": "Geometry.combat",
-                "materials": [{"*": "v.is_enchanted ? Material.enchanted : Material.default"}],
-                "textures": ["v.has_trim ? v.trim_path : Texture.default", "Texture.enchanted"]}}}}
+            "render_controllers": {CONTROL: controller,
+                                   SLEEVE_CONTROL: dict(controller, geometry="Geometry.sleeves")}}}
     for tier, atlas in SETS.items():
         material = "armor_leather" if tier == "leather" else "armor"
         for slot, layer in LAYERS.items():
@@ -196,15 +206,19 @@ def armor_assets(slim=False):
             item = f"minecraft:{tier}_{slot}"
             base = "turtle_shell" if tier == "turtle" else tier
             texture = f"textures/models/armor/{atlas}_{2 if slot == 'leggings' else 1}"
+            stock = f"!({ACTIVE} || {VIEW})" if slot == "chestplate" else "!"+ACTIVE
             desc = {"identifier": item+".player", "item": {item: "q.owner_identifier == 'minecraft:player'"},
                     "materials": {"default": material, "enchanted": material+"_enchanted"},
                     "textures": {"default": texture, "enchanted": "textures/misc/enchanted_actor_glint"},
                     "geometry": {"default": "geometry.player.armor."+slot,
                                  "combat": "geometry.epicfight.armor."+slot},
                     "scripts": {"parent_setup": f"v.{layer}_layer_visible = 0.0;",
-                                "animate": [{"offset": "!"+ACTIVE}]},
+                                "animate": [{"offset": stock}]},
                     "animations": {"offset": "animation.armor."+slot+".offset"},
-                    "render_controllers": [{"controller.render.armor": "!"+ACTIVE}, {CONTROL: ACTIVE}]}
+                    "render_controllers": [{"controller.render.armor": stock}, {CONTROL: ACTIVE}]}
+            if slot == "chestplate":
+                desc["geometry"]["sleeves"] = SLEEVES
+                desc["render_controllers"].append({SLEEVE_CONTROL: VIEW})
             result[f"attachables/{base}_{slot}.player.json"] = {
                 "format_version": "1.10.0", "minecraft:attachable": {"description": desc}}
     return result
