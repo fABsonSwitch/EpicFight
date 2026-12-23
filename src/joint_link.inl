@@ -20,16 +20,19 @@ struct Track {
  unsigned gen{},sequence{};
  std::int64_t started{},updated{};
  std::vector<Data> start,last;
+ std::vector<epic::jointlink::Arc> arcs;
  std::vector<unsigned> ids;
 };
-static Track player;
+// First-person hands and the player in the world can both be evaluated
+// during one render frame. Each skeleton needs its own outgoing pose.
+static std::array<Track,2> players;
 static void apply(std::string_view name,std::string_view friendly,float clock,BoneMap& map){
  std::lock_guard guard(lock);
  if((name!=clip&&friendly!=clip)||world!=generation.load()||!std::isfinite(clock))return;
  auto now=nowMillis();
  for(auto& [key,bones]:map){
   if(bones.size()<40||bones.size()>128)continue;
-  auto& track=player;
+  auto& track=players[firstDepth!=0];
   auto id=static_cast<int>(key);
   if(track.hierarchy!=id||track.gen!=world||track.last.size()!=bones.size()){
    Track next;
@@ -52,6 +55,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
   if(track.sequence!=serial){
    track.sequence=serial;
    track.started=now;
+   track.arcs.assign(bones.size(),{});
    if(now-track.updated<250&&duration>0)track.start=track.last;
    else track.start.clear();
   }
@@ -67,7 +71,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
    if(track.start.empty())track.last[i]=incoming;
    else{
     auto& value=track.last[i];
-    value=epic::jointlink::interpolate(track.start[i],incoming,t);
+    value=epic::jointlink::interpolate(track.start[i],incoming,t,track.arcs[i]);
     std::memcpy(std::addressof(bone),value.data(),sizeof(Data));
    }
   }

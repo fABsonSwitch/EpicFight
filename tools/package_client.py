@@ -19,6 +19,16 @@ PACK = "resource_packs/EpicFight/"
 UUID = "fb919a95-d73c-45b5-b423-5ccebfadc21c"
 
 
+def add_lead(clip, lead):
+    clip["animation_length"] = round(clip["animation_length"] + lead, 6)
+    for bone in clip["bones"].values():
+        for axis, curve in bone.items():
+            moved = {str(round(float(t)+lead, 6)): v for t, v in curve.items()}
+            if not moved or min(map(float, moved)) != lead or max(map(float, moved)) != clip["animation_length"]:
+                raise ValueError("Misaligned transition for "+axis)
+            bone[axis] = {"0.0": next(iter(moved.values())), **moved}
+
+
 def arm_motion(path, side, x, y, z, pitch, yaw, roll):
     if path.startswith(("combat/fist_", "skill/relentless_combo")):
         # A jab extends towards the crosshair. Blade roll would turn the
@@ -253,13 +263,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         if ".emote." not in name:
             targets.append(views[name.replace("animation.epicfight.", "animation.epicfight.view.")])
         for clip in targets:
-            clip["animation_length"] = round(clip["animation_length"] + lead, 6)
-            for bone in clip["bones"].values():
-                for axis, curve in bone.items():
-                    moved = {str(round(float(t)+lead, 6)): v for t, v in curve.items()}
-                    if not moved or min(map(float, moved)) != lead or max(map(float, moved)) != clip["animation_length"]:
-                        raise ValueError("Misaligned transition in "+name)
-                    bone[axis] = {"0.0": next(iter(moved.values())), **moved}
+            add_lead(clip, lead)
     # Several Java stances are upper-body layers, not replacement gaits.
     # Preserve the lower-body motion and use the stance at matching phase.
     required = {"layer.tachi.walk", "layer.tachi.run", "layer.tachi.swim", "layer.crossbow.walk"}
@@ -334,30 +338,35 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             clip["blend_weight"] = "!(v.is_first_person ?? 0) || (v.epicfight_rig ?? 0)"
         for clip in views.values():
             clip["blend_weight"] += " && !(v.epicfight_rig ?? 0)"
-    # The Forge roll has its own eye-space source. Give it sole ownership
-    # of the first-person skeleton, including the optional jointed rig.
-    for direction in ("forward", "backward"):
-        path = "skill.roll_"+direction
-        body = animations["animation.epicfight."+path]
-        eye = animations.pop("animation.epicfight.skill.pov.roll_"+direction)
-        for track in (body, eye):
-            if track["loop"] or abs(track["animation_length"] - .6333) > .0001:
-                raise ValueError("Unexpected roll timeline")
-        body["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
-        eye["blend_weight"] = "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)"
-        views["animation.epicfight.view."+path] = eye
-    for direction in ("forward", "backward", "left", "right"):
-        path = "skill.step_"+direction
-        body = animations["animation.epicfight."+path]
-        eye = animations.pop("animation.epicfight.skill.pov.step_"+direction, None)
-        if eye is None:
-            # Forge has no separate eye-space tracks for the side steps.
-            eye = dict(body)
-        if body["loop"] or abs(body["animation_length"] - .35) > .0001 or eye["loop"]:
-            raise ValueError("Unexpected Step timeline")
-        body["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
-        eye["blend_weight"] = "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)"
-        views["animation.epicfight.view."+path] = eye
+    for kind, length, directions in (("roll", .6333, ("forward", "backward")),
+                                      ("step", .35, ("forward", "backward", "left", "right"))):
+        for direction in directions:
+            path = "skill."+kind+"_"+direction
+            body = animations["animation.epicfight."+path]
+            eye = animations.pop("animation.epicfight.skill.pov."+kind+"_"+direction, None)
+            if (eye is None) != (direction in ("left", "right")):
+                raise ValueError("Unexpected dodge camera tracks for "+path)
+            # Forge uses the body clip for both lateral directions.
+            if eye is None:
+                eye = dict(body)
+            for track in (body, eye):
+                if track["loop"] or abs(track["animation_length"] - length) > .0001:
+                    raise ValueError("Unexpected dodge timeline for "+path)
+            if kind == "step":
+                # The host starts sampling Step travel after a 100 ms link.
+                # Lateral tracks share bones, so shift that timeline only once.
+                add_lead(body, .1)
+                if eye["bones"] is body["bones"]:
+                    eye["animation_length"] = body["animation_length"]
+                else:
+                    add_lead(eye, .1)
+            eye["blend_weight"] = "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)"
+            if joints:
+                from player_rig import camera_channels
+                if eye["bones"] is not body["bones"]:
+                    camera_channels(body, eye, body["bones"])
+                eye["blend_weight"] += " && !(v.epicfight_rig ?? 0)"
+            views["animation.epicfight.view."+path] = eye
     # Mover clips have no dedicated POV asset in the Forge armature.
     for name in ("demolition_leap", "demolition_leap_charge", "phantom_ascent_forward", "phantom_ascent_backward"):
         body = animations["animation.epicfight.skill."+name]
@@ -365,9 +374,10 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             # ReusableSources.CHARGING slows the last pose asymptotically.
             body["loop"] = "hold_on_last_frame"
             body["anim_time_update"] = "math.min(0.5, q.anim_time + q.delta_time * (1.0 - 4.0*q.anim_time*q.anim_time))"
-        body["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
-        views["animation.epicfight.view.skill."+name] = dict(body,
-            blend_weight="(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)")
+        condition = "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)"
+        if joints:
+            condition += " && !(v.epicfight_rig ?? 0)"
+        views["animation.epicfight.view.skill."+name] = dict(body, blend_weight=condition)
     charge = animations["animation.epicfight.skill.steel_whirlwind_charging"]
     walking = animations["animation.epicfight.walk"]
     upper = {k:v for k,v in charge["bones"].items() if not any(
@@ -437,8 +447,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 96], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 96],
+                "uuid": UUID, "version": [0, 1, 98], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 98],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

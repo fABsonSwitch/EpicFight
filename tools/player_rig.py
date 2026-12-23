@@ -350,12 +350,19 @@ def camera_run(animations):
     eye = animations.pop(name+"pov.run_greatsword")
     if not (base["loop"] and eye["loop"] and base["animation_length"] == eye["animation_length"]):
         raise ValueError("Greatsword sprint clocks differ")
-    for joint in ("waist", "body", "rightarm", "rightforearm", "rightitem",
-                  "leftarm", "leftforearm", "leftitem", "rightelbow", "leftelbow"):
+    camera_channels(base, eye, ("waist", "body", "rightarm", "rightforearm", "rightitem",
+                                "leftarm", "leftforearm", "leftitem", "rightelbow", "leftelbow"))
+
+
+def camera_channels(base, eye, joints):
+    """Keep both cameras on the same clock and joint interpolation path."""
+    if base["animation_length"] != eye["animation_length"]:
+        raise ValueError("Mismatched camera durations")
+    for joint in joints:
         for axis, curve in base["bones"][joint].items():
             other = eye["bones"][joint][axis]
             if curve.keys() != other.keys():
-                raise ValueError("Mismatched greatsword sprint samples")
+                raise ValueError("Mismatched camera samples for "+joint+"."+axis)
             for t, vec in curve.items():
                 curve[t] = [f"((v.is_first_person ?? 0) && (v.epicfight_rig ?? 0)) ? {a} : {b}"
                             if a != b else b for a, b in zip(other[t], vec)]

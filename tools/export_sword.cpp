@@ -212,7 +212,9 @@ int main(int argc,char** argv){
                 path=="biped/combat/hit_long"||path=="biped/combat/knockdown";
   bool gesture=path.starts_with("biped/emote/");
   if(gesture)moving=path=="biped/emote/hopak";
-  bool preserve=gesture||mover||moving||melee||reaction||recall;
+  // Jointed actions blend directly from the previous pose. Baking a
+  // second fade through rest twists the wrists during short reactions.
+  bool preserve=joints||gesture||mover||moving||melee||reaction||recall;
   int frames=std::max(1,int(std::round(60*duration)));
   std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<" "<<(melee?phase->blend:recall?(path.ends_with("_call")?.1:.05):0.)<<" "<<(melee?phase->recovery:recall?(path.ends_with("_call")?.55:.8):0.)<<"\n";
   rig::Sample sample;adapter::Result previous{};
@@ -266,8 +268,8 @@ int main(int argc,char** argv){
      // The host already applies horizontal travel to the actor.
      auto travel=pose::transformPoint(sample.model.front(),{})-pose::transformPoint(source.joints.front().bind,{});
      // In the POV clip Root is a camera-relative shoulder offset.
-     // The running player never receives that translation as travel.
-     if(path=="biped/living/pov/run_greatsword")travel={};
+     // Movement uses the body clip, never the eye-space translation.
+     if(path=="biped/living/pov/run_greatsword"||(joints&&path.starts_with("biped/skill/pov/")))travel={};
      offset=(world-s.bind-pose::Vec{travel.x,0,travel.z})*16.;
     }else{
      auto inverse=source::inverseAffine(sample.skin[s.parent]);

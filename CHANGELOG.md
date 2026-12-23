@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.98 · Dodge transitions
+
+- Keep the weapon and arms on a continuous turn when dodging from a combat stance.
+- Match Step to its movement timing. Use the dedicated Java first-person poses for forward and backward dodges on the articulated player.
+- Remove a second fade through the default pose during short combat reactions on the articulated player.
+
 ## 0.1.0-beta.96 · Ranged attacks
 
 - Hold a loaded crossbow at the ready. Cancelling a draw or finishing a reload no longer plays the shot.

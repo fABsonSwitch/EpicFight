@@ -71,6 +71,28 @@ class PackScope(unittest.TestCase):
             self.assertEqual(bones[leg]["position"], bones["waist"]["position"])
             self.assertEqual(bones[leg]["position"]["0"][::2], [1, 2])
 
+    def test_dodge_clock(self):
+        from package_client import add_lead
+        from player_rig import camera_channels
+
+        def clip(angle):
+            curve = {"0.0": [angle, 0, 0], "0.35": [90, angle, 0]}
+            return {"animation_length": .35, "bones": {"rightitem": {"rotation": curve}}}
+
+        body, eye = clip(10), clip(-20)
+        add_lead(body, .1)
+        with self.assertRaises(ValueError):
+            camera_channels(body, eye, body["bones"])
+        add_lead(eye, .1)
+        camera_channels(body, eye, body["bones"])
+        rotation = body["bones"]["rightitem"]["rotation"]
+        self.assertEqual(body["animation_length"], .45)
+        self.assertEqual(list(rotation), ["0.0", "0.1", "0.45"])
+        self.assertEqual(rotation["0.0"], rotation["0.1"])
+        self.assertTrue(rotation["0.1"][0].endswith(" ? -20 : 10"))
+        self.assertEqual(rotation["0.45"][0], 90)
+        self.assertEqual(eye["bones"]["rightitem"]["rotation"]["0.45"], [90, -20, 0])
+
     def test_camera_attack_height(self):
         from viewmodel import ground_attack
         bones = {n: {"position": {"0": [1, -3, 2], ".1": [-1, 2, 0]},

@@ -488,3 +488,11 @@ Firing follows projectile creation on the local host. Bow, crossbow and trident 
 In two scripted Creative runs, one per camera, the host cancelled a bow draw, fired a bow, loaded and fired a crossbow and threw a trident. Each pass logged two bow draws, one reload, one charged crossbow aim and one release for each weapon. The test used item methods directly. It checks animation selection, leaving physical input and first-person rendering open.
 
 Both passes also registered six damaging hits against a husk across the three tachi cuts and their Rushing Tempo follow-ups. At 459 ms into the opener, the first-person difference between the rendered weapon and its sampled path measured 0.020 blocks. Other samples reached 0.077 in first person and 0.116 in third person. These figures cover the opening cut only.
+
+## Beta 98 · Dodge transitions
+
+A backward roll from the tachi stance produced a 158-degree upper-arm change in 8 ms on beta 97. Recalculating the shortest turn every frame could reverse a moving joint halfway through its blend. Each joint now follows the same rotation direction across the 180-degree boundary. World and hand passes have separate pose histories.
+
+The articulated player samples the first-person roll and step tracks on the same timeline as the body. Lateral steps share the body pose, as in the supplied Forge archive. Each Step holds its opening frame for the first 100 ms of the 450 ms action. Both packages passed timeline checks for the two rolls and four steps.
+
+Two scripted Creative runs recorded a three-hit tachi chain, a single cut, two rolls and three Step directions per camera. The backward arm reversal did not recur. On returning from the single cut, the first-person hand pass and the visible rear-camera pass both kept the item joint stationary. An additional world pass during first person occasionally returned to neutral for one frame. Rolls still reset the legs at 634 ms, just before the host changes clips.

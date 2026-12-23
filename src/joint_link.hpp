@@ -6,18 +6,30 @@ using Data=std::array<float,9>;
 // BoneOrientation stores the translation, Euler angles (degrees) and
 // scale. Blend orientations in rotation space, including equivalent
 // Euler branches and full rotations at the end of a combo.
-inline Data interpolate(Data const& a,Data const& b,double progress){
+// A moving target can cross 180 degrees while the link is in progress.
+// Select the shortest arc once, then follow the sign of the previous key.
+struct Arc {
+ std::optional<pose::Quaternion> previous;
+ std::optional<pose::Quaternion> blend(pose::Quaternion start,pose::Quaternion end,double t){
+  if(pose::dot(previous.value_or(start),end)<0)end={-end.x,-end.y,-end.z,-end.w};
+  previous=end;
+  return pose::normalize({std::lerp(start.x,end.x,t),std::lerp(start.y,end.y,t),
+                          std::lerp(start.z,end.z,t),std::lerp(start.w,end.w,t)});
+ }
+};
+inline Data interpolate(Data const& a,Data const& b,double progress,Arc& arc){
  if(progress>=1.)return b;
- if(progress<=0.)return a;
+ if(progress<0.)return a;
  constexpr double rad=std::numbers::pi/180.;
  auto rotation=[](Data const& v){
   return source::decompose(adapter::euler({v[3]*rad,v[4]*rad,v[5]*rad}));
  };
  auto x=rotation(a),y=rotation(b);
  if(!x||!y)return b;
- auto mix=pose::interpolate(*x,*y,progress);
- if(!mix)return b;
- auto matrix=source::sourceMatrix(*mix);
+ auto mixed=arc.blend(x->rotation,y->rotation,progress);
+ if(progress==0.)return a;
+ if(!mixed)return b;
+ auto matrix=source::sourceMatrix({{},*mixed});
  if(!matrix)return b;
  auto angles=adapter::angles(*matrix);
  if(!angles)return b;
