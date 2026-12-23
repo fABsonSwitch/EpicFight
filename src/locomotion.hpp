@@ -4,6 +4,25 @@
 #include <cmath>
 #include <cstdint>
 namespace epic::movement {
+// LivingEntity.updateWalkAnimation and WalkAnimationState.update use the
+// horizontal distance per game tick. MovementAnimation advances at unit
+// speed during a link, while the underlying walk state keeps updating.
+struct Stride {
+ double x{},z{};
+ float speed{};
+ bool initialized{};
+ float tick(double px,double pz,bool linking){
+  if(!std::isfinite(px)||!std::isfinite(pz)){*this={};return 1.f;}
+  double dx=px-x,dz=pz-z;
+  x=px;z=pz;
+  if(!initialized||dx*dx+dz*dz>4.){
+   initialized=true;speed=0.f;return 1.f;
+  }
+  float target=std::min(1.f,4.f*float(std::hypot(dx,dz)));
+  speed+=(target-speed)*.4f;
+  return linking?1.f:speed*1.16f;
+ }
+};
 // ActionAnimation rounds the link to a whole number of updates.
 inline float attackTransition(double link,double rate){
  if(!std::isfinite(rate)||rate<=0.||!std::isfinite(link)||link<=0.)return 0.f;

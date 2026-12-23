@@ -586,3 +586,27 @@ Blood effects starts on, matching the reference profile. ModMenuBE saves this se
 In a scripted Creative run in EF Range, each camera covered a sword, dagger, greatsword, two-handed spear, glove, tachi and Rushing Tempo. The host registered 26 contacts across 14 attacks. The client submitted 24 blade and two blunt effects, one sound per contact and 14 swing sounds. All eight sound events reported active playback on repeat use. Ten handles were pending or inactive at the immediate check. Audibility and the exact flash frames still need verification.
 
 The test temporarily applied Swordmaster to the tachi. In both views the sword trail lasted four ticks, greatsword and spear six, tachi eight and Rushing Tempo eight. The tachi basic used the Swordmaster texture and Tempo retained its katana texture. This checks rendering parameters with the passive supplied directly. It does not verify unlocking the skill.
+
+## Beta 115 · Armor and movement
+
+The torso still bends at the Java Chest joint. Its Bedrock attachment point now follows the collar at 24 model pixels. The exporter transforms this point through Chest and back into Torso space. Build mode and ordinary held items use the standard player model. Combat poses use a separate first-person controller.
+
+The Forge movement formula smooths horizontal distance over a game tick with a factor of 0.4 and scales walk speed by 1.16. The speed penalty tests cover 18 weapon and tool cases at full diamond weight. The glove attack rate with the mixed netherite and diamond armor in EF Range was 0.995 for the opener and 0.796 for Relentless Combo.
+
+The two roll tracks have a 100 ms entrance and 633 ms of authored motion. The host checks melee and projectile damage during the active dodge. These checks do not grant immunity to unrelated damage such as falls. Impact Guard, guard break and rear attacks have separate tests.
+
+The jointed pack checks 3,122 crouching grip samples per view, including one- and two-handed poses. Contact tests measure the mesh against the hand. They cannot assess the quality of an entire motion in play.
+
+In EF Range on beta 111, selecting a diamond greatsword moved the shield into the next empty hotbar slot and cleared the offhand. In the inventory preview the chestplate reached the shoulders. If the inventory is full, the host tries another hotbar slot. With nine greatswords and no free space, the offhand stack is preserved.
+
+The beta 109 guard log recorded an incoming melee hit of 9 against Guard. Stamina after blocking was 14.7, without a parry or guard break. A separate test is needed to confirm the new roll timing against a live attack.
+
+On beta 112 the glove sat at the right wrist in third person. Its punch entered the lower part of the first-person view. Switching to build mode showed the greatsword on the right. The combat greatsword and tachi were outside the sampled first-person idle frames. The greatsword opener took the target from 19 health to 4 on tick 10. Client travel was 1.333 blocks and host travel was 1.370. A glove opener moved 0.298 and 0.294 blocks respectively. Both were from rest.
+
+Two quick Alt + S presses selected the forward roll on beta 112. Beta 113 carries mapped direction presses to the next input sample and gives held movement priority on each axis.
+
+Three back rolls on beta 113 moved 3.32 blocks on the client and 3.46 on the host against 3.50 in the source. The helmet stayed upright during a roll while the weapon moved down. The jointed pack now separates the first-person roll from the world pose.
+
+Beta 115 uses separate thigh, knee and shin attachments for leather, copper, chainmail, iron, gold, diamond and netherite. The boot and leg layers share the same knee pivot. Helmets include the turtle shell. The pack uses the [player armor atlas](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/models/entity/player_armor.json) and retains the [vanilla armor controller](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/render_controllers/armor.render_controllers.json) outside local third-person combat. Other packs that replace player armor attachables may conflict.
+
+In EF Range, mixed-case binding strings left the arm and leg pieces at the wrong pivot. With lowercase bindings on the slim model, the diamond shoulder plates followed the greatsword strike and the netherite leggings bent above the boots. The back roll showed a tucked pose with the armor attached. Both back rolls after reloading the model measured 3.486 blocks on the client and host. The forward rolls measured 3.514 and 3.539 on the client and 3.514 on the host. The full rotation and exact Java timing still need comparison. Other materials, trims and dye colors have no live visual check yet.

@@ -1,5 +1,6 @@
 #pragma once
 #include "collision.hpp"
+#include "weapons.hpp"
 #include <array>
 #include <cstdint>
 #include <numbers>
@@ -7,6 +8,21 @@
 
 namespace epic::impact {
 enum class Kind{blade,blunt,eviscerate};
+// WeaponCapability.Builder defaults to a blunt sound and a blade particle.
+// Attack and skill phase properties override those fields independently.
+struct Presentation {
+ Kind particle;
+ bool bluntSound;
+};
+constexpr Presentation select(std::string_view item,std::string_view clip){
+ if(clip=="biped/skill/eviscerate_second")return {Kind::eviscerate,false};
+ if(clip=="biped/skill/revelation_normal"||clip=="biped/skill/revelation_twohand")return {Kind::blunt,true};
+ bool sound=weapons::bluntHit(item);
+ bool blunt=clip=="biped/skill/sharp_stab"||clip=="biped/skill/relentless_combo"||
+  clip.starts_with("biped/combat/fist_auto")||clip=="biped/combat/fist_dash"||
+  (sound&&item!="epicfight:glove"&&weapons::classify(item)!=weapons::Family::SHOVEL);
+ return {blunt?Kind::blunt:Kind::blade,sound};
+}
 struct Cue {
  Kind kind;
  collision::Box body;
@@ -15,6 +31,7 @@ struct Cue {
  int dimension;
  unsigned generation;
  std::int64_t time;
+ bool bluntSound{};
  bool current(std::uint64_t owner,int dim,unsigned gen,std::int64_t now)const{
   return actor==owner&&dimension==dim&&gen==generation&&now>=time&&now-time<=250;
  }

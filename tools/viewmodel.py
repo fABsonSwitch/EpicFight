@@ -118,11 +118,15 @@ def add_mesh(avatar, models, poses, jar=None):
 
 def equip_player(player, entries):
     desc = player["minecraft:client_entity"]["description"]
+    # Attachable render controllers read these flags on their owner.
+    desc["scripts"].setdefault("variables", {}).update({
+        "variable.ef_local": "public",
+        "variable.epicfight_rig": "public", "variable.ef_worn_glove": "public"})
     scripts = desc["scripts"]["pre_animation"]
     # Pre-animation is local to the client entity. Keep the additional
     # texture pass out of the map, spectator, menu and remote player paths.
     scripts.append("v.ef_slot = -1;")
-    scripts.append("v.ef_local = q.is_local_player && !q.is_spectator && !(v.is_paperdoll ?? 0);")
+    scripts.append("v.ef_local = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator && !(v.is_paperdoll ?? 0);")
     scripts.append("v.ef_select = v.ef_local && v.is_first_person;")
     for i, (item, (texture, family)) in enumerate(entries):
         desc["textures"]["ef_weapon_"+str(i)] = texture
@@ -139,7 +143,7 @@ def equip_player(player, entries):
     scripts.append(f"v.ef_worn_glove = v.ef_slot == {glove_index} || v.ef_off == {glove_index};")
     desc["textures"]["ef_sheath"] = "textures/items/epicfight/uchigatana_sheath"
     desc["render_controllers"].append({SHEATH: (
-        "q.is_local_player && !q.is_spectator && !q.is_invisible && !(v.is_paperdoll ?? 0) && "
+        "v.ef_local && !q.is_invisible && "
         "(!v.is_first_person || v.epicfight_rig) && q.is_item_name_any('slot.weapon.mainhand',0,'epicfight:uchigatana')")})
     for layer, slot in ((LEFT, "v.ef_off"), (CONTROLLER, "v.ef_slot")):
         desc["render_controllers"].append({layer: (

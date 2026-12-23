@@ -219,6 +219,37 @@ def check_gloves(animations, rig):
                             raise ValueError(f"{part} protrudes from glove")
 
 
+def check_crouch(animations, rig, first):
+    # Use the actual static meshes and both local camera branches. Include
+    # shared fallback stances, mirrored blades and the drawn katana walk.
+    samples = 0
+    for name, clip in animations.items():
+        if not name.endswith((".sneak", ".kneel")) and name != "living.walk_uchigatana":
+            continue
+        family = name.split(".")[1]
+        hands = {"dual": ("dagger", "sword"), "longsword": ("longsword",),
+                 "liechtenauer": ("longsword",), "greatsword": ("greatsword",),
+                 "tachi": ("tachi",), "uchigatana": ("uchigatana",),
+                 "uchigatana_sheath": ("uchigatana",), "walk_uchigatana": ("uchigatana",)}
+        families = hands.get(family, ("sword", "dagger", "bokken", "spear", "trident"))
+        if family == "crossbow":
+            continue
+        tracks = clip["bones"]
+        for part in families:
+            for side in (("right", "left") if family == "dual" else ("right",)):
+                blade = ("efblade_" if side == "right" else "efoff_")+part
+                palm = rig[side+"forearm"]["cubes"][0]
+                mesh = [bounds(c) for c in rig[blade]["cubes"]]
+                for stamp in tracks["rightleg"]["rotation"]:
+                    chain = transform(rig, tracks, blade, stamp, first, stop=side+"forearm")
+                    if not touches(chain, mesh, palm):
+                        raise ValueError((name, side, part, stamp, "crouch grip outside palm"))
+                    samples += 1
+    if samples < 1000:
+        raise ValueError("Missing crouch poses")
+    print("First" if first else "Third", "person crouch grip samples", samples)
+
+
 def check(animations, rig, first):
     steps = contacts = 0
     clearance = math.inf
@@ -284,6 +315,7 @@ def main(path):
     check_attachments(tracks, rig, models["minecraft:geometry"])
     check_gloves(clips, rig)
     for first in (False, True):
+        check_crouch(clips, rig, first)
         check(clips, rig, first)
         contacts(tracks, rig, first)
 

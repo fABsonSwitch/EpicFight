@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 109]
+VERSION = [0, 1, 115]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -156,12 +156,17 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
     rules = first_person()
     if player:
         from player_rig import geometry, controllers, adapt_player
+        from armor_rig import armor_assets
+        for name, data in armor_assets().items():
+            archive.writestr(RP+name, encode(data))
         from viewmodel import index_items, add_mesh, add_pass
         with zipfile.ZipFile(visuals or jar) as source:
             archive.writestr(RP+"textures/items/epicfight/uchigatana_sheath.png",
                              source.read("assets/epicfight/textures/item/uchigatana_sheath.png"))
         entries = index_items(items, TIERS)
         rules = add_pass(controllers(rules), entries)
+        render = rules["render_controllers"]
+        render["controller.render.epicfight.hands"] = render.pop("controller.render.player.first_person")
         archive.writestr(RP+"entity/player.entity.json", encode(adapt_player(player, entries)))
         archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(add_mesh(geometry(slim), models, held_poses(visuals or jar), visuals or jar)))
     archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(rules))
@@ -176,10 +181,6 @@ def grip_animations(jar, joints=False):
         "bones": {"rightitem": {"scale": [1, 1, 1]}}}
     for family, poses in held_poses(jar).items():
         for view, (angles, offset) in poses.items():
-            if joints and view == "view":
-                # Epic Fight renders its first-person armature through the
-                # same hand item layer. Keep the view channel independent.
-                angles, offset = poses["world"]
             result["animation.epicfight.held."+family+"."+view] = {
                 "loop": True, "bones": {"epicfight_grip": {"rotation": angles, "position": offset}}}
     return result
@@ -277,8 +278,9 @@ def held_poses(jar):
 
 
 OWNER = "q.is_owner_identifier_any('minecraft:player')"
+HELD_ATTACHABLE = "!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
-GLOVE_ATTACHABLE = "!c.is_first_person && !(c.owning_entity->v.ef_worn_glove ?? 0)"
+GLOVE_ATTACHABLE = "!(c.owning_entity->v.ef_worn_glove ?? 0)"
 
 
 def png_chunks(png):
@@ -533,7 +535,7 @@ def held_models(archive, items, jar, handles, jointed=False):
                 "geometry": {"default": "geometry.epicfight."+family},
                 "render_controllers": ["controller.render.item_default"]}
         if jointed:
-            visible = GLOVE_ATTACHABLE if family == "glove" else "!c.is_first_person"
+            visible = GLOVE_ATTACHABLE if family == "glove" else HELD_ATTACHABLE
             desc["render_controllers"] = [{"controller.render.item_default": visible}]
         desc["animations"] = {view: "animation.epicfight.held."+family+"."+view
                               for view in ("world", "view")}

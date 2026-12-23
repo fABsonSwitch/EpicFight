@@ -421,16 +421,19 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             for track in (body, eye):
                 if track["loop"] or abs(track["animation_length"] - length) > .0001:
                     raise ValueError("Unexpected dodge timeline for "+path)
-            if kind == "step":
-                # The host starts sampling Step travel after a 100 ms link.
-                # Lateral tracks share bones, so shift that timeline only once.
-                add_lead(body, .1)
-                if eye["bones"] is body["bones"]:
-                    eye["animation_length"] = body["animation_length"]
-                else:
-                    add_lead(eye, .1)
+            # Both DodgeAnimation constructors use a 100 ms entrance.
+            # Lateral tracks share bones, so shift that timeline only once.
+            add_lead(body, .1)
+            if eye["bones"] is body["bones"]:
+                eye["animation_length"] = body["animation_length"]
+            else:
+                add_lead(eye, .1)
             eye["blend_weight"] = "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)"
-            if joints:
+            if joints and kind == "roll":
+                # The Java eye clip stays upright. Keep its rotations out
+                # of the world skeleton, including equipment passes.
+                body["blend_weight"] = "!(v.is_first_person ?? 0)"
+            elif joints:
                 from player_rig import camera_channels
                 if eye["bones"] is not body["bones"]:
                     camera_channels(body, eye, body["bones"])
@@ -473,6 +476,15 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
     animations["animation.epicfight.skill.steel_whirlwind_charging.walk"] = dict(
         walking, bones=dict(walking["bones"], **{k:{ch:list(keys.values())[-1] for ch,keys in channels.items()}
                                               for k,channels in upper.items()}))
+    # Player movement only. Keep the independent skill, view and mob clocks.
+    for key, clip in animations.items():
+        name = key.removeprefix("animation.epicfight.")
+        if (name in ("walk", "run", "living.sneak", "living.swim")
+                or name.startswith(("living.walk_", "living.run_"))
+                or name.endswith((".walk", ".run", ".sneak", ".swim"))):
+            if "anim_time_update" in clip or clip["loop"] is not True:
+                raise ValueError("Unexpected player movement timeline " + name)
+            clip["anim_time_update"] = "q.anim_time + q.delta_time * (v.ef_stride ?? 1.0)"
     animations.update(views)
     animations.update(reactions)
     # BattojutsuSkill supplies -0.65 to ActionAnimation.setLinkAnimation.
@@ -535,8 +547,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 109], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 109],
+                "uuid": UUID, "version": [0, 1, 115], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 115],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -648,7 +660,7 @@ def add_targets(jar, archive):
 
 
 def sword_audio(jar, archive):
-    events = {"endurance": "skill.endurance", "adaptive_skin_increase": "skill.adaptive_skin_increase", "adaptive_skin_decrease": "skill.adaptive_skin_decrease", "catharsis": "skill.catharsis", "emergency_escape": "skill.emergency_escape", "adrenaline": "skill.adrenaline", "vengeance": "skill.vengeance", "hypervitality": "skill.hypervitality", "forbidden_strength": "skill.forbidden_strength", "tumble": "skill.tumble", "rocket_jump": "skill.rocket_jump", "entity_move": "sfx.entity_move", "swordmaster": "skill.swordmaster", "technician": "skill.technician", "neutralize": "sfx.neutralize_mobs", "rod": "entity.weapon.whoosh_rod", "sheath": "entity.weapon.sword_in", "swing": "entity.weapon.whoosh", "small": "entity.weapon.whoosh_small", "hard": "entity.weapon.whoosh_hard", "sharp": "entity.weapon.whoosh_sharp", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll", "clash": "entity.hit.clash", "eviscerate": "entity.hit.eviscerate"}
+    events = {"slam_light": "sfx.slam_light", "slam_heavy": "sfx.slam_heavy", "endurance": "skill.endurance", "adaptive_skin_increase": "skill.adaptive_skin_increase", "adaptive_skin_decrease": "skill.adaptive_skin_decrease", "catharsis": "skill.catharsis", "emergency_escape": "skill.emergency_escape", "adrenaline": "skill.adrenaline", "vengeance": "skill.vengeance", "hypervitality": "skill.hypervitality", "forbidden_strength": "skill.forbidden_strength", "tumble": "skill.tumble", "rocket_jump": "skill.rocket_jump", "entity_move": "sfx.entity_move", "swordmaster": "skill.swordmaster", "technician": "skill.technician", "neutralize": "sfx.neutralize_mobs", "rod": "entity.weapon.whoosh_rod", "sheath": "entity.weapon.sword_in", "swing": "entity.weapon.whoosh", "small": "entity.weapon.whoosh_small", "hard": "entity.weapon.whoosh_hard", "sharp": "entity.weapon.whoosh_sharp", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll", "clash": "entity.hit.clash", "eviscerate": "entity.hit.eviscerate"}
     definitions = {}
     with zipfile.ZipFile(jar) as source:
         sounds = json.loads(source.read("assets/epicfight/sounds.json"))
@@ -656,7 +668,7 @@ def sword_audio(jar, archive):
             files = []
             for entry in sounds[event]["sounds"]:
                 path = entry["name"].removeprefix("epicfight:")
-                if (not path.startswith("entity/") and path not in {"sfx/entity_move", "sfx/neutralize_mobs"}) or ".." in path:
+                if (not path.startswith("entity/") and path not in {"sfx/slam_light", "sfx/slam_heavy", "sfx/entity_move", "sfx/neutralize_mobs"}) or ".." in path:
                     raise ValueError(path)
                 data = source.read("assets/epicfight/sounds/" + path + ".ogg")
                 if not data.startswith(b"OggS"):
@@ -664,7 +676,7 @@ def sword_audio(jar, archive):
                 asset = "sounds/epicfight/" + path
                 archive.writestr(PACK + asset + ".ogg", data)
                 files.append(asset)
-            if len(files) != (2 if name == "emergency_escape" else 1 if name in {"endurance", "adaptive_skin_increase", "adaptive_skin_decrease", "adrenaline", "vengeance", "hypervitality", "forbidden_strength", "rocket_jump", "entity_move", "tumble", "swordmaster", "technician", "neutralize", "rod", "sheath", "swing", "small", "hard", "sharp", "roll", "clash", "eviscerate"} else 3):
+            if len(files) != (2 if name == "emergency_escape" else 1 if name in {"slam_light", "slam_heavy", "endurance", "adaptive_skin_increase", "adaptive_skin_decrease", "adrenaline", "vengeance", "hypervitality", "forbidden_strength", "rocket_jump", "entity_move", "tumble", "swordmaster", "technician", "neutralize", "rod", "sheath", "swing", "small", "hard", "sharp", "roll", "clash", "eviscerate"} else 3):
                 raise ValueError("Unexpected audio variants for " + name)
             definitions["epicfight.skill.roll" if name == "roll" else "epicfight.sword." + name] = {"category": "player", "sounds": files}
     archive.writestr(PACK + "sounds/sound_definitions.json", json.dumps({
@@ -673,6 +685,8 @@ def sword_audio(jar, archive):
 
 def check_player_scope(archive, player=None, slim=False, art=None):
     """Keep the combat pack out of the rest of the entity stack."""
+    from armor_rig import armor_assets
+    armor = armor_assets() if player else {}
     from viewmodel import vanilla_items
     vanilla = {"minecraft:"+key: "textures/items/"+texture
                for key, texture in vanilla_items(TIERS, bool(player))}
@@ -680,12 +694,16 @@ def check_player_scope(archive, player=None, slim=False, art=None):
     if player:
         vanilla["minecraft:trident"] = "textures/entity/trident"
         families.add("trident")
-    allowed_controller = "controller.render.player.first_person"
+    allowed_controller = "controller.render.epicfight.hands" if player else "controller.render.player.first_person"
     for file in archive.namelist():
         path = file.casefold()
         if not path.startswith(("resource_packs/", "behavior_packs/")):
             continue
         relative = path.split("/", 2)[-1]
+        if relative in armor and file == PACK+relative:
+            if json.loads(archive.read(file)) != armor.pop(relative):
+                raise ValueError("Unexpected armor override in " + file)
+            continue
         folder = relative.partition("/")[0]
         if player and relative in {"entity/player.entity.json", "models/entity/epicfight.player.geo.json"}:
             from player_rig import geometry, adapt_player
@@ -713,9 +731,9 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             continue
         if folder == "attachables":
             desc = json.loads(archive.read(file))["minecraft:attachable"]["description"]
-            from weapon_pack import GLOVE_ATTACHABLE
+            from weapon_pack import GLOVE_ATTACHABLE, HELD_ATTACHABLE
             item = desc["identifier"]
-            condition = GLOVE_ATTACHABLE if item == "epicfight:glove" else "!c.is_first_person"
+            condition = GLOVE_ATTACHABLE if item == "epicfight:glove" else HELD_ATTACHABLE
             if (desc.get("item") != {item: OWNER} or
                 (not item.startswith("epicfight:") and item not in vanilla) or
                 (item in vanilla and (desc.get("textures", {}).get("default") != vanilla[item] or
@@ -734,6 +752,8 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             names = json.loads(archive.read(file))["animations"]
             if any(not key.startswith("animation.epicfight.") for key in names):
                 raise ValueError("Unscoped animation in " + file)
+    if armor:
+        raise ValueError("Missing player armor assets")
 
 
 def package(jar, player=None, slim=False, visuals=None, emotes=None):
@@ -791,10 +811,10 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
             if (prefix+"resources/aim.txt" in z.namelist()) != bool(player):
                 raise ValueError("Unexpected pitch data for this profile")
-            audio_count = 33
+            audio_count = 35
             if sum(path.endswith(".ogg") for path in z.namelist()) != audio_count:
                 raise ValueError("Unexpected number of combat sounds")
-            expected_count = ((230 if player else 225) + tool_count + audio_count + 8
+            expected_count = ((261 if player else 225) + tool_count + audio_count + 8
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0))
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")

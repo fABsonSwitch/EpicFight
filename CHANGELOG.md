@@ -1,5 +1,16 @@
 # Changes
 
+## 0.1.0-beta.115 · Armor and movement
+
+- Split combat leggings and boots at the knees across all seven vanilla armor sets. Bind the helmet, sleeves and torso to their matching joints.
+- Raise the chestplate to the collar and keep the bend at the original chest joint.
+- Return to the standard player model in build mode and when carrying ordinary items such as spawn eggs.
+- Reserve both hands for greatswords. Selecting one with an occupied offhand moves the stack to an empty inventory slot if possible.
+- Scale movement clips with stride speed and suppress movement input during committed attacks.
+- Capture short direction taps when dodging, including remapped keys.
+- Give both rolls the same 100 ms entrance as Step. Melee and projectile evasion follow the active dodge.
+- Play the light and heavy Meteor Slam sounds and separate impact sounds from cut and blunt effects.
+
 ## 0.1.0-beta.109 · Melee impacts
 
 - Play impact sounds at each enemy you hit, including multiple enemies caught in a single swing.

@@ -12,6 +12,40 @@ from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HEL
 
 
 class PackScope(unittest.TestCase):
+    def test_player_armor(self):
+        from armor_rig import armor_assets, ACTIVE, CONTROL, PIVOT
+        assets = armor_assets()
+        armor = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
+        self.assertEqual(len(assets), 31)
+        variants = set()
+        for path, data in assets.items():
+            if not path.startswith("attachables/"):
+                continue
+            desc = data["minecraft:attachable"]["description"]
+            self.assertEqual(desc["render_controllers"],
+                             [{"controller.render.armor": "!"+ACTIVE}, {CONTROL: ACTIVE}])
+            if path.endswith("_leggings.player.json"):
+                variants.add(path.split("/")[1].split("_")[0])
+                self.assertEqual(desc["geometry"]["combat"], "geometry.epicfight.armor.leggings")
+        self.assertEqual(variants, {"leather","chainmail","copper","iron","golden","diamond","netherite"})
+        for slim in (False, True):
+            pivots = {b["name"]: b["pivot"] for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
+            for model in armor:
+                pieces = {b["name"].removeprefix("ef_"): b for b in model["bones"]}
+                for name, piece in pieces.items():
+                    self.assertEqual(piece["binding"], "'"+name.lower()+"'")
+                self.assertTrue(pieces.keys() <= pivots.keys())
+                if model["description"]["identifier"].endswith((".boots", ".leggings")):
+                    for side in ("right", "left"):
+                        thigh, shin, knee = [pieces[side+k] for k in ("Leg", "Shin", "Knee")]
+                        self.assertEqual(knee["pivot"], PIVOT)
+                        top = thigh["cubes"][0]
+                        bottom = shin["cubes"][0]
+                        self.assertAlmostEqual(top["origin"][1]-24+pivots[side+"Leg"][1],
+                                               pivots[side+"Shin"][1])
+                        self.assertAlmostEqual(bottom["origin"][1]+bottom["size"][1], 24)
+                        self.assertEqual(top["uv"]["north"]["uv"][1]+6, bottom["uv"]["north"]["uv"][1])
+
     def test_weapon_enchantability(self):
         from weapon_pack import enchantable, weapon_items
         items = {key: enchantable(key) for key in weapon_items()}
@@ -190,7 +224,8 @@ class PackScope(unittest.TestCase):
     def test_spine_and_hips(self):
         model, = geometry(True)["minecraft:geometry"]
         bones = {bone["name"]: bone for bone in model["bones"]}
-        self.assertAlmostEqual(bones["body"]["pivot"][1]-bones["waist"]["pivot"][1], 4.8)
+        self.assertEqual(bones["body"]["pivot"], [0,24,0])
+        self.assertAlmostEqual(bones["abdomen"]["pivot"][1]-bones["waist"]["pivot"][1], 4.8)
         for lower, upper in (("abdomen", "body"), ("lowerJacket", "jacket")):
             below = bones[lower]["cubes"][0]
             above = bones[upper]["cubes"][0]
@@ -312,7 +347,7 @@ class PackScope(unittest.TestCase):
     def test_articulated_camera(self):
         scripts = {"pre_animation": [], "animate": ["root"]}
         link_view(scripts)
-        self.assertIn("q.is_local_player", scripts["pre_animation"][-1])
+        self.assertIn("v.ef_local", scripts["pre_animation"][-1])
         self.assertIn("!q.is_spectator", scripts["pre_animation"][-1])
         self.assertIn("v.epicfight_body ?? 0", scripts["pre_animation"][-1])
         self.assertIn("q.get_equipped_item_name(0,1)==''", scripts["pre_animation"][-1])
@@ -323,7 +358,9 @@ class PackScope(unittest.TestCase):
         rig = grip_animations(None, True)
         for family in HELD_POSES:
             key = "animation.epicfight.held."+family+"."
-            self.assertEqual(rig[key+"view"], rig[key+"world"])
+            for view in ("view", "world"):
+                track = rig[key+view]["bones"]["epicfight_grip"]
+                self.assertEqual((track["rotation"], track["position"]), HELD_POSES[family][view])
             self.assertIsNot(rig[key+"view"], rig[key+"world"])
 
     def test_camera_equipment(self):
@@ -333,6 +370,9 @@ class PackScope(unittest.TestCase):
         desc = {"textures": {}, "scripts": {"pre_animation": []}, "render_controllers": []}
         equip_player({"minecraft:client_entity": {"description": desc}}, entries)
         scripts = desc["scripts"]["pre_animation"]
+        for flag in ("variable.epicfight_rig", "variable.ef_worn_glove"):
+            self.assertEqual(desc["scripts"]["variables"][flag], "public")
+        self.assertIn("v.ef_local = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator && !(v.is_paperdoll ?? 0);", scripts)
         for slot, (item, _) in enumerate(entries):
             self.assertTrue(any(f"'slot.weapon.mainhand',0,'{item}') ? {slot} :" in s for s in scripts))
         self.assertFalse(any(s.startswith(("v.ef_dagger =", "v.ef_greatsword =")) for s in scripts))

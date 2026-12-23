@@ -159,7 +159,8 @@ def check_swing_audio(pack, jar_path):
     definitions = json.loads(pack.read(prefix + "sound_definitions.json"))["sound_definitions"]
     with zipfile.ZipFile(jar_path) as jar:
         events = json.loads(jar.read("assets/epicfight/sounds.json"))
-        for key, event in (("swing", "entity.weapon.whoosh"), ("hard", "entity.weapon.whoosh_hard"),
+        for key, event in (("slam_light", "sfx.slam_light"), ("slam_heavy", "sfx.slam_heavy"),
+                           ("swing", "entity.weapon.whoosh"), ("hard", "entity.weapon.whoosh_hard"),
                            ("small", "entity.weapon.whoosh_small"), ("rod", "entity.weapon.whoosh_rod"),
                            ("sharp", "entity.weapon.whoosh_sharp"), ("swordmaster", "skill.swordmaster")):
             sources = [s["name"].removeprefix("epicfight:") for s in events[event]["sounds"]]
