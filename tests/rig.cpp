@@ -1,5 +1,5 @@
 #include "first_person.hpp"
-#include "trail.hpp"
+#include "trail_depth.hpp"
 #include <fstream>
 #include <sstream>
 #include "undead.hpp"
@@ -28,6 +28,29 @@ int main(int argc,char** argv){
   };
   frame(0);frame(.31);assert(!triangles);
   frame(.05);assert(triangles==2);
+  Travel travel;
+  travel.push(.10,{{0,0,0},179});
+  travel.push(.15,{{1,0,0},-179});
+  auto middle=travel.at(.125,{});
+  assert(near(middle.feet.x,.5)&&near(middle.yawDegrees,180));
+  travel.push(.16,{{15,0,0},0});
+  assert(near(travel.at(.10,{}).feet.x,15)); // never streak across a teleport
+  trail::Box box;
+  for(int i=0;i<8;++i)box[i]={i&1?.5:-.5,i&2?.5:-.5,i&4?3.:2.};
+  Shadow shade;
+  assert(shade.create(box)&&shade.count==5);
+  Triangle triangle{Vertex{{0,0,4},0,0,1},Vertex{{.5,0,4},1,0,1},Vertex{{0,.5,4},0,1,1}};
+  std::vector<Triangle> visible;
+  shade.subtract(triangle,visible);
+  assert(visible.empty());
+  triangle[1].p.x=2;
+  shade.subtract(triangle,visible);
+  assert(visible.size()==1);
+  for(auto v:visible.front())assert(v.p.x>=1.-1.e-6&&near(v.u,v.p.x*.5));
+  visible.clear();
+  for(auto& v:triangle)v.p.z=1.;
+  shade.subtract(triangle,visible);
+  assert(visible.size()==1);
  }
 
  if(argc<2){std::array<std::byte,8> empty{};bool rejected=false;try{rig::decode(empty);}catch(std::runtime_error const&){rejected=true;}assert(rejected);return 0;}

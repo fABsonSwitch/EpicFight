@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.88 · Weapon motion
+
+- Keep the standing camera in the same place when switching between single and paired weapons.
+- Align slim and classic wrist pivots and keep foot placement corrections out of first-person attacks.
+- Track movement during a swing and clip trails against the player model. Trail alignment is still being tested.
+
 ## 0.1.0-beta.87 · Weapon trail preview
 
 - Use the equipped weapon’s trail color, length and timing for local attacks. Offhand swings read the other weapon separately.

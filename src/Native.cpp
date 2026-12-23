@@ -11,7 +11,7 @@
 #include "mc/deps/core/resource/ResourceLocation.h"
 #include "battle_hud.hpp"
 #include "outline.hpp"
-#include "trail.hpp"
+#include "trail_depth.hpp"
 #include "mc/client/renderer/Tessellator.h"
 #include "mc/client/renderer/RenderMaterialGroup.h"
 #include "mc/deps/core_graphics/enums/PrimitiveMode.h"
@@ -2661,7 +2661,7 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
  payload.mBlendOutTime=timed?epic::movement::curveDuration:blend;
  player.sendNetworkPacket(*packet);
  if(!view&&timed){
-  if(strike)ribbons::start(player,path,blend,rate,quick);
+  if(strike)ribbons::start(player,path,name,phase->blend,blend,rate,quick);
   else ribbons::actorId=0;
  }
  logger().info("EPIC_PLAYBACK {} linkMs={}",*payload.mAnimation,std::lround(blend*1000.f));
@@ -4291,6 +4291,9 @@ static void captureMob(::Actor const& actor,BoneMap const& dest){
 LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeletalAnimationPlayer,&ActorSkeletalAnimationPlayer::$applyToPose,void,
  ::ApplyAnimationContext const& context,::RenderParams& params,BoneMap& dest,float weight){
  origin(context,params,dest,weight);
+ if(enabled&&ribbons::active()&&params.mActor&&params.mActor->hasRuntimeID()&&
+    params.mActor->getRuntimeID().rawID==ribbons::actorId&&weight>0)
+  ribbons::sample(getRawName().getString(),mFriendlyName->getString(),mAnimTime);
  if(controllerDepth||!enabled.load()||!mobCapture.load())return;
  try{
   auto* actor=params.mActor;
@@ -4522,6 +4525,11 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  ::DataDrivenGeometry const& sourceGeo){
  struct Depth{unsigned& d;explicit Depth(unsigned& v):d(v){++d;}~Depth(){--d;}} guard(geometryDepth);
  auto& bones=origin(sourceGeo);
+ if(geometryDepth==1&&enabled&&ribbons::active()){
+  auto* actor=(*mRenderParams).mActor;
+  if(actor&&actor->hasRuntimeID()&&actor->getRuntimeID().rawID==ribbons::actorId.load())
+   captureOutline(actor->getRuntimeID().rawID,sourceGeo,bones,true);
+ }
  if(geometryDepth==1&&enabled&&highlightTarget.load()){
   auto* actor=(*mRenderParams).mActor;
   if(actor&&actor->hasRuntimeID()&&actor->getRuntimeID().rawID==highlightTarget.load())
@@ -4692,7 +4700,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.87 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.88 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
@@ -4741,9 +4749,9 @@ public:
         else logger().warn("Epic Fight: host attack hook unavailable; vanilla damage retained");
        }else logger().warn("Epic Fight: host tick hook unavailable; vanilla damage retained");
       }
-      if(mobCapture.load()){
+      if(mobCapture.load()||(swordPoses&&!swordPoses->trails.windows.empty())){
        if(SkeletalPose::hook(true)==0)skeletalInstalled=true;
-       else logger().warn("Epic Fight: optional skeletal capture hook unavailable; controller capture remains enabled");
+       else logger().warn("Skeletal capture unavailable, weapon trails will use host timing");
       }
       if(hostSwordEnabled){
        stunMovementInstalled=StunMovement::hook(true)==0;

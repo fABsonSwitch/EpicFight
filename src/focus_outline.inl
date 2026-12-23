@@ -18,13 +18,20 @@ static struct OutlineFrame {
  std::vector<ol::Corners> boxes;
 } outlineFrame;
 
-static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vector<::BoneOrientation> const& bones){
+static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vector<::BoneOrientation> const& bones,bool body=false){
  static thread_local std::vector<ol::Corners> model;
  model.clear();
  for(auto const& part:*geo.mModelParts){
   int i=part.mBoneOrientationIndex;
   if(i<0||size_t(i)>=bones.size())continue;
   auto const& m=*bones[i].mMatrix->_m;
+  if(body){
+   auto name=bones[i].mName->getString();
+   for(char& c:name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+   if(name!="head"&&name!="body"&&name!="abdomen"&&name!="rightarm"&&name!="leftarm"&&
+      name!="rightforearm"&&name!="leftforearm"&&name!="rightleg"&&name!="leftleg"&&
+      name!="rightshin"&&name!="leftshin")continue;
+  }
   for(auto const& cube:*part.mCubes){
    auto const& o=*cube.mOrigin;
    auto const& size=*cube.mSize;
@@ -49,9 +56,16 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
     auto row=[&](int j){return m[0][j]*x+m[1][j]*y+m[2][j]*z+m[3][j];};
     corners[n]={row(0),row(1),row(2)};
    }
+   if(body)break; // omit clothing and the overlapping joint inserts
   }
  }
+ if(body){
+  static std::atomic<bool> checked{};
+  if(bones.size()>20&&!checked.exchange(true))
+   logger().info("EPIC_TRAIL_BODY bones={} cubes={}",bones.size(),model.size());
+ }
  if(model.empty())return;
+ if(body){ribbons::body(id,model);return;}
  auto& f=outlineFrame;
  std::unique_lock lock(f.mutex,std::try_to_lock);
  if(!lock)return;

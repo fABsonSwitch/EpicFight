@@ -71,6 +71,21 @@ class PackScope(unittest.TestCase):
             self.assertEqual(bones[leg]["position"], bones["waist"]["position"])
             self.assertEqual(bones[leg]["position"]["0"][::2], [1, 2])
 
+    def test_camera_attack_height(self):
+        from viewmodel import ground_attack
+        bones = {n: {"position": {"0": [1, -3, 2], ".1": [-1, 2, 0]},
+                     "rotation": {"0": [0, 0, 0], ".1": [0, 0, 0]}}
+                 for n in ("rightleg", "rightshin", "leftleg", "leftshin", "waist")}
+        for name in ("combat.spear_twohand_airslash", "skill.battojutsu", "skill.battojutsu_dash"):
+            ground_attack("animation.epicfight."+name, bones)
+            self.assertEqual(bones["waist"]["position"], {"0": [1, -3, 2], ".1": [-1, 2, 0]})
+        ground_attack("animation.epicfight.combat.spear_twohand_auto1", bones)
+        for stamp, original in (("0", -3), (".1", 2)):
+            x, expr, z = bones["waist"]["position"][stamp]
+            self.assertEqual(expr, f"((v.is_first_person ?? 0) && (v.epicfight_rig ?? 0)) ? {original} : 0.0")
+            for leg in ("rightleg", "leftleg"):
+                self.assertEqual(bones[leg]["position"][stamp], [x, 0, z])
+
     def test_joint_sockets(self):
         for slim in (True, False):
             model, = geometry(slim)["minecraft:geometry"]
@@ -80,6 +95,11 @@ class PackScope(unittest.TestCase):
                 self.assertEqual(bones[side+"Item"]["parent"], side+"Forearm")
                 hand = bones[side+"Item"]["pivot"]
                 self.assertEqual(hand[0], bones[side+"Arm"]["pivot"][0])
+                self.assertEqual(hand[0], bones[side+"Forearm"]["pivot"][0])
+                self.assertEqual(hand[0], -6 if side == "right" else 6)
+                palm = bones[side+"Forearm"]["cubes"][0]
+                for value, start, span in zip(hand, palm["origin"], palm["size"]):
+                    self.assertGreaterEqual(min(value-start, start+span-value), 1)
                 self.assertEqual(hand[1:], [13.15758, .46486])
                 self.assertAlmostEqual(bones[side+"Arm"]["pivot"][1]-hand[1], 9.13925)
                 for lower, upper, clothing in (("Forearm", "Arm", "LowerSleeve"), ("Shin", "Leg", "LowerPants")):
@@ -107,11 +127,16 @@ class PackScope(unittest.TestCase):
                     radius = 2 + base["inflate"]
                     self.assertEqual(len(set(c["size"][0] for c in caps)), 8)
                     for c in caps:
-                        self.assertEqual(c["pivot"], pivot)
+                        # A slim sleeve is centered half a pixel inward
+                        # along the hinge axis. Keep the seal centered on
+                        # that sleeve and the rotation axis inside the seal.
+                        self.assertEqual(c["pivot"][1:], pivot[1:])
+                        self.assertAlmostEqual(c["pivot"][0], base["origin"][0]+base["size"][0]/2)
+                        self.assertGreater(c["size"][0]/2-abs(c["pivot"][0]-pivot[0]), .95)
                         self.assertLess(c["size"][0]/2, width)
                         self.assertLess(math.hypot(*c["size"][1:])/2, radius)
                         for axis in range(3):
-                            self.assertAlmostEqual(c["origin"][axis]+c["size"][axis]/2, pivot[axis])
+                            self.assertAlmostEqual(c["origin"][axis]+c["size"][axis]/2, c["pivot"][axis])
                         for face in ("north", "south", "west", "east"):
                             u, v = base["uv"][face]["uv"]
                             self.assertEqual(c["uv"][face]["uv"], [u, v+5.98])
@@ -262,18 +287,26 @@ class PackScope(unittest.TestCase):
             self.assertEqual(rig[key+"view"], rig[key+"world"])
             self.assertIsNot(rig[key+"view"], rig[key+"world"])
 
-    def test_camera_families(self):
-        from viewmodel import equip_player, index_items
+    def test_camera_equipment(self):
+        from viewmodel import equip_player, index_items, add_pass, CONTROLLER
         from weapon_pack import weapon_items, TIERS
         entries = index_items(weapon_items(), TIERS)
         desc = {"textures": {}, "scripts": {"pre_animation": []}, "render_controllers": []}
         equip_player({"minecraft:client_entity": {"description": desc}}, entries)
         scripts = desc["scripts"]["pre_animation"]
-        for family in ("dagger", "greatsword"):
-            line, = [s for s in scripts if s.startswith("v.ef_"+family+" = ")]
-            slots = [int(test.split("==")[1]) for test in line.rstrip(";").split(" = ")[1].split(" || ")]
-            self.assertEqual(len(slots), 6)
-            self.assertEqual([entries[i][1][1] for i in slots], [family]*6)
+        for slot, (item, _) in enumerate(entries):
+            self.assertTrue(any(f"'slot.weapon.mainhand',0,'{item}') ? {slot} :" in s for s in scripts))
+        self.assertFalse(any(s.startswith(("v.ef_dagger =", "v.ef_greatsword =")) for s in scripts))
+        rules = add_pass(controllers(first_person()), entries)["render_controllers"]
+        skin = rules["controller.render.player.first_person"]
+        visible = {k: v for part in skin["part_visibility"] for k, v in part.items()}
+        for side in ("left", "right"):
+            for part in ("Arm", "Forearm", "Sleeve", "LowerSleeve", "Elbow", "ElbowSleeve"):
+                self.assertTrue(visible[side+part].startswith("v.epicfight_rig || "))
+        self.assertNotIn("v.epicfight_rig", visible["body"])
+        blades = {k: v for part in rules[CONTROLLER]["part_visibility"] for k, v in part.items()}
+        trident = [key for key, _ in entries].index("minecraft:trident")
+        self.assertEqual(blades["efBlade_trident"], f"v.ef_slot == {trident}")
 
     def test_tool_grips(self):
         from viewmodel import index_items, vanilla_items

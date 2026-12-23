@@ -107,9 +107,10 @@ def geometry(slim=False):
         for arm in (True, False):
             w = width if arm else 4
             x = sign*(4+w/2 if arm else 1.9)
-            # The corrected biped binds put the arm axis through the
-            # centre of the sleeve. Preserve that axis on slim skins.
-            top = [x,22.29683,-.01514] if arm else [x,12.17826,-.01533]
+            # Java uses Armatures.BIPED for both player models. A slim
+            # arm narrows the mesh only. The shoulder, elbow and tool
+            # transforms still rotate about the six-pixel bind axis.
+            top = [sign*6,22.29683,-.01514] if arm else [x,12.17826,-.01533]
             base = 12 if arm else 0
             joint = [x,17.49683,-.01514] if arm else [x,6.18274,-.01533]
             upper = side+("Arm" if arm else "Leg")
@@ -121,7 +122,7 @@ def geometry(slim=False):
                 uv, outer = ((0,16),(0,32)) if sign == -1 else ((16,48),(0,48))
             for half in (False, True):
                 name = lower if half else upper
-                pivot = joint if half else top
+                pivot = [top[0], *joint[1:]] if half else top
                 skin = [split(x-w/2, base, w, uv, half, 0, joint)]
                 clothes = [split(x-w/2, base, w, outer, half, .21, joint)]
                 if not half:
@@ -145,7 +146,7 @@ def geometry(slim=False):
                     bone(side+name, owner, top, hinge(top, w, (u,v-5), inflation))
             if arm:
                 # Tool_R/L in the biped bind, converted to model pixels.
-                bone(side+"Item", lower, [x,13.15758,.46486])
+                bone(side+"Item", lower, [top[0],13.15758,.46486])
     return {"format_version": "1.16.0", "minecraft:geometry": [{
         "description": {"identifier": MODEL, "texture_width": 64, "texture_height": 64,
                         "visible_bounds_width": 5, "visible_bounds_height": 5,

@@ -36,6 +36,21 @@ def index_items(items, tiers):
     return sorted(entries.items())
 
 
+def ground_attack(key, bones):
+    """Plant third-person feet without lifting the first-person weapon."""
+    from player_rig import ground_pose
+    waist = bones["waist"]["position"]
+    source = {stamp: pos[1] for stamp, pos in waist.items()}
+    ground_pose(key, bones)
+    # FirstPersonRenderer places the animated biped at the standing eye.
+    # Its wrist and trail use the source height even if the Bedrock foot
+    # would cross the floor. Use one animation clock in both cameras.
+    for stamp, pos in waist.items():
+        if pos[1] != source[stamp]:
+            pos[1] = (f"((v.is_first_person ?? 0) && (v.epicfight_rig ?? 0))"
+                      f" ? {source[stamp]} : {pos[1]}")
+
+
 def add_mesh(avatar, models, poses, jar=None):
     # Both passes use the same geometry and all poses are evaluated once.
     # Rebase model pixels at the actual slim or classic wrist pivot. Mesh
@@ -94,10 +109,6 @@ def equip_player(player, entries):
     for i, (item, (texture, _)) in enumerate(entries):
         desc["textures"]["ef_weapon_"+str(i)] = texture
         scripts.append(f"v.ef_slot = v.ef_select && v.ef_slot < 0 && q.is_item_name_any('slot.weapon.mainhand',0,'{item}') ? {i} : v.ef_slot;")
-    for family in ("greatsword", "dagger"):
-        selected = " || ".join(f"v.ef_slot == {i}" for i, (_, value)
-                               in enumerate(entries) if value[1] == family)
-        scripts.append(f"v.ef_{family} = {selected};")
     scripts.append("v.ef_off = -1;")
     for i, item, family in paired(entries):
         main = " || ".join(f"v.ef_slot == {j}" for j, _, kind in paired(entries) if kind == family)
@@ -113,6 +124,14 @@ def equip_player(player, entries):
 
 def add_pass(controllers, entries):
     rules = controllers["render_controllers"]
+    # Use the same equipment decision for the first-person skin and
+    # weapon layers. Tridents have no sword or tool tag. Keep the
+    # existing empty-hand, map and item-use rules when the rig is off.
+    hands = rules["controller.render.player.first_person"]["part_visibility"]
+    for rule in hands:
+        for part, condition in rule.items():
+            if part.endswith(("Arm", "Forearm", "Elbow", "Sleeve")):
+                rule[part] = f"v.epicfight_rig || ({condition})"
     third = rules["controller.render.epicfight.player"]["part_visibility"]
     visible = [{"*": False}]
     for family in sorted({value[1] for _, value in entries}):
