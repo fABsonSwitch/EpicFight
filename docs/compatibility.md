@@ -468,3 +468,9 @@ A temporary local test drove forward velocity at 0.26 blocks per tick with sprin
 | Glove, empty hand, iron sword, iron dagger, bokken, trident, iron axe, iron pickaxe, bow | run |
 
 The sampled first-person greatsword frame left the view clear. Rear-camera frames showed the greatsword over the shoulder and a glove on the right hand. The table records clip selection. It does not establish visual continuity throughout every run, manual key handling, turning, or dual-wield and stance variants.
+
+## Beta 94 · Combo trails
+
+A temporary Creative test scheduled 48 attacks across the first-person and rear cameras. Each pass included a tachi chain, all three Rushing Tempo follow-ups, a dagger chain, three gloved and three bare punches, two greatsword strikes, a two-handed spear sequence and Relentless Combo. The spear cycled from strike two to strike one. These were air attacks without a target.
+
+The client drew 16 main trails in each view. All 16 rear trails reported 11 body sections. Fourteen interrupted trails still had time remaining. Eleven produced visible triangles in a later frame. The first-person tachi opener reported less than 0.01 blocks of error before correction at 0.450 and 0.500 seconds. Intermediate samples reached 0.308 blocks. The grip remained in contact in a sampled rear frame. Exact visual tracking throughout the chain remains open.

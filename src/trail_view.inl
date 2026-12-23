@@ -37,7 +37,7 @@ static double playback{};
 static void sample(std::string_view name,std::string_view friendly,float time){
  if(!std::isfinite(time)||time<0)return;
  std::unique_lock lock(mutex,std::try_to_lock);
- if(!lock||!current)return;
+ if(!lock||!current||current->motion.empty())return;
  if(current->name!=name&&current->name!=friendly){
   static std::int64_t checked{};
   if(current->start!=checked&&(name.starts_with("animation.epicfight.")||friendly.starts_with("animation.epicfight."))&&
@@ -98,6 +98,25 @@ static bool articulated(std::uint64_t id,std::vector<::BoneOrientation> const& b
  body(id,boxes,sockets);
  return true;
 }
+static void publish(std::shared_ptr<Action> action){
+ std::lock_guard lock(mutex);
+ auto now=action->start;
+ bool carry=current&&current->actor==action->actor&&current->gen==action->gen&&now<until.load();
+ // The registry caps a trail at 32 ticks. A recovery or a new strike
+ // must keep the render hooks alive until the last old edge expires.
+ auto end=carry?std::min<std::int64_t>(until.load(),now+1600):now;
+ if(!action->motion.empty())end=std::max(end,now+std::int64_t(1000.*action->finish)+250);
+ actorId=end>now?action->actor:0;
+ poseTime=shapeTime=0;
+ until=end;
+ current=std::move(action);
+}
+static void stop(std::uint64_t actor){
+ if(!active()||actorId!=actor)return;
+ auto action=std::make_shared<Action>();
+ action->gen=generation.load();action->actor=actor;action->start=nowMillis();
+ publish(std::move(action));
+}
 static void start(::ServerPlayer& player,std::string_view path,std::string_view name,double lead,double link,double rate,bool quick){
  auto assets=renderAssets.load();
  if(!assets||assets->trails.windows.empty())return;
@@ -109,11 +128,7 @@ static void start(::ServerPlayer& player,std::string_view path,std::string_view 
  for(auto const& strip:motion)action->finish=std::max(action->finish,strip.expiry());
  action->motion=std::move(motion);
  action->start=nowMillis();
- std::lock_guard lock(mutex);
- actorId=action->motion.empty()?0:action->actor;
- poseTime=shapeTime=0;
- until=action->start+std::int64_t(1000.*action->finish)+250;
- current=std::move(action);
+ publish(std::move(action));
 }
 static void view(View value){
  if(!(value.sx>0&&value.sx<10&&value.sy>0&&value.sy<10))return;
@@ -153,23 +168,50 @@ static void render(::MinecraftUIRenderContext& ui,float width,float height){
   }
  }
  if(now-view.time>100||view.time<action->start)return;
- static thread_local Travel history;
- static thread_local std::int64_t last{};
- static thread_local bool previousFirst{};
- static thread_local std::vector<Attachment> attachments;
- if(last!=action->start||view.first!=previousFirst||attachments.size()!=action->motion.size()){
-  history.reset();
-  attachments.resize(action->motion.size());
-  for(auto& a:attachments)a.reset();
-  previousFirst=view.first;
+ struct Frame {
+  Travel history;
+  std::vector<Attachment> attachments;
+  std::shared_ptr<Action const> source;
+  std::int64_t stamp{};
+  double clock{};
+  bool first{};
+ };
+ struct Afterimage {
+  Frame frame;
+  Motion edges;
+  double expiry{};
+  double time(std::int64_t now)const{return frame.clock+.001*double(now-frame.stamp);}
+ };
+ static thread_local Frame live;
+ static thread_local std::vector<Afterimage> fading;
+ bool reset=!live.source||live.source->gen!=action->gen||live.source->actor!=action->actor||
+            live.first!=view.first||now-live.stamp>100;
+ if(reset)fading.clear();
+ if(reset||live.source!=action){
+  if(!reset&&!live.source->motion.empty()){
+   Afterimage old;
+   old.edges=live.source->motion;
+   for(auto& strip:old.edges){
+    if(stopEmission(strip,live.clock))old.expiry=std::max(old.expiry,strip.expiry());
+    else strip.keys.clear();
+   }
+   if(old.expiry>live.clock){
+    old.frame=std::move(live);
+    fading.push_back(std::move(old));
+   }
+  }
+  live={};
+  live.source=action;live.first=view.first;
+  live.attachments.resize(action->motion.size());
  }
- last=action->start;
+ live.stamp=now;live.clock=seconds;
+ std::erase_if(fading,[&](auto const& old){return old.time(now)>=old.expiry;});
  epic::worldsword::ActorPose feet{view.origin+view.cameraPos,view.yaw};
- if(!view.first)history.push(seconds,feet);
+ if(!view.first)live.history.push(seconds,feet);
  auto eye=[&](Vec d)->Vec{
   return {epic::collision::dot(d,view.right),epic::collision::dot(d,view.up),epic::collision::dot(d,view.forward)};
  };
- auto transform=[&](Vec p,double t)->Vec{
+ auto transform=[&](Travel const& history,Vec p,double t)->Vec{
   if(view.first)return {p.x,p.y-1.67,-p.z};
   auto pose=history.at(t,feet);
   pose.feet=pose.feet-view.cameraPos;
@@ -184,62 +226,68 @@ static void render(::MinecraftUIRenderContext& ui,float width,float height){
   Shadow shadow;
   if(shadow.create(box))shadows.push_back(shadow);
  }
- for(size_t i=0;i<action->motion.size();++i){
-  auto const& strip=action->motion[i];
-  auto& attachment=attachments[i];
-  double gap=-1.;
-  if(strip.hand>=0&&wrists[strip.hand])gap=attachment.track(strip,seconds,*wrists[strip.hand],view.first);
-  auto attached=[&](Vec p,double time,bool tip){return transform(attachment.adjust(p,time,tip),time);};
-  static thread_local std::vector<Vertex> vertices;
-  vertices.clear();
-  static thread_local std::vector<epic::trail::Triangle> fragments,next;
-  fragments.clear();
-  ribbon(strip,seconds,attached,[&](Vertex a,Vertex b,Vertex c){fragments.push_back({a,b,c});});
-  for(auto const& shadow:shadows){
-   next.clear();
-   for(auto const& face:fragments){
-    shadow.subtract(face,next);
+ auto draw=[&](Frame& frame,Motion const& motion,double age){
+  for(size_t i=0;i<motion.size();++i){
+   auto const& strip=motion[i];
+   if(strip.keys.empty()||age<=strip.keys.front().time-.05||age>=strip.expiry())continue;
+   auto& attachment=frame.attachments[i];
+   double gap=-1.;
+   if(&frame==&live&&strip.hand>=0&&wrists[strip.hand])
+    gap=attachment.track(strip,age,*wrists[strip.hand],view.first);
+   auto attached=[&](Vec p,double time,bool tip){return transform(frame.history,attachment.adjust(p,time,tip),time);};
+   static thread_local std::vector<Vertex> vertices;
+   vertices.clear();
+   static thread_local std::vector<epic::trail::Triangle> fragments,next;
+   fragments.clear();
+   ribbon(strip,age,attached,[&](Vertex a,Vertex b,Vertex c){fragments.push_back({a,b,c});});
+   for(auto const& shadow:shadows){
+    next.clear();
+    for(auto const& face:fragments){
+     shadow.subtract(face,next);
+     if(next.size()>4096)break;
+    }
     if(next.size()>4096)break;
+    fragments.swap(next);
+    if(fragments.empty())break;
    }
-   if(next.size()>4096)break;
-   fragments.swap(next);
-   if(fragments.empty())break;
-  }
-  auto project=[&](Vertex a,Vertex b,Vertex c){
-   for(auto* v:{&a,&b,&c}){
-    v->p={.5*width*(1.+v->p.x*view.sx/v->p.z),.5*height*(1.-v->p.y*view.sy/v->p.z),0};
-    if(!epic::collision::finite(v->p))return;
+   auto project=[&](Vertex a,Vertex b,Vertex c){
+    for(auto* v:{&a,&b,&c}){
+     v->p={.5*width*(1.+v->p.x*view.sx/v->p.z),.5*height*(1.-v->p.y*view.sy/v->p.z),0};
+     if(!epic::collision::finite(v->p))return;
+    }
+    if(std::max({a.p.x,b.p.x,c.p.x})<0||std::min({a.p.x,b.p.x,c.p.x})>width||
+       std::max({a.p.y,b.p.y,c.p.y})<0||std::min({a.p.y,b.p.y,c.p.y})>height)return;
+    if(epic::collision::cross(b.p-a.p,c.p-a.p).z>0)std::swap(b,c);
+    vertices.insert(vertices.end(),{a,b,c});
+   };
+   for(auto const& f:fragments)project(f[0],f[1],f[2]);
+   if(vertices.empty())continue;
+   auto const& skin=strip.skin;
+   ::ScreenContext& screen=ui.mScreenContext;
+   ::Tessellator& tess=screen.tessellator;
+   if(tess.mTessellating)continue;
+   auto texture=ui.getTexture(::ResourceLocation{skin.texture?
+     ::Core::PathView("textures/epicfight/katana_trail") : ::Core::PathView("textures/epicfight/swing_trail")},false);
+   auto* data=texture.mClientTexture.get();
+   if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes)continue;
+   ::mce::MaterialPtr mat(::mce::RenderMaterialGroup::common(),::HashedString("ui_textured_and_glcolor"));
+   ::std::variant<::std::monostate,::mce::TexturePtr,::mce::ClientTexture,::mce::ServerTexture> source(*data->mClientTexture);
+   tess.begin({},::mce::PrimitiveMode::TriangleList,int(vertices.size()),false);
+   for(auto const& v:vertices){
+    tess.color(skin.r/255.f,skin.g/255.f,skin.b/255.f,float(v.alpha));
+    *tess.mNextUV[0]=::glm::vec2{float(v.u),float(v.v)};
+    tess.vertex(float(v.p.x),float(v.p.y),0.f);
    }
-   if(std::max({a.p.x,b.p.x,c.p.x})<0||std::min({a.p.x,b.p.x,c.p.x})>width||
-      std::max({a.p.y,b.p.y,c.p.y})<0||std::min({a.p.y,b.p.y,c.p.y})>height)return;
-   if(epic::collision::cross(b.p-a.p,c.p-a.p).z>0)std::swap(b,c);
-   vertices.insert(vertices.end(),{a,b,c});
-  };
-  for(auto const& f:fragments)project(f[0],f[1],f[2]);
-  if(vertices.empty())continue;
-  auto const& skin=strip.skin;
-  ::ScreenContext& screen=ui.mScreenContext;
-  ::Tessellator& tess=screen.tessellator;
-  if(tess.mTessellating)continue;
-  auto texture=ui.getTexture(::ResourceLocation{skin.texture?
-    ::Core::PathView("textures/epicfight/katana_trail") : ::Core::PathView("textures/epicfight/swing_trail")},false);
-  auto* data=texture.mClientTexture.get();
-  if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes)continue;
-  ::mce::MaterialPtr mat(::mce::RenderMaterialGroup::common(),::HashedString("ui_textured_and_glcolor"));
-  ::std::variant<::std::monostate,::mce::TexturePtr,::mce::ClientTexture,::mce::ServerTexture> source(*data->mClientTexture);
-  tess.begin({},::mce::PrimitiveMode::TriangleList,int(vertices.size()),false);
-  for(auto const& v:vertices){
-   tess.color(skin.r/255.f,skin.g/255.f,skin.b/255.f,float(v.alpha));
-   *tess.mNextUV[0]=::glm::vec2{float(v.u),float(v.v)};
-   tess.vertex(float(v.p.x),float(v.p.y),0.f);
+   ::MeshHelpers::renderMeshImmediately(screen,tess,mat,source,::OffscreenCaptureDescription{});
+   static std::int64_t reported{};
+   if(&frame==&live&&reported!=action->start){
+    reported=action->start;
+    logger().info("EPIC_TRAIL first={} vertices={} time={} clipClock={} elapsedMs={} body={} boxes={} wristGap={}",
+      view.first,vertices.size(),seconds,sampled,now-action->start,shadows.size(),boxes.size(),gap);
+   }
   }
-  ::MeshHelpers::renderMeshImmediately(screen,tess,mat,source,::OffscreenCaptureDescription{});
-  static std::int64_t reported{};
-  if(reported!=action->start){
-   reported=action->start;
-   logger().info("EPIC_TRAIL first={} vertices={} time={} clipClock={} elapsedMs={} body={} boxes={} wristGap={}",
-     view.first,vertices.size(),seconds,sampled,now-action->start,shadows.size(),boxes.size(),gap);
-  }
- }
+ };
+ for(auto& old:fading)draw(old.frame,old.edges,old.time(now));
+ draw(live,action->motion,seconds);
 }
 }

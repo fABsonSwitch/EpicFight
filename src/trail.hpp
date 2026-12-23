@@ -66,6 +66,19 @@ struct Strip {
  double expiry()const{return keys.back().time+skin.life*.05;}
 };
 using Motion=std::vector<Strip>;
+// A new animation stops emission. Already drawn edges continue to age
+// for their own trailLifetime, including a partial final segment.
+inline bool stopEmission(Strip& strip,double time){
+ auto& keys=strip.keys;
+ if(!std::isfinite(time)||keys.size()<2||time<=keys.front().time||time>=strip.expiry())return false;
+ if(time>=keys.back().time)return true;
+ auto end=std::lower_bound(keys.begin()+1,keys.end(),time,[](Edge const& e,double t){return e.time<t;});
+ auto const& a=*(end-1);
+ auto u=(time-a.time)/(end->time-a.time);
+ *end={time,a.base+(end->base-a.base)*u,a.tip+(end->tip-a.tip)*u};
+ keys.erase(end+1,keys.end());
+ return true;
+}
 // AnimationTrailParticle appends segments 1 and 2 of a four-point
 // cubic spline. Solve the three control pairs once per edge and tick.
 struct Curve {

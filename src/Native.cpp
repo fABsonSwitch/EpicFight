@@ -2695,7 +2695,7 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
  player.sendNetworkPacket(*packet);
  if(!view&&timed){
   if(strike)ribbons::start(player,path,name,phase->blend,blend,rate,quick);
-  else ribbons::actorId=0;
+  else ribbons::stop(player.getRuntimeID().rawID);
  }
  logger().info("EPIC_PLAYBACK {} linkMs={}",*payload.mAnimation,std::lround(blend*1000.f));
 
@@ -4748,7 +4748,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.93 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.94 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

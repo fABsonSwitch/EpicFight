@@ -45,6 +45,23 @@ int main(int argc,char** argv){
   };
   frame(0);frame(.31);assert(!triangles);
   frame(.05);assert(triangles==2);
+  auto partial=s;
+  assert(!stopEmission(partial,0)&&!stopEmission(partial,.31));
+  assert(stopEmission(partial,.025)&&near(partial.keys.back().tip.x,-.5));
+  assert(near(partial.expiry(),.225));
+  partial.keys.push_back({.05,{0,0,0},{0,0,1}});
+  assert(stopEmission(partial,.025)&&partial.keys.size()==2);
+  for(bool fixed:{true,false}){
+   partial.fixedFade=fixed;
+   for(auto t:{.125,.226}){
+    int count=0;
+    ribbon(partial,t,[](auto p,double,bool){return p;},[&](Vertex a,Vertex b,Vertex c){
+     ++count;
+     for(auto v:{a,b,c})assert(v.p.x<=-.5&&v.alpha>=0&&v.alpha<=.50001);
+    });
+    assert(count==(t<.225?2:0));
+   }
+  }
   auto lens=handLens(.5625,1.,0.,0.);
   assert(near(lens[1],1.428148)&&near(lens[0]/lens[1],.5625));
   assert(near(handLens(.5,1.,.625,1.25)[0],.625));

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.94 · Combo trails
+
+- Keep the previous slash visible as it fades into a follow-up attack.
+- Stop the trail at the last played frame when a skill interrupts the swing.
+
 ## 0.1.0-beta.93 · Third-person trails
 
 - Use the player's animated wrists and limbs to position and hide parts of the trail when the game draws armour separately.
