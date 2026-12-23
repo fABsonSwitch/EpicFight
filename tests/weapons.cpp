@@ -14,6 +14,20 @@ using namespace epic::weapons;
 int main(){
  {
   using namespace epic::armor;
+  static_assert(undead("minecraft:husk")&&undead("zombie_pigman")&&!undead("mod:husk"));
+  static_assert(arthropod("minecraft:bee")&&!arthropod("minecraft:husk"));
+  static_assert(swordWear("epicfight:iron_dagger")&&!swordWear("minecraft:iron_axe"));
+  static_assert(!swordWear("epicfight:iron_axe")&&swordWear("epicfight:glove"));
+  static_assert(enchantedBonus(0,0,0,true,false)==0.f);
+  static_assert(enchantedBonus(1,0,0,false,false)==1.f);
+  static_assert(enchantedBonus(5,0,0,true,false)==3.f);
+  static_assert(enchantedBonus(0,4,0,true,false)==10.f);
+  static_assert(enchantedBonus(0,4,0,false,true)==0.f);
+  static_assert(enchantedBonus(0,0,3,false,true)==7.5f);
+  static_assert(enchantedBonus(0,0,3,true,false)==0.f);
+  static_assert(protectedDelta(5.f,4)==5.f);
+  assert(std::abs(protectedDelta(-10.f,16)+3.6f)<1.e-5f);
+  assert(std::abs(protectedDelta(-10.f,24)+2.f)<1.e-5f);
   static_assert(itemBonus("minecraft:iron_sword")==5.f);
   static_assert(itemBonus("minecraft:iron_axe")==8.f);
   static_assert(itemBonus("minecraft:stone_axe")==8.f);

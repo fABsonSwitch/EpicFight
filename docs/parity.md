@@ -4,6 +4,8 @@ Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon vi
 
 | Feature | Java reference and default | Bedrock path | Evidence | Status |
 |---|---|---|---|---|
+| Survival wear | SwordItem and DiggerItem | One durability roll for Epic Fight weapons on confirmed melee hits, ordinary tool wear for axes | Iron sword and dagger each lost one point, iron axe lost two | Partial, breakage and Unbreaking need checks |
+| Melee enchantments | Forge WeaponItem, tier values, DamageEnchantment and CombatRules | Weapon item components, host attack and Protection calculation | Iron sword Sharpness V and iron dagger Smite IV on husks in Survival | Partial, Bane, Protection, enchanted skills and secondary effects need live checks |
 | Three sword attacks | [Source phases](sword-reference.md), basis 1.6 | Host melee combat, targeted_sword.hpp | host_sword and rigTests | Partial |
 | Sprint strike | [Java registry](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java#L897), 0.15–0.25 seconds, recovery 0.65 | Host melee combat | Beta 48 host_sword tests contact on ticks 6–7 and recovery on tick 15 | Partial, local root motion and 1.1× damage hook |
 | Dagger opener | Forge dagger_auto1, recovery 0.25 s, duration 0.65 s | Local host, follow-through and style reset | Beta 48 host_sword checks ticks 6 and 14, movement, guard, switching style and chaining | Partial, beta 38 returned to idle in 0.648 and 0.656 s. Offhand height differs |

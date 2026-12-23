@@ -9,6 +9,40 @@
 namespace epic::armor {
 using std::string_view;
 
+// Bedrock's category flags can omit the Java mob type on data-driven mobs.
+constexpr bool undead(string_view name){
+ if(name.starts_with("minecraft:"))name.remove_prefix(10);
+ return name=="husk"||name=="zombie"||name=="zombie_villager"||name=="zombie_villager_v2"||
+        name=="drowned"||name=="zombie_pigman"||name=="zombified_piglin"||name=="zombie_horse"||
+        name=="skeleton"||name=="skeleton_horse"||name=="wither_skeleton"||name=="stray"||
+        name=="phantom"||name=="wither"||name=="zoglin"||name=="giant";
+}
+constexpr bool arthropod(string_view name){
+ if(name.starts_with("minecraft:"))name.remove_prefix(10);
+ return name=="spider"||name=="cave_spider"||name=="bee"||name=="silverfish"||name=="endermite";
+}
+constexpr bool swordWear(string_view item){
+ if(!item.starts_with("epicfight:"))return false;
+ item.remove_prefix(10);
+ if(item=="uchigatana"||item=="bokken"||item=="glove")return true;
+ auto split=item.find('_');
+ if(split==item.npos)return false;
+ auto tier=item.substr(0,split),family=item.substr(split+1);
+ if(tier!="wooden"&&tier!="stone"&&tier!="golden"&&tier!="iron"&&tier!="diamond"&&tier!="netherite")return false;
+ return family=="dagger"||family=="spear"||family=="longsword"||family=="greatsword"||family=="tachi";
+}
+
+// DamageEnchantment.m_7335_ and CombatRules.m_19269_ in 1.20.1.
+constexpr float enchantedBonus(int sharpness,int smite,int bane,bool undead,bool arthropod){
+ float damage=sharpness>0?1.f+.5f*(sharpness-1):0.f;
+ if(undead)damage+=2.5f*std::max(0,smite);
+ if(arthropod)damage+=2.5f*std::max(0,bane);
+ return damage;
+}
+constexpr float protectedDelta(float delta,int protection){
+ return delta<0.f?delta*(1.f-std::clamp(protection,0,20)/25.f):delta;
+}
+
 // Vanilla 1.20.1 Items constructors plus the tier attack bonus.
 // The attacker's base attribute (one point for a player) stays separate.
 constexpr std::optional<float> itemBonus(string_view name){

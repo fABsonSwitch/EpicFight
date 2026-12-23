@@ -12,6 +12,7 @@
 #include "battle_hud.hpp"
 #include "armor_damage.hpp"
 #include "mc/world/actor/CalculateAttackDamageSettings.h"
+#include "mc/world/item/enchanting/EnchantUtils.h"
 #include "mc/world/attribute/SharedAttributes.h"
 #include "mc/world/attribute/AttributeInstance.h"
 #include "mc/world/attribute/AttributeInstanceConstRef.h"
@@ -51,6 +52,7 @@
 #include "mc/world/actor/animation/BoneOrientationTransform.h"
 #include "mc/world/item/ItemStack.h"
 #include "mc/world/item/Item.h"
+#include "mc/world/item/components/ComponentItem.h"
 #include "mc/world/level/block/Block.h"
 #include "mc/world/gamemode/GameMode.h"
 #include "mc/world/actor/Actor.h"
@@ -237,19 +239,43 @@ LL_TYPE_INSTANCE_HOOK(DashDamage,ll::memory::HookPriority::Normal,Mob,&Mob::calc
  ::Actor const& target,::CalculateAttackDamageSettings const& settings){
  if(this!=dashAttacker||&target!=dashTarget)return origin(target,settings);
  auto adjusted=settings;
- auto bonus=epic::armor::itemBonus(getCarriedItem().getTypeName());
+ auto const& stack=getCarriedItem();
+ auto bonus=epic::armor::itemBonus(stack.getTypeName());
  if(bonus&&adjusted.mApplyCarriedItemBonus){
   adjusted.mApplyCarriedItemBonus=false;
   adjusted.mBonusDamage+=*bonus;
  }
- auto amount=origin(target,adjusted);
+ float enchantment=0.f;
+ if(adjusted.mApplyCarriedItemEnchantBonus&&stack.isEnchanted()){
+  using Type=::Enchant::Type;
+  auto level=[&](Type type){return ::EnchantUtils::getEnchantLevel(type,stack);};
+  int sharp=level(Type::Sharpness),smite=level(Type::Smite),bane=level(Type::BaneOfArthropods);
+  if(sharp>0||smite>0||bane>0){
+   adjusted.mApplyCarriedItemEnchantBonus=false;
+   auto name=target.getTypeName();
+   enchantment=epic::armor::enchantedBonus(sharp,smite,bane,
+    target.hasCategory(ActorCategory::Undead)||epic::armor::undead(name),
+    target.hasCategory(ActorCategory::Arthropod)||epic::armor::arthropod(name));
+  }
+ }
+ auto amount=origin(target,adjusted)+enchantment;
  if(!(amount>0.f)||!std::isfinite(amount))return amount;
  measuredDamage=amount*attackScale+extraDamage;
  return measuredDamage;
 }
+// WeaponItem inherits SwordItem in Forge. Normalize the requested wear
+// before Bedrock rolls Unbreaking or decides whether the weapon breaks.
+LL_TYPE_INSTANCE_HOOK(MeleeWear,ll::memory::HookPriority::Normal,ComponentItem,&ComponentItem::$hurtActor,void,
+ ::ItemStack& stack,::Actor& target,::Mob& attacker){
+ if(dashAttacker==&attacker&&dashTarget==&target&&epic::armor::swordWear(stack.getTypeName())){
+  stack.hurtAndBreak(1,&attacker);
+  return;
+ }
+ origin(stack,target,attacker);
+}
 // Only the one validated host contact in the current attack may
-// substitute the armor stage. Leave durability and subsequent stages
-// (enchantments, resistance and absorption) to the ordinary hurt path.
+// substitute the armor stage. Preserve the ordinary durability,
+// resistance and absorption paths for the target.
 LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::getDamageAfterArmorReduction,float,
  ::ActorDamageSource const& source,float amount){
  auto native=origin(source,amount);
@@ -267,6 +293,23 @@ LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::get
  logger().info("EPIC_ARMOR input={} native={} points={} toughness={} bypass={} output={}",
                -amount,-native,armor.points,armor.toughness,negationPercent,-*reduced);
  return *reduced;
+}
+// This stage follows armor. Limit the override to the corresponding
+// source and victim, leaving unrelated sources and custom armor alone.
+LL_TYPE_INSTANCE_HOOK(MeleeProtection,ll::memory::HookPriority::Normal,Mob,&Mob::$getDamageAfterEnchantReduction,float,
+ ::ActorDamageSource const& source,float amount){
+ auto native=origin(source,amount);
+ if(this!=dashTarget||!dashAttacker||!armorApplied||!(amount<0.f)||!std::isfinite(amount)||
+    source.mCause!=::SharedTypes::Legacy::ActorDamageCause::EntityAttack||!source.isEntitySource()||
+    getLevel().fetchEntity(source.getEntityUniqueID(),false)!=dashAttacker)return native;
+ int protection=0;
+ for(int i=0;i<4;++i){
+  auto const& item=getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i));
+  if(item.isEnchanted())protection+=::EnchantUtils::getEnchantLevel(::Enchant::Type::Protection,item);
+ }
+ auto delta=protection>0?epic::armor::protectedDelta(amount,protection):native;
+ if(std::isfinite(delta)&&delta<=0.f)measuredDamage=-delta;
+ return delta;
 }
 static std::shared_ptr<SwordPoseAssets const> swordPoses;
 static std::atomic<std::shared_ptr<SwordPoseAssets const>> renderAssets;
@@ -2553,6 +2596,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  return bones;
 }
 class Mod{
+ bool protectionInstalled=false,wearInstalled=false;
  bool startMine=false,continueMine=false,finishMine=false;
  bool armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false;
@@ -2674,10 +2718,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.52 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.53 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(guardAvailable||startMine||continueMine||finishMine||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(guardAvailable||startMine||continueMine||finishMine||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -2705,6 +2749,10 @@ public:
         hostTickInstalled=true;
         if(HostTargetAttack::hook(true)==0){hostAttackInstalled=true;damageInstalled=DashDamage::hook(true)==0;
          armorInstalled=damageInstalled&&AttackArmor::hook(true)==0;
+         protectionInstalled=armorInstalled&&MeleeProtection::hook(true)==0;
+         wearInstalled=damageInstalled&&MeleeWear::hook(true)==0;
+         if(!wearInstalled)logger().warn("Weapon wear hook unavailable, retaining native durability");
+         if(!protectionInstalled)logger().warn("Melee protection hook unavailable, retaining native enchantment reduction");
          logger().info("EPIC_DASH damageHook={} armorHook={}",damageInstalled,armorInstalled);hostSwingInstalled=HostSwing::hook(true)==0;hostSwordEnabled=true;logger().info("EPIC_SWEEP hostSwing={}",hostSwingInstalled);logger().warn("Epic Fight: experimental host targeted sword enabled; disposable test worlds only");}
         else logger().warn("Epic Fight: host attack hook unavailable; vanilla damage retained");
        }else logger().warn("Epic Fight: host tick hook unavailable; vanilla damage retained");
@@ -2745,6 +2793,8 @@ public:
    if(handInstalled){if(FirstSword::unhook(true))handInstalled=false;else ok=false;}
    if(passInstalled){if(FirstPass::unhook(true))passInstalled=false;else ok=false;}
    if(hostSwingInstalled){if(HostSwing::unhook(true))hostSwingInstalled=false;else ok=false;}
+   if(wearInstalled){if(MeleeWear::unhook(true))wearInstalled=false;else ok=false;}
+   if(protectionInstalled){if(MeleeProtection::unhook(true))protectionInstalled=false;else ok=false;}
    if(armorInstalled){if(AttackArmor::unhook(true))armorInstalled=false;else ok=false;}
    if(damageInstalled){if(DashDamage::unhook(true))damageInstalled=false;else ok=false;}
    if(hostAttackInstalled){if(HostTargetAttack::unhook(true))hostAttackInstalled=false;else ok=false;}
