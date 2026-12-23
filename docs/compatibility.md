@@ -503,4 +503,12 @@ The articulated player holds the last key of six dodges and twelve bow, crossbow
 
 In EF Range the last roll sample stopped at 633.3 ms in both camera passes. The largest measured joint change between consecutive frames during the forward and backward rolls fell from 108 and 108 degrees to 19 and 26 degrees in the rear view. The hand pass recorded 15 and 13 degrees. Playback returned to walking and standing. These figures describe two runs at roughly 120 frames per second.
 
-A separate world pass during first-person play still reported isolated neutral frames in the tachi stance. The third input of one timed first-person chain did not register. Both observations remain under investigation.
+A separate world pass during first-person play still reported isolated neutral frames in the tachi stance. One scripted chain omitted its third input because the test scheduled the press and release on the same tick. That run did not test the third cut. The earlier complete chain on beta 98 remains the comparison for that transition.
+
+## Beta 100 · Ranged poses
+
+Forge AimAnimation interpolates from the forward pose toward the up or down pose by absolute pitch divided by 90. The articulated renderer now samples the matching joint at the same playback time. Swimming, gliding and moving creative flight select the lying track. The hand pass stays independent of this rotation. Stock players retain the discrete angles.
+
+The Creative test moved one bow draw from 45 degrees up to 25 and 45 degrees down. Recorded pose weights were 0.500, 0.278 and 0.500, with the animation clock advancing from 0.008 to 0.340 and 0.392 seconds. The crossbow moved from 30 degrees up to 60 degrees down. Both camera runs registered one shot from each weapon. Prone use and first-person bow geometry still need direct comparison.
+
+Both tachi runs registered all three cuts and one single strike. Each camera produced four trails. The isolated neutral stance sample did not recur after excluding animation calls that skip bone evaluation. Switching directly from the tachi to the bow while teleporting and changing pitch produced a sharp change in the hand pass. Ordinary item switching still needs a separate check.

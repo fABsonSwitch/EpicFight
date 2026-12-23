@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.100 · Ranged poses
+
+- On the articulated player, looking up or down blends the bow, crossbow and trident poses without restarting the draw.
+- Use the prone aiming pose during swimming, gliding and moving creative flight.
+- Ease into a full bow or trident draw.
+
 ## 0.1.0-beta.99 · Finishing poses
 
 - Keep the articulated player in the final roll, step and ranged release pose until the next action or stance takes over.

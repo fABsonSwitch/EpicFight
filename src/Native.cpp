@@ -13,6 +13,7 @@
 #include "outline.hpp"
 #include "trail_depth.hpp"
 #include "joint_link.hpp"
+#include "aim_pose.hpp"
 #include "mc/client/renderer/Tessellator.h"
 #include "mc/client/renderer/RenderMaterialGroup.h"
 #include "mc/deps/core_graphics/enums/PrimitiveMode.h"
@@ -2763,7 +2764,7 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
  }
  auto pitch=player.getRotation().x;
  auto event=rangedPose.advance(family,selected,player.getItemUseDuration()>0,
-    family==F::CROSSBOW&&held.mChargedItem!=nullptr,projectile,pitch<-30?1:pitch>30?2:0);
+    family==F::CROSSBOW&&held.mChargedItem!=nullptr,projectile,jointplay::hasAim?0u:pitch<-30?1u:pitch>30?2u:0u);
  if(event=="SHOT"){
   if(auto* m=gear::motion(rangedPose.firing,gear::Style::COMMON,event);m&&rangedPose.variant<m->count)
    return std::string(m->variants[rangedPose.variant]);
@@ -2774,6 +2775,8 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   return track("BLOCK");
  }
  if(player.getVehicle())return living("MOUNT","mount");
+ if(jointplay::hasAim&&event=="AIM"&&(player.isSwimming()||player.isGliding()||player.isFlying()))
+  return track(event);
  if(player.isGliding())return living("FLY","fly");
  if(player.isSwimming())return living("SWIM","swim");
  if(player.isFlying()){
@@ -4371,8 +4374,10 @@ LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeleta
  origin(context,params,dest,weight);
  if(handContext)sampleHandProjection();
  if(enabled&&poses&&battle&&jointplay::ready&&weight>.99f&&params.mActor&&params.mActor->hasRuntimeID()&&
-    params.mActor->getRuntimeID().rawID==jointplay::owner.load())
-  jointplay::apply(getRawName().getString(),mFriendlyName->getString(),mAnimTime,dest);
+    params.mActor->getRuntimeID().rawID==jointplay::owner.load()&&params.mActor->isPlayer()&&
+    context.shouldAnimateBones(params))
+  jointplay::apply(getRawName().getString(),mFriendlyName->getString(),mAnimTime,dest,
+                   static_cast<::Player&>(*params.mActor));
  if(enabled&&ribbons::active()&&params.mActor&&params.mActor->hasRuntimeID()&&
     params.mActor->getRuntimeID().rawID==ribbons::actorId&&weight>0)
   ribbons::sample(getRawName().getString(),mFriendlyName->getString(),mAnimTime);
@@ -4771,6 +4776,7 @@ class Mod{
    auto file=std::filesystem::path(path).parent_path()/L"resources"/L"animations.efac";
    traceStart=0;
    jointplay::ready=std::filesystem::exists(file.parent_path()/L"jointed.flag");
+   jointplay::loadAim(file.parent_path()/L"aim.txt");
    ribbons::loadSkin(file.parent_path()/L"jointed.flag");
    traceArm=std::filesystem::exists(file.parent_path()/L"arm-calibration.flag");
    resourcePlayback=std::filesystem::exists(file.parent_path()/L"resource-playback.flag");
@@ -4792,7 +4798,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.99 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.100 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

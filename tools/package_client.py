@@ -19,6 +19,35 @@ PACK = "resource_packs/EpicFight/"
 UUID = "fb919a95-d73c-45b5-b423-5ccebfadc21c"
 
 
+def aim_samples(animations):
+    """Export matched high, low and prone clips for the articulated renderer."""
+    rows = ["EF_AIM_1"]
+    for move in ("bow_aim", "bow_shot", "crossbow_aim", "crossbow_shot",
+                 "javelin_aim", "javelin_throw"):
+        name = "animation.epicfight.combat."+move+"_"
+        base, *variants = (animations[name+d] for d in ("mid", "up", "down", "lying"))
+        stamps = list(base["bones"]["waist"]["rotation"])
+        length = base["animation_length"]
+        if len(base["bones"]) != 20 or not 2 <= len(stamps) <= 64:
+            raise ValueError("Unexpected aim skeleton or duration in "+name)
+        if any(abs(float(t)-length*i/(len(stamps)-1)) > 1.e-6 for i,t in enumerate(stamps)):
+            raise ValueError("Uneven aim samples in "+name)
+        rows.append(f"{name}mid {length} {len(stamps)}")
+        for part in sorted(base["bones"]):
+            rows.append(part)
+            for variant in variants:
+                bone = variant["bones"][part]
+                if variant["animation_length"] != length or any(list(c) != stamps for c in bone.values()):
+                    raise ValueError("Mismatched aim timeline in "+name+part)
+                for t in stamps:
+                    values = (bone.get("position", {}).get(t, [0]*3) + bone["rotation"][t]
+                              + bone.get("scale", {}).get(t, [1]*3))
+                    if len(values) != 9 or not all(math.isfinite(v) and abs(v)<=3600 for v in values):
+                        raise ValueError("Invalid aim pose in "+name+part)
+                    rows.append(" ".join(map(str, values)))
+    return "\n".join(rows)+"\n"
+
+
 def add_lead(clip, lead):
     clip["animation_length"] = round(clip["animation_length"] + lead, 6)
     for bone in clip["bones"].values():
@@ -378,6 +407,14 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             raise ValueError("Unexpected host-controlled endpoints")
         for clip in held:
             clip["loop"] = "hold_on_last_frame"
+    # AimAnimation slows as a bow or trident approaches full draw.
+    # A loaded crossbow is already at the ready.
+    for key, clip in animations.items():
+        if key.startswith(("animation.epicfight.combat.javelin_aim_", "animation.epicfight.combat.bow_aim_")):
+            length = clip["animation_length"]
+            clip["loop"] = "hold_on_last_frame"
+            clip["anim_time_update"] = (f"math.min({length}, q.anim_time + q.delta_time * "
+                                        f"(1.0 - q.anim_time / {length}))")
     # Mover clips have no dedicated POV asset in the Forge armature.
     for name in ("demolition_leap", "demolition_leap_charge", "phantom_ascent_forward", "phantom_ascent_backward"):
         body = animations["animation.epicfight.skill."+name]
@@ -458,8 +495,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 99], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 99],
+                "uuid": UUID, "version": [0, 1, 100], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 100],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -698,6 +735,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             from trail_pack import add_trails
             add_trails(visuals or jar, z, prefix, PACK)
             manifest_json, clips = animation_assets(stage / "resources", jar, bool(player), visuals, emotes)
+            if player:
+                z.writestr(prefix+"resources/aim.txt", aim_samples(json.loads(clips)["animations"]))
             z.writestr(PACK + "manifest.json", manifest_json)
             z.writestr(PACK + "pack_icon.png", icon)
             z.writestr(PACK + "animations/epicfight.animation.json", clips)
@@ -708,7 +747,9 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
-            expected_count = (231 if player else 227) + tool_count + 26 + 2 + 3 + len(HUD_SKILLS) + (4 if emotes else 0)
+            if (prefix+"resources/aim.txt" in z.namelist()) != bool(player):
+                raise ValueError("Unexpected pitch data for this profile")
+            expected_count = (232 if player else 227) + tool_count + 26 + 2 + 3 + len(HUD_SKILLS) + (4 if emotes else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}
