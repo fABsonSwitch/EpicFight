@@ -12,6 +12,7 @@
 #include "battle_hud.hpp"
 #include "outline.hpp"
 #include "trail_depth.hpp"
+#include "joint_link.hpp"
 #include "mc/client/renderer/Tessellator.h"
 #include "mc/client/renderer/RenderMaterialGroup.h"
 #include "mc/deps/core_graphics/enums/PrimitiveMode.h"
@@ -2619,6 +2620,8 @@ static void summonThunder(ServerPlayer& player,std::uint64_t selected){
   }
  }
 }
+using BoneMap=std::unordered_map<::SkeletalHierarchyIndex,std::vector<::BoneOrientation>>;
+#include "joint_link.inl"
 static void playTrack(ServerPlayer& player,std::string_view path,bool action=false,double rate=1.,bool view=false,bool quick=false){
  if(!resourcePlayback||(!poses&&path!="release"&&path!="arms_off"&&path!="grip.reset"))return;
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
@@ -2658,7 +2661,9 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
   link.seconds=blend;
   link.actor=player.getRuntimeID().rawID;
  }
- payload.mBlendOutTime=timed?epic::movement::curveDuration:blend;
+ bool jointed=timed&&!view&&jointplay::ready;
+ if(jointed)jointplay::start(player.getRuntimeID().rawID,name,blend,strike?phase->blend:0.);
+ payload.mBlendOutTime=jointed?0.f:timed?epic::movement::curveDuration:blend;
  player.sendNetworkPacket(*packet);
  if(!view&&timed){
   if(strike)ribbons::start(player,path,name,phase->blend,blend,rate,quick);
@@ -3590,7 +3595,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     bool showArms=battle&&poses&&arms&&melee(item)&&isAlive()&&!isSleeping()&&!isSpectator()&&!isInvisible();
     bool body=battle&&poses&&arms&&isAlive()&&!isSleeping()&&!isSpectator()&&!isInvisible()&&
       (itemName.empty()||itemName=="minecraft:air")&&!isSwimming()&&!isGliding()&&!getVehicle();
-    bool punching=body&&everyday&&slot&&slot->state.playing();
+    bool punching=body&&everyday&&(getOffhandSlot().getTypeName()=="epicfight:glove"||
+      (slot&&slot->state.playing()));
     unsigned view=punching?4u:showArms?(family==gear::Family::FIST?3u:1u):body?2u:0u;
     if(view!=armLayer){armLayer=view;armTransition=punching?"unarmed_guard":view==3?"gauntlet":showArms?"arms":body?"unarmed_body":"arms_off";}
     bool attacking=holdingDash||(slot&&slot->state.recovering(id,item));
@@ -4194,7 +4200,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
 // Read-only by default; experimental calibrated writes are opt-in.
 // Vec3[3] semantic order and target bind basis need live calibration.
 // The controller may also be nested or layered.
-using BoneMap=std::unordered_map<::SkeletalHierarchyIndex,std::vector<::BoneOrientation>>;
+
 // Registry contains static geometry topology even when animation pose entries
 // have not resolved parent links. Access only within the engine callback;
 // validate the registry index, unique names, count and every available edge.
@@ -4291,6 +4297,9 @@ static void captureMob(::Actor const& actor,BoneMap const& dest){
 LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeletalAnimationPlayer,&ActorSkeletalAnimationPlayer::$applyToPose,void,
  ::ApplyAnimationContext const& context,::RenderParams& params,BoneMap& dest,float weight){
  origin(context,params,dest,weight);
+ if(enabled&&poses&&battle&&jointplay::ready&&weight>.99f&&params.mActor&&params.mActor->hasRuntimeID()&&
+    params.mActor->getRuntimeID().rawID==jointplay::owner.load())
+  jointplay::apply(getRawName().getString(),mFriendlyName->getString(),mAnimTime,dest);
  if(enabled&&ribbons::active()&&params.mActor&&params.mActor->hasRuntimeID()&&
     params.mActor->getRuntimeID().rawID==ribbons::actorId&&weight>0)
   ribbons::sample(getRawName().getString(),mFriendlyName->getString(),mAnimTime);
@@ -4680,6 +4689,7 @@ class Mod{
    if(!n||n>=32768){logger().warn("Epic Fight DLL path unavailable");return;}
    auto file=std::filesystem::path(path).parent_path()/L"resources"/L"animations.efac";
    traceStart=0;
+   jointplay::ready=std::filesystem::exists(file.parent_path()/L"jointed.flag");
    traceArm=std::filesystem::exists(file.parent_path()/L"arm-calibration.flag");
    resourcePlayback=std::filesystem::exists(file.parent_path()/L"resource-playback.flag");
    wheel::available=resourcePlayback&&std::filesystem::exists(file.parent_path()/L"emotes.flag");
@@ -4700,7 +4710,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.90 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.91 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
@@ -4749,9 +4759,9 @@ public:
         else logger().warn("Epic Fight: host attack hook unavailable; vanilla damage retained");
        }else logger().warn("Epic Fight: host tick hook unavailable; vanilla damage retained");
       }
-      if(mobCapture.load()||(swordPoses&&!swordPoses->trails.windows.empty())){
+      if(jointplay::ready||mobCapture.load()||(swordPoses&&!swordPoses->trails.windows.empty())){
        if(SkeletalPose::hook(true)==0)skeletalInstalled=true;
-       else logger().warn("Skeletal capture unavailable, weapon trails will use host timing");
+       else {jointplay::ready=false;logger().warn("Skeletal capture unavailable, weapon trails will use host timing");}
       }
       if(hostSwordEnabled){
        stunMovementInstalled=StunMovement::hook(true)==0;

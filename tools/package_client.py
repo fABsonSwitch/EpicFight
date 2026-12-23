@@ -201,7 +201,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             anim = animations["animation.epicfight.emote."+name]
             if abs(anim["animation_length"]-duration) > .0001 or anim["loop"] != (name == "hopak"):
                 raise ValueError("Unexpected emote timing for "+name)
-    if len(animations) != attacks + 105 + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
+    if len(animations) != attacks + 105 + int(joints) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     for key,data in animations.items():
         if len(data["bones"]) != (17 if joints else 9):
@@ -227,7 +227,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             if any(abs(a-b) > 150 for u,v in zip(values, values[1:]) for a,b in zip(u,v)):
                 raise ValueError("Discontinuous airborne rotation in " + key)
     if joints:
-        from player_rig import ground_pose, bridge_knees, align_combo
+        from player_rig import ground_pose, bridge_knees, align_combo, camera_run
         from viewmodel import ground_attack
         for idle, *strikes in sorted(chains):
             align_combo(animations[idle]["bones"], [(animations[k]["bones"], recovery[k]) for k in strikes])
@@ -235,6 +235,11 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             ground = ground_attack if key in links else ground_pose
             ground(key, clip["bones"])
             bridge_knees(clip["bones"])
+        with zipfile.ZipFile(jar) as source:
+            run = json.loads(source.read("assets/epicfight/animmodels/animations/biped/living/pov/run_greatsword.json"))
+            if any(t != dict(loc=[0]*3, rot=[1,0,0,0], sca=[1]*3) for t in run["camera"]["transform"]):
+                raise ValueError("Greatsword camera transform changed")
+        camera_run(animations)
     # Bedrock advances the new clip while blending. Keep its opening pose
     # for the Java link, then advance every channel on the same clock.
     if len(links) != attacks:
@@ -432,8 +437,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 90], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 90],
+                "uuid": UUID, "version": [0, 1, 91], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 91],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -610,12 +615,14 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             continue
         if folder == "attachables":
             desc = json.loads(archive.read(file))["minecraft:attachable"]["description"]
+            from weapon_pack import GLOVE_ATTACHABLE
             item = desc["identifier"]
+            condition = GLOVE_ATTACHABLE if item == "epicfight:glove" else "!c.is_first_person"
             if (desc.get("item") != {item: OWNER} or
                 (not item.startswith("epicfight:") and item not in vanilla) or
                 (item in vanilla and (desc.get("textures", {}).get("default") != vanilla[item] or
                                       desc["geometry"]["default"] != ("geometry.epicfight.trident" if item == "minecraft:trident" else "geometry.epicfight.sword"))) or
-                (player and desc["render_controllers"] != [{"controller.render.item_default": "!c.is_first_person"}]) or
+                (player and desc["render_controllers"] != [{"controller.render.item_default": condition}]) or
                 desc["geometry"]["default"] not in {"geometry.epicfight."+k for k in families}):
                 raise ValueError("Unscoped attachable in " + file)
             continue
@@ -656,6 +663,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             z.write(ROOT / "Install.ps1", "Install.ps1")
             for name in files:
                 z.write(stage / name, prefix + name)
+            if player:
+                z.writestr(prefix+"resources/jointed.flag", "Articulated local player")
             if emotes:
                 z.writestr(prefix+"resources/emotes.flag", "Epic Fight 21.17.3.1")
                 with zipfile.ZipFile(emotes) as art:
@@ -677,12 +686,14 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
-            expected_count = (229 if player else 226) + tool_count + 26 + 2 + 3 + len(HUD_SKILLS) + (4 if emotes else 0)
+            expected_count = (231 if player else 227) + tool_count + 26 + 2 + 3 + len(HUD_SKILLS) + (4 if emotes else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}
             if hud != {PACK+f"textures/epicfight/hud/{name}.png" for name in HUD_SKILLS}:
                 raise ValueError("Skill icons do not match the HUD registry")
+            if PACK+"textures/items/epicfight/glove_gui.png" not in z.namelist():
+                raise ValueError("Missing glove inventory image")
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()

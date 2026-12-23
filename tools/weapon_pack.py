@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 90]
+VERSION = [0, 1, 91]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -93,7 +93,11 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
             if not png.startswith(b"\x89PNG"):
                 raise ValueError(key)
             archive.writestr(RP + texture + ".png", png)
-            if path+"_gui.png" in art.namelist():
+            if key == "glove":
+                texture += "_gui"
+                model = json.loads(art.read("assets/epicfight/models/item/glove.json"))
+                archive.writestr(RP + texture + ".png", glove_icon(model, png))
+            elif path+"_gui.png" in art.namelist():
                 texture += "_gui"
                 archive.writestr(RP + texture + ".png", art.read(path+"_gui.png"))
             atlas["epicfight_"+key] = {"textures": texture}
@@ -274,10 +278,10 @@ def held_poses(jar):
 
 OWNER = "q.is_owner_identifier_any('minecraft:player')"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
+GLOVE_ATTACHABLE = "!c.is_first_person && !(c.owning_entity->v.ef_worn_glove ?? 0)"
 
 
-def silhouette(png, pixels):
-    """Read the two pinned sprite encodings without resampling either one."""
+def png_chunks(png):
     chunks = {}
     pos = 8
     while pos + 12 <= len(png):
@@ -285,6 +289,75 @@ def silhouette(png, pixels):
         kind = png[pos+4:pos+8]
         chunks[kind] = chunks.get(kind, b"") + png[pos+8:pos+8+length]
         pos += length + 12
+    return chunks
+
+
+def glove_icon(model, png):
+    """Bake the Java GUI view of the six-faced glove for Bedrock's item atlas."""
+    parts = png_chunks(png)
+    rows = zlib.decompress(parts[b"IDAT"])
+    if (parts[b"IHDR"] != bytes.fromhex("00000010000000100403000000") or
+            len(rows) != 144 or any(rows[::9])):
+        raise ValueError("Unknown glove palette encoding")
+    cube, = model["elements"]
+    display = model["display"]["gui"]
+    if (cube["from"] != [6]*3 or cube["to"] != [10]*3 or cube["rotation"]["angle"] or
+            len(set(display["scale"])) != 1 or "translation" in display):
+        raise ValueError("Unexpected glove GUI model")
+    width = 4 * display["scale"][0]
+    rx, ry, rz = map(math.radians, display["rotation"])
+    cx, cy, cz = map(math.cos, (rx, ry, rz))
+    sx, sy, sz = map(math.sin, (rx, ry, rz))
+    # Columns of ItemTransform's XYZ rotation in GUI space, Y up.
+    axes = ((cy*cz, cx*sz+sx*sy*cz, sx*sz-cx*sy*cz),
+            (-cy*sz, cx*cz-sx*sy*sz, sx*cz+cx*sy*sz),
+            (sy, -sx*cy, cx*cy))
+    # The two level lights after GlStateManager.setupGui3DDiffuseLighting.
+    lights = ((-.933439, .262695, -.244300), (-.103571, .976607, .188446))
+    size = 64
+    stride = size*4+1
+    pixels = bytearray(size*stride)
+    # Java face U,V as signed indices into the three local model axes.
+    faces = (("east", 1, -3, -2), ("west", -1, 3, -2), ("up", 2, 1, 3),
+             ("down", -2, 1, -3), ("south", 3, 1, -2), ("north", -3, -1, -2))
+    def axis(i):
+        return tuple(math.copysign(1, i)*d for d in axes[abs(i)-1])
+
+    for face, n, u, v in faces:
+        normal = axis(n)
+        if normal[2] <= 0:
+            continue
+        light = sum(max(0., sum(a*b for a,b in zip(normal, lamp))) for lamp in lights)
+        shade = min(1., .4 + .6*light)
+        u0, v0, u1, v1 = cube["faces"][face]["uv"]
+        ux, uy, _ = axis(u)
+        vx, vy, _ = axis(v)
+        det = ux*vy - uy*vx
+        for row in range(size):
+            y = (.5-(row+.5)/size)*16/width - normal[1]*.5
+            for col in range(size):
+                x = ((col+.5)/size-.5)*16/width - normal[0]*.5
+                s, t = (x*vy-y*vx)/det+.5, (y*ux-x*uy)/det+.5
+                if not (0 <= s < 1 and 0 <= t < 1):
+                    continue
+                i, j = int(u0+(u1-u0)*s), int(v0+(v1-v0)*t)
+                pair = rows[j*9+1+i//2]
+                index = pair & 15 if i%2 else pair >> 4
+                rgb = parts[b"PLTE"][3*index:3*index+3]
+                start = row*stride+1+col*4
+                pixels[start:start+4] = bytes([*(round(c*shade) for c in rgb), 255])
+
+    def chunk(tag, data):
+        return len(data).to_bytes(4, "big")+tag+data+zlib.crc32(tag+data).to_bytes(4, "big")
+
+    header = size.to_bytes(4, "big")*2 + bytes([8, 6, 0, 0, 0])
+    return (png[:8]+chunk(b"IHDR", header)+chunk(b"IDAT", zlib.compress(pixels))
+            +chunk(b"IEND", b""))
+
+
+def silhouette(png, pixels):
+    """Read the two pinned sprite encodings without resampling either one."""
+    chunks = png_chunks(png)
     header = chunks[b"IHDR"]
     bits = header[8]
     if header == pixels.to_bytes(4, "big") * 2 + bytes([8, 6, 0, 0, 0]):
@@ -460,7 +533,8 @@ def held_models(archive, items, jar, handles, jointed=False):
                 "geometry": {"default": "geometry.epicfight."+family},
                 "render_controllers": ["controller.render.item_default"]}
         if jointed:
-            desc["render_controllers"] = [{"controller.render.item_default": "!c.is_first_person"}]
+            visible = GLOVE_ATTACHABLE if family == "glove" else "!c.is_first_person"
+            desc["render_controllers"] = [{"controller.render.item_default": visible}]
         desc["animations"] = {view: "animation.epicfight.held."+family+"."+view
                               for view in ("world", "view")}
         desc["scripts"] = {"animate": [{"view": "c.is_first_person"}, {"world": "!c.is_first_person"}]}

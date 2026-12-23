@@ -142,6 +142,7 @@ int main(int argc,char** argv){
   if(std::any_of(lib.clips.begin(),lib.clips.end(),[&](auto& c){return c.name==e.path;}))names.insert(e.path);
  names.insert("biped/skill/everlasting_allegiance_call");
  names.insert("biped/skill/everlasting_allegiance_catch");
+ if(joints)names.insert("biped/living/pov/run_greatsword");
  names.insert("biped/living/uchigatana_scrap");
  names.insert("biped/living/liechtenauer_ready");
  // Keep views into the static registry. Each registered melee skill
@@ -264,6 +265,9 @@ int main(int argc,char** argv){
      // Recreate the three distinct attachment points of the pelvis.
      // The host already applies horizontal travel to the actor.
      auto travel=pose::transformPoint(sample.model.front(),{})-pose::transformPoint(source.joints.front().bind,{});
+     // In the POV clip Root is a camera-relative shoulder offset.
+     // The running player never receives that translation as travel.
+     if(path=="biped/living/pov/run_greatsword")travel={};
      offset=(world-s.bind-pose::Vec{travel.x,0,travel.z})*16.;
     }else{
      auto inverse=source::inverseAffine(sample.skin[s.parent]);

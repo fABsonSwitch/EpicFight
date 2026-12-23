@@ -276,7 +276,8 @@ def link_view(scripts):
     scripts["pre_animation"].append(
         "v.epicfight_rig = q.is_local_player && !q.is_spectator "
         "&& !(v.is_paperdoll ?? 0) && !(v.epicfight_hide_arms ?? 0) && "
-        "v.ef_slot >= 0;")
+        "(v.ef_slot >= 0 || (q.get_equipped_item_name(0,1)=='' && "
+        "((v.epicfight_body ?? 0) || v.ef_off >= 0)));")
     scripts["animate"] = [{"root": "!v.is_first_person || !v.epicfight_rig"},
                           {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}]
 
@@ -319,3 +320,22 @@ def controllers(first):
     rules[CONTROLLER] = {"geometry": "Geometry.epicfight", "materials": [{"*": "Material.default"}],
                          "textures": ["Texture.default"], "part_visibility": [{"*": True}]}
     return first
+
+
+def camera_run(animations):
+    # The dedicated Java view has the same period and an identity camera
+    # transform. Switch the pose per channel without restarting stride.
+    name = "animation.epicfight.living."
+    base = animations[name+"run_greatsword"]
+    eye = animations.pop(name+"pov.run_greatsword")
+    if not (base["loop"] and eye["loop"] and base["animation_length"] == eye["animation_length"]):
+        raise ValueError("Greatsword sprint clocks differ")
+    for joint in ("waist", "body", "rightarm", "rightforearm", "rightitem",
+                  "leftarm", "leftforearm", "leftitem", "rightelbow", "leftelbow"):
+        for axis, curve in base["bones"][joint].items():
+            other = eye["bones"][joint][axis]
+            if curve.keys() != other.keys():
+                raise ValueError("Mismatched greatsword sprint samples")
+            for t, vec in curve.items():
+                curve[t] = [f"((v.is_first_person ?? 0) && (v.epicfight_rig ?? 0)) ? {a} : {b}"
+                            if a != b else b for a, b in zip(other[t], vec)]

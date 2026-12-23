@@ -277,6 +277,8 @@ class PackScope(unittest.TestCase):
         link_view(scripts)
         self.assertIn("q.is_local_player", scripts["pre_animation"][-1])
         self.assertIn("!q.is_spectator", scripts["pre_animation"][-1])
+        self.assertIn("v.epicfight_body ?? 0", scripts["pre_animation"][-1])
+        self.assertIn("q.get_equipped_item_name(0,1)==''", scripts["pre_animation"][-1])
         self.assertEqual(scripts["animate"], [{"root": "!v.is_first_person || !v.epicfight_rig"},
                                                {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}])
         with self.assertRaises(ValueError):

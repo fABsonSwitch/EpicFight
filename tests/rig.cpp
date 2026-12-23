@@ -1,4 +1,5 @@
 #include "first_person.hpp"
+#include "joint_link.hpp"
 #include "trail_depth.hpp"
 #include <fstream>
 #include <sstream>
@@ -13,6 +14,14 @@ bool near(double a,double b){return std::abs(a-b)<1e-5;}
 int main(int argc,char** argv){
  {
   using namespace epic::trail;
+  // The tachi opener and its idle pose use opposite Euler branches.
+  jointlink::Data end{0,1,0,190,180,180,1,1,1},rest{0,3,0,10,0,0,1,1,1};
+  for(int n=1;n<20;++n){
+   auto p=jointlink::interpolate(end,rest,n*.05);
+   assert(near(p[1],1+n*.1)&&near(p[3],190)&&near(p[4],180)&&near(p[5],180));
+  }
+  end[3]=179;end[4]=end[5]=0;rest[3]=-179;
+  assert(near(jointlink::interpolate(end,rest,.5)[3],180));
   Registry registry;
   std::istringstream bad("44 86 bad");
   assert(!registry.load(bad)&&registry.items.empty());

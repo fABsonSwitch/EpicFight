@@ -51,6 +51,20 @@ def ground_attack(key, bones):
                       f" ? {source[stamp]} : {pos[1]}")
 
 
+def wear_glove(bones, mesh, side):
+    """Keep the Java cuff height and size, centred around the skin and sleeve."""
+    forearm = next(b for b in bones if b["name"] == side+"Forearm")
+    palm = forearm["cubes"][0]
+    glove, = mesh["cubes"]
+    # A held item can turn independently during a punch or sprint. The
+    # glove covers the hand itself and must ride the lower limb in both views.
+    mesh["parent"] = forearm["name"]
+    for axis in (0, 2):
+        centre = palm["origin"][axis]+palm["size"][axis]/2
+        mesh["pivot"][axis] = centre
+        glove["origin"][axis] = centre-glove["size"][axis]/2
+
+
 def add_mesh(avatar, models, poses, jar=None):
     # Both passes use the same geometry and all poses are evaluated once.
     # Rebase model pixels at the actual slim or classic wrist pivot. Mesh
@@ -91,6 +105,9 @@ def add_mesh(avatar, models, poses, jar=None):
                 mirror["rotation"] = [180-angles[0], 0, 0]
             for cube in mirror["cubes"]:
                 cube["origin"] = [a+b for a, b in zip(cube["origin"], delta)]
+            if family == "glove":
+                wear_glove(bones, bones[-1], "right")
+                wear_glove(bones, mirror, "left")
             bones.append(mirror)
     if jar:
         from weapon_pack import sheath_mesh
@@ -105,20 +122,28 @@ def equip_player(player, entries):
     # Pre-animation is local to the client entity. Keep the additional
     # texture pass out of the map, spectator, menu and remote player paths.
     scripts.append("v.ef_slot = -1;")
-    scripts.append("v.ef_select = q.is_local_player && v.is_first_person && !q.is_spectator && !(v.is_paperdoll ?? 0);")
-    for i, (item, (texture, _)) in enumerate(entries):
+    scripts.append("v.ef_local = q.is_local_player && !q.is_spectator && !(v.is_paperdoll ?? 0);")
+    scripts.append("v.ef_select = v.ef_local && v.is_first_person;")
+    for i, (item, (texture, family)) in enumerate(entries):
         desc["textures"]["ef_weapon_"+str(i)] = texture
-        scripts.append(f"v.ef_slot = v.ef_select && v.ef_slot < 0 && q.is_item_name_any('slot.weapon.mainhand',0,'{item}') ? {i} : v.ef_slot;")
+        select = "v.ef_local" if family == "glove" else "v.ef_select"
+        scripts.append(f"v.ef_slot = {select} && v.ef_slot < 0 && q.is_item_name_any('slot.weapon.mainhand',0,'{item}') ? {i} : v.ef_slot;")
     scripts.append("v.ef_off = -1;")
     for i, item, family in paired(entries):
         main = " || ".join(f"v.ef_slot == {j}" for j, _, kind in paired(entries) if kind == family)
+        if family == "glove":
+            # GloveCapability.canHoldInOffhandAlone allows a single left glove.
+            glove_index = i
+            main = "v.ef_local"
         scripts.append(f"v.ef_off = ({main}) && v.ef_off < 0 && q.is_item_name_any('slot.weapon.offhand',0,'{item}') ? {i} : v.ef_off;")
+    scripts.append(f"v.ef_worn_glove = v.ef_slot == {glove_index} || v.ef_off == {glove_index};")
     desc["textures"]["ef_sheath"] = "textures/items/epicfight/uchigatana_sheath"
     desc["render_controllers"].append({SHEATH: (
         "q.is_local_player && !q.is_spectator && !q.is_invisible && !(v.is_paperdoll ?? 0) && "
         "(!v.is_first_person || v.epicfight_rig) && q.is_item_name_any('slot.weapon.mainhand',0,'epicfight:uchigatana')")})
-    desc["render_controllers"].append({LEFT: "v.is_first_person && !q.is_spectator && v.ef_off >= 0"})
-    desc["render_controllers"].append({CONTROLLER: "v.is_first_person && !q.is_spectator && v.ef_slot >= 0"})
+    for layer, slot in ((LEFT, "v.ef_off"), (CONTROLLER, "v.ef_slot")):
+        desc["render_controllers"].append({layer: (
+            f"{slot} >= 0 && (v.is_first_person || ({slot} == {glove_index} && !q.is_invisible))")})
     return player
 
 

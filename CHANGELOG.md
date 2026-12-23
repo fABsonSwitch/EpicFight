@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0-beta.91 · Sprint and attack recovery
+
+- Use the dedicated first-person greatsword sprint from Epic Fight.
+- Blend rotations across attacks and recovery on the jointed player.
+- Use the same jointed punching motion with empty hands and gloves.
+- Fit the glove around the forearm and show the inventory model on the hotbar.
+
 ## 0.1.0-beta.90 · Trail curves
 
 - Smooth both edges of a weapon trail along the swing.

@@ -436,3 +436,11 @@ In EF Range the opener registered one host hit on tick 10, taking health from 20
 A four-point test of the two cubic segments reproduced all nine reference positions returned by NeoForge 21.17.3.1 CubicBezierCurve. The native renderer uses the item's interpolation count for each half tick. It stores past corrections per hand so a new wrist pose does not move the entire trail.
 
 Beta 89 recorded client animation timing in both perspectives. The first player model supplied eleven boxes, but the rear camera consistently reported six shadows. The new build prefers the articulated model when a simpler pass follows and records both counts. In-game confirmation is pending.
+
+## Beta 91 · Sprint and attack recovery
+
+Forge and NeoForge supply a separate first-person greatsword run with an identity camera track. The two running poses share a 0.5333 second clock. Across all 33 exported keys, the minimum distance from the eye to the nearest blade column centre increased from 1.60 to 3.79 model pixels. In EF Range the isolated first-person run left the crosshair clear. Sustained sprinting through a turn still needs a gameplay check.
+
+The tachi opener ends near (190°, 180°, 180°) at the wrist. Its idle rotation is near (10°, 0°, 0°). Interpolating the orientations keeps this equivalent pair stationary. The client recorded 21 bones entering the opener and returning to idle, with a 100 ms entry and 150 ms return. The character was upright in the sampled return frame. The side-facing stance and chained recoveries remain under review.
+
+Both the bare and gloved openers triggered fist_auto1 at 1.25 speed with a left jab. The right glove was visible around the hand in third person and on an isolated second punch in first person. The new hotbar icon uses the model's GUI transform. The first-person spear trail remained visibly above the spearhead even though the initial rendered socket discrepancy measured 0.012 blocks. The rear camera reported only six occlusion boxes.
