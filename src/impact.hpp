@@ -1,0 +1,57 @@
+#pragma once
+#include "collision.hpp"
+#include <array>
+#include <cstdint>
+#include <numbers>
+#include <utility>
+
+namespace epic::impact {
+enum class Kind{blade,blunt,eviscerate};
+struct Cue {
+ Kind kind;
+ collision::Box body;
+ double yaw;
+ std::uint64_t actor;
+ int dimension;
+ unsigned generation;
+ std::int64_t time;
+ bool current(std::uint64_t owner,int dim,unsigned gen,std::int64_t now)const{
+  return actor==owner&&dimension==dim&&gen==generation&&now>=time&&now-time<=250;
+ }
+ collision::Vec feet()const{return {body.center.x,body.center.y-body.half.y,body.center.z};}
+ // HitParticleType.RANDOM_WITHIN_BOUNDING_BOX adds half a random
+ // block to the centre height. HitCutParticle adds a second draw.
+ template<class Random> collision::Vec origin(Random&& unit)const{
+  if(kind==Kind::eviscerate)return body.center;
+  auto point=body.center;
+  point.x+=(2*unit()-1)*body.half.x;
+  point.y+=unit()*.5;
+  point.z+=(2*unit()-1)*body.half.x;
+  if(kind==Kind::blade)point.y+=unit()*.5;
+  return point;
+ }
+ // EviscerateParticle receives 180 - attacker yaw, then multiplies
+ // each horizontal component by an independent negative half-speed.
+ collision::Vec burst()const{
+  auto rad=yaw*std::numbers::pi/180.;
+  return {10.*std::sin(rad),0.,10.*std::cos(rad)};
+ }
+};
+// One entry per validated contact, including multiple targets of one swing.
+// Actor references never cross from attack replay into the client tick.
+struct Batch {
+ std::array<Cue,collision::StrikeLedger::capacity> cues{};
+ std::size_t count{};
+ bool push(Cue const& cue){
+  if(!cue.actor||!collision::finite(cue.body.center)||!collision::validHalf(cue.body.half)||!std::isfinite(cue.yaw))return false;
+  if(count==cues.size())return false;
+  cues[count++]=cue;
+  return true;
+ }
+ void take(Batch& dest){
+  if(&dest==this)return;
+  dest.count=std::exchange(count,0u);
+  std::copy_n(cues.begin(),dest.count,dest.cues.begin());
+ }
+};
+}

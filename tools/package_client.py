@@ -535,8 +535,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 108], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 108],
+                "uuid": UUID, "version": [0, 1, 109], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 109],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -772,6 +772,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             add_weapons(jar, z, icon, UUID, player, slim, visuals)
             sword_audio(jar, z)
             add_targets(visuals or jar, z)
+            from impact_pack import add_impacts
+            add_impacts(visuals or jar, z, PACK)
             from trail_pack import add_trails, TEXTURES as TRAIL_TEXTURES
             add_trails(visuals or jar, z, prefix, PACK)
             manifest_json, clips = animation_assets(stage / "resources", jar, bool(player), visuals, emotes)
@@ -792,7 +794,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             audio_count = 33
             if sum(path.endswith(".ogg") for path in z.namelist()) != audio_count:
                 raise ValueError("Unexpected number of combat sounds")
-            expected_count = ((230 if player else 225) + tool_count + audio_count
+            expected_count = ((230 if player else 225) + tool_count + audio_count + 8
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0))
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")

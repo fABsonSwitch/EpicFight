@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.109 · Melee impacts
+
+- Play impact sounds at each enemy you hit, including multiple enemies caught in a single swing.
+- Add animated cut and blunt impacts, dust and droplets. The Blood effects switch in ModMenuBE hides cut flashes and changes the droplet color.
+
 ## 0.1.0-beta.108 · Weapon sounds and Swordmaster
 
 - Give daggers, greatswords and spears their own swing sounds. Wooden weapons and the bokken use blunt impacts, including offhand hits.

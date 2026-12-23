@@ -574,3 +574,15 @@ Forge 20.15.2 and NeoForge 21.17.3.1 both apply the Swordmaster trail modifier a
 The swing event comes from the weapon unless an attack phase overrides it. Swordmaster replaces the ordinary swing only. The dagger uses the small swing, the greatsword uses the heavy swing and the spear uses the rod swing. Impact selection follows the striking hand. A wooden axe, pickaxe or hoe still uses the tool's blade impact.
 
 The rig tests compare expiry and sample counts for an accelerated iron sword, the katana texture on Rushing Tempo and an unaffected spear. The archive checker compares six swing definitions and their recordings against the supplied Forge JAR, along with the three trail textures.
+
+## Beta 109 · Melee impacts
+
+The integrated host captures each accepted strike before the victim can disappear. Playback uses the victim's feet for audio and a separate randomized point for the particle. Client events expire after 250 ms or a change in player, dimension or session.
+
+Cut and blunt flashes use the supplied frames. Java advances the sprite index with integer division, so a four-tick cut visits frames 1, 1, 2, 3, 4. A two-tick blunt flash visits frames 1, 2, 3. The pack checker compares each decoded row in order. The blunt burst emits seven dust particles. Blades emit six droplets, and Eviscerate emits 50. The droplet texture currently uses Epic Fight dust in place of Java's vanilla drip sprite. Bedrock handles collisions and gravity.
+
+Blood effects starts on, matching the reference profile. ModMenuBE saves this setting after the emote slots. Earlier controls and skill assignments are preserved.
+
+In a scripted Creative run in EF Range, each camera covered a sword, dagger, greatsword, two-handed spear, glove, tachi and Rushing Tempo. The host registered 26 contacts across 14 attacks. The client submitted 24 blade and two blunt effects, one sound per contact and 14 swing sounds. All eight sound events reported active playback on repeat use. Ten handles were pending or inactive at the immediate check. Audibility and the exact flash frames still need verification.
+
+The test temporarily applied Swordmaster to the tachi. In both views the sword trail lasted four ticks, greatsword and spear six, tachi eight and Rushing Tempo eight. The tachi basic used the Swordmaster texture and Tempo retained its katana texture. This checks rendering parameters with the passive supplied directly. It does not verify unlocking the skill.

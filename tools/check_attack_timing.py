@@ -126,6 +126,34 @@ def check_emotes(tracks, installed):
                 raise ValueError(f"{name} moves the {side} weapon away from the back")
 
 
+def check_impacts(pack, jar_path):
+    import zlib
+    from impact_pack import rgba_rows
+    from weapon_pack import png_chunks
+    root = "resource_packs/EpicFight/"
+    for key, count in (("cut", 1), ("blunt", 1), ("drops", 6), ("dust", 7), ("eviscerate", 50)):
+        raw = pack.read(root + "particles/epicfight_hit_" + key + ".particle.json")
+        fx = json.loads(raw)["particle_effect"]
+        if fx["description"]["identifier"] != "epicfight:hit_" + key:
+            raise ValueError(f"Unexpected impact ID for {key}")
+        parts = fx["components"]
+        if parts["minecraft:emitter_rate_instant"]["num_particles"] != count:
+            raise ValueError(f"Unexpected burst count for {key}")
+        pack.getinfo(root + fx["description"]["basic_render_parameters"]["texture"] + ".png")
+    with zipfile.ZipFile(jar_path) as jar:
+        for key, stem, count in (("cut", "cut", 4), ("blunt", "flash", 3)):
+            texture = pack.read(root + "textures/particle/epicfight_" + key + ".png")
+            data = zlib.decompress(png_chunks(texture)[b"IDAT"])
+            if len(data) != 1025*1024:
+                raise ValueError(f"Unexpected {key} dimensions")
+            for n in range(count):
+                png = jar.read(f"assets/epicfight/textures/particle/{stem}{n+1}.png")
+                for y, row in enumerate(rgba_rows(png)):
+                    offset = (n*256+y)*1025
+                    if data[offset:offset+1025] != bytes(1)+row:
+                        raise ValueError(f"Unexpected {key} frame {n+1} row {y}")
+
+
 def check_swing_audio(pack, jar_path):
     prefix = "resource_packs/EpicFight/sounds/"
     definitions = json.loads(pack.read(prefix + "sound_definitions.json"))["sound_definitions"]
@@ -194,6 +222,7 @@ def main():
                 "resource_packs/EpicFight/animations/epicfight.animation.json"))["animations"]
             check_trails(pack, args.jar)
             check_swing_audio(pack, args.jar)
+            check_impacts(pack, args.jar)
             check_emotes(tracks, "mods/EpicFightLeviLamina/resources/emotes.flag" in pack.namelist())
         for name, (lead, end) in expected.items():
             check_clip(name, tracks[name], lead, end)

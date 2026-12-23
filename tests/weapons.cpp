@@ -1,5 +1,6 @@
 #include "locomotion.hpp"
 #include "guard.hpp"
+#include "impact.hpp"
 #include "skills.hpp"
 #include "armor_damage.hpp"
 #include "dodge.hpp"
@@ -15,6 +16,29 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ {
+  using namespace epic::impact;
+  Cue hit{Kind::blade,{{-2.,1.,4.},{.3,1.,.3}},90.,7,2,5,100};
+  auto point=hit.origin([]{return .5;});
+  assert(point.x==-2.&&point.y==1.5&&point.z==4.&&hit.feet().y==0.);
+  assert(hit.current(7,2,5,350)&&!hit.current(7,2,5,351));
+  assert(!hit.current(6,2,5,120)&&!hit.current(7,1,5,120)&&!hit.current(7,2,6,120));
+  Batch queue,client;
+  assert(queue.push(hit));hit.body.center.x=3;assert(queue.push(hit));
+  hit.kind=Kind::blunt;assert(queue.push(hit));
+  assert(hit.origin([]{return .5;}).y==1.25);
+  hit.kind=Kind::eviscerate;
+  assert(hit.origin([]{return .8;}).y==1.);
+  assert(std::abs(hit.burst().x-10.)<1.e-6&&std::abs(hit.burst().z)<1.e-6);
+  queue.take(client);
+  assert(!queue.count&&client.count==3&&client.cues[0].body.center.x==-2.);
+  assert(client.cues[1].body.center.x==3&&client.cues[2].kind==Kind::blunt);
+  queue.take(client);assert(!client.count);
+  for(std::size_t i=0;i<queue.cues.size();++i)assert(queue.push(hit));
+  assert(!queue.push(hit));
+  queue.take(client);hit.yaw=NAN;assert(!queue.push(hit));
+ }
+
  static_assert(swingSound(Family::DAGGER,false,true)=="epicfight.sword.small");
  static_assert(swingSound(Family::GREATSWORD,false,false)=="epicfight.sword.hard");
  static_assert(swingSound(Family::SPEAR,false,false)=="epicfight.sword.rod");
