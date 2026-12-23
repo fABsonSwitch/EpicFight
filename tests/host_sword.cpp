@@ -10,6 +10,9 @@ int main(){
   auto near=[](float a,float b){return std::abs(a-b)<1.e-5f;};
   static_assert(finisher("biped/combat/greatsword_dash")&&finisher("biped/combat/spear_twohand_airslash"));
   static_assert(!finisher("biped/skill/wrathful_lighting")&&!finisher("biped/combat/trident_auto1"));
+  static_assert(stun::humanoid("minecraft:wither_skeleton")&&stun::humanoid("skeleton"));
+  static_assert(!stun::humanoid("minecraft:creeper")&&!stun::humanoid("example:skeleton"));
+  assert(!rush::biped("minecraft:wither_skeleton"));
   stun::State prone;
   prone.apply({Kind::knockdown,1.8f});
   for(int i=0;i<49;++i){assert(prone.down());prone.tick();}

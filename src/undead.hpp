@@ -99,7 +99,13 @@ struct Series{
   if(hit||t1<=p.preDelay+1.e-7||t0>=p.contact-1.e-7)return false;
   auto world=[&](float time){
    auto frame=worldsword::interpolate(before,now,std::clamp((time-t0)/(t1-t0),0.,1.));
-   return frame?worldsword::modelToWorld(*frame):std::nullopt;
+   auto transform=frame?worldsword::modelToWorld(*frame):std::nullopt;
+   // WitherSkeletonPatch.getModelMatrix scales all three basis vectors.
+   // Leave world translation and the behavior's 2-block test unchanged.
+   if(transform&&style.wither)
+    for(unsigned row=0;row<3;++row)for(unsigned col=0;col<3;++col)
+     transform->m[row*4+col]*=1.2;
+   return transform;
   };
   if(!sweep::collect(r,clip,tool,p,t0,t1,1.,0,world,scratch,boxes,style.weapon))return false;
   hit=targetedsword::overlaps(boxes,target);

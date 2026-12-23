@@ -382,3 +382,9 @@ The client showed the unarmed approach. Exact pose alignment at impact still nee
 Two adults approached from six blocks away in separate Survival tests. Health was restored between contacts. The iron-sword husk started at 1.93, 1.82 and 1.92 blocks and alternated cuts 1, 2, 1. Each took 13.5 HP on ticks 13, 12 and 13 respectively. The client showed the raised sword and turned torso. The stone-sword wither skeleton began at 1.86, 1.87 and 1.95 blocks and landed cuts 1, 2, 3 on ticks 10, 10 and 11. Each took 12.5 HP. Its red outline fell below its head during the approach. Only the husk triggered the player stagger handler.
 
 The offline suite checks 48 range cases across empty hands, swords, axes, shovels and skeleton cuts. It checks the part of each simulation tick within the Java contact window and rejects hits at four blocks. These tests still used a unit scale for skeletons. WitherSkeletonPatch applies 1.2 to its model matrix.
+
+## Beta 83 · Wither skeletons
+
+WitherSkeletonPatch scales the three axes of the model matrix by 1.2 before MultiCollider transforms the sword. The 60 offline undead range cases now include both skeleton sizes. A Survival wither skeleton approached from six blocks away. Three swings at 1.86, 1.51 and 1.75 blocks each landed on tick 10 for 12.5 HP. All three registered 1.2 impact and eight ticks of player stagger. The test restored health after each hit.
+
+The stationary Creative comparison at four blocks showed the outline starting roughly 64 pixels below the top of the skull at 1080p. The client reported scale 1 and a box measuring 0.864 × 2.412 blocks. Both dimensions are 1.2 times the [base Bedrock dimensions](https://github.com/Mojang/bedrock-samples/blob/main/behavior_pack/entities/wither_skeleton.json).

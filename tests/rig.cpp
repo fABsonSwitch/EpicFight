@@ -108,7 +108,7 @@ int main(int argc,char** argv){
   assert(select("minecraft:drowned","minecraft:iron_pickaxe").pattern==Pattern::tool);
   for(auto style:{select("minecraft:husk",""),select("minecraft:zombie","minecraft:iron_sword"),
                   select("minecraft:drowned","minecraft:iron_shovel"),select("minecraft:husk","minecraft:iron_axe"),
-                  select("minecraft:wither_skeleton","minecraft:stone_sword")}){
+                  select("minecraft:skeleton","minecraft:stone_sword"),select("minecraft:wither_skeleton","minecraft:stone_sword")}){
    assert(!style.phases().empty());
    assert(!undead::canStart({0,0,style.range()},1.62,style.range()));
    for(double range:{1.,1.5,style.range()-.01,4.}){
@@ -137,6 +137,10 @@ int main(int argc,char** argv){
       assert(at>phase.preDelay&&previous<phase.contact);
       assert(std::min(at,phase.contact)>std::max(previous,phase.preDelay));
       assert(boxes.count==(phase.clip=="zombie/attack3"?1:3));
+      if(style.pattern==Pattern::bones){
+       auto expected=collision::swordHalf.z*(style.wither?1.2:1.);
+       assert(std::abs(boxes.boxes[0].half.z-expected)<.001);
+      }
      }
     }
     std::cout<<"Undead "<<phase.clip<<" range="<<range<<" hits="<<hits<<std::endl;

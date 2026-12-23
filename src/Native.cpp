@@ -1709,6 +1709,8 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(!mob)return;
  auto box=actorBounds(*mob);
  if(!box)return;
+ if(state.id!=previous)logger().info("EPIC_FOCUS model={} scale={} width={} height={}",
+    mob->getTypeName(),float(mob->mScale),box->half.x*2.,box->half.y*2.);
  auto c=box->center;
  if(state.locked&&!freeLook){
   auto d=mob->getEyePos()-eye;
@@ -2228,11 +2230,11 @@ static bool reactToHit(ServerPlayer& player,::Actor& victim,epic::stun::Strike s
  using namespace epic::stun;
  auto name=std::string_view(victim.getTypeName());
  if(name.starts_with("minecraft:"))name.remove_prefix(10);
- if(!epic::rush::biped(name)||name=="creeper"||victim.isPlayer()||!victim.hasRuntimeID()||
+ if(!epic::stun::humanoid(name)||victim.isPlayer()||!victim.hasRuntimeID()||
     victim.getVehicle()||!victim.isAlive()||!victim.hasCategory(ActorCategory::Mob))return false;
  auto id=std::uint64_t(victim.getRuntimeID().rawID);
  float armor=0;
- double weight=.6*(name=="skeleton"||name=="stray"?1.99:1.95)*37.037;
+ double weight=(name=="wither_skeleton"?.7*2.4:.6*(name=="skeleton"||name=="stray"?1.99:1.95))*37.037;
  for(int i=0;i<4;++i){
   auto const& item=victim.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName();
   armor+=armorValue(item);weight+=epic::arsenal::armor(item);
@@ -2871,8 +2873,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
       localAudio.fetch_or(1u<<27);
       logger().info("EPIC_SKILL endurance shield={} stamina={}",enduranceShield.shield,guardState.stamina);
      }
-     if(source.mCause==Cause::EntityAttack&&epic::rush::biped(attacker->getTypeName())&&
-        attacker->getTypeName()!="minecraft:creeper"&&!guardState.broken){
+     if(source.mCause==Cause::EntityAttack&&epic::stun::humanoid(attacker->getTypeName())&&!guardState.broken){
       auto& mob=static_cast<::Mob&>(*attacker);
       auto impact=epic::stun::impact(mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName()=="minecraft:shield");
       float armor=0;
@@ -4609,7 +4610,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.82 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.83 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

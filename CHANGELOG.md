@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.83 · Wither skeleton combat
+
+- Applied the wither skeleton's larger model to all three sword sweeps.
+- Wither skeletons can now stagger the player and react to melee hits. Blade Rush execution eligibility is unchanged.
+
 ## 0.1.0-beta.82 · Armed undead
 
 - Zombies, husks and drowned alternate two swings with a sword or tool on land.

@@ -5,6 +5,13 @@
 
 namespace epic::stun {
 using std::string_view;
+// Reaction clips depend on the humanoid skeleton, independently of
+// which victims can be grabbed by Blade Rush.
+inline constexpr bool humanoid(string_view id){
+ if(id.starts_with("minecraft:"))id.remove_prefix(10);
+ return id=="zombie"||id=="husk"||id=="drowned"||id=="skeleton"||
+        id=="stray"||id=="wither_skeleton";
+}
 enum class Kind { none, shortHit, longHit, hold, knockdown, neutralize };
 struct Strike {Kind kind;float impact;};
 struct Reaction {
