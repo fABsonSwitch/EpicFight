@@ -98,6 +98,14 @@ int main(int argc,char** argv){
    bool covered=false;
    for(auto const& combo:weapons::combos){
     bool innate=phase.clip.starts_with("biped/skill/eviscerate_")&&combo.family==weapons::Family::DAGGER&&combo.style==weapons::Style::ONE_HAND;
+    if(phase.clip=="biped/skill/the_guillotine"&&combo.family==weapons::Family::AXE&&combo.style==weapons::Style::ONE_HAND){
+     innate=true;
+     assert(bound->coord.size()==6);
+     assert(near(rig::attackTravel(*b,*bound,1.1f).value(),2.230474));
+     assert(near(rig::attackHeight(*bound,.2667f).value(),.718599));
+     assert(near(rig::attackHeight(*bound,.6167f).value(),.827413));
+     assert(near(rig::attackHeight(*bound,1.1f).value(),-.023896));
+    }
     bool edge=phase.clip=="biped/skill/sweeping_edge";
     if(edge&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)innate=true;
     bool spinning=phase.clip=="biped/skill/steel_whirlwind";

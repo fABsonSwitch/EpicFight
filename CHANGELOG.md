@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.51 · The Guillotine
+
+- Added the axe skill, its charge meter and both camera animations. The overhead strike uses the same speed across axe tiers.
+- The shared attack button leaves block breaking available when the crosshair starts on a block.
+
 ## 0.1.0-beta.50 · Automatic transitions
 
 - Removed Transition time from ModMenuBE. Movement and attacks use timings from the Java animation registry. Ordinary movement uses 150 ms. Weapon links account for attack speed.

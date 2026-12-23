@@ -276,6 +276,24 @@ int main(){
   assert(arsenal::targets("epicfight:iron_spear",F::unknown,0)==4);
   assert(arsenal::targets("epicfight:iron_dagger",F::DAGGER,0)==2);
   assert(arsenal::targets("epicfight:iron_tachi",F::unknown,0)==3);
+  for(auto name:{"minecraft:wooden_axe","minecraft:iron_axe","minecraft:netherite_axe"}){
+   auto axe=air;state.clear();
+   assert(!state.guillotine(axe));
+   axe.weapon=name;axe.kit.air=true;assert(!state.guillotine(axe));
+   axe.kit.air=false;axe.kit.mounted=true;assert(!state.guillotine(axe));
+   axe.kit.mounted=false;assert(state.guillotine(axe));
+   assert(state.rate()==1.&&state.startingClip()==arsenal::guillotine);
+   unsigned sounds=0;
+   for(unsigned tick=1;tick<=25;++tick){
+    assert(!state.guillotine(axe)&&!state.begin(axe));
+    sounds+=state.startsSwingSound();
+    auto c=state.tick(attacker,name,at);
+    assert(bool(c)==(tick==18));
+    if(c)assert(c->limit==1&&state.consume(*c)&&!state.consume(*c));
+    assert(state.recovering(attacker,name)==(tick<25));
+   }
+   assert(sounds==1);
+  }
   innate::SweepingEdge charge;
   assert(!charge.ready(false)&&charge.ready(true));
   charge.credit(23.9);assert(!charge.ready(false));

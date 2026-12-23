@@ -70,12 +70,13 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/combat/uchigatana_sheath_airslash",0.1,0.1,0.1,0.16,0.3,0.6167,2.0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_auto",0.05,0.0,0.0,0.1,0.65,0.8333,0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_dash",0.05,0.05,0.2,0.35,0.65,0.85,0},
+ reference::SwordPhase{"biped/skill/the_guillotine",.15,.2,.7,.75,1.1,1.1,0},
  reference::SwordPhase{"biped/skill/sweeping_edge",.1,0,.15,.3,.8,1.,1.6},
  reference::SwordPhase{"biped/skill/eviscerate_first",.08,0,.05,.15,.45,.45,2.4},
  reference::SwordPhase{"biped/skill/eviscerate_second",.15,0,.04,.05,.4,.5,2.4},
  reference::SwordPhase{"biped/skill/steel_whirlwind",.15,0,0,.2,2.55,2.5333,1.},
 };
-inline constexpr unsigned spin=static_cast<unsigned>(phases.size()-1),cut=spin-1,stab=cut-1,edge=stab-1;
+inline constexpr unsigned spin=static_cast<unsigned>(phases.size()-1),cut=spin-1,stab=cut-1,edge=stab-1,guillotine=edge-1;
 inline bool singleSword(std::string_view name,Family off){
  return weapons::classify(name)==Family::SWORD&&off!=Family::SWORD&&name.starts_with("minecraft:");
 }
@@ -83,7 +84,7 @@ inline bool singleSword(std::string_view name,Family off){
 // max_strikes as ADDITION. Sweeping Edge adds one further strike.
 inline unsigned targets(std::string_view name,Family off,unsigned clip){
  if(clip==edge)return 3;
- if(clip==stab||clip==cut)return 1;
+ if(clip==guillotine||clip==stab||clip==cut)return 1;
  switch(weapons::classify(name)){
  case Family::GREATSWORD:return 5;
  case Family::LONGSWORD:case Family::TACHI:return 3;

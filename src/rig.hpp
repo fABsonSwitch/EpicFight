@@ -94,6 +94,17 @@ inline std::optional<double> dashDistance(Rig const& rig,BoundClip const& clip,f
  if(!std::isfinite(travel)||travel<-.001||travel>1.5)return {};
  return std::max(0.,travel);
 }
+// Coord is already in the engine's Y-up basis. Use a relative height
+// so a nonzero first key never moves the player when entering a clip.
+inline std::optional<double> attackHeight(BoundClip const& clip,float seconds){
+ if(clip.coord.empty()||!std::isfinite(seconds))return {};
+ auto current=source::sample(clip.coord,seconds);
+ auto first=source::sample(clip.coord,0.f);
+ if(!first||!current)return {};
+ auto height=current->translation.y-first->translation.y;
+ if(!std::isfinite(height)||std::abs(height)>2.)return {};
+ return height;
+}
 // Delta along the attack facing. With a Coord channel the model root
 // stays on the mesh. Older attacks store travel on the root itself.
 inline std::optional<double> attackTravel(Rig const& rig,BoundClip const& clip,float seconds){

@@ -157,3 +157,7 @@ The beta 49 calibration sampled the right upper arm every 25 ms during an iron d
 Beta 50 uses the incoming clip on the local body and first-person tracks. In a netherite dagger test, the first-person controller completed the first blend at 50 ms of controller time, 66 ms after dispatch. During the second swing, right upper arm pitch moved from −134.6° at 87 ms to −35.5° at 188 ms and +18.8° at 237 ms.
 
 In a stationary two-hit check, late attack displacement originally started a walk after 300 ms. After filtering for movement input, the two strikes started 350 ms apart. The second step finished at 300 ms and the return to idle began at 699 ms, with a 150 ms transition and no intervening walk. The old settings file still contained 300 ms. This checks local timing for this chain. Other weapons, movement input during recovery and observer playback still need comparison.
+
+## The Guillotine
+
+In beta 51 a separate skill key triggered The Guillotine with an iron axe in Creative. A side view showed the player airborne with the weapon raised. A husk wearing gold armor 3.2 blocks ahead registered one contact on tick 18 and fell from 20 HP to zero. The step ended on tick 25. The host measured 2.2305 blocks forward and the client measured 2.2114. Both animation tracks requested a 150 ms transition. The lethal hit does not establish the exact armor calculation. First-person grip, the default mouse gesture, mining and Survival charging still need live comparison.

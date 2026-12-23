@@ -126,6 +126,15 @@ public:
   return stabVictim_&&!recovering(req_.attacker,req_.weapon)?stabVictim_:0;
  }
  void cancelFollow(){stabVictim_=0;}
+ bool guillotine(Request req){
+  if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
+     weapons::classify(req.weapon)!=weapons::Family::AXE||!worldsword::modelToWorld(req.pose)||
+     recovering(req.attacker,req.weapon))return false;
+  clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
+  speed_=1.;clip_=arsenal::guillotine;
+  tracking_=pending_=true;second_=false;
+  return true;
+ }
  bool sweepingEdge(Request req){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
      !arsenal::singleSword(req.weapon,req.kit.off)||!worldsword::modelToWorld(req.pose)||
@@ -163,7 +172,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||chargeTicks_)))return false;
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||chargeTicks_)))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_=std::move(req);return true;}
   if(recovering(req.attacker,req.weapon))return false;
