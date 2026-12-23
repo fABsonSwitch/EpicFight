@@ -11,9 +11,9 @@ struct Frame {
  bool greatsword{},charging{};
  unsigned held{};
  bool sword{},axe{},sharp{};
- bool tempo{};
+ bool tempo{},heart{};
  unsigned stacks{};
- bool skill()const{return tempo||sword||axe||sharp||longsword||greatsword||dagger;}
+ bool skill()const{return heart||tempo||sword||axe||sharp||longsword||greatsword||dagger;}
  bool bar()const{return std::isfinite(stamina)&&stamina>=0&&stamina<15.f;}
  float fill()const{return std::clamp(stamina/15.f,0.f,1.f);}
  float progress()const{

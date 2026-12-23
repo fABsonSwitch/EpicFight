@@ -92,6 +92,7 @@ constexpr int weapon(string_view name,bool shield){
 }
 constexpr int negation(string_view name,bool shield,string_view clip){
  auto base=weapon(name,shield);
+ if(clip=="biped/skill/heartpiercer")return base+10;
  if(clip=="biped/skill/the_guillotine"||clip=="biped/skill/sweeping_edge")return base+20;
  if(clip=="biped/skill/eviscerate_second"||clip.starts_with("biped/skill/rushing_tempo"))return base+50;
  return base;

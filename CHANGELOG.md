@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.59 · Heartpiercer
+
+- Equip a shield with your spear to use Heartpiercer. Each of the three thrusts can hit two targets.
+- Heartpiercer, Rushing Tempo and the opening thrust of Eviscerate stop the victim's movement on contact. Stun duration and hit reactions are still in development.
+
 ## 0.1.0-beta.58 · Rushing Tempo
 
 - Follow a tachi swing with Rushing Tempo. Each of the three basic cuts leads into a different strike.

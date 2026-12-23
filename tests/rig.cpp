@@ -111,6 +111,16 @@ int main(int argc,char** argv){
      assert(bound->coord.size()==4);
     }
     bool tempo=phase.clip.starts_with("biped/skill/rushing_tempo");
+    if(phase.clip=="biped/skill/heartpiercer"&&combo.family==weapons::Family::SPEAR&&combo.style==weapons::Style::ONE_HAND){
+     innate=true;
+     for(unsigned i=0;i<3;++i){
+      auto thrust=phase;
+      thrust.preDelay=epic::innate::Heartpiercer::start[i];thrust.contact=epic::innate::Heartpiercer::end[i];
+      assert(sweep::collect(*b,*bound,tool-b->joints.begin(),thrust,thrust.preDelay,thrust.contact,1.,0,identity,sample,boxes,combo.family));
+      assert(boxes.count==3);
+      for(auto const& box:boxes.view())assert(collision::valid(box));
+     }
+    }
     if(tempo&&combo.family==weapons::Family::TACHI&&combo.style==weapons::Style::TWO_HAND)innate=true;
     bool edge=phase.clip=="biped/skill/sweeping_edge";
     if(edge&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)innate=true;

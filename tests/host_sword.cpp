@@ -374,6 +374,31 @@ int main(){
    assert(!state.rushingTempo(tachi));
   }
   {
+   auto spear=air;state.clear();spear.weapon="epicfight:iron_spear";
+   assert(!state.heartpiercer(spear));
+   spear.kit.off=F::SHIELD;spear.kit.air=true;assert(!state.heartpiercer(spear));
+   spear.kit.air=false;assert(state.heartpiercer(spear));
+   assert(state.rate()==1.&&state.startingClip()==arsenal::heart);
+   unsigned sounds=0,hits=0;
+   for(unsigned tick=1;tick<=24;++tick){
+    assert(!state.begin(spear)&&!state.heartpiercer(spear));
+    sounds+=state.startsSwingSound();
+    auto c=state.tick(attacker,spear.weapon,at);
+    assert(state.recovering(attacker,spear.weapon)==(tick<24));
+    assert(bool(c)==(tick==9||tick==10||tick==13||tick==14||tick==18||tick==19));
+    if(!c)continue;
+    assert(!state.consume(*c)&&c->limit==2&&c->phase==(tick<13?0u:tick<18?1u:2u));
+    for(unsigned victim:{101,102,103}){
+     targetedsword::ThrustHit prior;
+     if(!state.claim(*c,victim,prior))continue;
+     assert(victim!=103&&prior.matches(victim,99+c->phase,5)==bool(c->phase));
+     assert(!prior.matches(victim,777,5));
+     state.record(*c,victim,100+c->phase);++hits;
+    }
+   }
+   assert(sounds==3&&hits==6);
+  }
+  {
    innate::SharpStab charge;
    charge.credit(29.9);assert(charge.ready(true)&&!charge.ready(false));
    charge.credit(8);assert(charge.ready(false)&&charge.charge==30.);

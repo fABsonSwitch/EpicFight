@@ -194,6 +194,12 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 59 · Heartpiercer and Rushing Tempo
+
+In EF Range, Creative, an iron spear with a shield landed all three Heartpiercer thrusts on one stationary husk. Host ticks 9, 13 and 18 took it from 20 to 14.07488, 8.14976 and 2.22464 health. The second and third contacts matched the prior strike on that target. The spear and shield were visible in first person.
+
+On a fresh husk, the tachi opener missed and Rushing Tempo hit at tick 6, taking health from 20 to 8.1952. The next trial reached the second basic cut, but the next skill input arrived 1.5 seconds later and was rejected. The second and third skill cuts still need an in-game check. These runs used separate attack and skill keys. Shared-button timing and Survival charge remain open.
+
 ## Beta 57 · Sharp Stab
 
 An iron longsword with an offhand shield showed the Sharp Stab icon in Creative. A separate skill key played a forward thrust in first person. On a husk 2.1 blocks ahead, the host recorded exactly one contact at tick 4. Health went from 20 to 17.2672. The expected damage is 7 × 0.4 × (1 − 0.6 / 25) = 2.7328. The outline followed the husk during knockback.

@@ -88,6 +88,10 @@ struct RushingTempo {
  bool ready(bool creative)const{return creative||stacks;}
  void spend(bool creative){if(!creative&&stacks)--stacks;}
 };
+struct Heartpiercer:Charge<40> {
+ static constexpr std::array<double,3> start{.3,.5,.75};
+ static constexpr std::array<double,3> end{.36,.56,.81};
+};
 struct SharpStab:Charge<30> {
  static constexpr double damage=.4;
 };

@@ -70,6 +70,7 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/combat/uchigatana_sheath_airslash",0.1,0.1,0.1,0.16,0.3,0.6167,2.0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_auto",0.05,0.0,0.0,0.1,0.65,0.8333,0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_dash",0.05,0.05,0.2,0.35,0.65,0.85,0},
+ reference::SwordPhase{"biped/skill/heartpiercer",.11,.3,.3,.36,1.05,1.0833,1.2},
  reference::SwordPhase{"biped/skill/rushing_tempo1",.05,0,.15,.25,.6,1.2833,1.6},
  reference::SwordPhase{"biped/skill/rushing_tempo2",.05,0,.15,.25,.6,1.2833,1.6},
  reference::SwordPhase{"biped/skill/rushing_tempo3",.05,0,.2,.25,.6,1.45,1.6},
@@ -81,7 +82,7 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/skill/steel_whirlwind",.15,0,0,.2,2.55,2.5333,1.},
 };
 inline constexpr unsigned spin=static_cast<unsigned>(phases.size()-1),cut=spin-1,stab=cut-1,edge=stab-1,guillotine=edge-1,sharp=guillotine-1;
-inline constexpr unsigned tempo=sharp-3;
+inline constexpr unsigned tempo=sharp-3,heart=tempo-1;
 constexpr bool rushing(unsigned clip){return clip>=tempo&&clip<sharp;}
 constexpr std::optional<unsigned> followUp(std::string_view path){
  if(path=="biped/combat/tachi_auto1")return tempo;

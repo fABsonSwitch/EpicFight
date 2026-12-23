@@ -208,7 +208,7 @@ struct SkillRequest {
  std::int64_t time{};
  bool dagger{};
  std::uint64_t aimed{};
- bool greatsword{},sword{},axe{},sharp{},tempo{};
+ bool greatsword{},sword{},axe{},sharp{},tempo{},heart{};
 };
 static SkillRequest skillRequest;
 struct AttackHint {
@@ -222,13 +222,14 @@ static epic::innate::Whirlwind whirl;
 static epic::innate::SweepingEdge edgeCharge;
 static epic::innate::Guillotine axeCharge;
 static epic::innate::SharpStab sharpCharge;
+static epic::innate::Heartpiercer heartCharge;
 static epic::innate::RushingTempo tempoCharge;
 static std::atomic<float> chargeMovement{1.f};
 static thread_local float extraDamage{};
 static std::atomic<bool> shareAttack{},suppressSprint{};
 static thread_local float measuredDamage{};
 static void clearInnate(){
- strikeLayer=false;whirl={};edgeCharge={};axeCharge={};sharpCharge={};tempoCharge={};chargeMovement=1.f;
+ strikeLayer=false;whirl={};edgeCharge={};axeCharge={};sharpCharge={};tempoCharge={};heartCharge={};chargeMovement=1.f;
  attackHint={};skillRequest={};stance={};eviscerate={};shareAttack=false;suppressSprint=false;
 }
 static bool rollAllowed(Player const& p){
@@ -537,7 +538,8 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
    ui.flushText(0.f,std::nullopt);
   }
  }
- auto icon=frame.tempo?::Core::PathView("textures/epicfight/hud/rushing_tempo"):
+ auto icon=frame.heart?::Core::PathView("textures/epicfight/hud/heartpiercer"):
+           frame.tempo?::Core::PathView("textures/epicfight/hud/rushing_tempo"):
            frame.sharp?::Core::PathView("textures/epicfight/hud/sharp_stab"):
            frame.axe?::Core::PathView("textures/epicfight/hud/the_guillotine"):
            frame.sword?::Core::PathView("textures/epicfight/hud/sweeping_edge"):
@@ -1021,6 +1023,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool greatsword=gear::classify(player.getCarriedItem().getTypeName())==gear::Family::GREATSWORD&&
                  eligibleWeapon(player)&&!player.getVehicle();
  if((longsword||greatsword)&&suppressSprint&&player.isSprinting())player.setSprinting(false);
+ bool heart=gear::classify(player.getCarriedItem().getTypeName())==gear::Family::SPEAR&&
+            gear::classify(player.getOffhandSlot().getTypeName())==gear::Family::SHIELD&&
+            eligibleWeapon(player)&&!player.getVehicle();
  bool tachi=gear::classify(player.getCarriedItem().getTypeName())==gear::Family::TACHI&&
             eligibleWeapon(player)&&!player.getVehicle();
  bool shared=bindings[9].key==VK_LBUTTON;
@@ -1034,11 +1039,11 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool axe=gear::classify(player.getCarriedItem().getTypeName())==gear::Family::AXE&&
           eligibleWeapon(player)&&!player.getVehicle()&&
           (!shared||state.gesture.pending||player.getLevel().getHitResult().mType!=HitResultType::Tile);
- shareAttack=(longsword||single||greatsword||sword||axe||tachi)&&shared&&mouseEvents;
+ shareAttack=(longsword||single||greatsword||sword||axe||tachi||heart)&&shared&&mouseEvents;
  bool pressed=bindings[9].press();
  using Action=epic::innate::Action;
  Action intent=Action::none;
- if((!longsword&&!single&&!greatsword&&!sword&&!axe&&!tachi)||guardHeld)state.gesture={};
+ if((!longsword&&!single&&!greatsword&&!sword&&!axe&&!tachi&&!heart)||guardHeld)state.gesture={};
  else if(!shared){state.gesture={};if(pressed)intent=Action::skill;}
  else if(shareAttack)intent=state.gesture.update(pressed,bindings[9].down());
  // Custom controls have no vanilla GameMode::attack packet. Preserve
@@ -1051,9 +1056,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  };
  if(intent==Action::skill){
   bool sharp=longsword&&gear::classify(player.getOffhandSlot().getTypeName())==gear::Family::SHIELD;
-  auto aimed=(single||sword||axe||sharp||tachi)?aimedMob():0;
+  auto aimed=(single||sword||axe||sharp||tachi||heart)?aimedMob():0;
   std::lock_guard lock(previewMutex);
-  if(owner==localIdentity)skillRequest={owner,gen,nowMillis(),single,aimed,greatsword,sword,axe,sharp,tachi};
+  if(owner==localIdentity)skillRequest={owner,gen,nowMillis(),single,aimed,greatsword,sword,axe,sharp,tachi,heart};
  }
  if((bindings[5].press()||intent==Action::attack)&&eligibleWeapon(player)&&!guardHeld){
   auto target=aimedMob();
@@ -1802,7 +1807,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     auto cast=skillRequest;
     bool heavy=gear::classify(held)==gear::Family::GREATSWORD;
     if(!heavy||!isAlive()||isSpectator())whirl={};
-    if(cast.dagger||cast.greatsword||cast.sword||cast.axe||cast.sharp||cast.tempo)skillRequest={};
+    if(cast.dagger||cast.greatsword||cast.sword||cast.axe||cast.sharp||cast.tempo||cast.heart)skillRequest={};
     bool tempo=gear::classify(held)==gear::Family::TACHI;
     if(!tempo||!isAlive()||isSpectator())tempoCharge={};
     if(cast.tempo&&cast.id==id&&cast.generation==gen&&nowMillis()-cast.time<=150&&
@@ -1814,43 +1819,28 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      if(accepted)tempoCharge.spend(isCreative());
      logger().info("EPIC_INNATE Rushing Tempo accepted={} stacks={} charge={}",accepted,tempoCharge.stacks,tempoCharge.charge);
     }
-    bool sharp=gear::classify(held)==gear::Family::LONGSWORD&&gear::classify(getOffhandSlot().getTypeName())==gear::Family::SHIELD;
-    if(!sharp||!isAlive()||isSpectator())sharpCharge={};
+    auto family=gear::classify(held);
+    auto off=gear::classify(getOffhandSlot().getTypeName());
+    bool sharp=family==gear::Family::LONGSWORD&&off==gear::Family::SHIELD;
+    bool heart=family==gear::Family::SPEAR&&off==gear::Family::SHIELD;
     if(sharp)stance={};
-    if(cast.sharp&&cast.id==id&&cast.generation==gen&&nowMillis()-cast.time<=150&&
-       sharp&&p&&swordPoses&&inputActive&&isOnGround()&&!getVehicle()&&!guardHeld&&
-       !guardState.broken&&!dodge.active()&&!dodge.request.id.actor&&sharpCharge.ready(isCreative())){
+    auto activate=[&](bool equipped,bool requested,auto& meter,auto start,std::string_view name){
+     if(!equipped||!isAlive()||isSpectator()){meter={};return;}
+     if(!requested||cast.id!=id||cast.generation!=gen||nowMillis()-cast.time>150||
+        !p||!swordPoses||!inputActive||!isOnGround()||getVehicle()||guardHeld||guardState.broken||
+        dodge.active()||dodge.request.id.actor||!meter.ready(isCreative()))return;
      auto target=selectedTarget.load();
      if(!target)target=cast.aimed;
      if(!slot)slot=hostSlot(id,true);
-     bool accepted=slot&&slot->state.sharpStab({id,target,held,*p,!target,false,loadout(*this)});
-     if(accepted&&!isCreative())sharpCharge.charge=0.;
-     logger().info("EPIC_INNATE Sharp Stab accepted={} charge={}",accepted,sharpCharge.charge);
-    }
-    bool axe=gear::classify(held)==gear::Family::AXE;
-    if(!axe||!isAlive()||isSpectator())axeCharge={};
-    if(cast.axe&&cast.id==id&&cast.generation==gen&&nowMillis()-cast.time<=150&&
-       axe&&p&&swordPoses&&inputActive&&isOnGround()&&!getVehicle()&&!guardHeld&&
-       !guardState.broken&&!dodge.active()&&!dodge.request.id.actor&&axeCharge.ready(isCreative())){
-     auto target=selectedTarget.load();
-     if(!target)target=cast.aimed;
-     if(!slot)slot=hostSlot(id,true);
-     bool accepted=slot&&slot->state.guillotine({id,target,held,*p,!target,false,loadout(*this)});
-     if(accepted&&!isCreative())axeCharge.charge=0.;
-     logger().info("EPIC_INNATE The Guillotine accepted={} charge={}",accepted,axeCharge.charge);
-    }
-    bool sword=epic::arsenal::singleSword(held,gear::classify(getOffhandSlot().getTypeName()));
-    if(!sword||!isAlive()||isSpectator())edgeCharge={};
-    if(cast.sword&&cast.id==id&&cast.generation==gen&&nowMillis()-cast.time<=150&&
-       sword&&p&&swordPoses&&inputActive&&isOnGround()&&!getVehicle()&&!guardHeld&&
-       !guardState.broken&&!dodge.active()&&!dodge.request.id.actor&&edgeCharge.ready(isCreative())){
-     auto target=selectedTarget.load();
-     if(!target)target=cast.aimed;
-     if(!slot)slot=hostSlot(id,true);
-     bool accepted=slot&&slot->state.sweepingEdge({id,target,held,*p,!target,false,loadout(*this)});
-     if(accepted&&!isCreative())edgeCharge.charge=0.;
-     logger().info("EPIC_INNATE Sweeping Edge accepted={} charge={}",accepted,edgeCharge.charge);
-    }
+     bool accepted=slot&&(slot->state.*start)({id,target,held,*p,!target,false,loadout(*this)});
+     if(accepted&&!isCreative())meter.charge=0.;
+     logger().info("EPIC_INNATE {} accepted={} charge={}",name,accepted,meter.charge);
+    };
+    using State=epic::targetedsword::State;
+    activate(heart,cast.heart,heartCharge,&State::heartpiercer,"Heartpiercer");
+    activate(sharp,cast.sharp,sharpCharge,&State::sharpStab,"Sharp Stab");
+    activate(family==gear::Family::AXE,cast.axe,axeCharge,&State::guillotine,"The Guillotine");
+    activate(epic::arsenal::singleSword(held,off),cast.sword,edgeCharge,&State::sweepingEdge,"Sweeping Edge");
     bool canSpin=heavy&&p&&swordPoses&&inputActive&&isOnGround()&&!getVehicle()&&!guardHeld&&
       !guardState.broken&&!dodge.active()&&!dodge.request.id.actor&&(!slot||!slot->state.recovering(id,held));
     if(!canSpin)whirl.cancel();
@@ -2005,6 +1995,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     hudFrame={float(guardState.stamina),float(stance.charge),stance.remaining,wielding,isCreative(),
               p&&battle&&!getVehicle()&&!guardHeld&&!guardState.broken&&!attacking&&!starting&&
               (isCreative()||stance.active()||stance.charge>=40)};
+    if(family==gear::Family::SPEAR&&style==gear::Style::ONE_HAND){
+     hudFrame.heart=true;hudFrame.charge=float(heartCharge.charge);
+     hudFrame.executable=p&&isOnGround()&&!getVehicle()&&!guardHeld&&!guardState.broken&&!attacking&&!starting&&heartCharge.ready(isCreative());
+    }
     if(family==gear::Family::TACHI){
      hudFrame.tempo=true;hudFrame.charge=float(tempoCharge.charge);hudFrame.stacks=tempoCharge.stacks;
      hudFrame.executable=p&&isOnGround()&&!getVehicle()&&!guardHeld&&!guardState.broken&&!dodge.active()&&
@@ -2103,6 +2097,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   };
   bool finisher=contact->clip==epic::arsenal::cut;
   bool spinning=contact->clip==epic::arsenal::spin;
+  bool piercing=contact->clip==epic::arsenal::heart;
   bool multiple=contact->limit>1;
   auto applyContact=[&](std::uint64_t victimId){
    auto* target=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
@@ -2147,9 +2142,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    bool blunt=contact->family==gear::Family::FIST||getCarriedItem().getTypeName()=="minecraft:wooden_sword";
    auto hp=preciseHealth(*target);
    bool stab=contact->clip==epic::arsenal::stab;
-   auto motion=stab?*target->mBuiltInComponents->mStateVectorComponent->mPosDelta : ::Vec3(0.f,0.f,0.f);
+   bool hold=stab||piercing||epic::arsenal::rushing(contact->clip);
    auto cooldown=target->mInvulnerableTime;
-   bool chained=(spinning||finisher)&&thrust.matches(victimId,target->mLastHurtTimestamp,cooldown);
+   bool chained=(spinning||piercing||finisher)&&thrust.matches(victimId,target->mLastHurtTimestamp,cooldown);
    auto result=[&]{
     // Forge PlayerPatch.attack clears fall distance for the strike so
     // an animated leap cannot add a second, vanilla critical multiplier.
@@ -2167,6 +2162,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(static_cast<bool>(result))try{playSwordSound(*this,finisher?"epicfight.sword.eviscerate":blunt?"epicfight.sword.blunt":"epicfight.sword.blade");}catch(...){}
    auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
    auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
+   // EntityEvents converts HOLD to a short stun without knockback.
+   // LivingEntityPatch.applyStun also clears the victim's previous velocity.
+   if(hold&&static_cast<bool>(result)&&after&&remaining>0.&&remaining<hp)
+    *after->mBuiltInComponents->mStateVectorComponent->mPosDelta=::Vec3(0.f,0.f,0.f);
    if(stab||finisher)logger().info("EPIC_THRUST stage={} cooldown={} chained={} damage={}",stab?1:2,cooldown,chained,measuredDamage);
    if(static_cast<bool>(result)&&contact->family==gear::Family::DAGGER&&hp>0){
     std::lock_guard lock(previewMutex);
@@ -2175,12 +2174,19 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      if(contact->clip==epic::arsenal::stab){
       if(auto* slot=hostSlot(id,false);slot&&remaining>0.&&slot->state.stabHit(*contact,victimId)){
        slot->thrust={victimId,after->mLastHurtTimestamp};
-       // HOLD cancels the strike impulse. Preserve previous motion and
-       // let normal physics continue without teleporting the victim.
-       *after->mBuiltInComponents->mStateVectorComponent->mPosDelta=motion;
       }
      }else if(!finisher)eviscerate.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));
      logger().info("EPIC_INNATE_HIT Eviscerate charge={} bonus={}",eviscerate.charge,extraDamage);
+    }
+   }
+   if(static_cast<bool>(result)&&contact->family==gear::Family::SPEAR&&hp>0){
+    std::lock_guard lock(previewMutex);
+    if(hp>remaining&&id==localIdentity&&gen==generation.load()&&battle){
+     if(piercing){
+      if(auto slot=hostSlot(id,false);slot&&after)slot->state.record(*contact,victimId,after->mLastHurtTimestamp);
+      logger().info("EPIC_HEART phase={} chained={} hpBefore={} hpAfter={}",contact->phase+1,chained,hp,remaining);
+     }else if(gear::classify(getOffhandSlot().getTypeName())==gear::Family::SHIELD)
+      heartCharge.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));
     }
    }
    if(static_cast<bool>(result)&&contact->family==gear::Family::TACHI&&hp>0&&!epic::arsenal::rushing(contact->clip)){
@@ -2776,7 +2782,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.58 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.59 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
