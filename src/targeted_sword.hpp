@@ -6,6 +6,7 @@
 #include "blade_rush.hpp"
 #include "meteor.hpp"
 #include <atomic>
+#include <chrono>
 namespace epic::targetedsword {
 // A native replay bypass belongs to exactly one attacker/target pair
 // and one synchronous EntityAttack invocation. Other reentrant requests
@@ -195,6 +196,7 @@ public:
   return delay==0.?age_==0:clockAt(age_)<=delay+1e-8&&clockAt(age_+1)>delay+1e-8;
  }
  bool pending()const{return pending_;}
+ bool tracking()const{return tracking_;}
  void clear(){invalidate();req_={};next_=clip_=age_=chargeTicks_=contactPhase_=0;tracking_=pending_=false;}
  bool stabHit(Contact const& c,std::uint64_t victim){
   if(!tracking_||pending_||issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.clip!=arsenal::stab||
@@ -468,6 +470,34 @@ public:
    second_=true;invalidate();
   }else{pending_=false;issued_=false;}
   return true;
+ }
+};
+// Fixed-capacity host table. Only active/recovering combos reserve a slot.
+// A connected player who stops attacking must not exhaust the table forever.
+// Callers serialize access and retain no slot pointer across unlocks.
+template<std::size_t Capacity=32> class Slots {
+ using Time=std::chrono::steady_clock::time_point;
+public:
+ struct Slot {preview::Identity identity{};State state;ThrustHit thrust;Time last{};};
+private:
+ std::array<Slot,Capacity> slots_{};
+public:
+ Slot* find(preview::Identity id,bool create,Time now){
+  if(!id.actor)return nullptr;
+  Slot* free=nullptr;Slot* match=nullptr;
+  for(auto& slot:slots_){
+   if(slot.identity.actor&&(!slot.state.tracking()||
+      now-slot.last>std::chrono::seconds(5)||
+      (slot.identity.actor==id.actor&&slot.identity.dimension!=id.dimension))){
+    // Cancel the old ticket before making the slot available again.
+    slot.state.clear();slot.thrust={};slot.identity={};slot.last={};
+   }
+   if(slot.identity==id)match=&slot;
+   if(!slot.identity.actor&&!free)free=&slot;
+  }
+  if(match){match->last=now;return match;}
+  if(!create||!free)return nullptr;
+  free->identity=id;free->thrust={};free->last=now;return free;
  }
 };
 inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,rig::Sample& scratch,sweep::Samples& boxes){
