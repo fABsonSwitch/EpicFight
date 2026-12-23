@@ -321,14 +321,14 @@ static unsigned rushWarning{},rushNotice{};
 static epic::innate::RushingTempo tempoCharge;
 static std::atomic<float> chargeMovement{1.f};
 static thread_local float extraDamage{};
-static std::atomic<bool> shareAttack{},suppressSprint{};
+static std::atomic<bool> interceptAttack{},claimedMouse{},suppressSprint{};
 static thread_local float measuredDamage{};
 static void clearInnate(){
  meteorLanding={};
  mover={};captureJump=false;
  recallAvailable=false;recallPressed=0;recallLock=0;loyaltyCharge={};
  strikeLayer=false;whirl={};edgeCharge={};axeCharge={};lightningCharge={};tidalCharge={};sharpCharge={};bladeCharge={};instability={};rushWarning=rushNotice=0;tempoCharge={};heartCharge={};spireCharge={};katana={};gloveCharge={};danceCharge={};chargeMovement=1.f;
- attackHint={};skillRequest={};stance={};eviscerate={};shareAttack=false;suppressSprint=false;
+ attackHint={};skillRequest={};stance={};eviscerate={};interceptAttack=false;claimedMouse=false;suppressSprint=false;
 }
 static bool rollAllowed(Player const& p){
  return p.isAlive()&&!p.isSleeping()&&!p.isBlocking()&&!p.isFlying()&&!p.isSwimming()&&
@@ -689,7 +689,8 @@ static Binding bindings[]{
  {"guard_key","Guard",VK_RBUTTON},{"attack_key","Extra attack key",0},
  {"mode_key","Switch combat mode",VK_XBUTTON1},{"settings_key","Open EpicFight settings",0},
  {"dodge_key","Dodge",VK_LMENU},{"innate_key","Weapon innate skill",VK_LBUTTON},
- {"skills_key","Skills",'K'},{"mover_key","Mover",VK_SPACE}
+ {"skills_key","Skills",'K'},{"mover_key","Mover",VK_SPACE},
+ {"primary_attack","Attack",VK_LBUTTON}
 };
 static std::atomic<std::int64_t> skillsPressed{};
 static std::atomic<bool> holdingBook{};
@@ -704,7 +705,7 @@ static std::atomic<bool> inputActive{},keyEvents{},mouseEvents{};
 static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> mouseTravel{};
 static void suspendInput(){
- inputActive=false;mouseTravel=0;shareAttack=false;walkRequested=false;
+ inputActive=false;mouseTravel=0;interceptAttack=false;claimedMouse=false;walkRequested=false;
  for(auto& b:bindings)b.button.clear();
 }
 static void dispatchButton(int code,bool down){
@@ -867,12 +868,18 @@ static void listenInput(){
    if(e.buttonData()!=0)skillsPressed=nowMillis();
    e.cancel();return;
   }
-  // Intercept the shared physical press only while the host supports
-  // this weapon and the focused local player is in combat mode.
-  if(code==VK_LBUTTON&&bindings[9].key==code&&shareAttack&&enabled&&battle&&hostSwordEnabled){
-   dispatchButton(code,e.buttonData()!=0);e.cancel();return;
+  // Pair each captured press with its own release, even if the player
+  // moved the crosshair from an entity to a mineable block in between.
+  if(code==VK_LBUTTON){
+   bool down=e.buttonData()!=0;
+   bool capture=down?interceptAttack&&enabled&&battle&&hostSwordEnabled:claimedMouse.exchange(false);
+   if(capture){
+    if(down)claimedMouse=true;
+    dispatchButton(code,down);e.cancel();return;
+   }
+   // The normal game path handles unshared Mouse 1 and tool mining.
+   if(bindings[aim::attackKey].key==code||bindings[aim::skillKey].key==code)return;
   }
-  if(code==VK_LBUTTON&&bindings[9].key==code)return;
   dispatchButton(code,e.buttonData()!=0);
   // Creative Pick Block can silently replace a held weapon on lock.
   // Leave the normal action available when targeting is disabled.
@@ -951,15 +958,17 @@ static void registerTargetSettings(ModMenuApi const* api){
   [](void*)->int64_t{return healthMode.load();},
   [](void*,int64_t v){if(v>=0&&v<=3)healthMode=int(v);},nullptr);
  api->addCategory(modId,"bindings","Controls");
- for(auto& b:bindings)api->addEnum(modId,b.id,b.title,"A duplicate swaps keys. Middle mouse takes priority over Pick Block while targeting.",keyList.labels.c_str(),
+ for(auto& b:bindings)api->addEnum(modId,b.id,b.title,"Attack and Weapon innate skill can share a key for tap and hold. Other duplicates swap or clear conflicting keys.",keyList.labels.c_str(),
   [](void* p)->int64_t{return keyList.index(static_cast<Binding*>(p)->key.load());},
   [](void* p,int64_t v){
    if(v<0||size_t(v)>=keyList.codes.size())return;
    auto& bind=*static_cast<Binding*>(p);
    suspendInput();
    int key=keyList.codes[size_t(v)];
-   for(auto& other:bindings)if(&other!=&bind&&key&&other.key==key)other.key=bind.key.load();
-   bind.key=key;
+   std::array<int,std::size(bindings)> values{};
+   for(size_t i=0;i<values.size();++i)values[i]=bindings[i].key;
+   aim::rebind(values,size_t(&bind-bindings),key);
+   for(size_t i=0;i<values.size();++i)bindings[i].key=values[i];
   },&b);
  api->addButton(modId,"reset_keys","Reset bindings","Restore the original combat controls.",[](void*){
   suspendInput();
@@ -972,7 +981,7 @@ static void changeSetting(void* option,int value){
  else {hostCombat=true;autoPerspective=false;battle=true;poses=true;gait=true;arms=true;everyday=true;resetTargetSettings();}
  if(option==&hostCombat)battle=value!=0;
  guardState.stance={};guardState.reaction=0;
- attackHint={};skillRequest={};shareAttack=false;
+ attackHint={};skillRequest={};interceptAttack=false;claimedMouse=false;
  if(!battle){stance.cancel();suppressSprint=false;}
  generation.fetch_add(1);hostSlots={};dash={};dodge={};mover={};captureJump=false;guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";wasAiming=false;localAudio=0;previewClock.clear();renderMailbox.clear();
 }
@@ -981,7 +990,7 @@ static void saveSettings(void*){
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"11 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
+  std::ofstream out(temp);out<<"12 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
    <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
   for(auto& b:bindings)out<<' '<<b.key.load();
   out<<' '<<healthMode.load()<<' '<<autoPerspective.load();
@@ -993,7 +1002,7 @@ static void saveSettings(void*){
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=11&&(version==1||(in>>move>>hands))&&
+ if(in>>version>>mode>>visuals&&version>=1&&version<=12&&(version==1||(in>>move>>hands))&&
     aim::readEveryday(in,version,normal)){
   resetTargetSettings();if(version>=4)loadTargetSettings(in,version);
   int barMode;
@@ -1457,7 +1466,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  if(!battle){
   for(unsigned i=0;i<std::size(bindings);++i)if(i!=6&&i!=7)bindings[i].button.clear();
-  mouseTravel=0;guardHeld=false;selectedTarget=0;highlightTarget=0;combatTarget=0;state.gesture={};shareAttack=false;
+  mouseTravel=0;guardHeld=false;selectedTarget=0;highlightTarget=0;combatTarget=0;state.gesture={};interceptAttack=false;claimedMouse=false;
   return;
  }
  guardHeld=guardAvailable&&learnedGuard!=epic::skills::Id::none&&!holdingBook&&bindings[4].down();
@@ -1502,7 +1511,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool batto=player.getCarriedItem().getTypeName()=="epicfight:uchigatana"&&eligibleWeapon(player)&&!player.getVehicle();
  bool tachi=gear::classify(player.getCarriedItem().getTypeName())==gear::Family::TACHI&&
             eligibleWeapon(player)&&!player.getVehicle();
- bool shared=bindings[9].key==VK_LBUTTON;
+ int primary=bindings[aim::attackKey].key;
+ bool shared=primary!=0&&bindings[aim::skillKey].key==primary;
+ bool tile=player.getLevel().getHitResult().mType==HitResultType::Tile;
  bool single=gear::classify(player.getCarriedItem().getTypeName())==gear::Family::DAGGER&&
              gear::classify(player.getOffhandSlot().getTypeName())!=gear::Family::DAGGER&&
              eligibleWeapon(player)&&!player.getVehicle();
@@ -1515,20 +1526,25 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  // also works over blocks. A shared mouse press must begin off a block.
  bool axe=gear::classify(player.getCarriedItem().getTypeName())==gear::Family::AXE&&
           eligibleWeapon(player)&&!player.getVehicle()&&
-          (!shared||state.gesture.pending||player.getLevel().getHitResult().mType!=HitResultType::Tile);
+          (!shared||primary!=VK_LBUTTON||state.gesture.pending||!tile);
  bool glove=player.getCarriedItem().getTypeName()=="epicfight:glove"&&eligibleWeapon(player)&&!player.getVehicle();
  bool dance=epic::arsenal::dualSword(player.getCarriedItem().getTypeName(),gear::classify(player.getOffhandSlot().getTypeName()))&&
             eligibleWeapon(player)&&!player.getVehicle();
  bool lightning=channeling(player.getCarriedItem())&&eligibleWeapon(player)&&!player.getVehicle();
  bool tidal=riptide(player.getCarriedItem())&&eligibleWeapon(player)&&!player.getVehicle();
  bool call=recallAvailable.load()&&!player.getVehicle();
- shareAttack=(call||tidal||lightning||glove||dance||longsword||single||greatsword||sword||axe||tachi||spear||batto||rush)&&shared&&mouseEvents;
- bool pressed=bindings[9].press();
+ bool supportsSkill=call||tidal||lightning||glove||dance||longsword||single||greatsword||sword||axe||tachi||spear||batto||rush;
+ bool tapHold=supportsSkill&&shared&&(primary!=VK_LBUTTON||mouseEvents);
+ interceptAttack=aim::ownsMouseAttack(eligibleWeapon(player),epic::arsenal::combatOnly(player.getCarriedItem().getTypeName()),
+                                     tile,tapHold&&primary==VK_LBUTTON,primary==VK_LBUTTON);
+ bool pressed=bindings[aim::skillKey].press();
+ bool attack=bindings[aim::attackKey].press();
+ bool extra=bindings[5].press();
  using Action=epic::innate::Action;
  Action intent=Action::none;
- if((!call&&!tidal&&!lightning&&!glove&&!dance&&!longsword&&!single&&!greatsword&&!sword&&!axe&&!tachi&&!spear&&!batto&&!rush)||guardHeld)state.gesture={};
+ if(!supportsSkill||guardHeld)state.gesture={};
  else if(!shared){state.gesture={};if(pressed)intent=Action::skill;}
- else if(shareAttack)intent=state.gesture.update(pressed,bindings[9].down());
+ else if(tapHold)intent=state.gesture.update(pressed,bindings[aim::skillKey].down());
  // Custom controls have no vanilla GameMode::attack packet. Preserve
  // only the crosshair ID. The host still validates the sampled blade.
  auto aimedMob=[&]{
@@ -1545,7 +1561,8 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   if(rush&&!aimed&&targetEnabled)aimed=state.id;
   if(owner==localIdentity)skillRequest={owner,gen,nowMillis(),single,aimed,greatsword,sword,axe,sharp,tachi,heart,glove,dance,spear&&!heart,batto,rush,lightning,tidal};
  }
- if((bindings[5].press()||intent==Action::attack)&&eligibleWeapon(player)&&!guardHeld){
+ if((extra||(attack&&primary!=VK_LBUTTON&&!tapHold)||intent==Action::attack)&&
+    intent!=Action::skill&&eligibleWeapon(player)&&!guardHeld){
   auto target=aimedMob();
   {
    std::lock_guard lock(previewMutex);
@@ -4610,7 +4627,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.83 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.84 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

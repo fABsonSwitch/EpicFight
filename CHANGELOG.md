@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.84 · Attack controls and target outline
+
+- Added a primary Attack binding alongside the optional extra key. Share a key with Weapon innate skill to tap for a swing or hold for a skill.
+- Corrected the height and width of the wither skeleton outline.
+
 ## 0.1.0-beta.83 · Wither skeleton combat
 
 - Applied the wither skeleton's larger model to all three sword sweeps.

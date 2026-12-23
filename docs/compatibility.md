@@ -388,3 +388,9 @@ The offline suite checks 48 range cases across empty hands, swords, axes, shovel
 WitherSkeletonPatch scales the three axes of the model matrix by 1.2 before MultiCollider transforms the sword. The 60 offline undead range cases now include both skeleton sizes. A Survival wither skeleton approached from six blocks away. Three swings at 1.86, 1.51 and 1.75 blocks each landed on tick 10 for 12.5 HP. All three registered 1.2 impact and eight ticks of player stagger. The test restored health after each hit.
 
 The stationary Creative comparison at four blocks showed the outline starting roughly 64 pixels below the top of the skull at 1080p. The client reported scale 1 and a box measuring 0.864 × 2.412 blocks. Both dimensions are 1.2 times the [base Bedrock dimensions](https://github.com/Mojang/bedrock-samples/blob/main/behavior_pack/entities/wither_skeleton.json).
+
+## Beta 84 · Attack binding and outline
+
+In a temporary Creative profile, Attack and Weapon innate skill shared J. With an iron sword facing a stationary wither skeleton at 1.7 blocks, a left click produced no attack request. One J tap produced one request, one sword contact on tick 1, 20 to 14 HP and eight ticks of stagger. The client showed the hit and the target leaning away. The original settings were restored after testing. Offline tests cover the hold threshold, config migration through version 12, duplicate assignment and tool mining. Sustained keyboard input and menu save and reload remain open.
+
+At four blocks, the red outline now reaches the top of the skull and follows the legs. The visible head and the outline both start near row 343 at 1080p. There is still an oversized shoulder contour, and the held sword extends outside the line.
