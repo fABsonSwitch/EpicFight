@@ -10,6 +10,7 @@ Combat rules use Epic Fight 20.15.2 for Forge 1.20.1. The camera, HUD, weapon vi
 | Early input | ControlEngine.reserveKey, 8 ticks | Live client drops early presses | host_sword tests the stricter gate and the separate reserve logic | Intentional difference |
 | Bare hands and glove | Animations.FIST_AUTO1–3, FIST_DASH at fixed speed | Everyday movement for empty hands, host combat for glove | host_sword covers both empty item IDs, glove, dash, air and mining | Partial, first-person wrist alignment unverified |
 | Walk and run | biped/living/walk and run, 0.7833 and 0.5333 seconds | Weapon movement | weapons tests motion transitions and attack priority | Partial, fixed stride speed, automatic transition times |
+| Attack transitions | Forge Animations registry and last source key | Body and first-person controllers | [Timing check](sword-combat-quickstart.md) passed all 70 entries and 140 motions per rig in beta 51. [Dagger playback](compatibility.md#dagger-timing) measured in game | Partial, other transitions still need live comparison |
 | Blade collision | ColliderPreset and Animations joint assignments | Native host, sword_sweep.hpp | 95 family and attack combinations, 70 attack clips, dash hit grid at four headings | Partial |
 | Local poses | 376 clips, 7,408 tracks, 35,181 keys | Attack animations, stock_preview.hpp | All clips read, four sword clips sampled on 20 joints | Partial |
 | Player layers | Bedrock-specific | 17, 22 and 26 bones | stock_preview tests | Partial, beta 3 resource clips visible in third person |
