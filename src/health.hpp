@@ -6,10 +6,11 @@
 namespace epic::health {
 enum class Mode { none, target, combined, hurt };
 struct Reading {
- int hp{}, max{};
+ float hp{};
+ int max{};
  bool effects{};
  bool visible(Mode mode, bool focus, double distance2) const {
-  if(hp<=0||max<=0||!(distance2>=0&&distance2<400))return false;
+  if(!std::isfinite(hp)||hp<=0||max<=0||!(distance2>=0&&distance2<400))return false;
   const bool changed=hp<max||effects;
   switch(mode){
    case Mode::target:return focus;
@@ -18,7 +19,7 @@ struct Reading {
    default:return false;
   }
  }
- float fraction() const {return max>0?std::clamp(float(hp)/max,0.f,1.f):0.f;}
+ float fraction() const {return max>0&&std::isfinite(hp)?std::clamp(hp/max,0.f,1.f):0.f;}
 };
 
 struct Art {int sheet=1,row=0;};

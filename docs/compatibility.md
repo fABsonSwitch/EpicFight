@@ -161,3 +161,29 @@ In a stationary two-hit check, late attack displacement originally started a wal
 ## The Guillotine
 
 In beta 51 a separate skill key triggered The Guillotine with an iron axe in Creative. A side view showed the player airborne with the weapon raised. A husk wearing gold armor 3.2 blocks ahead registered one contact on tick 18 and fell from 20 HP to zero. The step ended on tick 25. The host measured 2.2305 blocks forward and the client measured 2.2114. Both animation tracks requested a 150 ms transition. The lethal hit does not establish the exact armor calculation. First-person grip, the default mouse gesture, mining and Survival charging still need live comparison.
+
+## Armor and damage
+
+Beta 52, local Creative host, articulated player. Each hit was checked against the Forge 20.15.2 armor split and Minecraft 1.20.1 CombatRules. Values are in health points. The husks have two points of natural armor. The diamond set adds 20 armor and eight toughness.
+
+| Attack | Target | Raw | Bypass | Expected HP loss | Observed HP |
+|---|---|---:|---:|---:|---:|
+| Iron sword, tick 2 | Diamond | 6 | 0% | 1.2 | 20 → 18.8 |
+| Iron axe, The Guillotine, tick 18 | Same target | 22.5 | 40% | 12.4425 | 18.8 → 6.3575 |
+| Iron sword, Sweeping Edge, tick 6 | Gold boots and Absorption I | 12 | 20% | 7.7696 | 20 → 12.2304 |
+| Same sweep, tick 6 | Iron | 12 | 20% | 7.3152 | 20 → 12.6848 |
+| Same sweep, tick 7 | No equipment | 12 | 20% | 11.8464 | 20 → 8.1536 |
+
+The center husk picked up gold boots before the sweep. Its armor stage returned 11.7696 damage and absorption consumed four points. Each victim registered one hit. The host and client each traveled 2.23047 blocks on the axe leap. These measurements cover the listed contacts only. Enchantments, durability and Survival charging still need separate checks.
+
+## Beta 53 · Survival melee
+
+The local host recorded the first contact against a fresh husk with two natural armor points. Each weapon started at full durability. No target wore equipment.
+
+| Weapon | Contact tick | Raw damage | Armor bypass | Remaining health | Durability used |
+|---|---:|---:|---:|---:|---:|
+| Iron sword, Sharpness V | 2 | 9 | 0% | 11.1440 | 1 |
+| Iron axe | 6 | 9 | 20% | 11.1152 | 2 |
+| Iron dagger, Smite IV | 3 | 14 | 10% | 6.2016 | 1 |
+
+The first dagger test missed the undead bonus and consumed two durability points. A repeat after both fixes confirmed the ten-point Smite bonus and one point of wear. These tests used the articulated client with diagnostic logging. The dagger received its enchantment by command. Enchanting tables, Unbreaking, breakage, Protection and Bane of Arthropods still need gameplay checks. The axe appeared separate from the hand in first person.

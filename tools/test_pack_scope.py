@@ -12,6 +12,16 @@ from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HEL
 
 
 class PackScope(unittest.TestCase):
+    def test_weapon_enchantability(self):
+        from weapon_pack import enchantable, weapon_items
+        items = {key: enchantable(key) for key in weapon_items()}
+        self.assertEqual(len(items), 33)
+        self.assertEqual({x["slot"] for x in items.values()}, {"sword"})
+        for key, value in (("bokken", 15), ("golden_dagger", 22), ("stone_spear", 5),
+                           ("iron_tachi", 14), ("diamond_longsword", 10),
+                           ("netherite_greatsword", 15), ("uchigatana", 22), ("glove", 16)):
+            self.assertEqual(items[key]["value"], value)
+
     def check(self, path, data):
         with zipfile.ZipFile(io.BytesIO(), "w") as archive:
             archive.writestr(PACK + path, json.dumps(data))
