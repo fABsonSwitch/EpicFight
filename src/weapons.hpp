@@ -12,7 +12,9 @@ namespace epic::weapons {
 enum class Family { unknown, AXE, HOE, PICKAXE, SHOVEL, SWORD, SPEAR, GREATSWORD, UCHIGATANA, TACHI, LONGSWORD, DAGGER, FIST, BOW, CROSSBOW, TRIDENT, SHIELD };
 enum class Style { ONE_HAND, TWO_HAND, MOUNT, SHEATH, OCHS, COMMON };
 struct Combo {Family family;Style style;std::array<std::string_view,4> basic;std::size_t count;std::string_view dash,air,mount;};
-inline constexpr std::array<Combo,27> combos{{
+inline constexpr std::array<Combo,29> combos{{
+ {Family::TRIDENT,Style::ONE_HAND,{"biped/combat/trident_auto1","biped/combat/trident_auto2","biped/combat/trident_auto3"},3,"biped/combat/spear_dash","biped/combat/spear_onehand_airslash",""},
+ {Family::TRIDENT,Style::MOUNT,{},0,"","","biped/combat/spear_mount_attack"},
  {Family::AXE,Style::ONE_HAND,{"biped/combat/axe_auto1","biped/combat/axe_auto2"},2,"biped/combat/axe_dash","biped/combat/axe_airslash",""},
  {Family::AXE,Style::MOUNT,{},0,"","","biped/combat/sword_mount_attack"},
  {Family::HOE,Style::ONE_HAND,{"biped/combat/tool_auto1","biped/combat/sword_auto4"},2,"biped/combat/tool_dash","biped/combat/sword_airslash",""},

@@ -1,5 +1,28 @@
 # Changes
 
+## 0.1.0-beta.68 · Riptide
+
+- Added Tsunami for Riptide tridents. Rain and water unlock a longer pass that follows your aim.
+- Moved the trident onto the animated wrist in the jointed pack.
+- Kept ordinary attacks from cutting short a knockdown.
+
+## 0.1.0-beta.67 · Trident
+
+- Added the trident’s three-hit chain, dash, airborne and mounted strikes, and Java’s aquatic target rules for Impaling.
+- Added Wrathful Lightning for Channeling tridents. The thrust can miss while the lightning still strikes nearby enemies.
+- Connected the integrated host’s movement and attack checks to mob stagger.
+
+## 0.1.0-beta.66 · Mob reactions
+
+- Added short and long hit reactions for zombies, husks, drowned, skeletons and strays. Weapon impact, armor and recent hits affect recovery.
+- Blade Rush can attempt a grab during a heavy stagger.
+- Paired daggers now use the same first-person camera distance as paired swords.
+
+## 0.1.0-beta.65 · Blade Rush finisher
+
+- Body hitboxes follow the player’s facing through spins and lunges. This fixes the opening Blade Rush miss and corrects the reach of sprinting Battojutsu.
+- Added Instability, a grab, the execution and a recovery animation for a missed grab.
+
 ## 0.1.0-beta.64 · Blade Rush
 
 - Added three targeted cuts for paired daggers, a four-use meter and warnings for a missing or distant target.

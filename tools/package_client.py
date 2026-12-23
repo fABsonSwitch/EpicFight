@@ -88,7 +88,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             path = path.removeprefix("biped/")
             key = animation_key(path)
             duration, steps = float(length), int(count)
-            if float(lead) > 0:
+            if float(unlock) > 0:
                 links[key] = float(lead)
                 recovery[key] = float(unlock)
             if key in animations:
@@ -96,7 +96,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             moving = bool(int(loop)) and path != "living/jump"
             data = {"animation_length": duration, "loop": moving,
                     "override_previous_animation": True, "bones": {}}
-            if path.startswith(("combat/", "skill/eviscerate_", "skill/sweeping_edge", "skill/sharp_stab", "skill/rushing_tempo", "skill/heartpiercer", "skill/blade_rush_combo", "skill/battojutsu", "skill/grasping_spire_", "skill/relentless_combo", "skill/dancing_edge", "skill/the_guillotine")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
+            if path.startswith(("combat/", "skill/eviscerate_", "skill/sweeping_edge", "skill/sharp_stab", "skill/rushing_tempo", "skill/heartpiercer", "skill/blade_rush_", "skill/battojutsu", "skill/grasping_spire_", "skill/relentless_combo", "skill/dancing_edge", "skill/tsunami", "skill/wrathful_lighting", "skill/the_guillotine")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
                 data["anim_time_update"] = "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"
             if path=="skill/steel_whirlwind":
                 data["anim_time_update"] = "q.anim_time + q.delta_time * ((q.anim_time < 1.20) ? (v.epicfight_speed ?? 1.0) : 1.0)"
@@ -132,7 +132,31 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
-    attacks = 84
+    reactions = {}
+    for path, length in (("interact.blade_rush_hit", 1.4), ("combat.hit_short", .05),
+                         ("combat.hit_long", .75), ("combat.knockdown", 2.3333)):
+        victim = "animation.epicfight." + path
+        reaction = animations.pop(victim)
+        if (set(reaction["bones"]) != {"waist", "body", "head", "leftarm", "rightarm", "leftleg", "rightleg"}
+                or reaction["loop"] or reaction["animation_length"] != length):
+            raise ValueError("Missing reaction " + path)
+        reaction.pop("anim_time_update", None)
+        for joint, bone in reaction["bones"].items():
+            channels = {"position", "rotation"} if joint == "waist" else {"rotation"}
+            if set(bone) != channels or any(
+                    len(keys) != round(60*length)+1 or not all(math.isfinite(v) for vec in keys.values() for v in vec)
+                    for keys in bone.values()):
+                raise ValueError("Incomplete reaction " + path)
+            # HitAnimation's link reaches the first pose at 50 ms,
+            # then reaches the last 33 ms later. The host ends the hold.
+            if path == "combat.hit_short":
+                for axis, keys in bone.items():
+                    bone[axis] = {"0.0": keys["0.0"], "0.05": keys["0.0"],
+                                  "0.083": keys["0.05"], "2.5": keys["0.05"]}
+        if path == "combat.hit_short":
+            reaction["animation_length"] = 2.5
+        reactions[victim] = reaction
+    attacks = 93
     if len(animations) != attacks + 90 or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     for key,data in animations.items():
@@ -267,6 +291,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         walking, bones=dict(walking["bones"], **{k:{ch:list(keys.values())[-1] for ch,keys in channels.items()}
                                               for k,channels in upper.items()}))
     animations.update(views)
+    animations.update(reactions)
     # BattojutsuSkill supplies -0.65 to ActionAnimation.setLinkAnimation.
     # Preserve the link, but start it at the draw pose in both cameras.
     for move in ("battojutsu", "battojutsu_dash"):
@@ -323,7 +348,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         # the entire wrist hierarchy together in the local view only.
         animations["animation.epicfight.view_basis"] = {
             "loop": True, "animation_length": 1, "bones": {
-                "root": {"position": [0, -.8, "v.ef_greatsword ? -2 : (v.ef_dagger ? 0 : (v.ef_off >= 0 ? 9 : 2.5))"],
+                "root": {"position": [0, -.8, "v.ef_greatsword ? -2 : (v.ef_off >= 0 ? 9 : (v.ef_dagger ? 0 : 2.5))"],
                          "rotation": [0, 180, 0]},
                 "body": {"rotation": ["q.target_x_rotation", "q.target_y_rotation", 0]}}}
     for name in (() if joints else ("arms", "gauntlet")):
@@ -335,8 +360,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 64], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 64],
+                "uuid": UUID, "version": [0, 1, 68], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 68],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -356,6 +381,28 @@ def target_effect():
     return {"format_version": "1.10.0", "particle_effect": {
         "description": {"identifier": "epicfight:focus", "basic_render_parameters": {
             "material": "particles_alpha", "texture": "textures/particle/epicfight_battle"}},
+        "components": components}}
+
+
+def tsunami_splash():
+    # Four splash variants from the active Bedrock particle sheet.
+    # TsunamiSplashParticle lives for 16 ticks with normal gravity.
+    components = {
+        "minecraft:emitter_rate_instant": {"num_particles": 1},
+        "minecraft:emitter_lifetime_once": {"active_time": .05},
+        "minecraft:emitter_shape_point": {},
+        "minecraft:particle_initial_speed": [f"v.ef_splash_{axis} ?? 0" for axis in "xyz"],
+        "minecraft:particle_lifetime_expression": {"max_lifetime": .8},
+        "minecraft:particle_motion_dynamic": {
+            "linear_acceleration": [0, -16, 0], "linear_drag_coefficient": .4},
+        "minecraft:particle_motion_collision": {"enabled": True, "expire_on_contact": True},
+        "minecraft:particle_appearance_billboard": {
+            "size": [.08, .08], "facing_camera_mode": "lookat_xyz",
+            "uv": {"texture_width": 128, "texture_height": 128,
+                   "uv": ["24+8*math.floor(v.particle_random_1*3.9999)", 8], "uv_size": [8, 8]}}}
+    return {"format_version": "1.10.0", "particle_effect": {
+        "description": {"identifier": "epicfight:tsunami_splash", "basic_render_parameters": {
+            "material": "particles_alpha", "texture": "textures/particle/particles"}},
         "components": components}}
 
 
@@ -381,10 +428,13 @@ def health_effect(sheet, foreground):
     return name, effect
 
 
+HUD_SKILLS = ("tsunami", "wrathful_lighting", "liechtenauer", "eviscerate", "steel_whirlwind", "sweeping_edge", "the_guillotine", "sharp_stab", "rushing_tempo", "heartpiercer", "blade_rush", "battojutsu", "grasping_spire", "relentless_combo", "dancing_edge")
+
+
 def add_targets(jar, archive):
     with zipfile.ZipFile(jar) as source:
         atlas = source.read("assets/epicfight/textures/gui/battle_icons.png")
-        for name in ("liechtenauer", "eviscerate", "steel_whirlwind", "sweeping_edge", "the_guillotine", "sharp_stab", "rushing_tempo", "heartpiercer", "blade_rush", "battojutsu", "grasping_spire", "relentless_combo", "dancing_edge"):
+        for name in HUD_SKILLS:
             skill = source.read(f"assets/epicfight/textures/gui/skills/weapon_innate/{name}.png")
             if skill[16:24] != (32).to_bytes(4, "big")*2:
                 raise ValueError("Unexpected skill icon for "+name)
@@ -400,6 +450,7 @@ def add_targets(jar, archive):
     if atlas[16:24] != (256).to_bytes(4, "big")*2:
         raise ValueError("Unexpected battle icon atlas")
     archive.writestr(PACK+"textures/particle/epicfight_battle.png", atlas)
+    archive.writestr(PACK+"particles/epicfight_tsunami.particle.json", json.dumps(tsunami_splash()))
     archive.writestr(PACK+"particles/epicfight_focus.particle.json", json.dumps(target_effect()))
 
 
@@ -432,6 +483,10 @@ def check_player_scope(archive, player=None, slim=False, art=None):
     from viewmodel import vanilla_items
     vanilla = {"minecraft:"+key: "textures/items/"+texture
                for key, texture in vanilla_items(TIERS, bool(player))}
+    families = set(HANDLES)
+    if player:
+        vanilla["minecraft:trident"] = "textures/entity/trident"
+        families.add("trident")
     allowed_controller = "controller.render.player.first_person"
     for file in archive.namelist():
         path = file.casefold()
@@ -451,7 +506,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             continue
         if relative == "models/entity/epicfight.held.geo.json":
             models = json.loads(archive.read(file))["minecraft:geometry"]
-            if {m["description"]["identifier"] for m in models} != {"geometry.epicfight."+k for k in HANDLES}:
+            if {m["description"]["identifier"] for m in models} != {"geometry.epicfight."+k for k in families}:
                 raise ValueError("Unexpected held geometry")
             if any(len(m["bones"]) != 1 or m["bones"][0].get("binding") != BINDING for m in models):
                 raise ValueError("Unbound weapon")
@@ -469,9 +524,9 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             if (desc.get("item") != {item: OWNER} or
                 (not item.startswith("epicfight:") and item not in vanilla) or
                 (item in vanilla and (desc.get("textures", {}).get("default") != vanilla[item] or
-                                      desc["geometry"]["default"] != "geometry.epicfight.sword")) or
+                                      desc["geometry"]["default"] != ("geometry.epicfight.trident" if item == "minecraft:trident" else "geometry.epicfight.sword"))) or
                 (player and desc["render_controllers"] != [{"controller.render.item_default": "!c.is_first_person"}]) or
-                desc["geometry"]["default"] not in {"geometry.epicfight."+k for k in HANDLES}):
+                desc["geometry"]["default"] not in {"geometry.epicfight."+k for k in families}):
                 raise ValueError("Unscoped attachable in " + file)
             continue
         if folder in {"entity", "entities", "animation_controllers", "models"}:
@@ -525,10 +580,13 @@ def package(jar, player=None, slim=False, visuals=None):
         with zipfile.ZipFile(archive) as z:
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
-            tool_count = (len(TIERS) + 1) * len(TOOLS) if player else 0
-            expected_count = (179 if player else 176) + tool_count + 26 + 15 + (3 if visuals else 0)
+            tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
+            expected_count = (180 if player else 177) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
+            hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}
+            if hud != {PACK+f"textures/epicfight/hud/{name}.png" for name in HUD_SKILLS}:
+                raise ValueError("Skill icons do not match the HUD registry")
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()

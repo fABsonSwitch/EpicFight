@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <string_view>
 
 namespace epic::innate {
@@ -128,6 +129,33 @@ struct SharpStab:Charge<30> {
 };
 using SweepingEdge=Charge<24>;
 using Guillotine=Charge<24>;
+using WrathfulLightning=Charge<50>;
+using Tsunami=Charge<50>;
+enum class TridentSkill { none, tsunami, lightning, allegiance };
+constexpr TridentSkill tridentSkill(int riptide,int channeling,int loyalty){
+ return riptide>0?TridentSkill::tsunami:channeling>0?TridentSkill::lightning:
+        loyalty>0?TridentSkill::allegiance:TridentSkill::none;
+}
+// HitEntityList.Priority.HOSTILITY keeps the encounter order within each
+// group. A selected target can be passive. Skip unrelated passive mobs.
+struct ThunderTargets {
+ struct Entry {std::uint64_t id;int rank;};
+ std::array<Entry,3> entries{};
+ unsigned size{};
+ void add(std::uint64_t id,double distanceSquared,bool selected,bool attacking,bool hostile){
+  if(!id||!(distanceSquared>=0&&distanceSquared<=100)||(!selected&&!attacking&&!hostile))return;
+  int rank=selected?0:attacking?1:2;
+  unsigned index=0;
+  for(unsigned i=0;i<size;++i){
+   if(entries[i].id==id)return;
+   if(entries[i].rank<=rank)++index;
+  }
+  if(index==entries.size())return;
+  if(size<entries.size())++size;
+  for(auto i=size-1;i>index;--i)entries[i]=entries[i-1];
+  entries[index]={id,rank};
+ }
+};
 struct Eviscerate:Charge<25> {
  static double bonus(std::string_view item,double maxHealth,double health){
   if(!(health>0.)||!(maxHealth>health)||!std::isfinite(maxHealth))return 0.;

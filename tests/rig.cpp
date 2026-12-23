@@ -78,7 +78,7 @@ int main(int argc,char** argv){
   auto audit=weapons::audit([&](std::string_view path){return catalog.find(path).has_value();});
   std::cout<<audit.missing<<" missing runtime weapon references of "<<audit.references<<std::endl;
   assert(!audit.missing);
-  unsigned checked=0,variants=0;
+  unsigned checked=0,variants=0,grapples=0;
   for(auto phase:arsenal::phases){
    auto name=weapons::asset(phase.clip);
    auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==name;});
@@ -86,6 +86,26 @@ int main(int argc,char** argv){
    auto bound=rig::bind(*b,*clip);assert(bound);
    auto identity=[](float)->std::optional<pose::Matrix>{return pose::Matrix{};};
    rig::Sample sample;sweep::Samples boxes;
+   if(name=="biped/skill/blade_rush_try"||name=="biped/skill/blade_rush_execute"||name=="biped/skill/blade_rush_failed"){
+    for(int i=0;i<=20;++i)assert(rig::evaluate(*b,*bound,float(phase.duration*i/20.),sample));
+    if(name=="biped/skill/blade_rush_try"){
+     auto world=[&](float at){
+      auto feet=rush::location(bound->coord,rush::approach,{},{0,0,4.5},at);
+      assert(feet);return worldsword::modelToWorld({*feet,0});
+     };
+     auto end=world(.36f);
+     assert(end&&near(end->m[11],4.000041));
+     auto part=phase;part.preDelay=.35;part.contact=.36;
+     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),part,.35,.36,1.,0,world,sample,boxes,weapons::Family::DAGGER));
+     assert(targetedsword::overlaps(boxes,{{0,.975,4.5},{.3,.975,.3}}));
+     assert(!targetedsword::overlaps(boxes,{{0,.975,7},{.3,.975,.3}}));
+    }else if(name=="biped/skill/blade_rush_execute"){
+     auto start=rush::attached(bound->coord,{0,0,4.5},180,0.);
+     auto end=rush::attached(bound->coord,{0,0,4.5},180,phase.duration);
+     assert(start&&end&&std::abs(start->z-4.01)<.001&&std::abs(end->z-8.47)<.001);
+    }else assert(bound->separateTravel&&rig::attackTravel(*b,*bound,.85f));
+    ++grapples;continue;
+   }
    for(int i=0;i<=20;i++){
     auto t=float(phase.recovery*i*.05);
     if(name.starts_with("biped/skill/blade_rush_combo")){
@@ -146,11 +166,40 @@ int main(int argc,char** argv){
      assert(start&&end&&near(start->z,0.));
      std::cout<<"Rush "<<cut<<" end "<<end->x<<" "<<end->y<<" "<<end->z<<std::endl;
      assert(end->z>9.&&end->z<11.);
+     for(double angle:{0.,90.,180.,-90.}){
+      double a=angle*std::numbers::pi/180.;
+      collision::Vec goal{-4.5*std::sin(a),0,4.5*std::cos(a)};
+      auto world=[&](float t){
+       auto p=rush::location(bound->coord,window,{},goal,t);
+       assert(p);return worldsword::modelToWorld({*p,angle});
+      };
+      bool hit=false;
+      for(double t=phase.preDelay;t<phase.contact-1e-7;t+=.05){
+       assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,t,t+.05,1.,0,world,sample,boxes,combo.family));
+       hit|=targetedsword::overlaps(boxes,{goal+collision::Vec{0,.975,0},{.3,.975,.3}});
+      }
+      assert(hit);
+     }
     }
     if(phase.clip.starts_with("biped/skill/battojutsu")&&combo.family==weapons::Family::UCHIGATANA&&
        combo.style==weapons::Style::TWO_HAND)innate=true;
     if(phase.clip.starts_with("biped/skill/grasping_spire_")&&combo.family==weapons::Family::SPEAR&&
        combo.style==weapons::Style::TWO_HAND)innate=true;
+    bool tidal=phase.clip.starts_with("biped/skill/tsunami");
+    if(tidal&&combo.family==weapons::Family::TRIDENT&&combo.style==weapons::Style::ONE_HAND){
+     assert(bound->tidal&&bound->separateTravel&&sweep::socket(phase.clip,.4)=="Root");
+     double total=0.;
+     for(int i=0;i<30;++i){
+      auto flat=rig::waterStep(*b,*bound,i*.05f,(i+1)*.05f,0);
+      auto up=rig::waterStep(*b,*bound,i*.05f,(i+1)*.05f,-90);
+      assert(flat&&up&&near(flat->forward,up->up)&&near(-flat->up,up->forward));
+      total+=flat->forward;
+     }
+     assert(std::abs(total-(phase.clip.ends_with("reinforced")?17.21:9.21))<.02);
+     assert(near(total,rig::attackTravel(*b,*bound,1.5f).value()));
+    }
+    if((tidal||phase.clip=="biped/skill/wrathful_lighting")&&combo.family==weapons::Family::TRIDENT&&
+       combo.style==weapons::Style::ONE_HAND)innate=true;
     bool tempo=phase.clip.starts_with("biped/skill/rushing_tempo");
     if(phase.clip=="biped/skill/heartpiercer"&&combo.family==weapons::Family::SPEAR&&combo.style==weapons::Style::ONE_HAND){
      innate=true;
@@ -171,7 +220,7 @@ int main(int argc,char** argv){
        combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
     int extra=tempo||combo.family==weapons::Family::UCHIGATANA?2:edge?1:0;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));
-    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(rushCombo?2u:spinning?8u:3u+extra));
+    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*((rushCombo||tidal)?2u:spinning?8u:3u+extra));
     if(spinning){
      assert(sweep::socket(phase.clip,0.)=="Root"&&bound->coord.size()==8);
      auto turn=rig::attackTravel(*b,*bound,1.f).value();
@@ -200,7 +249,7 @@ int main(int argc,char** argv){
       };
       assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,t,end,1.,extra,world,sample,boxes,combo.family));
       for(unsigned i=2;i<=48;++i){
-       auto center=forward*(i*.25)+collision::Vec{0,.9,0};
+       auto center=forward*(i*(tidal?.5:.25))+collision::Vec{0,.9,0};
        if(targetedsword::overlaps(boxes,{center,{.3,.9,.3}}))mask|=std::uint64_t{1}<<i;
       }
      }
@@ -211,9 +260,15 @@ int main(int argc,char** argv){
     if(phase.clip=="biped/skill/battojutsu_dash"){
      auto distance=rig::attackTravel(*b,*bound,.8f).value();
      assert(near(distance,7.820061));
-     // The last rotated box reaches the 10.75-block target, including
-     // its 0.30 half-width. Check the full path and the next five misses.
-     assert(baseline==(std::uint64_t{1}<<44)-4);
+     // 7.82 blocks of travel plus a two-block body box and 0.3
+     // target half-width. The last quarter-block sample is 10.0.
+     assert(baseline==(std::uint64_t{1}<<41)-4);
+    }else if(tidal){
+     // Half-block resolution for the long Riptide sweeps. The trailing
+     // edge is bounded by the last active Root sample and the body box.
+     double last=rig::attackTravel(*b,*bound,float(phase.contact)).value();
+     assert(baseline>>(unsigned(last*2)));
+     assert(!(baseline>>(unsigned((last+2.)*2)+1)));
     }else assert(!(baseline>>28));
     std::cout<<"Grid "<<phase.clip<<" "<<int(combo.family)<<" ";
     for(unsigned i=2;i<=48;++i)std::cout<<((baseline>>i)&1u);
@@ -223,8 +278,8 @@ int main(int argc,char** argv){
    if(covered)++checked;else std::cerr<<"Uncovered "<<phase.clip<<std::endl;
   }
   std::cout<<variants<<" weapon and attack combinations tested"<<std::endl;
-  std::cout<<checked<<" valid melee sweeps of "<<arsenal::phases.size()<<std::endl;
-  assert(checked==arsenal::phases.size());
+  std::cout<<checked<<" valid melee sweeps and "<<grapples<<" grapple clips of "<<arsenal::phases.size()<<std::endl;
+  assert(grapples==3&&checked+grapples==arsenal::phases.size());
   return 0;
  }
  assert(rigs.size()==1);auto const& r=rigs[0];assert(r.joints.size()==3&&r.joints[1].sourceId==2&&r.joints[2].sourceId==1);

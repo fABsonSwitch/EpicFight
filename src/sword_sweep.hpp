@@ -16,7 +16,7 @@ inline std::string_view socket(std::string_view path,double time){
     path=="biped/combat/sword_dual_auto2"||path=="biped/combat/dagger_dual_auto2"||
     (path=="biped/combat/dagger_dual_auto4"&&time<.2))return "Tool_L";
  if(path=="biped/skill/dancing_edge"&&time>=.4&&time<.5)return "Tool_L";
- if(path.starts_with("biped/skill/blade_rush_"))return "Root";
+ if(path.starts_with("biped/skill/blade_rush_")||path.starts_with("biped/skill/tsunami"))return "Root";
  if(path=="biped/skill/relentless_combo"||path=="biped/skill/steel_whirlwind")return "Root";
  if(path=="biped/combat/fist_dash")return "Shoulder_R";
  if(path.ends_with("_dual_airslash"))return "Torso";
@@ -37,7 +37,7 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  using F=weapons::Family;
  switch(family){
  case F::GREATSWORD:half={.5,.8,1};offset.z=-1;break;
- case F::SPEAR:half={.6,.6,1};offset.z=-1;break;
+ case F::TRIDENT:case F::SPEAR:half={.6,.6,1};offset.z=-1;break;
  case F::DAGGER:half.z=.6;offset.z=-.1;break;
  case F::FIST:half.z=.4;offset.z=0;break;
  case F::LONGSWORD:half.z=.8;offset.z=-.75;break;
@@ -51,7 +51,7 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  if(path=="biped/combat/uchigatana_sheath_auto"||path=="biped/skill/battojutsu"){half={3,.4,1.5};offset={0,1.2,-1};}
  if(path=="biped/combat/uchigatana_sheath_dash"||path=="biped/skill/battojutsu_dash"){half={finalSample?1.5:.7,.7,1};offset={0,1,-1};}
  if(path=="biped/skill/steel_whirlwind"){half={1.8,.6,1.5};offset={0,1,-.5};}
- if(path.starts_with("biped/skill/blade_rush_")){half={.8,.5,1};offset={0,1,-.6};}
+ if(path.starts_with("biped/skill/blade_rush_")||path.starts_with("biped/skill/tsunami")){half={.8,.5,1};offset={0,1,-.6};}
  if(path=="biped/skill/relentless_combo"){half={.4,.4,.5};offset={0,1.25,-.85};}
  out.center=pose::transformPoint(m,offset);
  std::array<double,3> scale{};
@@ -89,7 +89,7 @@ bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
     !std::isfinite(from)||!std::isfinite(to)||from>to||from<0||
     !std::isfinite(phase.preDelay)||!std::isfinite(phase.contact)||phase.preDelay<0||phase.contact<phase.preDelay)return false;
  bool spin=phase.clip=="biped/skill/steel_whirlwind";
- auto count=phase.clip.starts_with("biped/skill/blade_rush_")?2u:collision::sampleCount(speed,spin?5:extra);if(!count)return false;
+ auto count=(phase.clip.starts_with("biped/skill/blade_rush_")||phase.clip.starts_with("biped/skill/tsunami"))?2u:collision::sampleCount(speed,spin?5:extra);if(!count)return false;
  if(spin)count=std::max(4u,count); // four root boxes plus four extra samples
  auto a=std::max(from,phase.preDelay),b=std::min(to,phase.contact);
  if(a>b||to==from)return true;
@@ -109,7 +109,14 @@ bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
   auto world=worldAt(time);if(!world||!source::affine(*world))return false;
   for(unsigned h=0;h<hands;++h){
    auto joint=h?secondary:primary;
-   auto obb=box(pose::multiply(*world,scratch.model[joint]),true,family,phase.clip,i+1==count);
+   // Collider and MultiCollider use an empty root pose with the bind
+   // translation removed. Torso animation must not tip a body collider.
+   auto socketPose=scratch.model[joint];
+   if(r.joints[joint].name=="Root"){
+    socketPose=r.joints[joint].bind;
+    socketPose.m[3]=socketPose.m[7]=socketPose.m[11]=0.;
+   }
+   auto obb=box(pose::multiply(*world,socketPose),true,family,phase.clip,i+1==count);
    if(!obb)return false;
    out.boxes[i*hands+h]=*obb;
   }

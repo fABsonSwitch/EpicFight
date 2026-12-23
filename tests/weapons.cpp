@@ -29,6 +29,10 @@ int main(){
   assert(std::abs(protectedDelta(-10.f,16)+3.6f)<1.e-5f);
   assert(std::abs(protectedDelta(-10.f,24)+2.f)<1.e-5f);
   static_assert(itemBonus("minecraft:iron_sword")==5.f);
+  static_assert(itemBonus("minecraft:trident")==8.f);
+  static_assert(impalingBonus("minecraft:axolotl",5)==12.5f);
+  static_assert(impalingBonus("elder_guardian",3)==7.5f);
+  static_assert(impalingBonus("minecraft:drowned",5)==0.f&&impalingBonus("cow",4)==0.f);
   static_assert(itemBonus("epicfight:glove")==2.f&&itemBonus("epicfight:iron_dagger")==3.f);
   static_assert(itemBonus("epicfight:netherite_dagger")==5.f);
   static_assert(pairedWeapon("minecraft:netherite_sword","minecraft:iron_sword"));
@@ -255,7 +259,7 @@ int main(){
  assert(living(Family::CROSSBOW,Style::ONE_HAND,"WALK","walk")=="layer.crossbow.walk");
  assert(living(Family::GREATSWORD,Style::TWO_HAND,"RUN","run")=="biped/living/run_greatsword");
  assert(living(Family::FIST,Style::ONE_HAND,"WALK","walk")=="biped/living/walk");
- static_assert(combos.size()==27&&motions.size()==108&&skills.size()==15);
+ static_assert(combos.size()==29&&motions.size()==108&&skills.size()==15);
  static_assert(classify("minecraft:diamond_sword")==Family::SWORD);
  static_assert(classify("minecraft:copper_axe")==Family::AXE);
  static_assert(classify("epicfight:diamond_dagger")==Family::DAGGER);

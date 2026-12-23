@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 64]
+VERSION = [0, 1, 68]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -234,6 +234,14 @@ def held_poses(jar):
     poses = dict(HELD_POSES)
     poses["sword"] = dict(poses["sword"], world=java_grip(HANDHELD, HANDLES["sword"]))
     with zipfile.ZipFile(jar) as source:
+        skin = json.loads(source.read("assets/minecraft/item_skins/trident.json"))
+        tool = skin["transforms"]["mainhand"]["Tool_R"]
+        if (tool["rotation"] != [-90, 0, 0] or tool["translation"] != [0, 0, -.5]
+                or tool["scale"] != [1, 1, 1] or skin["trail"]["end_pos"][2] != -1.25):
+            raise ValueError("Review the trident wrist and reach")
+        # Centre the shaft half a block ahead of the grip. Its long
+        # axis follows Tool_R, including the calibrated rest pitch.
+        poses["trident"] = grip([90-TOOL_BIND, 0, 0], [80, 0, 0], (0, 0, 0))
         handles = NEO_HANDLES if "data/epicfight/recipe/iron_dagger.json" in source.namelist() else HANDLES
         for family in handles:
             if family == "sword":
@@ -362,6 +370,27 @@ def sheath_mesh(jar, left):
             "rotation": angles, "cubes": cubes}
 
 
+def trident_model():
+    # Original closed sections, in sixteenths of a block from the
+    # wrist. Read the active pack's trident atlas at render time.
+    def part(x, y, width, height, depth, uv, sample):
+        faces = {face: {"uv": list(uv), "uv_size": list(sample)}
+                 for face in ("north", "south", "west", "east", "up", "down")}
+        return {"origin": [x-width/2, 24+y, -depth/2], "size": [width, height, depth], "uv": faces}
+
+    shaft = part(0, -9, 1, 24, 1, (1, 1), (1, 24))
+    collar = part(0, 13, 2, 1, 1.5, (5, 1), (2, 1))
+    cross = part(0, 14, 5, 1, 1, (5, 1), (5, 1))
+    teeth = [part(x, 15, 1, 5 if x == 0 else 4, 1, (5, 4), (1, 4))
+             for x in (-2, 0, 2)]
+    return {"description": {"identifier": "geometry.epicfight.trident",
+                            "texture_width": 32, "texture_height": 32,
+                            "visible_bounds_width": 5, "visible_bounds_height": 5,
+                            "visible_bounds_offset": [0, 1.5, 0]},
+            "bones": [{"name": "epicfight_grip", "binding": BINDING,
+                       "pivot": [0, 24, 0], "cubes": [shaft, collar, cross, *teeth]}]}
+
+
 def held_models(archive, items, jar, handles, jointed=False):
     models = []
     scales = {"sword": HANDHELD["scale"]}
@@ -399,13 +428,15 @@ def held_models(archive, items, jar, handles, jointed=False):
                        "visible_bounds_offset": [0, 1.5, 0]},
                        "bones": [{"name": "epicfight_grip", "pivot": [0, 24, 0],
                                   "binding": BINDING, "cubes": columns}]})
+    if jointed:
+        models.append(trident_model())
     archive.writestr(RP+"models/entity/epicfight.held.geo.json",
                      encode({"format_version": "1.16.0", "minecraft:geometry": models}))
 
     def attach(key, identifier, texture, family):
         desc = {"identifier": identifier, "item": {identifier: OWNER},
                 "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
-                "textures": {"default": "textures/items/"+texture,
+                "textures": {"default": "textures/entity/trident" if family == "trident" else "textures/items/"+texture,
                              "enchanted": "textures/misc/enchanted_item_glint"},
                 "geometry": {"default": "geometry.epicfight."+family},
                 "render_controllers": ["controller.render.item_default"]}
@@ -422,4 +453,6 @@ def held_models(archive, items, jar, handles, jointed=False):
     from viewmodel import vanilla_items
     for key, texture in vanilla_items(TIERS, jointed):
         attach(key, "minecraft:"+key, texture, "sword")
+    if jointed:
+        attach("trident", "minecraft:trident", "trident", "trident")
     return models

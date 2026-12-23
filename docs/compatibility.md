@@ -194,6 +194,32 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 67 · Trident
+
+In two trials with four husks, Wrathful Lightning hit three for eight damage each. The skill icon appeared and the bolts were visible. With the front target removed, lightning still hit the other three without melee contact. An affected husk tried to attack in Survival 1.8 seconds later. The host blocked that attack. Movement suppression remains unconfirmed.
+
+The first two melee strikes landed at speed 0.991 on ticks 9 and 7. Each took 8.856 health from an unarmored husk. The third input missed the combo window. The trident clipped into the top-left corner in first person. The thrust also interrupted the closest target’s knockdown. Both issues remain open in this build.
+
+The packaged skill icon matches Forge 20.15.2. Registry comparisons cover 91 clips and 182 motion tracks on each rig. The audio engine reported thunder playback on one trial. Audibility is still unverified.
+
+## Beta 66 · Mob reactions
+
+On the integrated host a diamond sword hit an unarmored husk for 6.888 damage. Impact 1.6 produced an eight-tick short stagger in two trials. Sweeping Edge registered 2.56 impact, 17 ticks of long stagger and 13.8208 damage. The first export displaced the limbs during recoil. The corrected pack keeps the limb pivots attached to the body and translates only the waist. A repeat hit showed the head tilted back with both arms and legs attached.
+
+A brief Survival check produced no confirmed attack attempt inside the stagger window. Hostile attack suppression and the exact recovery frame still need measurement. Only the husk was checked visually. The rigid pose follows the [Bedrock zombie](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/models/entity/zombie.geo.json) and [skeleton](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/models/entity/skeleton.geo.json) parent chains.
+
+Blade Rush landed three cuts on tick 9, then caught and finished the husk on tick 10 of the execution. Both daggers were visible during the grab, though the arms still covered much of the lower screen. The execution still needs a visual comparison with the revised victim rig.
+
+## Beta 65 · Body hits and Blade Rush
+
+Forge tests root colliders with the translation removed from an empty root pose. Applying the torso pose instead had tilted the box away from the first Blade Rush cut. With the corrected basis, all three cuts intersected a 0.6-block-wide target at 4.5 blocks on four headings in the rig test. In the Battojutsu sprint test, the last hit moved from 10.75 to 10 blocks, with the next sample at 10.25 missing.
+
+In EF Range, each iron dagger cut hit the same stationary husk on tick 9 and added one Instability mark. Health went from 20 to 16.0576, 12.1152 and 8.1728. We reset the player and husk positions between casts. The fourth input selected the grab. An early build checked before the last movement step and played the missed-grab motion. The next cast after the marks expired applied a single new mark.
+
+On the retest, distance fell from 2.053 to 0.759 blocks during the final observed interval. The grab connected and the execution took the husk from 8.1728 health to zero on tick 10. Both blade cues returned active audio handles. A fifth cast without a target was rejected.
+
+The player model and dagger obscured much of the first-person view during the execution. The client and host also reported different approach distances at release (2.39 and 4.00 blocks). The victim pose, audible mix, moving targets, natural chaining, stun-based eligibility, execution resistance, Survival and secondary camera angles still need work or verification.
+
 ## Beta 64 · Blade Rush
 
 A world function equipped paired iron daggers and returned the player and an unarmored adult husk to their starting positions 4.5 blocks apart between casts. On the local host, the cuts advanced 9.08, 10.21 and 9.63 blocks. The second and third hit on tick 9, reducing health from 20 to 16.0576 and then 12.1152. The opener missed twice. An attempt facing away with no selected target was rejected.
@@ -249,3 +275,18 @@ The local client acquired the central husk on a 9.60-block camera ray with two n
 In rear view the red indicator moved to the left husk after the center husk died. Right then selected the remaining husk on the right. At tick 30 the camera had settled at −30.62° and +30.72° yaw respectively. Releasing lock kept passive focus until the camera changed. No colored outline was visible with this shader.
 
 Regression tests cover three visibility samples, a tall box crossing the screen edge, exact range and direction boundaries, the reversed camera basis and a choice among 400 candidates. The live run used three stationary targets in open space.
+
+## Beta 68 · Riptide
+
+On the integrated host, Wrathful Lightning knocked down three husks. The thrust no longer interrupted the nearest husk's reaction. A dry Tsunami took one unarmored husk from 20 to 11 health. It rejected four subsequent contacts on that prone target.
+
+The first dry pass crossed the platform edge. These measurements come from the level lane. The logger sampled forward displacement just before the last movement tick.
+
+| Conditions | Aim | Client | Host |
+| --- | --- | --- | --- |
+| Clear | Level | 9.01 | 9.03 |
+| Rain | 6° up | 16.79 | 17.02 |
+
+The reinforced pass needs a final position check. The client reported playback for both level-lane sound events. Audibility and splash visibility remain open. The first-person trident pointed down the lane during a thrust. The hand was below the frame. The third combo input arrived too late to verify the finisher.
+
+Both packs passed 93 attack timing and 186 motion checks each. The rig tests cover 118 combinations, including both Tsunami sweeps and their full travel curves.

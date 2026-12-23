@@ -1,9 +1,49 @@
 #include "host_sword.hpp"
 #include "world_sword.hpp"
 #include "targeted_sword.hpp"
+#include "stun.hpp"
 #include <cassert>
 using namespace epic;
 int main(){
+ {
+  using namespace stun;
+  auto near=[](float a,float b){return std::abs(a-b)<1.e-5f;};
+  static_assert(finisher("biped/combat/greatsword_dash")&&finisher("biped/combat/spear_twohand_airslash"));
+  static_assert(!finisher("biped/skill/wrathful_lighting")&&!finisher("biped/combat/trident_auto1"));
+  stun::State prone;
+  prone.apply({Kind::knockdown,1.8f});
+  for(int i=0;i<49;++i){assert(prone.down());prone.tick();}
+  assert(!prone.down());
+  assert(near(impact("minecraft:iron_sword",false),1.4f));
+  assert(near(impact("minecraft:iron_sword",false,2),1.4f*1.24f));
+  assert(near(impact("epicfight:iron_spear",true),2.8f));
+  assert(near(impact("epicfight:iron_spear",false),2.1f));
+  assert(near(impact("epicfight:stone_dagger",false),1.1f));
+  assert(near(impact("minecraft:wooden_hoe",false),.1f));
+  assert(near(armorValue("minecraft:netherite_leggings"),4.5f));
+  State victim;
+  auto hit=victim.apply(strike(0,1.4f));
+  assert(hit.kind==Kind::shortHit&&hit.ticks()==8&&near(hit.push,.39f));
+  assert(near(victim.reduction,.8f));
+  victim.tick();
+  assert(victim.remaining==7&&near(victim.reduction,.754f));
+  assert(victim.apply(strike(0,1.4f)).kind==Kind::shortHit);
+  assert(victim.apply(strike(0,1.4f)).kind==Kind::none);
+  auto heavy=victim.apply(strike(arsenal::edge,1.4f));
+  assert(heavy.heavy()&&heavy.ticks()==17&&near(heavy.push,.112f));
+  for(int i=0;i<17;++i)victim.tick();
+  assert(!victim.remaining);
+  auto hold=victim.apply(strike(arsenal::spire,2.1f));
+  assert(!hold.heavy()&&!hold.push&&hold.ticks()==22);
+  for(int i=0;i<60;++i)victim.tick();
+  assert(!victim.remaining&&victim.reduction==0.f);
+  victim.equip(7.5f);
+  for(int i=0;i<50;++i)victim.tick();
+  assert(near(victim.reduction,.5f));
+  assert(victim.apply(strike(0,1.4f),0,true).kind==Kind::none);
+  assert(victim.apply(strike(0,1.4f),0,false,1.5f).kind==Kind::none);
+  assert(State{}.apply(strike(0,6)).kind==Kind::longHit);
+ }
  assert(targetedsword::spentImpulse(0,1.675,0,.914));
  assert(targetedsword::spentImpulse(-.3,.4,-.15,.2));
  assert(!targetedsword::spentImpulse(0,1.,.2,.5));
@@ -254,7 +294,9 @@ int main(){
   assert(sounds==1);
  }
  for(auto const& phase:arsenal::phases){
-  assert(phase.preDelay<phase.contact&&phase.contact<=phase.recovery);
+  if(arsenal::grapple(unsigned(&phase-arsenal::phases.data())))assert(phase.preDelay==phase.contact);
+  else assert(phase.preDelay<phase.contact);
+  assert(phase.contact<=phase.recovery);
  }
  assert(arsenal::armor("minecraft:netherite_chestplate")==25);
  assert(arsenal::modifiedSpeed(2.4,40)==2.4);
@@ -268,7 +310,55 @@ int main(){
    assert(move&&move->speed==1.25&&move->next==(step+1)%3);
   }
  }
- for(auto name:{"","minecraft:air","epicfight:iron_dagger","epicfight:wooden_tachi","epicfight:iron_longsword",
+ {
+  auto near=[](double a,double b){return std::abs(a-b)<1.e-5;};
+  constexpr auto id="minecraft:trident";
+  using namespace epic::innate;
+  static_assert(tridentSkill(1,1,1)==TridentSkill::tsunami);
+  static_assert(tridentSkill(0,1,3)==TridentSkill::lightning);
+  static_assert(tridentSkill(0,0,2)==TridentSkill::allegiance);
+  static_assert(tridentSkill(0,0,0)==TridentSkill::none);
+  ThunderTargets list;
+  list.add(1,100.1,true,true,true);list.add(2,1,false,false,false);assert(!list.size);
+  for(auto v:{3,4,5,6})list.add(v,100,false,false,true);
+  list.add(4,10,false,false,true);list.add(7,16,false,true,true);list.add(8,81,true,false,false);
+  assert(list.size==3&&list.entries[0].id==8&&list.entries[1].id==7&&list.entries[2].id==3);
+  auto cast=air;cast.weapon=id;state.clear();
+  assert(state.wrathfulLightning(cast)&&!state.wrathfulLightning(cast));
+  unsigned hits=0,bolts=0;
+  for(int i=1;i<=40;++i){
+   auto c=state.tick(attacker,id,at);
+   if(c&&state.consume(*c)){assert(c->limit==1);++hits;}
+   if(state.summonsThunder()){assert(i==10);++bolts;}
+  }
+  assert(hits==1&&bolts==1);
+  for(bool wet:{false,true}){
+   state.clear();assert(wet?state.reinforced(cast):state.tsunami(cast));
+   int intervals=0;
+   for(int i=1;i<=40;++i)if(auto c=state.tick(attacker,id,at)){
+    assert(c->limit==14&&i>=12&&i<=(wet?17:24));
+    assert(epic::stun::strike(c->clip,1.f).kind==epic::stun::Kind::knockdown);
+    epic::targetedsword::ThrustHit prior{};
+    for(unsigned v=100;v<115;++v)assert(state.claim(*c,v,prior)==(!intervals&&v<114));
+    ++intervals;
+   }
+   assert(intervals==(wet?6:13));
+  }
+  state.clear();assert(state.wrathfulLightning(cast));
+  state.tick(attacker,"minecraft:iron_sword",at);assert(!state.summonsThunder());
+  using F=weapons::Family;
+  assert(arsenal::combatOnly(id)&&arsenal::targets(id,F::SHIELD,0)==4);
+  assert(near(stun::impact(id,false),1.8f));
+  for(unsigned i=0;i<3;++i){
+   auto hit=arsenal::select(id,{F::SHIELD},i,false);
+   assert(hit&&hit->next==(i+1)%3&&near(hit->speed,.991));
+   assert(arsenal::phases[hit->clip].clip=="biped/combat/trident_auto"+std::to_string(i+1));
+  }
+  assert(arsenal::phases[arsenal::select(id,{},1,true)->clip].clip=="biped/combat/spear_dash");
+  assert(arsenal::phases[arsenal::select(id,{.air=true},1,false)->clip].clip=="biped/combat/spear_onehand_airslash");
+  assert(arsenal::phases[arsenal::select(id,{.mounted=true},1,false)->clip].clip=="biped/combat/spear_mount_attack");
+ }
+ for(auto name:{"","minecraft:air","minecraft:trident","epicfight:iron_dagger","epicfight:wooden_tachi","epicfight:iron_longsword",
                 "epicfight:diamond_spear","epicfight:netherite_greatsword","epicfight:uchigatana",
                 "epicfight:bokken","epicfight:glove","minecraft:iron_axe","minecraft:iron_hoe"}){
   for(int event=0;event<3;++event){
@@ -362,6 +452,32 @@ int main(){
     assert(hits==1&&state.recovering(attacker,pair.weapon)&&state.bladeReady(attacker,pair.weapon));
    }
    assert(!blade.next&&blade.stacks==1);
+   rush::Instability marks;
+   assert(!marks.hit(100,"cow"));
+   assert(marks.hit(100,"minecraft:husk")==1&&marks.hit(100,"husk")==2);
+   for(unsigned i=0;i<99;++i)marks.advance();
+   assert(!marks.ready(100)&&marks.hit(100,"husk")==3&&marks.ready(100)&&!marks.ready(101));
+   for(unsigned i=0;i<100;++i)marks.advance();
+   assert(!marks.ready(100));
+   for(bool grab:{true,false}){
+    assert(state.bladeRush(pair,0,target,true));
+    assert(state.startingClip()==arsenal::grab);
+    for(int i=0;i<10;i++)assert(!state.tick(attacker,pair.weapon,at));
+    auto c=state.tick(attacker,pair.weapon,at);
+    assert(c&&c->target==100&&c->clip==arsenal::grab&&c->interval==11);
+    assert(std::abs(c->from-.35)<1e-6&&c->to==.36&&state.resolveGrab(*c,grab));
+    assert(!state.resolveGrab(*c,grab));
+    assert(state.startingClip()==(grab?arsenal::execute:arsenal::miss));
+    int sound=0,hits=0;
+    for(unsigned i=1;i<=32;++i){
+     assert(!state.startsSwingSound());
+     if(state.bladeSound())++sound;
+     if(auto hit=state.tick(attacker,pair.weapon,at)){
+      assert(i==10&&grab&&hit->target==100&&state.consume(*hit)&&!state.consume(*hit));++hits;
+     }
+    }
+    assert(sound==(grab?2:0)&&hits==(grab?1:0));
+   }
    state.clear();
    innate::RushingTempo tempo;
    assert(!tempo.ready(false)&&tempo.ready(true));

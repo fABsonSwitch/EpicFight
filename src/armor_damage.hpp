@@ -21,6 +21,15 @@ constexpr bool arthropod(string_view name){
  if(name.starts_with("minecraft:"))name.remove_prefix(10);
  return name=="spider"||name=="cave_spider"||name=="bee"||name=="silverfish"||name=="endermite";
 }
+// Impaling uses MobType.WATER in Java, including turtles and
+// guardians, excluding drowned and other targets standing in water.
+constexpr float impalingBonus(string_view name,int level){
+ if(name.starts_with("minecraft:"))name.remove_prefix(10);
+ bool water=name=="turtle"||name=="axolotl"||name=="guardian"||name=="elder_guardian"||
+  name=="cod"||name=="salmon"||name=="pufferfish"||name=="tropicalfish"||name=="tropical_fish"||
+  name=="squid"||name=="glow_squid"||name=="dolphin"||name=="tadpole";
+ return water?2.5f*std::max(0,level):0.f;
+}
 constexpr bool swordWear(string_view item){
  if(!item.starts_with("epicfight:"))return false;
  item.remove_prefix(10);
@@ -63,6 +72,7 @@ constexpr bool pairedWeapon(string_view main,string_view off){
 // Vanilla 1.20.1 Items constructors plus the tier attack bonus.
 // The attacker's base attribute (one point for a player) stays separate.
 constexpr std::optional<float> itemBonus(string_view name){
+ if(name=="minecraft:trident")return 8.f;
  if(name=="epicfight:glove")return 2.f;
  if(name.ends_with("_dagger")&&swordWear(name)){
   name.remove_prefix(10);
@@ -115,6 +125,7 @@ constexpr int weapon(string_view name,bool shield){
 }
 constexpr int negation(string_view name,bool shield,string_view clip){
  auto base=weapon(name,shield);
+ if(clip.starts_with("biped/skill/tsunami"))return base+100;
  if(clip=="biped/skill/heartpiercer")return base+10;
  if(clip=="biped/skill/the_guillotine"||clip=="biped/skill/sweeping_edge")return base+20;
  if(clip.starts_with("biped/combat/uchigatana_sheath_"))return base+30;

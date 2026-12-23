@@ -2,6 +2,7 @@
 #include "rig.hpp"
 #include <numbers>
 #include <string_view>
+#include <vector>
 
 namespace epic::rush {
 using collision::Vec;
@@ -15,6 +16,38 @@ inline bool biped(std::string_view type){
  if(type.starts_with("minecraft:"))type.remove_prefix(10);
  return type=="zombie"||type=="husk"||type=="drowned"||
         type=="skeleton"||type=="stray"||type=="creeper";
+}
+inline constexpr Window approach{3,.36,0};
+// Instability starts at amplifier zero. Each hit renews the full five
+// seconds on that victim, independently of the attacker's combo counter.
+class Instability {
+ struct Mark {std::uint64_t id{};unsigned ticks{},hits{};};
+ std::vector<Mark> marks;
+public:
+ void advance(){
+  for(auto& m:marks)--m.ticks;
+  std::erase_if(marks,[](Mark const& m){return !m.ticks;});
+ }
+ unsigned hit(std::uint64_t id,std::string_view type){
+  if(!id||!biped(type))return 0;
+  for(auto& m:marks)if(m.id==id){
+   m.ticks=100;return m.hits=std::min(m.hits+1,3u);
+  }
+  marks.push_back({id,100,1});return 1;
+ }
+ bool ready(std::uint64_t id)const{
+  for(auto& m:marks)if(m.id==id)return m.hits>=3;
+  return false;
+ }
+};
+// MoveCoordFunctions.ATTACHED rotates the authored coordinates by
+// the victim's yaw. The two participants face one another.
+inline std::optional<Vec> attached(std::span<const pose::Key> keys,Vec target,double yaw,double seconds){
+ if(!collision::finite(target)||!std::isfinite(yaw)||keys.empty())return {};
+ auto key=source::sample(keys,float(seconds));if(!key)return {};
+ auto p=key->translation;
+ auto a=-yaw*std::numbers::pi/180.,c=std::cos(a),s=std::sin(a);
+ return target+Vec{c*p.x+s*p.z,p.y,-s*p.x+c*p.z};
 }
 // TransformSheet.transformToWorldCoordOriginAsDest. The early keys
 // anchor at the attacker, the late keys at the target. Past the designated
