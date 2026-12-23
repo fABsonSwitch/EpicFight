@@ -372,8 +372,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 70], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 70],
+                "uuid": UUID, "version": [0, 1, 71], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 71],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -593,7 +593,7 @@ def package(jar, player=None, slim=False, visuals=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
-            expected_count = (186 if player else 183) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
+            expected_count = (191 if player else 188) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}

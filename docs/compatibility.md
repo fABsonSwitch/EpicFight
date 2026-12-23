@@ -302,3 +302,9 @@ Three simulated host swings spaced 17 and 14 ticks apart selected all three trid
 In Survival the Step book opened with both slots empty. Selecting Learn and equip Step changed the Dodge slot to Step and spent the book on the host. The first run left the item visible on the client. The host now sends an inventory update. A remapped dodge started forward Step with 12 of 15 stamina remaining. The test binding L also opened another mod's overlay and interrupted movement.
 
 The Forge Coord tracks measure 1.342 blocks forward, 1.344 back, 1.518 left and 1.437 right. Unit checks cover malformed tags, duplicate books, cooldown boundaries, Creative overrides and drop weights. Natural drops, side and back travel, animation blending and interrupt timing still need live checks.
+
+## Beta 71 · Passive skills
+
+The integrated host started Survival with empty slots. Learning Step cleared the book from the hotbar and hand. The first forward Step spent three stamina and both sides reached 1.342 blocks in nine ticks. After equipping Swordmaster in Passive 2, the tachi opener ran at 1.30× and both sides measured 1.243 blocks. The next Step left 14 of 17 stamina. Its host reached 1.342 blocks but the client reported 0.686 before the final physics update. Check the client endpoint and any correction before signing off movement.
+
+Changing to Creative retained both skills. The host reported 17 maximum stamina and a regeneration multiplier of 1.2. The iron sword opener ran at 1.30× and both sides measured 0.241 blocks. This run used a fresh client launch after a stall and a global resources reset warning. It does not establish compatibility with additional global packs.

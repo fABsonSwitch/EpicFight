@@ -1,5 +1,6 @@
 #pragma once
 #include "weapons.hpp"
+#include "skills.hpp"
 #include "sword_reference.hpp"
 #include <algorithm>
 #include <cmath>
@@ -195,7 +196,7 @@ inline double baseSpeed(Family family,std::string_view id){
  default:return 1.6;
  }
 }
-struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{},ochs{},sheathed{};};
+struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{},ochs{},sheathed{};skills::Bonuses traits{};float hp{},maxHp{};};
 struct Move {unsigned clip{},next{};double speed{1};};
 inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned next,bool sprint){
  auto family=weapons::classify(item);
@@ -210,7 +211,7 @@ inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned nex
  }
  for(unsigned i=0;i<phases.size();++i){
   auto& phase=phases[i];if(phase.clip!=path)continue;
-  auto speed=modifiedSpeed(baseSpeed(family,item),kit.weight);
+  auto speed=modifiedSpeed(kit.traits.speed(family,baseSpeed(family,item),kit.hp,kit.maxHp),kit.weight);
   auto basis=phase.basisAttackSpeed;
   if(!basis&&!kit.air&&!sprint&&!kit.mounted)basis=std::round(100./phase.duration)/100.;
   auto rate=basis?speed/basis:phase.duration*speed;

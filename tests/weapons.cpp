@@ -35,6 +35,37 @@ int main(){
   l.read(learned(*lookup(Id::step)));
   assert(!l.allowed(Id::step,6098,false,Id::step)&&l.allowed(Id::step,6099,false,Id::none));
   assert(l.allowed(Id::guard,100,false,Id::guard));
+  assert(!l.allowed(Id::berserker,100,true,Id::none,Slot::dodge));
+  l.read("epicfight.equipped.berserker.4.100");
+  for(auto slot:passives)assert(l.get(slot).id==Id::none);
+  auto equip=[&](Id id,Slot slot){
+   auto* e=lookup(id);
+   assert(l.allowed(id,100,false,id,slot));
+   l.read(learned(*e));
+   l.read(Loadout::choice(*e,100,slot));
+   assert(l.equipped(slot)==id&&!l.allowed(id,6200,true,id,Slot::passive3));
+  };
+  equip(Id::swordmaster,Slot::passive2);
+  auto traits=l.bonuses();
+  assert(traits.maximum()==17.&&traits.regen()==1.2);
+  assert(traits.speed(Family::SWORD,1.,10,20)==1.3&&traits.speed(Family::TACHI,1.,10,20)==1.3);
+  assert(traits.speed(Family::DAGGER,2.,10,20)==2.&&traits.speed(Family::GREATSWORD,1.,10,20)==1.);
+  equip(Id::berserker,Slot::passive1);
+  equip(Id::stamina_pillager,Slot::passive3);
+  traits=l.bonuses();
+  assert(traits.maximum()==26.&&traits.onKill(5.)==2.&&traits.onKill(25.)==.3);
+  assert(std::abs(traits.speed(Family::SWORD,1.,10,20)-1.625)<1.e-6);
+  assert(std::abs(traits.damage(10.1f,20.f)-1.147f)<1.e-6f);
+  assert(traits.speed(Family::HOE,4.,2,20)==5.);
+  epic::guard::State stamina;
+  stamina.regen=traits.regen();stamina.maximum=traits.maximum();stamina.sinceSpend=0;
+  for(int t=1;t<25;++t)stamina.tick({});
+  assert(stamina.stamina==15.);
+  stamina.tick({});assert(stamina.stamina>15.);
+  stamina.maximum=15.;stamina.tick({});assert(stamina.stamina==15.);
+  static_assert(drop("minecraft:skeleton",.01f,.2f)==Id::technician);
+  static_assert(drop("minecraft:witch",.01f,.8f)==Id::berserker);
+  static_assert(drop("minecraft:piglin",.01f,.2f)==Id::stamina_pillager);
  }
  {
   using namespace epic::armor;

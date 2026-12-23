@@ -16,9 +16,10 @@ struct Frame {
  bool rush{},lightning{},tidal{};
  unsigned warning{};
  bool allegiance{};
+ float maximum=15.f;
  bool skill()const{return allegiance||tidal||lightning||rush||batto||spire||flurry||dance||heart||tempo||sword||axe||sharp||longsword||greatsword||dagger;}
- bool bar()const{return std::isfinite(stamina)&&stamina>=0&&stamina<15.f;}
- float fill()const{return std::clamp(stamina/15.f,0.f,1.f);}
+ bool bar()const{return std::isfinite(stamina)&&stamina>=0&&maximum>0&&stamina<maximum;}
+ float fill()const{return maximum>0?std::clamp(stamina/maximum,0.f,1.f):0.f;}
  float progress()const{
   if(remaining||creative||(tempo&&stacks>=3)||(rush&&stacks>=4))return 1.f;
   return std::isfinite(charge)?std::clamp(charge/((tidal||lightning)?50.f:flurry?20.f:(batto||dance||sharp)?30.f:(sword||axe)?24.f:greatsword?60.f:(dagger||tempo||rush)?25.f:40.f),0.f,1.f):0.f;

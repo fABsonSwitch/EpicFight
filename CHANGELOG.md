@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.71 · Passive skills
+
+- Added three passive slots and books for Swordmaster, Berserker, Stamina Pillager and Technician.
+- Stamina capacity, regeneration and the battle gauge now follow the equipped passive skills.
+
 ## 0.1.0-beta.70 · Skill books
 
 - Added Roll, Step and Guard books and a Skills menu. Press K to see the current loadout or read a held book.
