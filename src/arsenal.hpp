@@ -73,6 +73,8 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/combat/trident_auto1",.3,.05,.05,.16,.45,.9,0},
  reference::SwordPhase{"biped/combat/trident_auto2",.05,.25,.25,.36,.55,.9,0},
  reference::SwordPhase{"biped/combat/trident_auto3",.2,.3,.3,.46,.9,.9,0},
+ reference::SwordPhase{"biped/skill/tsunami",.2,.2,.35,1,1.8,1.5,0},
+ reference::SwordPhase{"biped/skill/tsunami_reinforced",.2,.2,.35,.65,1.3,1.3833,0},
  reference::SwordPhase{"biped/skill/wrathful_lighting",.15,0,.3,.36,1,1.3333,0},
  reference::SwordPhase{"biped/skill/blade_rush_try",.1,0,.4,.4,.45,.36,0},
  reference::SwordPhase{"biped/skill/blade_rush_execute",0,0,.5,.5,1.5,1.5167,0},
@@ -102,7 +104,8 @@ inline constexpr unsigned tempo=sharp-3,heart=tempo-1,dance=heart-1,flurry=dance
 inline constexpr unsigned spire=flurry-2,spireFinish=spire+1;
 inline constexpr unsigned batto=spire-2,battoDash=batto+1;
 inline constexpr unsigned blade=batto-3,grab=blade-3,execute=grab+1,miss=grab+2;
-inline constexpr unsigned thunder=grab-1;
+inline constexpr unsigned thunder=grab-1,tidal=thunder-2,tidalWet=thunder-1;
+inline constexpr bool tsunami(unsigned clip){return clip==tidal||clip==tidalWet;}
 inline constexpr bool grapple(unsigned clip){return clip>=grab&&clip<=miss;}
 inline constexpr bool bladeRush(unsigned clip){return clip>=blade&&clip<blade+3;}
 inline constexpr bool draw(unsigned clip){return clip==batto||clip==battoDash;}
@@ -124,6 +127,7 @@ inline bool singleSword(std::string_view name,Family off){
 inline unsigned targets(std::string_view name,Family off,unsigned clip){
  if(clip<phases.size()&&phases[clip].clip.starts_with("biped/combat/uchigatana_sheath_"))
   return phases[clip].clip.ends_with("_airslash")?4:5;
+ if(tsunami(clip))return 14;
  if(bladeRush(clip)||grapple(clip))return 1;
  if(draw(clip)||clip==spireFinish)return 8;
  if(clip==dance||clip==spire)return 3;

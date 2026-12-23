@@ -63,6 +63,7 @@ inline float impact(string_view item,bool shield,int knockback=0){
 inline Strike strike(unsigned clip,float base){
  using namespace arsenal;
  if(clip==edge)return {Kind::longHit,base*1.6f};
+ if(tsunami(clip))return {Kind::knockdown,base};
  if(clip==guillotine)return {Kind::longHit,base*2};
  if(clip==spire)return {Kind::hold,4};
  if(clip==stab)return {Kind::hold,2};
@@ -75,11 +76,17 @@ inline Strike strike(unsigned clip,float base){
  return {Kind::shortHit,base};
 }
 // EntityEvents' stun handler and HurtableEntityPatch.updateStunTime.
+// KnockdownAnimation permits FINISHER hits without a fresh stagger.
+constexpr bool finisher(string_view clip){
+ return clip=="biped/combat/greatsword_dash"||clip=="biped/combat/spear_twohand_airslash"||
+        clip=="biped/combat/greatsword_airslash"||clip=="iron_golem/attack2";
+}
 struct State {
  float armor{},reduction{};
  bool falling{};
  unsigned remaining{};
- bool heavy{},moveBlocked{};
+ bool heavy{},moveBlocked{},knocked{};
+ bool down()const{return remaining&&knocked;}
  float baseline()const{return armor/(armor+7.5f);}
  void equip(float value){
   value=std::max(0.f,value);
@@ -114,7 +121,7 @@ struct State {
   falling=true;
   if(out.kind!=Kind::none){
    reduction=std::min(1.f,reduction+std::max((1.f-reduction)*.8f,.5f));
-   remaining=out.ticks();heavy=out.heavy();moveBlocked=false;
+   remaining=out.ticks();heavy=out.heavy();moveBlocked=false;knocked=out.kind==Kind::knockdown;
   }
   return out;
  }

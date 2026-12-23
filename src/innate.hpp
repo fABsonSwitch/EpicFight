@@ -130,6 +130,7 @@ struct SharpStab:Charge<30> {
 using SweepingEdge=Charge<24>;
 using Guillotine=Charge<24>;
 using WrathfulLightning=Charge<50>;
+using Tsunami=Charge<50>;
 enum class TridentSkill { none, tsunami, lightning, allegiance };
 constexpr TridentSkill tridentSkill(int riptide,int channeling,int loyalty){
  return riptide>0?TridentSkill::tsunami:channeling>0?TridentSkill::lightning:

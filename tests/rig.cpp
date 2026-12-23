@@ -185,7 +185,20 @@ int main(int argc,char** argv){
        combo.style==weapons::Style::TWO_HAND)innate=true;
     if(phase.clip.starts_with("biped/skill/grasping_spire_")&&combo.family==weapons::Family::SPEAR&&
        combo.style==weapons::Style::TWO_HAND)innate=true;
-    if(phase.clip=="biped/skill/wrathful_lighting"&&combo.family==weapons::Family::TRIDENT&&
+    bool tidal=phase.clip.starts_with("biped/skill/tsunami");
+    if(tidal&&combo.family==weapons::Family::TRIDENT&&combo.style==weapons::Style::ONE_HAND){
+     assert(bound->tidal&&bound->separateTravel&&sweep::socket(phase.clip,.4)=="Root");
+     double total=0.;
+     for(int i=0;i<30;++i){
+      auto flat=rig::waterStep(*b,*bound,i*.05f,(i+1)*.05f,0);
+      auto up=rig::waterStep(*b,*bound,i*.05f,(i+1)*.05f,-90);
+      assert(flat&&up&&near(flat->forward,up->up)&&near(-flat->up,up->forward));
+      total+=flat->forward;
+     }
+     assert(std::abs(total-(phase.clip.ends_with("reinforced")?17.21:9.21))<.02);
+     assert(near(total,rig::attackTravel(*b,*bound,1.5f).value()));
+    }
+    if((tidal||phase.clip=="biped/skill/wrathful_lighting")&&combo.family==weapons::Family::TRIDENT&&
        combo.style==weapons::Style::ONE_HAND)innate=true;
     bool tempo=phase.clip.starts_with("biped/skill/rushing_tempo");
     if(phase.clip=="biped/skill/heartpiercer"&&combo.family==weapons::Family::SPEAR&&combo.style==weapons::Style::ONE_HAND){
@@ -207,7 +220,7 @@ int main(int argc,char** argv){
        combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
     int extra=tempo||combo.family==weapons::Family::UCHIGATANA?2:edge?1:0;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));
-    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(rushCombo?2u:spinning?8u:3u+extra));
+    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*((rushCombo||tidal)?2u:spinning?8u:3u+extra));
     if(spinning){
      assert(sweep::socket(phase.clip,0.)=="Root"&&bound->coord.size()==8);
      auto turn=rig::attackTravel(*b,*bound,1.f).value();
@@ -236,7 +249,7 @@ int main(int argc,char** argv){
       };
       assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,t,end,1.,extra,world,sample,boxes,combo.family));
       for(unsigned i=2;i<=48;++i){
-       auto center=forward*(i*.25)+collision::Vec{0,.9,0};
+       auto center=forward*(i*(tidal?.5:.25))+collision::Vec{0,.9,0};
        if(targetedsword::overlaps(boxes,{center,{.3,.9,.3}}))mask|=std::uint64_t{1}<<i;
       }
      }
@@ -250,6 +263,12 @@ int main(int argc,char** argv){
      // 7.82 blocks of travel plus a two-block body box and 0.3
      // target half-width. The last quarter-block sample is 10.0.
      assert(baseline==(std::uint64_t{1}<<41)-4);
+    }else if(tidal){
+     // Half-block resolution for the long Riptide sweeps. The trailing
+     // edge is bounded by the last active Root sample and the body box.
+     double last=rig::attackTravel(*b,*bound,float(phase.contact)).value();
+     assert(baseline>>(unsigned(last*2)));
+     assert(!(baseline>>(unsigned((last+2.)*2)+1)));
     }else assert(!(baseline>>28));
     std::cout<<"Grid "<<phase.clip<<" "<<int(combo.family)<<" ";
     for(unsigned i=2;i<=48;++i)std::cout<<((baseline>>i)&1u);

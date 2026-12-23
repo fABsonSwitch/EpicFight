@@ -1,4 +1,5 @@
 #pragma once
+#include <numbers>
 #include "source_matrix.hpp"
 #include <algorithm>
 #include <array>
@@ -50,7 +51,7 @@ inline std::vector<Rig> load(std::filesystem::path const& path){
 }
 struct BoundClip{
  std::vector<std::vector<pose::Key>> tracks;std::vector<pose::Key> coord;
- bool dashRoot{},separateTravel{};
+ bool dashRoot{},separateTravel{},tidal{};
 };
 // Resolve against the selected source rig once. Never substitute a wrong
 // joint or armature. Absent tracks use the source's empty JointTransform.
@@ -75,7 +76,8 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
  bool melee=clip.name.starts_with("biped/combat/") &&
   (clip.name.find("_auto")!=std::string::npos||clip.name.ends_with("_dash"));
  bool roll=clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
- out.separateTravel=out.coord.empty()&&(melee||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
+ out.tidal=clip.name.starts_with("biped/skill/tsunami");
+ out.separateTravel=out.coord.empty()&&(out.tidal||melee||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
  return out;
 }
 // Basic source pose: parent * local bind * animation transform. Output
@@ -121,8 +123,23 @@ inline std::optional<double> attackTravel(Rig const& rig,BoundClip const& clip,f
  auto v=first->translation-current->translation;
  auto& root=rig.joints.front().bind.m;
  double distance=root[8]*v.x+root[9]*v.y+root[10]*v.z;
- if(!std::isfinite(distance)||std::abs(distance)>8.)return {};
+ if(!std::isfinite(distance)||std::abs(distance)>(clip.tidal?18.:8.))return {};
  return distance;
+}
+// Tsunami stores its movement in Root. RAW_COORD_WITH_X_ROT rotates
+// the authored translation once using the pitch at activation.
+struct WaterStep {double forward,up;};
+inline std::optional<WaterStep> waterStep(Rig const& rig,BoundClip const& clip,float from,float to,double pitch){
+ if(!clip.tidal||rig.joints.empty()||clip.tracks.empty()||!std::isfinite(pitch)||std::abs(pitch)>90.)return {};
+ auto a=source::sample(clip.tracks.front(),from),b=source::sample(clip.tracks.front(),to);
+ if(!a||!b)return {};
+ auto delta=b->translation-a->translation;
+ auto& m=rig.joints.front().bind.m;
+ auto up=m[4]*delta.x+m[5]*delta.y+m[6]*delta.z;
+ auto forward=-(m[8]*delta.x+m[9]*delta.y+m[10]*delta.z);
+ if(!(std::hypot(up,forward)<3.))return {};
+ auto rad=pitch*std::numbers::pi/180.;
+ return WaterStep{forward*std::cos(rad)+up*std::sin(rad),up*std::cos(rad)-forward*std::sin(rad)};
 }
 struct Sample{std::array<pose::Matrix,maxJoints> model,skin;};
 inline bool evaluate(Rig const& rig,BoundClip const& clip,float seconds,Sample& out){
@@ -134,6 +151,7 @@ inline bool evaluate(Rig const& rig,BoundClip const& clip,float seconds,Sample& 
    auto t=source::sample(clip.tracks[i],seconds);if(!t)return false;
    auto m=source::sourceMatrix(*t);if(!m)return false;local=pose::multiply(local,*m);
    if(i==0&&(clip.dashRoot||clip.separateTravel)){local.m[3]=j.bind.m[3];local.m[11]=j.bind.m[11];}
+   if(i==0&&clip.tidal)local.m[7]=j.bind.m[7];
   }
   out.model[i]=j.parent<0?local:pose::multiply(out.model[static_cast<std::size_t>(j.parent)],local);
   out.skin[j.sourceId]=pose::multiply(out.model[i],j.inverseGlobalBind);

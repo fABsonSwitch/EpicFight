@@ -296,13 +296,25 @@ class PackScope(unittest.TestCase):
                                 "geometry": {"default": "geometry.epicfight.sword"},
                                 "textures": {"default": "textures/items/iron_axe"}}}})
 
+    def test_trident(self):
+        from viewmodel import index_items
+        from weapon_pack import trident_model, weapon_items, TIERS
+        self.assertEqual(dict(index_items(weapon_items(), TIERS))["minecraft:trident"],
+                         ("textures/entity/trident", "trident"))
+        grip, = trident_model()["bones"]
+        self.assertEqual(grip["pivot"], [0, 24, 0])
+        cubes = grip["cubes"]
+        self.assertEqual(max(c["origin"][1]+c["size"][1] for c in cubes), 44)
+        self.assertEqual(sum(c["origin"][1] == 39 for c in cubes), 3)
+        self.assertTrue(all(len(c["uv"]) == 6 for c in cubes))
+
     def test_wrist_mesh(self):
         from viewmodel import add_mesh, add_pass, index_items, CONTROLLER, LEFT, paired
         from weapon_pack import weapon_items, TIERS
         entries = index_items(weapon_items(), TIERS)
-        self.assertEqual(len(entries), 68)
+        self.assertEqual(len(entries), 69)
         rules = add_pass(controllers(first_person()), entries)["render_controllers"]
-        self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 68)
+        self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 69)
         self.assertIn({"efBlade_sword": False}, rules["controller.render.epicfight.player"]["part_visibility"])
         sheath = rules["controller.render.epicfight.sheath"]
         self.assertEqual(sheath["part_visibility"], [{"*": False}, {"efSheath": True}])

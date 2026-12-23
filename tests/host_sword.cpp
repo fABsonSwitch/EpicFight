@@ -8,6 +8,12 @@ int main(){
  {
   using namespace stun;
   auto near=[](float a,float b){return std::abs(a-b)<1.e-5f;};
+  static_assert(finisher("biped/combat/greatsword_dash")&&finisher("biped/combat/spear_twohand_airslash"));
+  static_assert(!finisher("biped/skill/wrathful_lighting")&&!finisher("biped/combat/trident_auto1"));
+  stun::State prone;
+  prone.apply({Kind::knockdown,1.8f});
+  for(int i=0;i<49;++i){assert(prone.down());prone.tick();}
+  assert(!prone.down());
   assert(near(impact("minecraft:iron_sword",false),1.4f));
   assert(near(impact("minecraft:iron_sword",false,2),1.4f*1.24f));
   assert(near(impact("epicfight:iron_spear",true),2.8f));
@@ -326,6 +332,18 @@ int main(){
    if(state.summonsThunder()){assert(i==10);++bolts;}
   }
   assert(hits==1&&bolts==1);
+  for(bool wet:{false,true}){
+   state.clear();assert(wet?state.reinforced(cast):state.tsunami(cast));
+   int intervals=0;
+   for(int i=1;i<=40;++i)if(auto c=state.tick(attacker,id,at)){
+    assert(c->limit==14&&i>=12&&i<=(wet?17:24));
+    assert(epic::stun::strike(c->clip,1.f).kind==epic::stun::Kind::knockdown);
+    epic::targetedsword::ThrustHit prior{};
+    for(unsigned v=100;v<115;++v)assert(state.claim(*c,v,prior)==(!intervals&&v<114));
+    ++intervals;
+   }
+   assert(intervals==(wet?6:13));
+  }
   state.clear();assert(state.wrathfulLightning(cast));
   state.tick(attacker,"minecraft:iron_sword",at);assert(!state.summonsThunder());
   using F=weapons::Family;

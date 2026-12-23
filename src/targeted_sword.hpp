@@ -67,7 +67,7 @@ class State{
  unsigned next_{},clip_{},age_{};
  double speed_{1.};
  unsigned chargeTicks_{},contactPhase_{};
- std::array<std::array<ThrustHit,8>,innate::Relentless::start.size()> struck_{};
+ std::array<std::array<ThrustHit,14>,innate::Relentless::start.size()> struck_{};
  double clockAt(unsigned tick)const{
   return offset()+innate::attackTime(tick,speed_,arsenal::phases[clip_].blend,chargeTicks_!=0);
  }
@@ -254,7 +254,7 @@ private:
      !worldsword::modelToWorld(req.pose)||(skill!=arsenal::grab&&!arsenal::bladeRush(skill)&&recovering(req.attacker,req.weapon)))return false;
   auto speed=arsenal::modifiedSpeed(arsenal::baseSpeed(weapons::classify(req.weapon),req.weapon),req.kit.weight);
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
-  speed_=(skill==arsenal::thunder||arsenal::grapple(skill)||arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
+  speed_=(arsenal::tsunami(skill)||skill==arsenal::thunder||arsenal::grapple(skill)||arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
   clip_=skill;tracking_=pending_=true;second_=false;
   return true;
  }
@@ -271,6 +271,12 @@ public:
   speed_=std::clamp(std::round(arsenal::phases[clip_].duration*speed*1000.)/1000.,.1,4.);
   tracking_=pending_=true;second_=false;
   return true;
+ }
+ bool tsunami(Request req){
+  return req.weapon=="minecraft:trident"&&beginSkill(std::move(req),arsenal::tidal);
+ }
+ bool reinforced(Request req){
+  return req.weapon=="minecraft:trident"&&beginSkill(std::move(req),arsenal::tidalWet);
  }
  bool wrathfulLightning(Request req){
   return req.weapon=="minecraft:trident"&&beginSkill(std::move(req),arsenal::thunder);
@@ -325,7 +331,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::thunder||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::grapple(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||arsenal::tsunami(clip_)||clip_==arsenal::thunder||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::grapple(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){
    // The swing has already selected its clip, speed and style. The paired

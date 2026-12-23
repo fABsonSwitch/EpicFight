@@ -32,6 +32,7 @@ def index_items(items, tiers):
         entries["epicfight:"+key] = ("textures/items/epicfight/"+key, key.split("_")[-1])
     for key, texture in vanilla_items(tiers, True):
         entries["minecraft:"+key] = ("textures/items/"+texture, "sword")
+    entries["minecraft:trident"] = ("textures/entity/trident", "trident")
     return sorted(entries.items())
 
 

@@ -275,3 +275,18 @@ The local client acquired the central husk on a 9.60-block camera ray with two n
 In rear view the red indicator moved to the left husk after the center husk died. Right then selected the remaining husk on the right. At tick 30 the camera had settled at −30.62° and +30.72° yaw respectively. Releasing lock kept passive focus until the camera changed. No colored outline was visible with this shader.
 
 Regression tests cover three visibility samples, a tall box crossing the screen edge, exact range and direction boundaries, the reversed camera basis and a choice among 400 candidates. The live run used three stationary targets in open space.
+
+## Beta 68 · Riptide
+
+On the integrated host, Wrathful Lightning knocked down three husks. The thrust no longer interrupted the nearest husk's reaction. A dry Tsunami took one unarmored husk from 20 to 11 health. It rejected four subsequent contacts on that prone target.
+
+The first dry pass crossed the platform edge. These measurements come from the level lane. The logger sampled forward displacement just before the last movement tick.
+
+| Conditions | Aim | Client | Host |
+| --- | --- | --- | --- |
+| Clear | Level | 9.01 | 9.03 |
+| Rain | 6° up | 16.79 | 17.02 |
+
+The reinforced pass needs a final position check. The client reported playback for both level-lane sound events. Audibility and splash visibility remain open. The first-person trident pointed down the lane during a thrust. The hand was below the frame. The third combo input arrived too late to verify the finisher.
+
+Both packs passed 93 attack timing and 186 motion checks each. The rig tests cover 118 combinations, including both Tsunami sweeps and their full travel curves.

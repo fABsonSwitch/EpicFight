@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.68 · Riptide
+
+- Added Tsunami for Riptide tridents. Rain and water unlock a longer pass that follows your aim.
+- Moved the trident onto the animated wrist in the jointed pack.
+- Kept ordinary attacks from cutting short a knockdown.
+
 ## 0.1.0-beta.67 · Trident
 
 - Added the trident’s three-hit chain, dash, airborne and mounted strikes, and Java’s aquatic target rules for Impaling.
