@@ -194,6 +194,12 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 63 · Scabbard and gloves
+
+In EF Range, the jointed slim model showed the scabbard on the left in rear view, with the blade and scabbard on separate wrists in the front view of Battojutsu. Neither was visible in a first-person sample near the quick draw. The sheathed hilt sits near the head in front view. Its angle still needs a matched Java comparison.
+
+A world function equipped two gloves. Both appeared at the ends of the arms in front view and low in first person during Relentless Combo. At rest the first-person camera showed the sleeves. Manual offhand placement, full motion, the classic rig and multiplayer remain open.
+
 ## Beta 62 · Battojutsu
 
 In EF Range, Creative, the normal draw hit a stationary husk at 1.85 blocks on tick 19. The sheathed draw hit on tick 6. Both took a fresh husk from 20 to 6.112 health. After another five seconds the sheathed basic cut finished the second husk on tick 2. The client requested the two draw tracks with a 150 ms link. The sound engine reported active sharp and sheath events on repeat trials. First-person hands and blade were out of frame during the sampled wind-up.

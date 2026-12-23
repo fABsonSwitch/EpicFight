@@ -324,7 +324,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         animations["animation.epicfight.view_basis"] = {
             "loop": True, "animation_length": 1, "bones": {
                 "root": {"position": [0, -.8, "v.ef_greatsword ? -2 : (v.ef_dagger ? 0 : (v.ef_off >= 0 ? 9 : 2.5))"],
-                         "rotation": [0, 180, 0]}}}
+                         "rotation": [0, 180, 0]},
+                "body": {"rotation": ["q.target_x_rotation", "q.target_y_rotation", 0]}}}
     for name in (() if joints else ("arms", "gauntlet")):
         animations["animation.epicfight."+name]["bones"]["rightitem"] = {
             "position": [0, "-2.0 * "+fp, 0]}
@@ -334,8 +335,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 62], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 62],
+                "uuid": UUID, "version": [0, 1, 63], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 63],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -444,7 +445,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             from weapon_pack import weapon_items, held_poses
             models = json.loads(archive.read(PACK+"models/entity/epicfight.held.geo.json"))["minecraft:geometry"]
             expected = (adapt_player(player, index_items(weapon_items(), TIERS)) if folder == "entity"
-                        else add_mesh(geometry(slim), models, held_poses(art)))
+                        else add_mesh(geometry(slim), models, held_poses(art), art))
             if json.loads(archive.read(file)) != expected:
                 raise ValueError("Unexpected player override")
             continue
@@ -477,7 +478,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             raise ValueError("Unexpected entity override in " + file)
         if folder == "render_controllers":
             definitions = json.loads(archive.read(file))["render_controllers"]
-            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player", "controller.render.epicfight.wrist", "controller.render.epicfight.left_wrist"} if player else {allowed_controller}):
+            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player", "controller.render.epicfight.wrist", "controller.render.epicfight.left_wrist", "controller.render.epicfight.sheath"} if player else {allowed_controller}):
                 raise ValueError("Unexpected render controller in " + file)
         if folder == "animations":
             names = json.loads(archive.read(file))["animations"]
@@ -525,7 +526,7 @@ def package(jar, player=None, slim=False, visuals=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) if player else 0
-            expected_count = (177 if player else 175) + tool_count + 26 + 15 + (3 if visuals else 0)
+            expected_count = (178 if player else 175) + tool_count + 26 + 15 + (3 if visuals else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:

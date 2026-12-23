@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 62]
+VERSION = [0, 1, 63]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -86,7 +86,7 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
                           "minecraft:enchantable": enchantable(key),
                           "minecraft:durability": {"max_durability": durability},
                           "minecraft:tags": {"tags": ["epicfight:weapon"]}}
-            if key.endswith("_dagger"):
+            if key.endswith("_dagger") or key == "glove":
                 components["minecraft:allow_off_hand"] = True
             item = {"format_version": "1.21.90", "minecraft:item": {
                 "description": {"identifier": identifier, "menu_category": {"category": "equipment"}},
@@ -134,10 +134,13 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
     if player:
         from player_rig import geometry, controllers, adapt_player
         from viewmodel import index_items, add_mesh, add_pass
+        with zipfile.ZipFile(visuals or jar) as source:
+            archive.writestr(RP+"textures/items/epicfight/uchigatana_sheath.png",
+                             source.read("assets/epicfight/textures/item/uchigatana_sheath.png"))
         entries = index_items(items, TIERS)
         rules = add_pass(controllers(rules), entries)
         archive.writestr(RP+"entity/player.entity.json", encode(adapt_player(player, entries)))
-        archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(add_mesh(geometry(slim), models, held_poses(visuals or jar))))
+        archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(add_mesh(geometry(slim), models, held_poses(visuals or jar), visuals or jar)))
     archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(rules))
 
 def grip_animations(jar, joints=False):
@@ -233,11 +236,12 @@ def held_poses(jar):
     with zipfile.ZipFile(jar) as source:
         handles = NEO_HANDLES if "data/epicfight/recipe/iron_dagger.json" in source.namelist() else HANDLES
         for family in handles:
-            if family in ("glove", "sword"):
+            if family == "sword":
                 continue
             model = json.loads(source.read("assets/epicfight/models/item/"+family+".json"))
             display = model.get("base", model)["display"]["thirdperson_righthand"]
-            poses[family] = dict(poses[family], world=java_grip(display, handles[family]))
+            wrist = centred_transform(display) if family == "glove" else java_grip(display, handles[family])
+            poses[family] = dict(poses[family], world=wrist)
     return poses
 
 
@@ -319,6 +323,43 @@ def solid_blade(family, scale, cells, handles=HANDLES):
             cubes.append({"origin": [(u-x)*unit, 24+(pixels-v-y)*unit, -depth/2],
                           "size": [unit, count*unit, depth], "uv": uv})
     return cubes
+
+
+def centred_transform(display):
+    # RenderKatana uses the opposite tool joint and the third-person
+    # RIGHT item transform for both passes. The sheath is centred on the
+    # sprite, so only the display translation needs a pivot correction.
+    rx, ry, rz = map(math.radians, display["rotation"])
+    rx += math.radians(TOOL_BIND-90)
+    tx, ty, tz = display["translation"]
+    h = 16*.13+ty
+    b = math.radians(TOOL_BIND)
+    shift = (-tx, math.cos(b)*tz+math.sin(b)*h, math.sin(b)*tz-math.cos(b)*h)
+    # Decompose mirrorX * Rx * Ry * Rz * mirrorZ in Bedrock bone order.
+    cx, cy, cz = map(math.cos, (rx, ry, rz))
+    sx, sy, sz = map(math.sin, (rx, ry, rz))
+    x = math.atan2(sx*cz+cx*sy*sz, -cx*cy)
+    y = math.asin(cx*sy*cz-sx*sz)
+    z = math.atan2(cx*sz+sx*sy*cz, -cy*cz)
+    return [-math.degrees(x), math.degrees(y), -math.degrees(z)], shift
+
+
+def sheath_mesh(jar, left):
+    name = "uchigatana_sheath"
+    with zipfile.ZipFile(jar) as source:
+        model = json.loads(source.read("assets/epicfight/models/item/"+name+".json"))
+        tex = source.read("assets/epicfight/textures/item/"+name+".png")
+    display = model["display"]["thirdperson_righthand"]
+    angles, shift = centred_transform(display)
+    pivot = [a+b for a, b in zip(left, shift)]
+    cubes = solid_blade(name, display["scale"], silhouette(tex, 32), {name: (32,16,16)})
+    for cube in cubes:
+        cube["origin"] = [a+b-c for a,b,c in zip(cube["origin"], pivot, (0,24,0))]
+        for face in cube["uv"].values():
+            for key in ("uv", "uv_size"):
+                face[key] = [v*2 for v in face[key]]
+    return {"name": "efSheath", "parent": "leftItem", "pivot": pivot,
+            "rotation": angles, "cubes": cubes}
 
 
 def held_models(archive, items, jar, handles, jointed=False):

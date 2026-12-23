@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.63 · Scabbard and gloves
+
+- Added the uchigatana scabbard to the jointed player model.
+- Gloves can now go in the offhand. Each fist uses the glove model’s own display transform.
+- Removed an extra first-person offset that moved offhand equipment away from the wrist.
+
 ## 0.1.0-beta.62 · Battojutsu
 
 - Added Battojutsu and its sprinting dash for the uchigatana.

@@ -268,7 +268,8 @@ def ground_pose(path, bones):
 def link_view(scripts):
     # The stock empty-hand animation repositions the shoulder for a floating
     # arm. The articulated view instead uses the live shoulder, elbow and
-    # wrist, with the camera rotation supplied by the base pose.
+    # wrist. The vanilla base pose also moves leftItem into the stock
+    # map hand, which separates offhand equipment from this skeleton.
     if scripts["animate"] != ["root"]:
         raise ValueError("Unrecognized player animation entry point")
     scripts["pre_animation"].append(
@@ -276,7 +277,6 @@ def link_view(scripts):
         "&& !(v.is_paperdoll ?? 0) && !(v.epicfight_hide_arms ?? 0) && "
         "v.ef_slot >= 0;")
     scripts["animate"] = [{"root": "!v.is_first_person || !v.epicfight_rig"},
-                          {"first_person_base_pose": "v.is_first_person && v.epicfight_rig"},
                           {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}]
 
 
