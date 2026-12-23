@@ -1,5 +1,6 @@
 #include "locomotion.hpp"
 #include "guard.hpp"
+#include "armor_damage.hpp"
 #include "dodge.hpp"
 #include "innate.hpp"
 #include "arsenal.hpp"
@@ -11,6 +12,57 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ {
+  using namespace epic::armor;
+  static_assert(itemBonus("minecraft:iron_sword")==5.f);
+  static_assert(itemBonus("minecraft:iron_axe")==8.f);
+  static_assert(itemBonus("minecraft:stone_axe")==8.f);
+  static_assert(itemBonus("minecraft:golden_axe")==6.f);
+  static_assert(itemBonus("minecraft:netherite_axe")==9.f);
+  static_assert(itemBonus("minecraft:iron_pickaxe")==3.f);
+  static_assert(itemBonus("minecraft:diamond_hoe")==0.f);
+  static_assert(itemBonus("minecraft:diamond_shovel")==4.5f);
+  static_assert(!itemBonus("minecraft:copper_sword")&&!itemBonus("epicfight:iron_spear"));
+  static_assert(negation("minecraft:iron_axe",false,"biped/skill/the_guillotine")==40);
+  static_assert(negation("minecraft:netherite_sword",false,"biped/skill/sweeping_edge")==30);
+  static_assert(negation("epicfight:iron_dagger",false,"biped/skill/eviscerate_first")==10);
+  static_assert(negation("epicfight:iron_dagger",false,"biped/skill/eviscerate_second")==60);
+  static_assert(weapon("epicfight:iron_spear",true)==12&&weapon("epicfight:iron_spear",false)==0);
+  static_assert(weapon("epicfight:netherite_spear",true)==25&&weapon("epicfight:netherite_spear",false)==10);
+  static_assert(weapon("other:netherite_axe",false)==0);
+  Defense armor;
+  assert(armor.add("")&&!armor.add("other:iron_boots"));
+  assert(armor.reduce(8.f,0)==8.f);
+  assert(armor.add("minecraft:diamond_helmet")&&armor.add("minecraft:diamond_chestplate")&&
+         armor.add("minecraft:diamond_leggings")&&armor.add("minecraft:diamond_boots"));
+  assert(armor.points==20&&armor.toughness==8);
+  assert(std::abs(armor.reduce(10.f,0)-3.f)<1.e-5f);
+  assert(std::abs(armor.reduce(10.f,20)-4.24f)<1.e-5f);
+  assert(armor.reduce(10.f,110)==10.f);
+  armor.natural("minecraft:husk",22);
+  assert(!armor.healthDelta(6.f,0)&&!armor.healthDelta(0.f,0)&&!armor.healthDelta(NAN,40));
+  assert(std::abs(*armor.healthDelta(-6.f,0)+1.2f)<1.e-5f);
+  assert(std::abs(*armor.healthDelta(-22.5f,40)+12.4425f)<1.e-5f);
+  assert(*armor.healthDelta(-22.5f,100)==-22.5f);
+  // One sweep, three independent victims. Absorption is applied
+  // downstream of armor and only to the target wearing gold boots.
+  Defense bare,boots,iron;
+  bare.natural("minecraft:husk",0);
+  assert(boots.add("minecraft:golden_boots"));
+  boots.natural("minecraft:husk",1);
+  for(auto piece:{"iron_helmet","iron_chestplate","iron_leggings","iron_boots"})
+   assert(iron.add(std::string("minecraft:")+piece));
+  iron.natural("minecraft:husk",15);
+  assert(std::abs(*bare.healthDelta(-12.f,20)+11.8464f)<1.e-5f);
+  assert(std::abs(*boots.healthDelta(-12.f,20)+11.7696f)<1.e-5f);
+  assert(std::abs(*iron.healthDelta(-12.f,20)+7.3152f)<1.e-5f);
+  assert(armor.points==22&&std::abs(armor.reduce(10.f,20)-3.6f)<1.e-5f);
+  Defense gold;
+  for(auto piece:{"golden_helmet","golden_chestplate","golden_leggings","golden_boots"})
+   assert(gold.add(std::string("minecraft:")+piece));
+  gold.natural("minecraft:skeleton",11);
+  assert(gold.points==11&&gold.toughness==0&&std::abs(gold.reduce(20.f,0)-18.24f)<1.e-5f);
+ }
  {
   epic::movement::PoseStart first;
   assert(!first.refresh({},true));

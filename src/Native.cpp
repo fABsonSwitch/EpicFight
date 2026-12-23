@@ -10,6 +10,11 @@
 #include "mc/deps/core/file/PathView.h"
 #include "mc/deps/core/resource/ResourceLocation.h"
 #include "battle_hud.hpp"
+#include "armor_damage.hpp"
+#include "mc/world/actor/CalculateAttackDamageSettings.h"
+#include "mc/world/attribute/SharedAttributes.h"
+#include "mc/world/attribute/AttributeInstance.h"
+#include "mc/world/attribute/AttributeInstanceConstRef.h"
 #include "ll/api/event/input/MouseInputEvent.h"
 #include "ll/api/mod/NativeMod.h"
 #include "ll/api/mod/RegisterHelper.h"
@@ -97,6 +102,7 @@
 #include "targeting.hpp"
 #include <fstream>
 namespace epic_native {
+static auto& logger(){return ll::mod::NativeMod::current()->getLogger();}
 static std::atomic<bool> hostCombat{true},autoPerspective{};
 static std::atomic<bool> battle{true}, poses{true}, gait{true}, arms{true}, everyday{true};
 static std::atomic<std::int64_t> digUntil{};
@@ -218,14 +224,49 @@ static bool rollAllowed(Player const& p){
         !p.isInWater()&&!p.isGliding()&&!p.isSpectator()&&!p.getVehicle();
 }
 static thread_local float attackScale=1.f;
+static thread_local int negationPercent{};
+static thread_local bool armorApplied{};
 static thread_local Mob const* dashAttacker{};
 static thread_local Actor const* dashTarget{};
+static float preciseHealth(Actor const& actor){
+ auto health=actor.getAttribute(::SharedAttributes::HEALTH());
+ auto const* value=health.mPtr;
+ return value?value->mCurrentValue:float(actor.getHealth());
+}
 LL_TYPE_INSTANCE_HOOK(DashDamage,ll::memory::HookPriority::Normal,Mob,&Mob::calculateAttackDamage,float,
  ::Actor const& target,::CalculateAttackDamageSettings const& settings){
- auto amount=origin(target,settings);
- if(this!=dashAttacker||&target!=dashTarget||!(amount>0.f))return amount;
+ if(this!=dashAttacker||&target!=dashTarget)return origin(target,settings);
+ auto adjusted=settings;
+ auto bonus=epic::armor::itemBonus(getCarriedItem().getTypeName());
+ if(bonus&&adjusted.mApplyCarriedItemBonus){
+  adjusted.mApplyCarriedItemBonus=false;
+  adjusted.mBonusDamage+=*bonus;
+ }
+ auto amount=origin(target,adjusted);
+ if(!(amount>0.f)||!std::isfinite(amount))return amount;
  measuredDamage=amount*attackScale+extraDamage;
  return measuredDamage;
+}
+// Only the one validated host contact in the current attack may
+// substitute the armor stage. Leave durability and subsequent stages
+// (enchantments, resistance and absorption) to the ordinary hurt path.
+LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::getDamageAfterArmorReduction,float,
+ ::ActorDamageSource const& source,float amount){
+ auto native=origin(source,amount);
+ if(this!=dashTarget||!dashAttacker||armorApplied||!(amount<0.f)||!(native<0.f)||!std::isfinite(native)||
+    source.mCause!=::SharedTypes::Legacy::ActorDamageCause::EntityAttack||!source.isEntitySource()||
+    getLevel().fetchEntity(source.getEntityUniqueID(),false)!=dashAttacker)return native;
+ epic::armor::Defense armor;
+ for(int i=0;i<4;++i)
+  if(!armor.add(getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName()))return native;
+ armor.natural(getTypeName(),getArmorValue());
+ auto reduced=armor.healthDelta(amount,negationPercent);
+ if(!reduced)return native;
+ armorApplied=true;
+ measuredDamage=-*reduced;
+ logger().info("EPIC_ARMOR input={} native={} points={} toughness={} bypass={} output={}",
+               -amount,-native,armor.points,armor.toughness,negationPercent,-*reduced);
+ return *reduced;
 }
 static std::shared_ptr<SwordPoseAssets const> swordPoses;
 static std::atomic<std::shared_ptr<SwordPoseAssets const>> renderAssets;
@@ -346,7 +387,6 @@ static bool hostEligible(Player const& p){return activeWorld()&&!p.isClientSide(
 static ::ActorHurtResult noHostHit(){
  ::ActorHurtResult result{};result.mType=::ActorHurtResult::Type::NotHurt;return result;
 }
-static auto& logger(){return ll::mod::NativeMod::current()->getLogger();}
 static constexpr char modId[]="EpicFightLeviLamina";
 static ModMenuApi const* menuApi(){
  auto dll=GetModuleHandleW(L"ModMenuBE.dll");
@@ -820,7 +860,7 @@ static void readHealth(ServerPlayer& player,epic::preview::Identity id,unsigned 
   auto d=mob->getFeetPos()-pos;
   if(d.x*d.x+d.y*d.y+d.z*d.z>=400.)continue;
   frame.mobs[frame.count++]={static_cast<aim::Id>(mob->getRuntimeID().rawID),
-                            {mob->getHealth(),mob->getMaxHealth(),mob->hasAnyEffects()}};
+                            {preciseHealth(*mob),mob->getMaxHealth(),mob->hasAnyEffects()}};
  }
  std::lock_guard lock(healthMutex);healthFrame=frame;
 }
@@ -2007,64 +2047,70 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     Mob const* previousAttacker=dashAttacker;
     Actor const* previousTarget=dashTarget;
     float previousScale=attackScale,previousDamage=measuredDamage,previousExtra=extraDamage;
+    int previousNegation=negationPercent;
+    bool previousArmor=armorApplied;
     Bonus(Mob* actor,Actor* victim,std::string_view path){
      attackScale=path=="biped/skill/the_guillotine"?2.5f:path=="biped/skill/sweeping_edge"?2.f:path.ends_with("_dash")?1.1f:path.ends_with("_airslash")?1.5f:1.f;
-     measuredDamage=0.f;
+     measuredDamage=0.f;armorApplied=false;
+     negationPercent=epic::armor::negation(actor->getCarriedItem().getTypeName(),
+                      actor->getOffhandSlot().getTypeName()=="minecraft:shield",path);
      extraDamage=path=="biped/skill/eviscerate_second"?
-      float(epic::innate::Eviscerate::bonus(actor->getCarriedItem().getTypeName(),victim->getMaxHealth(),victim->getHealth())):0.f;
+      float(epic::innate::Eviscerate::bonus(actor->getCarriedItem().getTypeName(),victim->getMaxHealth(),preciseHealth(*victim))):0.f;
      dashAttacker=actor;dashTarget=victim;
     }
-    ~Bonus(){extraDamage=previousExtra;measuredDamage=previousDamage;attackScale=previousScale;dashAttacker=previousAttacker;dashTarget=previousTarget;}
+    ~Bonus(){negationPercent=previousNegation;armorApplied=previousArmor;extraDamage=previousExtra;measuredDamage=previousDamage;attackScale=previousScale;dashAttacker=previousAttacker;dashTarget=previousTarget;}
    } bonus(this,target,epic::arsenal::phases[contact->clip].clip);
    bool blunt=contact->family==gear::Family::FIST||getCarriedItem().getTypeName()=="minecraft:wooden_sword";
-   auto hp=target->getHealth();
+   auto hp=preciseHealth(*target);
    bool stab=contact->clip==epic::arsenal::stab;
    auto motion=stab?*target->mBuiltInComponents->mStateVectorComponent->mPosDelta : ::Vec3(0.f,0.f,0.f);
    auto cooldown=target->mInvulnerableTime;
    bool chained=(spinning||finisher)&&thrust.matches(victimId,target->mLastHurtTimestamp,cooldown);
    auto result=[&]{
+    // Forge PlayerPatch.attack clears fall distance for the strike so
+    // an animated leap cannot add a second, vanilla critical multiplier.
+    auto fall=getFallDistance();
     auto restore=[&]{
+     if(fall>0.f)setFallDistance(fall);
      if(chained)if(auto* live=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false))
       live->mInvulnerableTime=std::max(cooldown,live->mInvulnerableTime);
     };
     struct Restore { decltype(restore)& fn; ~Restore(){fn();} } guard{restore};
+    if(fall>0.f)setFallDistance(0.f);
     if(chained)target->mInvulnerableTime=0;
     return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
    }();
    if(static_cast<bool>(result))try{playSwordSound(*this,finisher?"epicfight.sword.eviscerate":blunt?"epicfight.sword.blunt":"epicfight.sword.blade");}catch(...){}
    auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
+   auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
    if(stab||finisher)logger().info("EPIC_THRUST stage={} cooldown={} chained={} damage={}",stab?1:2,cooldown,chained,measuredDamage);
    if(static_cast<bool>(result)&&contact->family==gear::Family::DAGGER&&hp>0){
-    auto left=after?std::max(0.,double(after->getHealth())):0.;
     std::lock_guard lock(previewMutex);
-    if(hp>left&&id==localIdentity&&gen==generation.load()&&battle&&
+    if(hp>remaining&&id==localIdentity&&gen==generation.load()&&battle&&
        gear::classify(getOffhandSlot().getTypeName())!=gear::Family::DAGGER){
      if(contact->clip==epic::arsenal::stab){
-      if(auto* slot=hostSlot(id,false);slot&&left>0.&&slot->state.stabHit(*contact,victimId)){
+      if(auto* slot=hostSlot(id,false);slot&&remaining>0.&&slot->state.stabHit(*contact,victimId)){
        slot->thrust={victimId,after->mLastHurtTimestamp};
        // HOLD cancels the strike impulse. Preserve previous motion and
        // let normal physics continue without teleporting the victim.
        *after->mBuiltInComponents->mStateVectorComponent->mPosDelta=motion;
       }
-     }else if(!finisher)eviscerate.credit(left>0?hp-left:std::max(double(hp),double(measuredDamage)));
+     }else if(!finisher)eviscerate.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));
      logger().info("EPIC_INNATE_HIT Eviscerate charge={} bonus={}",eviscerate.charge,extraDamage);
     }
    }
    if(static_cast<bool>(result)&&contact->family==gear::Family::AXE&&hp>0&&contact->clip!=epic::arsenal::guillotine){
-    double remaining=after?std::max(0.,double(after->getHealth())):0.;
     std::lock_guard lock(previewMutex);
     if(hp>remaining&&id==localIdentity&&gen==generation.load()&&battle)
      axeCharge.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));
    }
    if(static_cast<bool>(result)&&contact->family==gear::Family::SWORD&&hp>0&&
       contact->clip!=epic::arsenal::edge&&epic::arsenal::singleSword(getCarriedItem().getTypeName(),gear::classify(getOffhandSlot().getTypeName()))){
-    double remaining=after?std::max(0.,double(after->getHealth())):0.;
     std::lock_guard lock(previewMutex);
     if(hp>remaining&&id==localIdentity&&gen==generation.load()&&battle)
      edgeCharge.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));
    }
    if(static_cast<bool>(result)&&contact->family==gear::Family::GREATSWORD&&hp>0){
-    double remaining=after?std::max(0.,double(after->getHealth())):0.;
     std::lock_guard lock(previewMutex);
     if(hp>remaining&&id==localIdentity&&gen==generation.load()&&battle){
      if(spinning){
@@ -2074,7 +2120,6 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }
    }
    if(static_cast<bool>(result)&&contact->family==gear::Family::LONGSWORD&&hp>0){
-    double remaining=after?std::max(0.,double(after->getHealth())):0.;
     double lost=hp-remaining;
     std::lock_guard lock(previewMutex);
     if(lost>0&&id==localIdentity&&gen==generation.load()&&battle){
@@ -2086,7 +2131,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }
    }
    logger().info("EPIC_HOST_SWORD_CONTACT clip={} tick={} nativeAttackAccepted={} hpBefore={} hpAfter={}",
-     contact->clip,contact->interval,static_cast<bool>(result),hp,after?after->getHealth():-1);
+     contact->clip,contact->interval,static_cast<bool>(result),hp,after?remaining:-1);
   };
   auto targetId=contact->target;
   auto preferred=selectedTarget.load();
@@ -2509,7 +2554,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
 }
 class Mod{
  bool startMine=false,continueMine=false,finishMine=false;
- bool damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
+ bool armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false;
  bool hostSwingInstalled=false;
  bool legacyController=false;
@@ -2629,10 +2674,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.51 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.52 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(guardAvailable||startMine||continueMine||finishMine||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(guardAvailable||startMine||continueMine||finishMine||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -2658,7 +2703,9 @@ public:
       if(requestHostSword&&swordPoses){
        if(HostPlayerTick::hook(true)==0){
         hostTickInstalled=true;
-        if(HostTargetAttack::hook(true)==0){hostAttackInstalled=true;damageInstalled=DashDamage::hook(true)==0;logger().info("EPIC_DASH damageHook={}",damageInstalled);hostSwingInstalled=HostSwing::hook(true)==0;hostSwordEnabled=true;logger().info("EPIC_SWEEP hostSwing={}",hostSwingInstalled);logger().warn("Epic Fight: experimental host targeted sword enabled; disposable test worlds only");}
+        if(HostTargetAttack::hook(true)==0){hostAttackInstalled=true;damageInstalled=DashDamage::hook(true)==0;
+         armorInstalled=damageInstalled&&AttackArmor::hook(true)==0;
+         logger().info("EPIC_DASH damageHook={} armorHook={}",damageInstalled,armorInstalled);hostSwingInstalled=HostSwing::hook(true)==0;hostSwordEnabled=true;logger().info("EPIC_SWEEP hostSwing={}",hostSwingInstalled);logger().warn("Epic Fight: experimental host targeted sword enabled; disposable test worlds only");}
         else logger().warn("Epic Fight: host attack hook unavailable; vanilla damage retained");
        }else logger().warn("Epic Fight: host tick hook unavailable; vanilla damage retained");
       }
@@ -2698,6 +2745,7 @@ public:
    if(handInstalled){if(FirstSword::unhook(true))handInstalled=false;else ok=false;}
    if(passInstalled){if(FirstPass::unhook(true))passInstalled=false;else ok=false;}
    if(hostSwingInstalled){if(HostSwing::unhook(true))hostSwingInstalled=false;else ok=false;}
+   if(armorInstalled){if(AttackArmor::unhook(true))armorInstalled=false;else ok=false;}
    if(damageInstalled){if(DashDamage::unhook(true))damageInstalled=false;else ok=false;}
    if(hostAttackInstalled){if(HostTargetAttack::unhook(true))hostAttackInstalled=false;else ok=false;}
    if(hostTickInstalled){if(HostPlayerTick::unhook(true))hostTickInstalled=false;else ok=false;}

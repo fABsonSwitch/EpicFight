@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.52 · Armor and weapon damage
+
+- Combat strikes use the Java damage bonuses for vanilla swords, axes, pickaxes, shovels and hoes. An animated leap no longer adds an extra falling critical hit.
+- Weapon and skill armor bypass now applies before armor and toughness reduce the rest of the hit. Custom armor keeps Bedrock's reduction.
+- Health bars and skill charge calculations retain fractional health.
+
 ## 0.1.0-beta.51 · The Guillotine
 
 - Added the axe skill, its charge meter and both camera animations. The overhead strike uses the same speed across axe tiers.

@@ -32,6 +32,9 @@ int main(){
   }
  }
  Reading full{10,10,false},hurt{7,10,false},buff{10,10,true};
+ Reading fractional{18.8f,20,false},invalid{NAN,20,false};
+ assert(std::abs(fractional.fraction()-.94f)<.00001f);
+ assert(!invalid.visible(Mode::target,true,1.)&&invalid.fraction()==0.f);
  assert(!full.visible(Mode::hurt,true,0));
  assert(buff.visible(Mode::hurt,false,399.99)&&!buff.visible(Mode::hurt,false,400));
  assert(hurt.visible(Mode::hurt,false,1)&&!hurt.visible(Mode::target,false,1));
