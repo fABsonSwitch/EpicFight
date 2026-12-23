@@ -12,7 +12,7 @@ namespace epic::skills {
 using std::string_view;
 enum class Slot { dodge,guard,passive1,passive2,passive3,mover,count };
 inline constexpr std::array passives{Slot::passive1,Slot::passive2,Slot::passive3};
-enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance,adaptive_skin,catharsis,emergency_escape };
+enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance,adaptive_skin,catharsis,emergency_escape,death_harvest };
 constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<=Slot::passive3;}
 constexpr unsigned number(Slot slot){return 1+unsigned(slot)-unsigned(Slot::passive1);}
 constexpr unsigned bit(Id id){return 1u<<unsigned(id);}
@@ -21,7 +21,7 @@ struct Bonuses{
  constexpr bool has(Id id)const{return mask&bit(id);}
  constexpr double maximum()const{return 15.+2*has(Id::swordmaster)+6*has(Id::berserker)+3*has(Id::stamina_pillager)+2*has(Id::hypervitality);}
  constexpr float health()const{return 4.f*(has(Id::hypervitality)+has(Id::forbidden_strength))+3*has(Id::vengeance)+6*has(Id::adaptive_skin);}
- constexpr float attribute()const{return (has(Id::stamina_pillager)?1.1f:1.f)*(has(Id::forbidden_strength)?1.05f:1.f)*(has(Id::adrenaline_fiend)?1.075f:1.f)*(has(Id::vengeance)?1.075f:1.f)*(has(Id::catharsis)?1.1f:1.f);}
+ constexpr float attribute()const{return (has(Id::stamina_pillager)?1.1f:1.f)*(has(Id::forbidden_strength)?1.05f:1.f)*(has(Id::adrenaline_fiend)?1.075f:1.f)*(has(Id::vengeance)?1.075f:1.f)*(has(Id::catharsis)?1.1f:1.f)*(has(Id::death_harvest)?1.15f:1.f);}
  constexpr double regen()const{return 1.+.2*has(Id::swordmaster)+.4*has(Id::technician)+.15*has(Id::catharsis)+.3*has(Id::emergency_escape);}
  constexpr double onKill(double current)const{
   return has(Id::stamina_pillager)?std::clamp((maximum()-current)*.3,0.,2.):0.;
@@ -183,7 +183,8 @@ inline constexpr std::array entries{
  Entry{Id::vengeance,Slot::passive1,"vengeance","Vengeance","epicfight:skillbook_vengeance","Deal 30% more damage against the enemy that hurt you. Kill the marked enemy for a fading ten-second bonus. Adds 3 health and 7.5% attack damage."},
  Entry{Id::adaptive_skin,Slot::passive1,"adaptive_skin","Adaptive Skin","epicfight:skillbook_adaptive_skin","Repeated hits of the same type deal 15% less damage per layer, up to 45%. Adds 6 health."},
  Entry{Id::catharsis,Slot::passive1,"catharsis","Catharsis","epicfight:skillbook_catharsis","Evade an incoming hit to charge your weapon skill. Adds 10% attack damage and 15% stamina regeneration."},
- Entry{Id::emergency_escape,Slot::passive1,"emergency_escape","Emergency Escape","epicfight:skillbook_emergency_escape","Dodge during attacks with fists, swords, daggers or uchigatana. Dodge without enough stamina once every 5 seconds. Adds 30% stamina regeneration."}
+ Entry{Id::emergency_escape,Slot::passive1,"emergency_escape","Emergency Escape","epicfight:skillbook_emergency_escape","Dodge during attacks with fists, swords, daggers or uchigatana. Dodge without enough stamina once every 5 seconds. Adds 30% stamina regeneration."},
+ Entry{Id::death_harvest,Slot::passive1,"death_harvest","Death Harvest","epicfight:skillbook_death_harvest","Kills with a weapon skill release an orb that charges the weapon you hold when it returns. Adds 15% attack damage."}
 };
 inline constexpr auto cooldown=6000ull;
 constexpr Entry const* lookup(Id id){
@@ -253,6 +254,12 @@ struct Loadout{
 };
 // Keep the probability mass of other Forge drops separate. Adding a
 // skill to the catalog must not increase an existing book's drop rate.
+constexpr Id rareDrop(string_view actor,float chance,float pick){
+ if(actor=="minecraft:wither")return Id::death_harvest;
+ if((actor=="minecraft:evocation_illager"||actor=="minecraft:evoker")&&chance>=0&&chance<.1f)
+  return pick<.5f?Id::death_harvest:Id::emergency_escape;
+ return Id::none;
+}
 constexpr Id drop(string_view actor,float chance,float pick){
  if(!(chance>=0&&chance<.025f&&pick>=0&&pick<1.f))return Id::none;
  if(actor.starts_with("minecraft:"))actor.remove_prefix(10);else return Id::none;
@@ -274,7 +281,7 @@ constexpr Id drop(string_view actor,float chance,float pick){
    if(actor=="wither_skeleton"||actor=="piglin")return Id::swordmaster;
    return actor=="zombie_pigman"?Id::berserker:Id::hypervitality;
   }
-  return v<2?(actor=="vindicator"?Id::berserker:Id::stamina_pillager):v<3?Id::guard:v<4?Id::step:v<5?Id::roll:Id::none;
+  return v<2?(actor=="vindicator"?Id::berserker:Id::stamina_pillager):v<3?Id::guard:v<4?Id::step:v<5?Id::roll:actor=="wither_skeleton"?Id::death_harvest:Id::none;
  }
  return Id::none;
 }

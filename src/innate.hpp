@@ -8,6 +8,30 @@
 namespace epic::innate {
 enum class Action {none,attack,skill};
 
+// DeathHarvestOrb uses a normalized outward vector for ten ticks,
+// then a squared attraction term and the owner's current mid-point.
+struct HarvestOrb {
+ struct Point {double x{},y{},z{};};
+ Point position,direction;
+ int value{};
+ unsigned age{};
+ static HarvestOrb launch(Point p,Point owner,Point random,int amount){
+  Point d{random.x*(p.x>owner.x?1.:-1.),random.y*(p.y>owner.y?.75:-.75),random.z*(p.z>owner.z?1.:-1.)};
+  double length=std::hypot(d.x,d.y,d.z);
+  d=length<1.e-4?Point{}:Point{d.x/length,d.y/length,d.z/length};
+  return {p,d,amount};
+ }
+ bool tick(Point dest){
+  auto t=std::max(0.,(++age-10.)/10.);
+  auto weight=t*t;
+  auto advance=[&](double& current,double target,double out){
+   current+=.23*((target-current)*weight+out*(1.-weight));
+   return (target-current)*(target-current);
+  };
+  double delta=advance(position.x,dest.x,direction.x)+advance(position.y,dest.y,direction.y)+advance(position.z,dest.z,direction.z);
+  return delta<.5625||age>40;
+ }
+};
 // ControlEngine counts held updates from zero. A release is a basic
 // attack only until the long press has already claimed the gesture.
 struct Gesture {

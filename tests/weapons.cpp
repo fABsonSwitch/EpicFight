@@ -17,6 +17,31 @@ using namespace epic::weapons;
 int main(){
  {
   using namespace epic::skills;
+  using Orb=epic::innate::HarvestOrb;
+  constexpr Bonuses harvester{bit(Id::death_harvest)};
+  static_assert(harvester.attribute()==1.15f);
+  static_assert(drop("minecraft:wither_skeleton",.01f,.9f)==Id::death_harvest);
+  static_assert(rareDrop("minecraft:wither",.99f,.99f)==Id::death_harvest);
+  static_assert(rareDrop("minecraft:evocation_illager",.099f,.49f)==Id::death_harvest);
+  static_assert(rareDrop("minecraft:evoker",.099f,.5f)==Id::emergency_escape);
+  static_assert(rareDrop("minecraft:evoker",.1f,.49f)==Id::none);
+  auto orb=Orb::launch({2,1,0},{0,1,0},{.5,0,0},8);
+  for(unsigned i=0;i<10;++i)assert(!orb.tick({0,1,0}));
+  assert(orb.age==10&&std::abs(orb.position.x-4.3)<1.e-6);
+  while(!orb.tick({0,1,0}))assert(orb.age<=40);
+  assert(orb.age>10&&orb.age<30&&orb.value==8);
+  orb=Orb::launch({-3,1,1},{0,0,0},{.5,.7,.8},6);
+  assert(orb.direction.x<0&&orb.direction.y>0&&orb.direction.z>0);
+  orb.age=40;
+  assert(orb.tick({20,1,0}));
+  using epic::targetedsword::initialMovementAge;
+  static_assert(initialMovementAge(1,1.265)==1);
+  static_assert(initialMovementAge(1,2.01)==0);
+  static_assert(initialMovementAge(epic::arsenal::grab,1.)==0);
+  static_assert(initialMovementAge(epic::arsenal::spin,1.)==0);
+ }
+ {
+  using namespace epic::skills;
   constexpr Bonuses kit{bit(Id::adaptive_skin)|bit(Id::emergency_escape)|bit(Id::catharsis)};
   static_assert(kit.health()==6&&kit.attribute()==1.1f);
   static_assert(drop("minecraft:skeleton",.024f,.99f)==Id::emergency_escape);

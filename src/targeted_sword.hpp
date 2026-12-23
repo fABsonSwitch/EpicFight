@@ -476,6 +476,14 @@ inline double dashScale(worldsword::ActorPose actor,collision::Box target,double
  auto clearance=std::max(0.,range-.7*(actorWidth+2*target.half.x));
  return std::min(1.,std::lerp(1.,clearance/travel,facing));
 }
+// HostPlayerTick accepts an attack after movement and evaluates hit
+// interval one immediately. Count that tick in both movement clocks
+// when it falls entirely inside a stationary blend. Scripted routes,
+// grapples and skills have their own launch and end conditions.
+constexpr unsigned initialMovementAge(unsigned clip,double rate){
+ if(clip>=arsenal::tidal||rate<=0.)return 0;
+ return rate*.05<=arsenal::phases[clip].blend+1e-8?1:0;
+}
 // Only supply the part of this step that normal player movement has
 // not already delivered. Never drag an actor back to an earlier position.
 inline double forwardStep(double planned,double previous,double actual,bool finalTick,bool thrust=false,bool spin=false,bool drawDash=false){

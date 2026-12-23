@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.76**
+**Combat test · 0.1.0-beta.77**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -87,6 +87,8 @@ You can equip three different passive skills. Choose a slot when you read the bo
 In Creative, try **Bonebreaker** against a tough enemy. Each successive hit deals 10% more damage, up to 80%. **Vengeance** marks an attacker and gives you a damage bonus that fades over ten seconds after you defeat them. **Adrenaline Fiend** restarts stamina recovery on a kill.
 
 **Adaptive Skin** builds up to three layers of resistance against the same damage type. **Catharsis** charges your held weapon skill when you evade a hit. **Emergency Escape** lets you dodge mid-attack with fists, swords, daggers and uchigatana. Its five-second cooldown applies when you use the emergency charge.
+
+**Death Harvest** releases an orb when a weapon skill kills an enemy. The weapon you hold when it returns gets the charge. Look for the book on wither skeletons, evokers and the Wither.
 
 **Hypervitality** lets you spend stamina on a weapon skill before the meter fills. **Forbidden Strength** spends health to cover a stamina shortfall. Each adds four maximum health. Look for their books in stronghold libraries, woodland mansions and bastions. Desert pyramids and jungle temples can also contain an uchigatana.
 

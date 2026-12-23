@@ -348,3 +348,9 @@ In Survival with a diamond sword, temporary test inputs scheduled four melee hit
 A left Step evaded the next hit at 14.7 health. Catharsis added 7.7 charge to the empty sword meter. At half a stamina point, Emergency Escape let the player Step three ticks into a sword attack. A second request 31 ticks later failed. A third after 111 ticks worked. Removing the skills returned maximum health to 20.
 
 The sword replay spawned an armored baby husk, smaller than the standing target in the offline comparison. The second swing sampled the blade four times on each of ticks three and four. Both intervals started and ended at a separation of 2.675 blocks with no overlap. Host and client later recorded 0.992 blocks of travel. The attack clock and movement need a comparison at contact against an adult target.
+
+## Beta 77 · Death Harvest
+
+In a scheduled Survival test, Sweeping Edge spent the full 24 charge on a diamond sword and killed a pig on tick six. The host tracked one orb. Its return on tick 23 added eight charge and removed the orb. The client rejected the ambient sound identifier. The follow-up basic hit left the second pig alive, so a normal kill still needs a separate check.
+
+Against an adult husk, the second swing closed the gap from 2.664 to 2.457 blocks on contact tick four. It missed. The measured travel was one physics interval behind the converted track, even after counting the first stationary interval. The final host and client distances agreed.

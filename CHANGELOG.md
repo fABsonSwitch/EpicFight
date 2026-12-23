@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.77 · Death Harvest
+
+- Added Death Harvest and its returning charge to the passive slots.
+- Count the opening blend in grounded melee movement when it starts with a stationary tick.
+
 ## 0.1.0-beta.76 · Defensive skills
 
 - Added Adaptive Skin, Catharsis and Emergency Escape to the passive slots.
