@@ -216,6 +216,9 @@ int main(int argc,char** argv){
   // second fade through rest twists the wrists during short reactions.
   bool preserve=joints||gesture||mover||moving||melee||reaction||recall;
   int frames=std::max(1,int(std::round(60*duration)));
+  // Evaluate quarter frames from the original joint transforms. The pack
+  // builder drops redundant samples before writing the animation JSON.
+  if(joints&&melee)frames*=4;
   std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<" "<<(melee?phase->blend:recall?(path.ends_with("_call")?.1:.05):0.)<<" "<<(melee?phase->recovery:recall?(path.ends_with("_call")?.55:.8):0.)<<"\n";
   rig::Sample sample;adapter::Result previous{};
   std::vector<adapter::Result> keys;

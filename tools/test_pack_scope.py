@@ -71,6 +71,21 @@ class PackScope(unittest.TestCase):
             self.assertEqual(bones[leg]["position"], bones["waist"]["position"])
             self.assertEqual(bones[leg]["position"]["0"][::2], [1, 2])
 
+    def test_attack_samples(self):
+        from package_client import refine_attack
+
+        def motion(values):
+            return {"bones": {"rightarm": {"rotation": {
+                str(i): [0, 0, v] for i, v in enumerate(values)}}}}
+
+        hand = motion(range(9))
+        pose = motion([0, 1, 2, 3, 4, 7, 6, 5, 4])
+        refine_attack(pose, hand)
+        self.assertEqual(list(pose["bones"]["rightarm"]["rotation"]), ["0", "4", "5", "6", "8"])
+        self.assertEqual(list(hand["bones"]["rightarm"]["rotation"]), ["0", "4", "8"])
+        with self.assertRaises(ValueError):
+            refine_attack(motion(range(6)), hand)
+
     def test_dodge_clock(self):
         from package_client import add_lead
         from player_rig import camera_channels

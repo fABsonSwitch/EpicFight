@@ -48,6 +48,39 @@ def aim_samples(animations):
     return "\n".join(rows)+"\n"
 
 
+def refine_attack(clip, hand):
+    # Keep every original 60 Hz key. Within it, approximate the Java pose
+    # using Bedrock's linear channel interpolation, retaining a shared
+    # timestamp when a joint misses by over 0.4 degrees or 0.04 pixels.
+    channels = [(curve, .4 if kind == "rotation" else .04)
+                for bone in clip["bones"].values() for kind, curve in bone.items()]
+    times = list(channels[0][0])
+    if len(times) % 4 != 1 or any(list(curve) != times for curve, _ in channels):
+        raise ValueError("Mismatched attack samples")
+    keep = set(times[::4])
+
+    def split(start, end):
+        if end-start <= 1:
+            return
+        for index in range(start+1, end):
+            t = (index-start)/(end-start)
+            for curve, tolerance in channels:
+                a, b, actual = (curve[times[i]] for i in (start, end, index))
+                if any(abs(x+(y-x)*t-z) > tolerance for x, y, z in zip(a, b, actual, strict=True)):
+                    mid = (start+end)//2
+                    keep.add(times[mid])
+                    split(start, mid)
+                    split(mid, end)
+                    return
+
+    for start in range(0, len(times)-1, 4):
+        split(start, start+4)
+    for target, stamps in ((clip, keep), (hand, set(times[::4]))):
+        for bone in target["bones"].values():
+            for kind, curve in bone.items():
+                bone[kind] = {k: v for k, v in curve.items() if k in stamps}
+
+
 def add_lead(clip, lead):
     clip["animation_length"] = round(clip["animation_length"] + lead, 6)
     for bone in clip["bones"].values():
@@ -242,6 +275,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
                 raise ValueError("Unexpected emote timing for "+name)
     if len(animations) != attacks + 105 + int(joints) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
+    # The trident recall also has a lead but uses the original sample rate.
+    refined = {key for key in links if joints and ".everlasting_allegiance_" not in key}
     for key,data in animations.items():
         if len(data["bones"]) != (17 if joints else 9):
             raise ValueError("Missing joints")
@@ -256,8 +291,13 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
                     raise ValueError("Invalid back socket in "+key+" "+name)
                 if curve.keys() != keys.keys() or any(len(v) != 3 or not all(map(math.isfinite, v)) for v in curve.values()):
                     raise ValueError("Incomplete socket motion in "+key+" "+name)
-            if len(keys) != max(1,round(60*data["animation_length"]))+1 or any(not math.isfinite(v) for a in keys.values() for v in a):
+            steps = max(1, round(60*data["animation_length"]))
+            if key in refined:
+                steps *= 4
+            if len(keys) != steps+1 or any(not math.isfinite(v) for a in keys.values() for v in a):
                 raise ValueError(key+" "+name)
+    for key in refined:
+        refine_attack(animations[key], views[key.replace("animation.epicfight.", "animation.epicfight.view.")])
     for key, data in animations.items():
         if not key.endswith("airslash"):
             continue
@@ -495,8 +535,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 104], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 104],
+                "uuid": UUID, "version": [0, 1, 105], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 105],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

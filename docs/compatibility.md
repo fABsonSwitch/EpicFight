@@ -542,3 +542,11 @@ The package check verifies that each glove covers the fingertips and middle of t
 Run `python tools/check_player_gaits.py <jointed-archive>` on a locally built pack. The check compares the world attachment and first-person mesh at the wrist. It tests the palm against weapon cuboids using the separating axis theorem at sampled animation keys. It includes the left weapon for paired cuts and Blade Rush.
 
 The slim beta 104 pack had 6,933 direct contacts out of 6,934 samples in each view. At 0.400 seconds in the two-handed spear air strike the shaft touched only the outer sleeve. This remains an open fit issue for bare arms. The check reports this key and rejects additional misses. Geometry checks cannot establish the visibility of individual texture pixels, contact between samples or the final in-game projection.
+
+## Beta 105 · Fast attacks
+
+The jointed package evaluates each melee interval at four times the previous sampling rate. It retains the original keys and keeps intermediate samples where linear interpolation would miss a rotation component by more than 0.4 degrees or a position component by more than 0.04 model pixels. These limits apply to the sampled channels before foot placement. Combat timing and contact calculations are independent of the added keys.
+
+The exported attack set grew from 5,693 to 7,788 pose samples before opening holds. During the Battojutsu dash, the sampled upper arm differed from the previous interpolated orientation by up to 13.67 degrees. Original upper-body keys agreed within 0.002 degrees. These are offline comparisons against the supplied motion data.
+
+The slim pack has 9,371 grip samples per view including 1,073 tachi checks. At 400 and 408.333 ms of the two-handed spear air strike, the shaft touches the sleeve only. At 404.167 ms the finer sampling reveals a gap. The shaft centre and basis at those three instants agree with the Java BIPED hand transform and spear display within 0.003 model pixels. The grip test reports those instants separately and checks them against the reference. This does not establish the final appearance on either client.

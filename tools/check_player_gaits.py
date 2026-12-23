@@ -125,12 +125,35 @@ def loadouts():
     return {"skill."+move: family for family, names in moves.items() for move in names}
 
 
+# NeoForge 21.17.3.1. Centre and unit X, Y and Z in forearm space.
+# Derived independently from the BIPED bind, Tool_R transform at
+# t - 0.1, RenderItemBase and the thirdperson_righthand display.
+SPEAR_DRAW = {
+    .400000: ((-6.35323, 15.76081, -3.85155), (-7.24251, 15.69841, -4.30464),
+              (-6.66615, 15.12131, -3.14932), (-6.68680, 16.52707, -3.30238)),
+    .404167: ((-5.96803, 15.99375, -4.29391), (-6.92394, 15.88812, -4.56792),
+              (-6.12267, 15.38157, -3.51846), (-6.21768, 16.77738, -3.72505)),
+    .408333: ((-5.45114, 16.27140, -4.82092), (-6.43672, 16.13154, -4.91609),
+              (-5.44755, 15.69165, -4.00613), (-5.62027, 17.07410, -4.24902)),
+}
+
+
+def spear_reference(name, stamp, chain, pivot):
+    if name != "combat.spear_twohand_airslash" or stamp not in SPEAR_DRAW:
+        return False
+    # The 40 px sprite has its handle at (18.5, 18.5).
+    centre = move(pivot, (1.5, 1.5, 0))
+    axes = ((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1))
+    return all(math.dist(apply(move(centre, delta), chain), point) < .003
+               for delta, point in zip(axes, SPEAR_DRAW[stamp], strict=True))
+
+
 def contacts(clips, rig, first):
     special = loadouts()
     meshes = {k: [bounds(c) for c in b["cubes"]] for k, b in rig.items()
               if k.startswith(("efblade_", "efoff_"))}
     checked = 0
-    sleeve_only = []
+    sleeve_only, separated = [], []
     missing = special.keys()-clips.keys()
     if missing:
         raise ValueError(("missing skills", sorted(missing)))
@@ -158,15 +181,16 @@ def contacts(clips, rig, first):
                 chain = transform(rig, tracks, blade, time, first, stop=arm)
                 checked += 1
                 if not touches(chain, meshes[blade], palm):
+                    if not spear_reference(name, float(time), chain, rig[blade]["pivot"]):
+                        raise ValueError((name, side, time, "unexplained weapon separation"))
                     if touches(chain, meshes[blade], sleeve):
-                        sleeve_only.append((name, side, float(time)))
+                        sleeve_only.append(float(time))
                     else:
-                        raise ValueError((name, side, time, "weapon outside hand and sleeve"))
-    # Report the known sleeve-only sample separately from direct contact.
-    # New or shifted misses must fail even if the outer layer hides them.
-    if set(sleeve_only)-{("combat.spear_twohand_airslash", "right", .4)} or checked < 6934:
-        raise ValueError(("grip coverage changed", checked, sleeve_only))
-    print("First" if first else "Third", "person grip samples", checked, "sleeve only", sleeve_only)
+                        separated.append(float(time))
+    if checked < 6934:
+        raise ValueError(("grip coverage changed", checked))
+    print("First" if first else "Third", "person grip samples", checked,
+          "spear sleeve contact", sleeve_only, "source separation", separated)
 
 
 def check_gloves(animations, rig):

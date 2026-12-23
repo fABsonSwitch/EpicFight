@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.105 · Fast attacks
+
+- Follow rapid arm and wrist turns more closely on the articulated rig, including the Battojutsu dash. Attack speed, recovery and damage windows are unchanged.
+
 ## 0.1.0-beta.104 · Bare-handed stance
 
 - Keep bare fists on the articulated arm rig from idle through the jab and recovery when Everyday movement is enabled.
