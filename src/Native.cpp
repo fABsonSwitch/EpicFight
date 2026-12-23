@@ -333,9 +333,11 @@ static epic::arsenal::Loadout loadout(Player const& player){
   kit.weight+=epic::arsenal::armor(player.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName());
  return kit;
 }
+static bool previewMovementEligible(Player const& p){
+ return epic::preview::movementEligible(p.isSwimming(),p.isGliding(),p.isInWater(),p.isFlying(),p.isSpectator());
+}
 static bool eligibleWeapon(Player const& p){
- if(!p.isAlive()||!p.hasRuntimeID()||p.isSleeping()||p.isBlocking()||p.isSwimming()||
-    p.isGliding()||p.isInWater()||p.isFlying()||p.isSpectator())return false;
+ if(!p.isAlive()||!p.hasRuntimeID()||p.isSleeping()||p.isBlocking()||!previewMovementEligible(p))return false;
  auto const& item=p.getCarriedItem().getTypeName();
  if(!melee(item)&&!(everyday&&(item.empty()||item=="minecraft:air")))return false;
  return !p.getVehicle()||gear::combo(gear::classify(item),gear::Style::MOUNT);
@@ -1195,7 +1197,10 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     clearFocus();
     if(targetEnabled.exchange(false))logger().warn("Targeting unavailable at {}",focusStage);
    }
-   if(sleeping){std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();return;}
+   if(sleeping||!previewMovementEligible(*this)){
+    std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();
+    worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};return;
+   }
    std::lock_guard lock(previewMutex);
    if(localIdentity!=epic::preview::Identity{id,dim}){dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};}
    localIdentity={id,dim};
@@ -1368,7 +1373,10 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
  }
  if(!activeWorld()||!result||!enabled.load(std::memory_order_acquire)||source!=::ActorSwingSource::Attack||hand!=::HandSlot::Mainhand)return result;
  try{
-   if(!isAlive()||!hasRuntimeID()||isSleeping()){std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();return result;}
+   if(!isAlive()||!hasRuntimeID()||isSleeping()||!previewMovementEligible(*this)){
+    std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();
+    worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};return result;
+   }
    auto previous=acceptedSwings.fetch_add(1,std::memory_order_relaxed);
    if(previous==0)logger().info("Epic Fight: native accepted mainhand attack swing observed (diagnostic; vanilla handling unchanged)");
    std::lock_guard lock(previewMutex);
@@ -1381,7 +1389,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
     auto const* sequence=swordPoses->catalog.select(main,off,{.ochs=stance.active()});
     std::optional<unsigned> special;
     using Event=epic::weaponpreview::Catalog::AttackEvent;
-    if(sequence&&!isSwimming()&&!isGliding()&&!isInWater()){
+    if(sequence){
      std::optional<Event> event;
      auto grounded=isOnGround();
      if(!grounded)event=Event::air;

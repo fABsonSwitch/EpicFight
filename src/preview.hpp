@@ -12,6 +12,11 @@ constexpr bool sword(std::string_view item){
  item=="minecraft:diamond_sword"||item=="minecraft:netherite_sword"||
  item=="minecraft:copper_sword";
 }
+// The fallback attack pose must not take ownership in unsupported movement.
+// Mounted attacks have a separate runtime style and are checked by its caller.
+constexpr bool movementEligible(bool swimming,bool gliding,bool inWater,bool flying,bool spectator){
+ return !swimming&&!gliding&&!inWater&&!flying&&!spectator;
+}
 struct Identity{std::uint64_t actor{};int dimension{};friend bool operator==(Identity const&,Identity const&)=default;};
 struct Frame{unsigned clip{};float seconds{};double duration{};};
 // Grounded basic sword sequence from upstream BasicAttack and

@@ -4,6 +4,9 @@ using namespace epic::preview;
 int main(){
  assert(sword("minecraft:iron_sword"));assert(!sword("tacz:sword_gun"));
  assert(!sword("minecraft:bow"));assert(!sword(""));
+ assert(movementEligible(false,false,false,false,false));
+ for(unsigned mask=1;mask<32;++mask)
+  assert(!movementEligible(mask&1,mask&2,mask&4,mask&8,mask&16));
  Clock c;Identity id{42,0};assert(!c.tick(id,true));assert(c.swing(id,true));
  auto a=c.tick(id,true);assert(a&&a->clip==0&&a->seconds==0);
  auto b=c.tick(id,true);assert(b&&b->seconds==.05f);
