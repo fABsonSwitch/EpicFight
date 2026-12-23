@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 53]
+VERSION = [0, 1, 54]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -373,7 +373,7 @@ def held_models(archive, items, jar, handles, jointed=False):
 
     for key in items:
         attach(key, "epicfight:"+key, "epicfight/"+key, key.split("_")[-1])
-    for tier in (*TIERS, "copper"):
-        texture = {"wooden": "wood", "golden": "gold"}.get(tier, tier)
-        attach(tier+"_sword", "minecraft:"+tier+"_sword", texture+"_sword", "sword")
+    from viewmodel import vanilla_items
+    for key, texture in vanilla_items(TIERS, jointed):
+        attach(key, "minecraft:"+key, texture, "sword")
     return models

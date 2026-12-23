@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.54 · Tool grips
+
+- The articulated player now holds axes, pickaxes, shovels and hoes at the animated wrist. These tools use the textures from your active resource packs.
+- This change applies to the optional local player rig. The stock package keeps its existing tool rendering.
+
 ## 0.1.0-beta.53 · Enchanted weapons
 
 - All 33 Epic Fight weapons can receive sword enchantments. Their enchantability follows the Java item tiers.

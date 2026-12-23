@@ -318,8 +318,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 53], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 53],
+                "uuid": UUID, "version": [0, 1, 54], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 54],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -415,6 +415,9 @@ def sword_audio(jar, archive):
 
 def check_player_scope(archive, player=None, slim=False, art=None):
     """Keep the combat pack out of the rest of the entity stack."""
+    from viewmodel import vanilla_items
+    vanilla = {"minecraft:"+key: "textures/items/"+texture
+               for key, texture in vanilla_items(TIERS, bool(player))}
     allowed_controller = "controller.render.player.first_person"
     for file in archive.namelist():
         path = file.casefold()
@@ -449,9 +452,11 @@ def check_player_scope(archive, player=None, slim=False, art=None):
         if folder == "attachables":
             desc = json.loads(archive.read(file))["minecraft:attachable"]["description"]
             item = desc["identifier"]
-            swords = {"minecraft:"+tier+"_sword" for tier in (*TIERS, "copper")}
             if (desc.get("item") != {item: OWNER} or
-                (not item.startswith("epicfight:") and item not in swords) or
+                (not item.startswith("epicfight:") and item not in vanilla) or
+                (item in vanilla and (desc.get("textures", {}).get("default") != vanilla[item] or
+                                      desc["geometry"]["default"] != "geometry.epicfight.sword")) or
+                (player and desc["render_controllers"] != [{"controller.render.item_default": "!c.is_first_person"}]) or
                 desc["geometry"]["default"] not in {"geometry.epicfight."+k for k in HANDLES}):
                 raise ValueError("Unscoped attachable in " + file)
             continue
@@ -505,7 +510,9 @@ def package(jar, player=None, slim=False, visuals=None):
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
             check_player_scope(z, player, slim, visuals or jar)
-            expected_count = (172 if player else 170) + 26 + 12 + (3 if visuals else 0)
+            from viewmodel import TOOLS
+            tool_count = (len(TIERS) + 1) * len(TOOLS) if player else 0
+            expected_count = (172 if player else 170) + tool_count + 26 + 12 + (3 if visuals else 0)
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()

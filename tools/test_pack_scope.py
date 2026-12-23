@@ -279,13 +279,34 @@ class PackScope(unittest.TestCase):
             self.assertEqual(len(slots), 6)
             self.assertEqual([entries[i][1][1] for i in slots], [family]*6)
 
+    def test_tool_grips(self):
+        from viewmodel import index_items, vanilla_items
+        from weapon_pack import weapon_items, TIERS, OWNER
+        stock = dict(vanilla_items(TIERS, False))
+        self.assertEqual(len(stock), 7)
+        self.assertTrue(all(key.endswith("_sword") for key in stock))
+        entries = dict(index_items(weapon_items(), TIERS))
+        for tier, texture in (("wooden", "wood"), ("golden", "gold"), ("stone", "stone"),
+                              ("iron", "iron"), ("diamond", "diamond"), ("netherite", "netherite"),
+                              ("copper", "copper")):
+            for tool in ("axe", "pickaxe", "shovel", "hoe"):
+                item = "minecraft:"+tier+"_"+tool
+                self.assertEqual(entries[item], ("textures/items/"+texture+"_"+tool, "sword"))
+        self.assertNotIn("minecraft:bow", entries)
+        item = "minecraft:iron_axe"
+        with self.assertRaises(ValueError):
+            self.check("attachables/axe.json", {"minecraft:attachable": {
+                "description": {"identifier": item, "item": {item: OWNER},
+                                "geometry": {"default": "geometry.epicfight.sword"},
+                                "textures": {"default": "textures/items/iron_axe"}}}})
+
     def test_wrist_mesh(self):
         from viewmodel import add_mesh, add_pass, index_items, CONTROLLER
         from weapon_pack import weapon_items, TIERS
         entries = index_items(weapon_items(), TIERS)
-        self.assertEqual(len(entries), 40)
+        self.assertEqual(len(entries), 68)
         rules = add_pass(controllers(first_person()), entries)["render_controllers"]
-        self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 40)
+        self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 68)
         self.assertIn({"efBlade_sword": False}, rules["controller.render.epicfight.player"]["part_visibility"])
         cube = {"origin": [0, 24, 0], "size": [1, 2, 3],
                 "uv": {"north": {"uv": [2, 5], "uv_size": [1, 3]}}}

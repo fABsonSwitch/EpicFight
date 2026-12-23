@@ -187,3 +187,9 @@ The local host recorded the first contact against a fresh husk with two natural 
 | Iron dagger, Smite IV | 3 | 14 | 10% | 6.2016 | 1 |
 
 The first dagger test missed the undead bonus and consumed two durability points. A repeat after both fixes confirmed the ten-point Smite bonus and one point of wear. These tests used the articulated client with diagnostic logging. The dagger received its enchantment by command. Enchanting tables, Unbreaking, breakage, Protection and Bane of Arthropods still need gameplay checks. The axe appeared separate from the hand in first person.
+
+## Beta 54 · Articulated tool grips
+
+The first-person iron axe reached the right hand on the opening strike in Creative. There was no separate axe at the right edge in that frame. The diamond pickaxe head entered at the bottom of the frame, with its grip below the camera. Both tools played the axe opener. At 0.9× speed the iron axe moved 1.2900 blocks over 19 host ticks. At 1.2× speed the diamond pickaxe moved 1.2900 blocks over 15 ticks. The samples leave the full swing, off-camera grip, third-person alignment and mining unverified.
+
+The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
