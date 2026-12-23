@@ -175,6 +175,25 @@ int main(){
  assert(!state.startingClip());
  assert(paired&&paired->target==3&&paired->clip==0);
  assert(state.consume(*paired));assert(!state.consume(*paired));
+ // Target callbacks narrow an already accepted swing without replacing
+ // its captured stance or initial world pose.
+ for(bool changedPose:{false,true}){
+  targetedsword::State accepted;
+  auto first=air;first.weapon="epicfight:iron_dagger";
+  assert(accepted.begin(first));
+  auto clip=accepted.startingClip();assert(clip);
+  auto rate=accepted.rate();
+  auto narrowed=first;narrowed.target=3;narrowed.sweepOnly=false;
+  narrowed.kit.off=weapons::Family::DAGGER;
+  if(changedPose)narrowed.pose.feet.x+=100.;
+  assert(accepted.begin(narrowed));
+  assert(accepted.startingClip()==clip&&accepted.rate()==rate);
+  std::optional<targetedsword::Contact> hit;
+  for(unsigned i=0;i<20&&!hit;++i)hit=accepted.tick(attacker,first.weapon,at);
+  assert(hit&&hit->target==3&&hit->clip==*clip&&hit->limit==1);
+  assert(accepted.consume(*hit));
+ }
+
  state.clear();assert(state.begin(air));
  auto swing=state.tick(attacker,air.weapon,at);
  assert(swing&&!swing->target&&state.consume(*swing));
