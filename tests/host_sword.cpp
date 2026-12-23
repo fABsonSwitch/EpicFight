@@ -175,6 +175,31 @@ int main(){
  assert(!state.startingClip());
  assert(paired&&paired->target==3&&paired->clip==0);
  assert(state.consume(*paired));assert(!state.consume(*paired));
+ // The second event must preserve the accepted loadout.
+ {
+  targetedsword::State snapshot;
+  auto dagger=air;dagger.weapon="epicfight:iron_dagger";
+  assert(snapshot.begin(dagger));
+  auto clip=snapshot.startingClip();auto rate=snapshot.rate();
+  auto later=dagger;later.target=3;later.sweepOnly=false;
+  later.kit.off=weapons::Family::DAGGER;
+  later.kit.weight=100;
+  assert(snapshot.begin(later));
+  assert(snapshot.startingClip()==clip&&snapshot.rate()==rate);
+  std::optional<targetedsword::Contact> hit;
+  for(unsigned i=0;i<20&&!hit;++i)hit=snapshot.tick(attacker,dagger.weapon,at);
+  assert(hit&&hit->clip==*clip&&hit->target==3&&hit->limit==1);
+  assert(snapshot.consume(*hit));
+ }
+ // A zero-windup sword's first contact must start at the accepted pose.
+ {
+  targetedsword::State snapshot;
+  assert(snapshot.begin(air));
+  auto later=request(3);later.pose.feet.x=.25;
+  assert(snapshot.begin(later));
+  auto hit=snapshot.tick(attacker,air.weapon,later.pose);
+  assert(hit&&std::abs(hit->before.feet.x)<1e-8);
+ }
  state.clear();assert(state.begin(air));
  auto swing=state.tick(attacker,air.weapon,at);
  assert(swing&&!swing->target&&state.consume(*swing));
