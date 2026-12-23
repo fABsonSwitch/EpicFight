@@ -16,3 +16,9 @@ endforeach()
 add_executable(exportSword tools/export_sword.cpp)
 target_include_directories(exportSword PRIVATE src)
 target_compile_features(exportSword PRIVATE cxx_std_20)
+
+# Exercise fresh-world pack list handling without Minecraft or source assets.
+if(WIN32)
+  find_program(EPIC_POWERSHELL NAMES pwsh powershell REQUIRED)
+  add_test(NAME install_pack_list COMMAND "${EPIC_POWERSHELL}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_install.ps1")
+endif()
