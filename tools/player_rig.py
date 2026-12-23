@@ -153,6 +153,26 @@ def geometry(slim=False):
                         "visible_bounds_offset": [0, 1.5, 0]}, "bones": bones}]}
 
 
+def trail_bounds(slim):
+    """Export the primary skin surfaces relative to each joint in render space."""
+    sections = {"head", "body", "abdomen"}
+    sections.update(side+part for side in ("right", "left")
+                    for part in ("arm", "forearm", "leg", "shin"))
+    rows = ["EF_BODY_1"]
+    for bone in geometry(slim)["minecraft:geometry"][0]["bones"]:
+        name = bone["name"].lower()
+        if name not in sections:
+            continue
+        sections.remove(name)
+        cube = bone["cubes"][0]
+        x, y, z = [a-b for a, b in zip(cube["origin"], bone["pivot"])]
+        w, h, d = cube["size"]
+        rows.append(" ".join(map(str, (name, x, -y-h, z, x+w, -y, z+d))))
+    if sections:
+        raise ValueError(f"Missing joint bounds {sections}")
+    return "\n".join(rows)+"\n"
+
+
 def align_combo(idle, strikes):
     """Use equivalent Euler angles across a chain without changing any pose."""
     def alternate(a):

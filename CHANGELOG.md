@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.93 · Third-person trails
+
+- Use the player's animated wrists and limbs to position and hide parts of the trail when the game draws armour separately.
+
 ## 0.1.0-beta.92 · First-person trails
 
 - Follow the field of view used to draw the weapon when projecting its attack trail.

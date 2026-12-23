@@ -450,3 +450,21 @@ Both the bare and gloved openers triggered fist_auto1 at 1.25 speed with a left 
 EF Range reported vertical projection scales of 1.000 for the world and 1.428 for the hand. All three spear openers used the clip clock, with a 0.032 block discrepancy before wrist correction at the first visible trail sample. The streak moved down toward the weapon. The captured frame missed the spearhead, so precise overlap remains unconfirmed. The tachi returned upright with the handle in the hand. Both rear views still supplied six rigid sections for trail clipping.
 
 Run `python tools/check_player_gaits.py <jointed-archive>` to check the exported poses. Both views passed 28 gait checks and 801 tachi handle intersections. With the eye at 26.72 model pixels, the first-person greatsword sprint left at least 2.39 pixels between the eye and the blade surface. The third-person pose intersects that same point, which is clear of the actual rear camera. These measurements exclude interpolation between keys and player input.
+
+## Beta 93 · Third-person trails
+
+The jointed package includes eleven skin bounds measured relative to the model pivots. A rear-camera tachi opener in EF Range supplied all eleven sections and both hand matrices. The initial difference from the reference edge was 0.115 blocks before correction. Client and host both moved 1.243 blocks. The trail faded behind the shoulder in the sampled frame. Clipping against terrain and other actors remains unverified.
+
+A temporary local test drove forward velocity at 0.26 blocks per tick with sprint enabled. Each pass started at the same point. The first-person and rear-camera passes selected the following clips once underway.
+
+| Loadout | Running clip |
+|---|---|
+| Diamond greatsword | living.run_greatsword |
+| Iron tachi | layer.tachi.run |
+| Iron spear | living.run_spear |
+| Iron longsword | living.run_longsword |
+| Uchigatana | living.run_uchigatana |
+| Crossbow | layer.crossbow.run |
+| Glove, empty hand, iron sword, iron dagger, bokken, trident, iron axe, iron pickaxe, bow | run |
+
+The sampled first-person greatsword frame left the view clear. Rear-camera frames showed the greatsword over the shoulder and a glove on the right hand. The table records clip selection. It does not establish visual continuity throughout every run, manual key handling, turning, or dual-wield and stance variants.

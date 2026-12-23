@@ -49,6 +49,18 @@ int main(int argc,char** argv){
   assert(near(lens[1],1.428148)&&near(lens[0]/lens[1],.5625));
   assert(near(handLens(.5,1.,.625,1.25)[0],.625));
   assert(near(handLens(.5,1.,.5,1.)[1],lens[1]));
+  SkinBounds skin;
+  std::istringstream incomplete("EF_BODY_1 head -4 -8 -4 4 0 4");
+  assert(!skin.load(incomplete));
+  std::ostringstream lines;
+  lines<<"EF_BODY_1 ";
+  for(int i=0;i<11;++i)lines<<"bone"<<i<<" -1 0 -2 2 5 2 ";
+  std::istringstream complete(lines.str());
+  assert(skin.load(complete));
+  pose::Matrix bend;
+  bend.m[0]=bend.m[5]=0;bend.m[1]=-1;bend.m[4]=1;bend.m[3]=8;
+  auto armBox=SkinBounds::transform(skin.parts[0],bend);
+  assert(near(armBox[0].x,8)&&near(armBox[0].y,-1)&&near(armBox[7].x,3)&&near(armBox[7].z,2));
   Attachment attachment;
   Strip hand{};
   hand.keys={{0,{0,1,0},{0,1,-1}},{.1,{0,1,0},{0,1,-1}}};

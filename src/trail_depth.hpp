@@ -78,6 +78,31 @@ public:
 };
 using Triangle=std::array<Vertex,3>;
 using Box=std::array<Vec,8>;
+struct SkinBounds {
+ struct Section {std::string name;Vec lo,hi;};
+ std::array<Section,11> parts;
+ bool load(std::istream& in){
+  std::string tag;
+  if(!(in>>tag)||tag!="EF_BODY_1")return false;
+  for(auto& section:parts){
+   auto& [name,a,b]=section;
+   if(!(in>>name>>a.x>>a.y>>a.z>>b.x>>b.y>>b.z)||name.size()>24||
+      !collision::finite(a)||!collision::finite(b)||a.x>=b.x||a.y>=b.y||a.z>=b.z||
+      collision::dot(a,a)>256||collision::dot(b,b)>256)return false;
+   for(auto const& other:parts){
+    if(&other==&section)break;
+    if(other.name==name)return false;
+   }
+  }
+  return !(in>>tag);
+ }
+ static Box transform(Section const& s,pose::Matrix const& joint){
+  Box result;
+  for(unsigned i=0;i<8;++i)
+   result[i]=pose::transformPoint(joint,{i&1?s.hi.x:s.lo.x,i&2?s.hi.y:s.lo.y,i&4?s.hi.z:s.lo.z});
+  return result;
+ }
+};
 // In eye space a solid cuboid hides the volume behind its visible faces
 // and inside the planes from the eye through each silhouette edge.
 struct Shadow {

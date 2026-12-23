@@ -27,6 +27,12 @@ static std::vector<epic::trail::Box> bodyBoxes;
 static std::int64_t poseTime{},shapeTime{};
 using Hands=std::array<std::optional<epic::pose::Matrix>,2>;
 static Hands hands;
+static SkinBounds skin;
+static bool hasSkin{};
+static void loadSkin(std::filesystem::path const& file){
+ std::ifstream input(file);
+ hasSkin=skin.load(input);
+}
 static double playback{};
 static void sample(std::string_view name,std::string_view friendly,float time){
  if(!std::isfinite(time)||time<0)return;
@@ -57,6 +63,40 @@ static void body(std::uint64_t owner,std::vector<epic::trail::Box> const& boxes,
  bodyBoxes=boxes;
  hands=wrists;
  shapeTime=nowMillis();
+}
+// An equipment draw can request only the rigid armour model. The player
+// animation component also holds the skin hierarchy. Copy the live
+// matrices here and use the dimensions of this build's slim or wide rig.
+static bool articulated(std::uint64_t id,std::vector<::BoneOrientation> const& bones){
+ if(!hasSkin||bones.size()<40||bones.size()>128)return false;
+ static thread_local std::vector<epic::trail::Box> boxes;
+ boxes.clear();
+ Hands sockets;
+ unsigned seen=0;
+ for(auto const& bone:bones){
+  auto name=bone.mName->getString();
+  if(name.size()>12)continue;
+  for(auto& c:name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+  int hand=name=="rightitem"?0:name=="leftitem"?1:-1;
+  auto part=std::find_if(skin.parts.begin(),skin.parts.end(),[&](auto const& p){return p.name==name;});
+  if(part==skin.parts.end()&&hand<0)continue;
+  auto const& m=*bone.mMatrix->_m;
+  epic::pose::Matrix joint;
+  for(int row=0;row<3;++row)for(int col=0;col<4;++col)joint.m[4*row+col]=m[col][row];
+  if(!epic::retarget::rotation(joint,false,true))return false;
+  auto point=epic::pose::transformPoint(joint,{});
+  if(!epic::collision::finite(point)||epic::collision::dot(point,point)>16384)return false;
+  if(hand>=0)sockets[hand]=joint;
+  else{
+   seen|=1u<<(part-skin.parts.begin());
+   boxes.push_back(SkinBounds::transform(*part,joint));
+  }
+ }
+ if(seen!=2047||boxes.size()!=skin.parts.size()||!sockets[0]||!sockets[1])return false;
+ auto d=epic::pose::transformPoint(*sockets[0],{})-epic::pose::transformPoint(*sockets[1],{});
+ if(epic::collision::dot(d,d)<.01)return false;
+ body(id,boxes,sockets);
+ return true;
 }
 static void start(::ServerPlayer& player,std::string_view path,std::string_view name,double lead,double link,double rate,bool quick){
  auto assets=renderAssets.load();

@@ -104,7 +104,18 @@ def main(path):
     with zipfile.ZipFile(path) as archive:
         animations = json.loads(archive.read(base+"animations/epicfight.animation.json"))["animations"]
         model = json.loads(archive.read(base+"models/entity/epicfight.player.geo.json"))
+        bounds = archive.read("mods/EpicFightLeviLamina/resources/jointed.flag").decode().splitlines()
     rig = {b["name"].lower(): b for b in model["minecraft:geometry"][0]["bones"]}
+    if bounds[0] != "EF_BODY_1" or len({row.split()[0] for row in bounds[1:]}) != 11:
+        raise ValueError("Missing trail surfaces")
+    for line in bounds[1:]:
+        name, *values = line.split()
+        part = rig[name]
+        cube = part["cubes"][0]
+        x, y, z = move(cube["origin"], part["pivot"], -1)
+        w, h, d = cube["size"]
+        if list(map(float, values)) != [x, -y-h, z, x+w, -y, z+d]:
+            raise ValueError(f"Trail surface disagrees with {name}")
     clips = {k.removeprefix("animation.epicfight."): a for k, a in animations.items()}
     for first in (False, True):
         check(clips, rig, first)
