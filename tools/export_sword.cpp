@@ -118,7 +118,7 @@ int main(int argc,char** argv){
                 "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
- for(auto p:{"biped/interact/neutralized","biped/interact/blade_rush_hit","biped/combat/hit_short","biped/combat/hit_long","biped/combat/knockdown"})
+ for(auto p:{"zombie/idle","zombie/walk","zombie/chase","zombie/attack1","zombie/attack2","zombie/attack3","biped/interact/neutralized","biped/interact/blade_rush_hit","biped/combat/hit_short","biped/combat/hit_long","biped/combat/knockdown"})
   names.insert(p);
  names.insert("biped/skill/everlasting_allegiance_call");
  names.insert("biped/skill/everlasting_allegiance_catch");
@@ -178,13 +178,13 @@ int main(int argc,char** argv){
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
   bool recall=path.starts_with("biped/skill/everlasting_allegiance_");
   bool mover=path.starts_with("biped/skill/phantom_ascent_")||path.starts_with("biped/skill/demolition_leap");
-  if(recall||mover||melee||path=="biped/interact/neutralized"||
+  if(recall||mover||melee||path.starts_with("zombie/attack")||path=="biped/interact/neutralized"||
      path.ends_with("uchigatana_scrap")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.find("/step_")!=path.npos||path.ends_with("_hit")||path.find("_hit_active")!=path.npos||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
   // Attacks hand their actual endpoint to the next controller.
   // A second fade through the bind pose cuts short the follow-through.
-  bool reaction=path=="biped/interact/neutralized"||path=="biped/interact/blade_rush_hit"||path=="biped/combat/hit_short"||
+  bool reaction=path.starts_with("zombie/")||path=="biped/interact/neutralized"||path=="biped/interact/blade_rush_hit"||path=="biped/combat/hit_short"||
                 path=="biped/combat/hit_long"||path=="biped/combat/knockdown";
   bool preserve=mover||moving||melee||reaction||recall;
   int frames=std::max(1,int(std::round(60*duration)));

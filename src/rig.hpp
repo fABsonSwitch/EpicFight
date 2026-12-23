@@ -78,7 +78,7 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
  bool quick=clip.name.starts_with("biped/skill/step_")||clip.name.starts_with("biped/skill/pov/step_");
  bool roll=quick||clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
  out.tidal=clip.name.starts_with("biped/skill/tsunami");
- out.separateTravel=out.coord.empty()&&(out.tidal||melee||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
+ out.separateTravel=out.coord.empty()&&(out.tidal||melee||clip.name.starts_with("zombie/attack")||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
  return out;
 }
 // Basic source pose: parent * local bind * animation transform. Output

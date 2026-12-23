@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.81 · Unarmed zombies
+
+- Adult zombies and husks now chase the local host, punch with each hand and follow up with a headbutt in battle mode.
+- Each strike checks the moving fist or head before dealing damage. Stepping out of reach can make it miss.
+
 ## 0.1.0-beta.80 · Meteor Slam
 
 - Added Meteor Slam to the Identity slot for greatswords, longswords, spears and tachis.

@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.80**
+**Combat test · 0.1.0-beta.81**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -113,6 +113,8 @@ Under **Controls**, choose keys for lock, left, right, free shift, guard, dodge,
 | Weapon movement | Uses weapon stances, walking, running, jumping and falling. Turn this off to keep another pack's movement. |
 | Everyday movement | Enables empty-hand combat and the Java idle, walk, run, jump, fall, water, flight, climbing and item-use poses with empty hands or ordinary items. |
 | First-person arms | Enables the separate arm animation during melee attacks and a test body view with empty hands. |
+
+In battle mode, watch for unarmed zombies and husks to lead with their right fist, swing with the left and then headbutt. They need to close to within 1.8 blocks to start each strike. This pattern applies to adult mobs on land fighting the local host.
 
 ## Troubleshooting
 

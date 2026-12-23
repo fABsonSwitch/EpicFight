@@ -1,4 +1,5 @@
 #include "first_person.hpp"
+#include "undead.hpp"
 #include "targeted_sword.hpp"
 #include "weapon_preview.hpp"
 #include "rig.hpp"
@@ -95,6 +96,36 @@ int main(int argc,char** argv){
   auto audit=weapons::audit([&](std::string_view path){return catalog.find(path).has_value();});
   std::cout<<audit.missing<<" missing runtime weapon references of "<<audit.references<<std::endl;
   assert(!audit.missing);
+  assert(!undead::canStart({0,0,1.81},1.62));
+  assert(!undead::canStart({0,1.7,0},1.62));
+  assert(undead::canStart({0,0,1.7},1.62));
+  for(double range:{1.,1.5,1.79,4.}){
+   undead::Series series;
+   for(auto phase:undead::combo){
+    auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==phase.clip;});
+    assert(clip!=lib.clips.end());
+    auto pose=rig::bind(*b,*clip);assert(pose&&pose->separateTravel);
+    rig::Sample scratch;sweep::Samples boxes;
+    collision::Box target{{0,.9,range},{.3,.9,.3}};
+    auto distance=rig::attackTravel(*b,*pose,float(phase.recovery));
+    assert(distance&&*distance>0);
+    series.begin({{},0},targetedsword::dashScale({{},0},target,.6,*distance));
+    assert(series.phase().clip==phase.clip);
+    unsigned hits=0,swings=0;
+    while(series.attacking()){
+     swings+=series.swing();
+     auto at=series.at(series.age+1);
+     auto z=rig::attackTravel(*b,*pose,float(at)).value()*series.scale;
+     if(series.sample(*b,*pose,tool-b->joints.begin(),{{0,0,z},0},target,scratch,boxes)){
+      ++hits;assert(at>phase.preDelay&&at<=phase.contact+.0001);
+      assert(boxes.count==(series.index==2?1:3));
+     }
+    }
+    std::cout<<"Undead "<<phase.clip<<" range="<<range<<" hits="<<hits<<std::endl;
+    assert(swings==1&&hits==(range<2.));
+   }
+   assert(!series.next);
+  }
   unsigned checked=0,variants=0,grapples=0;
   for(auto phase:arsenal::phases){
    auto name=weapons::asset(phase.clip);

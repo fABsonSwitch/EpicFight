@@ -135,12 +135,15 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
     reactions = {}
-    for path, length in (("interact.neutralized", 2.), ("interact.blade_rush_hit", 1.4), ("combat.hit_short", .05),
+    for path, length in (("zombie.idle", 2.6667), ("zombie.walk", .7167), ("zombie.chase", .5),
+                         ("zombie.attack1", .8833), ("zombie.attack2", 1.), ("zombie.attack3", 1.05),
+                         ("interact.neutralized", 2.), ("interact.blade_rush_hit", 1.4), ("combat.hit_short", .05),
                          ("combat.hit_long", .75), ("combat.knockdown", 2.3333)):
         victim = "animation.epicfight." + path
         reaction = animations.pop(victim)
         if (set(reaction["bones"]) != {"waist", "body", "head", "leftarm", "rightarm", "leftleg", "rightleg"}
-                or reaction["loop"] or reaction["animation_length"] != length):
+                or reaction["loop"] != (path in {"zombie.idle", "zombie.walk", "zombie.chase"})
+                or reaction["animation_length"] != length):
             raise ValueError("Missing reaction " + path)
         reaction.pop("anim_time_update", None)
         for joint, bone in reaction["bones"].items():
@@ -157,6 +160,10 @@ def animation_assets(folder, jar, joints=False, visuals=None):
                                   "0.083": keys["0.05"], "2.5": keys["0.05"]}
         if path == "combat.hit_short":
             reaction["animation_length"] = 2.5
+        # Emit finite gait cycles. The host renews active tracks, so leaving
+        # battle or picking up a weapon always releases a mob to its own pack.
+        if path.startswith("zombie."):
+            reaction["loop"] = False
         reactions[victim] = reaction
     attacks = 96 + 2  # Damaging actions plus the trident call and catch
     if len(animations) != attacks + 105 or "animation.epicfight.skill.sharp_stab" not in animations:
@@ -384,8 +391,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 80], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 80],
+                "uuid": UUID, "version": [0, 1, 81], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 81],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

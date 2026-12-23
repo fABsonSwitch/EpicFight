@@ -370,3 +370,9 @@ Two scheduled Survival runs in EF Range used temporary skill selections and time
 At 80 degrees down, an aerial tachi attack picked a point 14.012 blocks away. Meteor Slam started at 0.707× speed and landed on the platform. Both host evaluations of the same fall returned zero damage. Stamina went from 15 to six once and health stayed at 20. The 3.556-block shockwave hit a husk and applied knockdown. At 39 degrees, the tachi used its normal longsword air slash instead.
 
 Live coverage does not yet include physical counter inputs, parries, target switches mid-window, uneven terrain, the moving ground effect or an exhausted landing.
+
+## Beta 81 · Unarmed husks
+
+In Survival on the integrated host, two adult husks approached from six blocks away. Both started strikes at 1.70, 1.75 and 1.79 blocks. The host registered right fist, left fist and head contacts on ticks 11, 11 and 13 for each husk. Six contacts produced six damage events, each from 20 to 15.5 HP with six ticks of stagger. The test restored health between strikes. An earlier armed husk stayed on its native melee schedule.
+
+The client showed the unarmed approach. Exact pose alignment at impact still needs a frame comparison. Offline sweeps against a stationary player hit once at 1, 1.5 and 1.79 blocks for each attack and missed at four. The hit test uses the Java joints. The rendered mob uses Bedrock's rigid limbs.

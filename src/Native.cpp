@@ -44,6 +44,7 @@
 #include "sword_sweep.hpp"
 #include "world_sword.hpp"
 #include "targeted_sword.hpp"
+#include "undead.hpp"
 #include "mc/server/ServerPlayer.h"
 #include "mc/world/actor/ActorHurtResult.h"
 #include "mc/world/actor/ActorDamageSource.h"
@@ -612,6 +613,22 @@ struct MobReactions {
  }
 };
 static thread_local MobReactions reactions;
+static std::atomic<bool> undeadEnabled{};
+struct UndeadGroup{
+ std::unordered_map<std::uint64_t,epic::undead::Series> nearby;
+ epic::preview::Identity owner{};
+ unsigned gen{},tick{};
+ std::uint64_t striking{};
+ bool controls(::Mob const& mob)const{
+  if(!undeadEnabled||!enabled||!hostSwordEnabled||!battle||gen!=generation.load()||!activeWorld()||
+     mob.isClientSide()||mob.isPlayer()||!mob.hasRuntimeID()||int(mob.getDimensionId())!=owner.dimension)return false;
+  auto name=mob.getTypeName();
+  if((name!="minecraft:zombie"&&name!="minecraft:husk")||mob.isBaby()||mob.getVehicle()||mob.isInWater())return false;
+  auto const& item=mob.getCarriedItem().getTypeName();
+  return item.empty()||item=="minecraft:air";
+ }
+};
+static thread_local UndeadGroup undead;
 LL_TYPE_INSTANCE_HOOK(StunMovement,ll::memory::HookPriority::Normal,Mob,&Mob::isAbleToMove,bool){
  if(reactions.blocked(*this)){
   auto id=std::uint64_t(getRuntimeID().rawID);
@@ -622,6 +639,10 @@ LL_TYPE_INSTANCE_HOOK(StunMovement,ll::memory::HookPriority::Normal,Mob,&Mob::is
   }
   return false;
  }
+ if(!undead.nearby.empty()&&undead.controls(*this)){
+  auto it=undead.nearby.find(std::uint64_t(getRuntimeID().rawID));
+  if(it!=undead.nearby.end()&&it->second.attacking())return false;
+ }
  return origin();
 }
 LL_TYPE_INSTANCE_HOOK(StunAttack,ll::memory::HookPriority::Normal,Mob,&Mob::$attack,::ActorHurtResult,
@@ -629,6 +650,15 @@ LL_TYPE_INSTANCE_HOOK(StunAttack,ll::memory::HookPriority::Normal,Mob,&Mob::$att
  if(reactions.blocked(*this)){
   logger().info("EPIC_STUN_BLOCK id={}",getRuntimeID().rawID);
   return noHostHit();
+ }
+ if(cause==::SharedTypes::Legacy::ActorDamageCause::EntityAttack&&target.isPlayer()&&target.hasRuntimeID()&&
+    undead.owner.actor==std::uint64_t(target.getRuntimeID().rawID)&&undead.controls(*this)){
+  auto id=std::uint64_t(getRuntimeID().rawID);
+  if(undead.striking!=id){
+   undead.nearby.try_emplace(id).first->second.seen=undead.tick;
+   return noHostHit();
+  }
+  undead.striking=0;
  }
  return origin(target,cause);
 }
@@ -2094,6 +2124,100 @@ static void playReaction(ServerPlayer& player,::Actor& victim,std::string_view p
  payload.mStopExpressionVersion=::MolangVersion::Latest;
  payload.mBlendOutTime=link;
  player.sendNetworkPacket(*packet);
+}
+// Only replace the melee action. Navigation, hostility, sunlight, drops
+// and target selection still belong to the server's actual mob.
+static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsigned gen){
+ using epic::undead::Motion;
+ auto data=renderAssets.load();
+ if(!undeadEnabled||!enabled||!battle||!hostSwordEnabled||!resourcePlayback||!data||!activeWorld()){
+  undead={};return;
+ }
+ if(undead.owner!=owner||undead.gen!=gen){undead={};undead.owner=owner;undead.gen=gen;}
+ auto& group=undead.nearby;
+ auto feet=player.getFeetPos();
+ auto& level=player.getLevel();
+ if(undead.tick++%5==0){
+  ::Vec3 range(20,12,20);
+  ::AABB bounds(feet-range,feet+range);
+  auto actors=player.getDimension().getBlockSourceFromMainChunkSource().fetchEntities(&player,bounds,true,false);
+  for(auto a:actors){
+   if(!a->hasCategory(::ActorCategory::Mob)||!a->hasRuntimeID()||a->isPlayer())continue;
+   auto& mob=static_cast<::Mob&>(*a);
+   if(undead.controls(mob))group[std::uint64_t(mob.getRuntimeID().rawID)].seen=undead.tick;
+  }
+ }
+ auto target=actorBounds(player);
+ static thread_local epic::rig::Sample scratch;
+ for(auto it=group.begin();it!=group.end();){
+  auto id=it->first;
+  auto& action=it->second;
+  auto* entity=level.getRuntimeEntity(::ActorRuntimeID{id},false);
+  if(undead.tick-action.seen>5||!entity||!entity->isAlive()||!entity->hasCategory(::ActorCategory::Mob)||
+     !undead.controls(static_cast<::Mob&>(*entity))){it=group.erase(it);continue;}
+  ++it;
+  auto& mob=static_cast<::Mob&>(*entity);
+  if(reactions.held(id)){action.cancel();continue;}
+  auto now=worldPose(mob);
+  auto box=actorBounds(mob);
+  if(!now||!target||!box){action.cancel();continue;}
+  auto pos=mob.getFeetPos();
+  auto goal=*mob.mTargetId==player.getOrCreateUniqueID()&&player.isAlive()&&!player.isCreative()&&!player.isSpectator();
+  auto d=feet-pos;
+  auto yaw=std::atan2(-d.x,d.z)*180./std::numbers::pi;
+  auto const& rig=data->rig;
+  auto const& cat=data->catalog;
+  if(!action.attacking()){
+   action.active=false;
+   if(goal&&epic::undead::canStart({d.x,d.y,d.z},mob.getEyePos().y-pos.y)&&
+      mob.canSee(player.getHeadPos(),::ShapeType::Collision)){
+    auto& phase=epic::undead::combo[action.next];
+    auto index=cat.find(phase.clip);
+    if(!index)continue;
+    auto travel=epic::rig::attackTravel(rig,cat.entries()[*index].pose,float(phase.recovery));
+    if(!travel)continue;
+    now->yawDegrees=yaw;
+    action.begin(*now,epic::targetedsword::dashScale(*now,*target,2*box->half.x,*travel));
+    playReaction(player,mob,phase.clip,float(phase.blend));
+    logger().info("EPIC_UNDEAD id={} attack={} range={} scale={}",id,phase.clip,std::hypot(d.x,d.z),action.scale);
+   }else{
+    auto v=mob.getPosDelta();
+    auto kind=std::hypot(v.x,v.z)<.012?Motion::idle:goal?Motion::chase:Motion::walk;
+    if(action.pose!=kind||undead.tick>=action.refresh){
+     auto path=kind==Motion::idle?"zombie/idle":kind==Motion::chase?"zombie/chase":"zombie/walk";
+     playReaction(player,mob,path,.1f);
+     action.refresh=undead.tick+(kind==Motion::idle?53:kind==Motion::chase?10:14);
+     action.pose=kind;
+    }
+    continue;
+   }
+  }
+  auto index=cat.find(action.phase().clip);
+  if(!index){action.cancel();continue;}
+  auto const& clip=cat.entries()[*index].pose;
+  if(action.opening()&&goal)now->yawDegrees=yaw;
+  else now->yawDegrees=action.prior.yawDegrees;
+  mob.setYBodyRotation(float(now->yawDegrees));
+  mob.setYHeadRot(float(now->yawDegrees));
+  auto prev=epic::rig::attackTravel(rig,clip,float(action.at(action.age)));
+  auto next=epic::rig::attackTravel(rig,clip,float(action.at(action.age+1)));
+  if(prev&&next&&mob.isOnGround()){
+   auto angle=now->yawDegrees*std::numbers::pi/180.;
+   auto delta=(*next-*prev)*action.scale;
+   auto& v=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+   v.x=float(-std::sin(angle)*delta);v.z=float(std::cos(angle)*delta);
+  }
+  if(action.swing()&&std::hypot(d.x,d.z)<4)localAudio.fetch_or(1u);
+  epic::sweep::Samples boxes;
+  if(!action.sample(rig,clip,data->toolIndex,*now,*target,scratch,boxes)||!goal||
+     !mob.canSee(player.getHeadPos(),::ShapeType::Collision))continue;
+  auto hp=preciseHealth(player);
+  auto tick=action.age;
+  struct End {~End(){undead.striking=0;}} end;
+  undead.striking=id;
+  mob.attack(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
+  logger().info("EPIC_UNDEAD contact={} tick={} before={} after={}",id,tick,hp,preciseHealth(player));
+ }
 }
 static bool reactToHit(ServerPlayer& player,::Actor& victim,epic::stun::Strike strike){
  using namespace epic::stun;
@@ -3642,7 +3766,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }catch(...){logger().warn("Sword animation dispatch failed");}
    }else if(!transition.empty())playTrack(*this,transition);
   }
-  if(localEffects)retireBolts(*this,gen);
+  if(localEffects){
+   retireBolts(*this,gen);
+   tickUndead(*this,id,gen);
+  }
   if(fractureRadius>0&&battle&&gen==generation)meteorImpact(*this,fracturePoint,fractureRadius);
   if(thunder&&battle&&gen==generation)summonThunder(*this,selectedTarget.load());
   if(!contact)return;
@@ -4421,7 +4548,7 @@ class Mod{
      // Import all compatible original biped clips once. Unbindable clips
      // remain unavailable, never replaced with an unrelated animation.
      for(auto const& clip:assets->inventory().clips)
-       if(clip.name.starts_with("biped/"))candidate->catalog.add(candidate->rig,clip);
+       if(clip.name.starts_with("biped/")||clip.name.starts_with("zombie/"))candidate->catalog.add(candidate->rig,clip);
      candidate->catalog.buildSequences();
      logger().info("EPIC_BIPED_PLAYBACK clips={} rejected={} completeBasicSequences={} (non-sword timing provisional)",
        candidate->catalog.entries().size(),candidate->catalog.rejected,candidate->catalog.sequences().size());
@@ -4477,7 +4604,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.80 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.81 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
@@ -4533,6 +4660,8 @@ public:
       if(hostSwordEnabled){
        stunMovementInstalled=StunMovement::hook(true)==0;
        stunAttackInstalled=StunAttack::hook(true)==0;
+       undeadEnabled=stunMovementInstalled&&stunAttackInstalled&&resourcePlayback&&swordPoses&&
+        std::all_of(epic::undead::combo.begin(),epic::undead::combo.end(),[](auto const& p){return swordPoses->catalog.find(p.clip).has_value();});
        logger().info("EPIC_STUN_HOOK move={} attack={}",stunMovementInstalled,stunAttackInstalled);
        startMine=StartMine::hook(true)==0;
        continueMine=ContinueMine::hook(true)==0;
@@ -4556,7 +4685,7 @@ public:
  }
  bool disable(){
    if(auto api=menuApi())api->unregister(modId);
-   enabled=false;mobCapture=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=removeInput();selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;
+   enabled=false;mobCapture=false;undeadEnabled=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=removeInput();selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;
    if(highlightHook){if(FocusHighlight::unhook(true))highlightHook=false;else ok=false;}
    if(fallInstalled){if(MoverFall::unhook(true))fallInstalled=false;else ok=false;}
    if(guardAvailable){if(GuardDamage::unhook(true))guardAvailable=false;else ok=false;}
