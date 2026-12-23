@@ -496,3 +496,57 @@ A backward roll from the tachi stance produced a 158-degree upper-arm change in 
 The articulated player samples the first-person roll and step tracks on the same timeline as the body. Lateral steps share the body pose, as in the supplied Forge archive. Each Step holds its opening frame for the first 100 ms of the 450 ms action. Both packages passed timeline checks for the two rolls and four steps.
 
 Two scripted Creative runs recorded a three-hit tachi chain, a single cut, two rolls and three Step directions per camera. The backward arm reversal did not recur. On returning from the single cut, the first-person hand pass and the visible rear-camera pass both kept the item joint stationary. An additional world pass during first person occasionally returned to neutral for one frame. Rolls still reset the legs at 634 ms, just before the host changes clips.
+
+## Beta 99 · Finishing poses
+
+The articulated player holds the last key of six dodges and twelve bow, crossbow and trident releases until the host sends the next pose. The original key times, damage windows, movement and action locks stay unchanged. The stock rig keeps its existing fade.
+
+In EF Range the last roll sample stopped at 633.3 ms in both camera passes. The largest measured joint change between consecutive frames during the forward and backward rolls fell from 108 and 108 degrees to 19 and 26 degrees in the rear view. The hand pass recorded 15 and 13 degrees. Playback returned to walking and standing. These figures describe two runs at roughly 120 frames per second.
+
+A separate world pass during first-person play still reported isolated neutral frames in the tachi stance. One scripted chain omitted its third input because the test scheduled the press and release on the same tick. That run did not test the third cut. The earlier complete chain on beta 98 remains the comparison for that transition.
+
+## Beta 100 · Ranged poses
+
+Forge AimAnimation interpolates from the forward pose toward the up or down pose by absolute pitch divided by 90. The articulated renderer now samples the matching joint at the same playback time. Swimming, gliding and moving creative flight select the lying track. The hand pass stays independent of this rotation. Stock players retain the discrete angles.
+
+The Creative test moved one bow draw from 45 degrees up to 25 and 45 degrees down. Recorded pose weights were 0.500, 0.278 and 0.500, with the animation clock advancing from 0.008 to 0.340 and 0.392 seconds. The crossbow moved from 30 degrees up to 60 degrees down. Both camera runs registered one shot from each weapon. Prone use and first-person bow geometry still need direct comparison.
+
+Both tachi runs registered all three cuts and one single strike. Each camera produced four trails. The isolated neutral stance sample did not recur after excluding animation calls that skip bone evaluation. Switching directly from the tachi to the bow while teleporting and changing pitch produced a sharp change in the hand pass. Ordinary item switching still needs a separate check.
+
+## Beta 101 · Trail depth
+
+The local trail renderer uses up to 64 animated cuboids from the current target, including its armor. It preserves world depth while mapping the target to the hand or world lens. The target guide can be hidden. The geometry must come from the same world, target and camera interval. A test with both lenses keeps the near triangle and removes the one behind the target.
+
+In EF Range the iron tachi and Rushing Tempo drew six trails in each view and registered twelve hits on two husks. Five or six target parts were available when each trail started. A temporary area counter recorded partial clipping on eleven attacks. The second Tempo strike dealt different damage between passes despite the same armor calculation. Terrain, bystanders and remote trails remain open.
+
+## Beta 102 · Follow-up damage
+
+Forge AttackAnimation saves the victim's invulnerability timer, sets it to zero for the attack and restores the saved value. Bedrock now applies this to each validated host contact. The replay guard and per-phase victim limits still prevent repeated damage from the same strike. Tests cover accepted and rejected attacks, five initial timer values, removal and replacement of the target.
+
+In EF Range, a scripted iron tachi chain against a resistant husk registered three cuts at 1.3776 health each and three Rushing Tempo hits at 2.36096 in each view. All twelve trails rendered. A preceding run without a focus target in the rear view missed the second and third follow-ups. That difference still needs a controlled comparison.
+
+Both cameras also selected the expected sprint clips for paired iron daggers, paired iron swords, paired gloves, spear with shield and longsword with shield. The test drove sprint and velocity directly. It verifies motion selection only.
+
+## Beta 104 · Bare-handed stance
+
+Empty hands now keep the same first-person arm rig through the start and end of a punch as an equipped glove. This applies to the articulated pack in battle mode with Everyday movement enabled. The stock pack keeps its original idle view. An offhand map or shield does not select the bare-handed stance at rest.
+
+On the first entry into the hand view there can be no previous pose to blend from. Attacks starting from ordinary idle can use the matching idle sample from the same player and world if it is less than 250 ms old. The two passes keep independent histories for the rest of the animation.
+
+A scripted Creative comparison recorded both upper arms and both forearms across three punches, bare and gloved, in both views. During the first 80 ms of the opener after switching cameras, the largest first-person angle difference fell from 83.3 to 0.54 degrees. Samples through 400 ms of animation time differed by up to 1.75 degrees across the three moves, using interpolated rotations at matching clip times.
+
+The package check verifies that each glove covers the fingertips and middle of the fist including the outer sleeve, and that neither moves independently of its forearm. These checks compare two Bedrock loadouts. Visual alignment against Java remains open.
+
+### Weapon contact
+
+Run `python tools/check_player_gaits.py <jointed-archive>` on a locally built pack. The check compares the world attachment and first-person mesh at the wrist. It tests the palm against weapon cuboids using the separating axis theorem at sampled animation keys. It includes the left weapon for paired cuts and Blade Rush.
+
+The slim beta 104 pack had 6,933 direct contacts out of 6,934 samples in each view. At 0.400 seconds in the two-handed spear air strike the shaft touched only the outer sleeve. This remains an open fit issue for bare arms. The check reports this key and rejects additional misses. Geometry checks cannot establish the visibility of individual texture pixels, contact between samples or the final in-game projection.
+
+## Beta 105 · Fast attacks
+
+The jointed package evaluates each melee interval at four times the previous sampling rate. It retains the original keys and keeps intermediate samples where linear interpolation would miss a rotation component by more than 0.4 degrees or a position component by more than 0.04 model pixels. These limits apply to the sampled channels before foot placement. Combat timing and contact calculations are independent of the added keys.
+
+The exported attack set grew from 5,693 to 7,788 pose samples before opening holds. During the Battojutsu dash, the sampled upper arm differed from the previous interpolated orientation by up to 13.67 degrees. Original upper-body keys agreed within 0.002 degrees. These are offline comparisons against the supplied motion data.
+
+The slim pack has 9,371 grip samples per view including 1,073 tachi checks. At 400 and 408.333 ms of the two-handed spear air strike, the shaft touches the sleeve only. At 404.167 ms the finer sampling reveals a gap. The shaft centre and basis at those three instants agree with the Java BIPED hand transform and spear display within 0.003 model pixels. The grip test reports those instants separately and checks them against the reference. This does not establish the final appearance on either client.

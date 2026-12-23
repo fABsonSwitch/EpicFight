@@ -1,4 +1,4 @@
-"""Check both branches of the jointed player pack at every exported gait key."""
+"""Check the jointed player pack for gait, camera and grip regressions."""
 import json
 import math
 import sys
@@ -57,6 +57,168 @@ def distance(point, cube):
     return math.hypot(*(max(-x, x-size, 0) for x, size in zip(relative, cube["size"])))
 
 
+def dot(a, b):
+    return sum(x*y for x, y in zip(a, b))
+
+
+def cross(a, b):
+    x, y, z = a
+    u, v, w = b
+    return (y*w-z*v, z*u-x*w, x*v-y*u)
+
+
+def bounds(cube):
+    half = [v*.5 for v in cube["size"]]
+    return move(cube["origin"], half), [v+cube.get("inflate", 0) for v in half]
+
+
+def touches(chain, mesh, hand):
+    # Transform the palm into weapon space. Test the three face normals
+    # from each box and the nine edge pairs. A pole can slide through
+    # the palm during a thrust, so use the full solid mesh.
+    centre, radius = bounds(hand)
+    point = apply(centre, chain, inverse=True)
+    axes = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+    palm = [move(apply(move(centre, v), chain, inverse=True), point, -1) for v in axes]
+    normals = [*axes, *palm, *(cross(i, j) for i in axes for j in palm)]
+    limits = [(n, dot(radius, [abs(dot(v, n)) for v in palm]), list(map(abs, n))) for n in normals]
+    for origin, extents in mesh:
+        delta = move(origin, point, -1)
+        if all(abs(dot(delta, n)) <= reach+dot(extents, absolute)+1.e-6 for n, reach, absolute in limits):
+            return True
+    return False
+
+
+def check_attachments(clips, rig, models):
+    # The attachable pivot is at (0, 24, 0). Match it to the local
+    # wrist before comparing the world attachable to the hand geometry.
+    for model in models:
+        family = model["description"]["identifier"].split(".")[-1]
+        if family == "glove":
+            continue
+        bone, = model["bones"]
+        pose = clips["held."+family+".world"][bone["name"]]
+        for side, prefix in (("right", "efblade_"), ("left", "efoff_")):
+            if side == "left" and family not in ("sword", "dagger"):
+                continue
+            blade = rig[prefix+family]
+            pivot = move(rig[side+"item"]["pivot"], pose["position"])
+            if math.dist(blade["pivot"], pivot) > 1.e-5 or blade["rotation"] != pose["rotation"]:
+                raise ValueError((family, side, "world grip differs"))
+            offset = move(pivot, bone["pivot"], -1)
+            for a, b in zip(bone["cubes"], blade["cubes"], strict=True):
+                if a["size"] != b["size"] or math.dist(move(a["origin"], offset), b["origin"]) > 1.e-5:
+                    raise ValueError((family, side, "world mesh differs"))
+
+
+def loadouts():
+    moves = {"uchigatana": ("battojutsu", "battojutsu_dash", "battojutsu.draw", "battojutsu_dash.draw"),
+             "tachi": ("rushing_tempo1", "rushing_tempo2", "rushing_tempo3"),
+             "longsword": ("sharp_stab",),
+             "greatsword": ("greatsword_slam", "steel_whirlwind", "steel_whirlwind_charging"),
+             "dagger": ("eviscerate_first", "eviscerate_second", "blade_rush_combo1",
+                        "blade_rush_combo2", "blade_rush_combo3", "blade_rush_execute",
+                        "blade_rush_failed", "blade_rush_try"),
+             "spear": ("grasping_spire_first", "grasping_spire_second", "heartpiercer"),
+             "trident": ("tsunami", "tsunami_reinforced", "wrathful_lighting"),
+             "sword": ("sweeping_edge", "dancing_edge", "the_guillotine")}
+    return {"skill."+move: family for family, names in moves.items() for move in names}
+
+
+# NeoForge 21.17.3.1. Centre and unit X, Y and Z in forearm space.
+# Derived independently from the BIPED bind, Tool_R transform at
+# t - 0.1, RenderItemBase and the thirdperson_righthand display.
+SPEAR_DRAW = {
+    .400000: ((-6.35323, 15.76081, -3.85155), (-7.24251, 15.69841, -4.30464),
+              (-6.66615, 15.12131, -3.14932), (-6.68680, 16.52707, -3.30238)),
+    .404167: ((-5.96803, 15.99375, -4.29391), (-6.92394, 15.88812, -4.56792),
+              (-6.12267, 15.38157, -3.51846), (-6.21768, 16.77738, -3.72505)),
+    .408333: ((-5.45114, 16.27140, -4.82092), (-6.43672, 16.13154, -4.91609),
+              (-5.44755, 15.69165, -4.00613), (-5.62027, 17.07410, -4.24902)),
+}
+
+
+def spear_reference(name, stamp, chain, pivot):
+    if name != "combat.spear_twohand_airslash" or stamp not in SPEAR_DRAW:
+        return False
+    # The 40 px sprite has its handle at (18.5, 18.5).
+    centre = move(pivot, (1.5, 1.5, 0))
+    axes = ((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1))
+    return all(math.dist(apply(move(centre, delta), chain), point) < .003
+               for delta, point in zip(axes, SPEAR_DRAW[stamp], strict=True))
+
+
+def contacts(clips, rig, first):
+    special = loadouts()
+    meshes = {k: [bounds(c) for c in b["cubes"]] for k, b in rig.items()
+              if k.startswith(("efblade_", "efoff_"))}
+    checked = 0
+    sleeve_only, separated = [], []
+    missing = special.keys()-clips.keys()
+    if missing:
+        raise ValueError(("missing skills", sorted(missing)))
+    for name, tracks in clips.items():
+        family = special.get(name)
+        if name.startswith("combat."):
+            family = name.split(".")[1].split("_")[0]
+            if family in ("tool", "axe"):
+                family = "sword"
+        if name in ("sword_1", "sword_2", "sword_3", "sword_4"):
+            family = "sword"
+        if not family or "efblade_"+family not in meshes:
+            continue
+        sides = [("right", "efblade_"+family)]
+        paired = "_dual_" in name or name.startswith("skill.blade_rush_") or name == "skill.dancing_edge"
+        if family == "sword" and not paired and not name.startswith(("combat.axe", "combat.tool", "skill.the_guillotine")):
+            sides.append(("right", "efblade_bokken"))
+        if paired:
+            sides.append(("left", "efoff_"+family))
+        for side, blade in sides:
+            arm = side+"forearm"
+            palm = rig[arm]["cubes"][0]
+            sleeve = rig[side+"lowersleeve"]["cubes"][0]
+            for time in tracks["rightleg"]["rotation"]:
+                chain = transform(rig, tracks, blade, time, first, stop=arm)
+                checked += 1
+                if not touches(chain, meshes[blade], palm):
+                    if not spear_reference(name, float(time), chain, rig[blade]["pivot"]):
+                        raise ValueError((name, side, time, "unexplained weapon separation"))
+                    if touches(chain, meshes[blade], sleeve):
+                        sleeve_only.append(float(time))
+                    else:
+                        separated.append(float(time))
+    if checked < 6934:
+        raise ValueError(("grip coverage changed", checked))
+    print("First" if first else "Third", "person grip samples", checked,
+          "spear sleeve contact", sleeve_only, "source separation", separated)
+
+
+def check_gloves(animations, rig):
+    # With no relative channel, containment in forearm space holds for
+    # every elbow angle and does not depend on the held-item transform.
+    for side, name in (("right", "efblade_glove"), ("left", "efoff_glove")):
+        parent = side+"forearm"
+        sleeve = side+"lowersleeve"
+        if any(rig[n]["parent"].lower() != parent for n in (name, sleeve)):
+            raise ValueError(f"{side} glove or sleeve detached from the forearm")
+        if any(b.lower() in (name, sleeve) for a in animations.values() for b in a["bones"]):
+            raise ValueError(f"{side} glove or sleeve moves independently")
+        glove, = rig[name]["cubes"]
+        chain = transform(rig, {}, name, None, True, stop=parent)
+        # Check the whole cross-section at the fingertips and at the
+        # middle of the fist, with the outer skin layer enabled.
+        for part in (parent, sleeve):
+            cube = rig[part]["cubes"][0]
+            pad = cube.get("inflate", 0)
+            w, _, d = cube["size"]
+            for x in (-pad, w+pad):
+                for y in (-pad, 2):
+                    for z in (-pad, d+pad):
+                        point = move(cube["origin"], (x, y, z))
+                        if distance(apply(point, chain, inverse=True), glove) > 1.e-6:
+                            raise ValueError(f"{part} protrudes from glove")
+
+
 def check(animations, rig, first):
     steps = contacts = 0
     clearance = math.inf
@@ -104,6 +266,7 @@ def main(path):
     with zipfile.ZipFile(path) as archive:
         animations = json.loads(archive.read(base+"animations/epicfight.animation.json"))["animations"]
         model = json.loads(archive.read(base+"models/entity/epicfight.player.geo.json"))
+        models = json.loads(archive.read(base+"models/entity/epicfight.held.geo.json"))
         bounds = archive.read("mods/EpicFightLeviLamina/resources/jointed.flag").decode().splitlines()
     rig = {b["name"].lower(): b for b in model["minecraft:geometry"][0]["bones"]}
     if bounds[0] != "EF_BODY_1" or len({row.split()[0] for row in bounds[1:]}) != 11:
@@ -117,8 +280,12 @@ def main(path):
         if list(map(float, values)) != [x, -y-h, z, x+w, -y, z+d]:
             raise ValueError(f"Trail surface disagrees with {name}")
     clips = {k.removeprefix("animation.epicfight."): a for k, a in animations.items()}
+    tracks = {name: clip["bones"] for name, clip in clips.items()}
+    check_attachments(tracks, rig, models["minecraft:geometry"])
+    check_gloves(clips, rig)
     for first in (False, True):
         check(clips, rig, first)
+        contacts(tracks, rig, first)
 
 
 if __name__ == "__main__":

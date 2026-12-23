@@ -3,6 +3,7 @@
 #include "emote.hpp"
 #include "battle_hud.hpp"
 #include "outline.hpp"
+#include "trail_depth.hpp"
 #include <cassert>
 #include <sstream>
 using namespace epic::targeting;
@@ -31,6 +32,21 @@ int main(){
   assert(camera.project(box,poly));
   assert(std::abs(poly[0].x-.525)<1e-6&&std::abs(poly[0].y-.45)<1e-6);
   assert(poly[4].x>poly[0].x&&poly[1].x<.5);
+  for(double lens:{1.,1.428}){
+   Corners eye;
+   assert(camera.eyeSpace(box,eye,lens,lens));
+   assert(std::abs(.5+.5*eye[0].x*lens/eye[0].z-poly[0].x)<1e-6);
+   assert(eye[4].z==9.&&eye[0].z==10.);
+   epic::trail::Shadow shade;
+   assert(shade.create(eye));
+   for(double depth:{8.,11.}){
+    epic::trail::Triangle face{};
+    face[0].p={-.1,.25,depth};face[1].p={.1,.25,depth};face[2].p={0,.5,depth};
+    std::vector<epic::trail::Triangle> result;
+    shade.subtract(face,result);
+    assert(result.size()==(depth<9.?1:0));
+   }
+  }
   camera.scale=renderScale("minecraft:wither_skeleton",1.,.863998,2.412003);
   assert(std::abs(camera.scale-1.2)<1e-5&&camera.project(box,poly));
   assert(std::abs(poly[0].x-.53)<1e-6&&std::abs(poly[0].y-.44)<1e-6);

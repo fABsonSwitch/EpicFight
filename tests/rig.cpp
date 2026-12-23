@@ -1,5 +1,6 @@
 #include "first_person.hpp"
 #include "joint_link.hpp"
+#include "aim_pose.hpp"
 #include "trail_depth.hpp"
 #include <fstream>
 #include <sstream>
@@ -14,6 +15,11 @@ bool near(double a,double b){return std::abs(a-b)<1e-5;}
 int main(int argc,char** argv){
  {
   using namespace epic::trail;
+  using jointlink::shareIdle;
+  static_assert(shareIdle("animation.epicfight.living.idle",true,.08));
+  static_assert(!shareIdle("animation.epicfight.living.idle",false,.08));
+  static_assert(!shareIdle("animation.epicfight.living.idle",true,0.));
+  static_assert(!shareIdle("animation.epicfight.living.run_greatsword",true,.08));
   // The tachi opener and its idle pose use opposite Euler branches.
   jointlink::Data end{0,1,0,190,180,180,1,1,1},rest{0,3,0,10,0,0,1,1,1};
   jointlink::Arc arc;
@@ -38,6 +44,23 @@ int main(int argc,char** argv){
     last=v[3];
    }
   }
+  aimpose::Clip aim;aim.length=1.;
+  jointlink::Data base{0,0,0,0,0,0,1,1,1};
+  for(int axis=0;axis<3;++axis){
+   auto key=base;
+   key[3]=axis==0?-90.f:axis==1?90.f:30.f;
+   key[0]=2;
+   aim.joints["arm"][axis]={base,key};
+  }
+  for(float p:{-90.f,-45.f,0.f,45.f,90.f}){
+   auto v=aim.sample(base,"arm",aimpose::select(p,false,false),1.);
+   assert(near(v[3],p)&&near(v[0],std::abs(p)/45.));
+   assert(aim.sample(base,"arm",aimpose::select(p,true,true),1.)==base);
+   assert(near(aim.sample(base,"arm",aimpose::select(p,false,true),.5)[3],15));
+  }
+  aimpose::Library samples;
+  std::istringstream partialAim("EF_AIM_1 animation.epicfight.combat.bow_aim_mid 0.4333 27");
+  assert(!samples.load(partialAim)&&samples.clips.empty());
   Registry registry;
   std::istringstream bad("44 86 bad");
   assert(!registry.load(bad)&&registry.items.empty());

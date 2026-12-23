@@ -53,6 +53,25 @@ int main(){
  assert(!targetedsword::spentImpulse(0,1.,0.,-1.));
  assert(!targetedsword::spentImpulse(0,1.,0.,1.));
  assert(!targetedsword::spentImpulse(0,0.,0.,0.));
+ {
+  struct Victim {int mInvulnerableTime;};
+  Victim husk{},other{7};
+  auto find=[&]{return &husk;};
+  for(int initial:{0,1,5,10,20}){
+   husk.mInvulnerableTime=initial;
+   for(bool hit:{true,false}){
+    auto accepted=targetedsword::attackContact(husk,find,[&]{
+     assert(!husk.mInvulnerableTime&&other.mInvulnerableTime==7);
+     husk.mInvulnerableTime=10;
+     return hit;
+    });
+    assert(accepted==hit&&husk.mInvulnerableTime==initial);
+   }
+  }
+  targetedsword::attackContact(husk,[&]{return &other;},[]{return true;});
+  assert(other.mInvulnerableTime==7);
+  targetedsword::attackContact(husk,[]()->Victim*{return nullptr;},[]{return true;});
+ }
  targetedsword::ThrustHit thrust{12,100};
  assert(thrust.matches(12,100,2)&&!thrust.matches(12,101,2));
  assert(!thrust.matches(11,100,2)&&!thrust.matches(12,100,0)&&!thrust.matches(12,100,11));

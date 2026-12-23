@@ -1,5 +1,31 @@
 # Changes
 
+## 0.1.0-beta.105 · Fast attacks
+
+- Follow rapid arm and wrist turns more closely on the articulated rig, including the Battojutsu dash. Attack speed, recovery and damage windows are unchanged.
+
+## 0.1.0-beta.104 · Bare-handed stance
+
+- Keep bare fists on the articulated arm rig from idle through the jab and recovery when Everyday movement is enabled.
+
+## 0.1.0-beta.102 · Follow-up damage
+
+- Apply each confirmed hit at full strength before armor and resistance. Rapid cuts no longer lose damage to the preceding strike's hurt timer.
+
+## 0.1.0-beta.101 · Trail depth
+
+- Hide the part of a slash that passes behind the focused creature while keeping the near side visible.
+
+## 0.1.0-beta.100 · Ranged poses
+
+- On the articulated player, looking up or down blends the bow, crossbow and trident poses without restarting the draw.
+- Use the prone aiming pose during swimming, gliding and moving creative flight.
+- Ease into a full bow or trident draw.
+
+## 0.1.0-beta.99 · Finishing poses
+
+- Keep the articulated player in the final roll, step and ranged release pose until the next action or stance takes over.
+
 ## 0.1.0-beta.98 · Dodge transitions
 
 - Keep the weapon and arms on a continuous turn when dodging from a combat stance.
