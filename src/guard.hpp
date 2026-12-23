@@ -1,20 +1,43 @@
 #pragma once
 #include "weapons.hpp"
+#include "skills.hpp"
 #include <algorithm>
 
 namespace epic::guard {
 // Default GuardSkill parameters for ordinary non-Epic melee sources.
+using skills::Id;
+constexpr bool parryWeapon(weapons::Family f){
+ using enum weapons::Family;
+ return f==SWORD||f==TACHI||f==LONGSWORD||f==UCHIGATANA;
+}
+constexpr bool superior(weapons::Family f){
+ using enum weapons::Family;
+ return f==GREATSWORD||f==SPEAR||f==LONGSWORD||f==TACHI;
+}
+enum class Source {melee,projectile,explosion,magic};
 struct State {
  double stamina=15.;
  double maximum=15.,regen=1.;
  unsigned hits{},sinceHit=41,sinceSpend=30,broken{},reaction{};
  std::string_view stance{};
+ Id skill=Id::guard;
+ unsigned sincePress=17,parryTick=8,motionIndex{};
+ double penalty{};
+ bool parried{};
  bool blocking()const{return !stance.empty()&&!broken;}
- void tick(std::string_view held){
+ void tick(std::string_view held,Id selected=Id::guard){
+  if(selected!=skill){
+   skill=selected;stance={};reaction=hits=motionIndex=0;penalty=0.;parried=false;
+   sincePress=17;parryTick=8;
+  }
+  if(sincePress<17)++sincePress;
+  if(parryTick<8)++parryTick;
+  if(held.empty())parryTick=8;
+  if(!held.empty()&&stance.empty()&&skill==Id::parrying&&sincePress>16)sincePress=parryTick=0;
   if(broken)--broken;
   if(reaction)--reaction;
   if(sinceHit<41)++sinceHit;
-  if(sinceHit>40)hits=0;
+  if(sinceHit>40){hits=0;penalty=0.;}
   if(sinceSpend<30)++sinceSpend;
   stamina=std::min(maximum,stamina);
   auto divisor=int(30.f*float(regen));
@@ -25,16 +48,31 @@ struct State {
   if(held!=stance&&!broken)reaction=0;
   if(!broken)stance=held;
  }
- bool intercept(double forwardDot){
-  if(!blocking()||!(forwardDot>0.))return false;
+ bool intercept(double forwardDot,weapons::Family weapon=weapons::Family::SWORD,Source source=Source::melee,double impact=.5){
+  if(!blocking()||!(forwardDot>0.)||!std::isfinite(impact)||impact<0.)return false;
+  bool active=skill==Id::parrying&&parryWeapon(weapon);
+  bool enhanced=skill==Id::impact_guard&&superior(weapon);
+  if(source!=Source::melee&&!enhanced&&!(active&&source==Source::projectile))return false;
   sinceHit=sinceSpend=0;
-  double cost=.6*++hits*.5;
-  if(stamina<cost){broken=40;reaction=40;stamina=0.;}
-  else {stamina-=cost;reaction=10;}
+  parried=active&&parryTick<8;
+  if(parried){
+   ++motionIndex;parryTick=8;sincePress=17;
+  }else{
+   ++hits;
+   penalty+=enhanced?.2:.6;
+  }
+  auto cost=impact*(parried?.1:penalty);
+  if(stamina<cost&&!parried){broken=40;reaction=40;stamina=0.;}
+  else {if(stamina>=cost)stamina-=cost;reaction=parried?14:10;}
   return true;
  }
  std::string clip()const{
   if(broken)return stance=="biped/skill/guard_greatsword"?"biped/skill/guard_break2":"biped/skill/guard_break1";
+  if(reaction&&parried){
+   bool longBlade=stance=="biped/skill/guard_longsword";
+   unsigned index=1+(motionIndex-1)%2+(stance=="biped/skill/guard_dualsword");
+   return std::string(longBlade?"biped/skill/guard_longsword_hit_active":"biped/skill/guard_sword_hit_active")+std::to_string(index);
+  }
   return std::string(stance)+(reaction?"_hit":"");
  }
 };

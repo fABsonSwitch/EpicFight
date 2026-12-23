@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.71**
+**Combat test · 0.1.0-beta.72**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -42,7 +42,9 @@ Use the normal attack control. A vanilla sword chains three swings. With Everyda
 
 With host combat enabled, swords and dedicated melee weapons block mining. Aim at grass or a block and tap attack to swing. Switch to an empty hand or a tool to break blocks.
 
-Hold **right mouse** to guard against a melee attack from the front. Try a sword, greatsword, axe, two-handed spear, longsword, tachi or uchigatana. Blocking repeatedly costs more stamina. Learn Guard from a book in Survival. Creative starts with Guard and Roll. Shields use the normal Bedrock controls. Gamepad guard, Parrying and Impact Guard are pending.
+Hold **right mouse** to guard against a melee attack from the front. Try a sword, greatsword, axe, two-handed spear, longsword, tachi or uchigatana. Blocking repeatedly costs more stamina. Learn Guard from a book in Survival. Creative starts with Guard and Roll. Shields use the normal Bedrock controls. Gamepad guard remains untested.
+
+Learn Guard before reading **Parrying** or **Impact Guard** in Survival. Parrying gives a sword, tachi, longsword or uchigatana an eight-tick window when you raise your guard. Impact Guard reduces the stamina penalty with a greatsword, longsword, tachi or two-handed spear. A frontal projectile still deals 20% damage through Impact Guard.
 
 Armor affects recovery. The [weapon reference](docs/weapons-reference.md) lists attack speeds, armor weights and differences from Java.
 

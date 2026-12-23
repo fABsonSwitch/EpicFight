@@ -260,6 +260,39 @@ int main(){
   assert(pose(Family::SWORD,Family::SHIELD).empty()&&pose(Family::DAGGER,Family::FIST).empty());
   assert(pose(Family::TACHI,Family::FIST)=="biped/skill/guard_longsword");
   assert(pose(Family::SPEAR,Family::FIST)=="biped/skill/guard_spear");
+  {
+   using epic::guard::Source;
+   using epic::skills::Id;
+   epic::skills::Loadout skills;
+   assert(!skills.allowed(Id::parrying,0,false,Id::parrying));
+   skills.read(epic::skills::learned(*epic::skills::lookup(Id::guard)));
+   assert(skills.allowed(Id::parrying,0,false,Id::parrying));
+   assert(skills.allowed(Id::impact_guard,0,false,Id::impact_guard));
+   for(int age:{0,7,8,12}){
+    epic::guard::State g;
+    for(int i=0;i<=age;++i)g.tick(swordGuard,Id::parrying);
+    assert(g.intercept(1.,Family::SWORD,Source::projectile));
+    assert(g.parried==(age<8));
+    if(g.parried){
+     assert(g.clip()=="biped/skill/guard_sword_hit_active1"&&std::abs(g.stamina-14.95)<.0001);
+     assert(g.intercept(1.)&&!g.parried);
+     g.tick({},Id::parrying);g.tick(swordGuard,Id::parrying);
+     assert(g.intercept(1.)&&g.parried&&g.clip()=="biped/skill/guard_sword_hit_active2");
+    }
+   }
+   epic::guard::State timed;
+   timed.tick(swordGuard,Id::parrying);timed.tick({},Id::parrying);
+   timed.tick(swordGuard,Id::parrying);
+   assert(timed.intercept(1.)&&!timed.parried);
+   epic::guard::State g;
+   g.tick(pose(Family::SPEAR,Family::FIST),Id::impact_guard);
+   assert(!g.intercept(-1.,Family::SPEAR,Source::magic));
+   assert(!g.intercept(1.,Family::SWORD,Source::projectile));
+   assert(g.intercept(1.,Family::SPEAR,Source::projectile)&&std::abs(g.stamina-14.9)<1.e-6);
+   assert(g.intercept(1.,Family::SPEAR,Source::explosion,4.)&&std::abs(g.stamina-13.3)<1.e-6);
+   static_assert(epic::skills::drop("minecraft:creeper",.01f,.6f)==Id::impact_guard);
+   static_assert(epic::skills::drop("minecraft:enderman",.01f,.7f)==Id::parrying);
+  }
   assert(!state.intercept(1.));
   state.tick(swordGuard);
   assert(!state.intercept(-1.)&&!state.intercept(0.));

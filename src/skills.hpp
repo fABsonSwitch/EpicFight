@@ -12,7 +12,7 @@ namespace epic::skills {
 using std::string_view;
 enum class Slot { dodge,guard,passive1,passive2,passive3,count };
 inline constexpr std::array passives{Slot::passive1,Slot::passive2,Slot::passive3};
-enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician };
+enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard };
 constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<Slot::count;}
 constexpr unsigned number(Slot slot){return 1+unsigned(slot)-unsigned(Slot::passive1);}
 constexpr unsigned bit(Id id){return 1u<<unsigned(id);}
@@ -47,7 +47,9 @@ inline constexpr std::array entries{
  Entry{Id::swordmaster,Slot::passive1,"swordmaster","Swordmaster","epicfight:skillbook_swordmaster","Swords, longswords, tachi and uchigatana attack 30% faster. Adds 2 stamina and 20% stamina regeneration."},
  Entry{Id::berserker,Slot::passive1,"berserker","Berserker","epicfight:skillbook_berserker","Adds 6 stamina. Missing health increases attack speed by up to 50% and damage by up to 30%."},
  Entry{Id::stamina_pillager,Slot::passive1,"stamina_pillager","Stamina Pillager","epicfight:skillbook_stamina_pillager","Kills restore 30% of missing stamina, up to 2. Adds 3 stamina and 10% attack damage."},
- Entry{Id::technician,Slot::passive1,"technician","Technician","epicfight:skillbook_technician","Dodging an incoming hit refunds the dodge cost. Adds 40% stamina regeneration."}
+ Entry{Id::technician,Slot::passive1,"technician","Technician","epicfight:skillbook_technician","Dodging an incoming hit refunds the dodge cost. Adds 40% stamina regeneration."},
+ Entry{Id::parrying,Slot::guard,"parrying","Parrying","epicfight:skillbook_parrying","Time a sword, longsword, tachi or uchigatana guard to parry a hit in the first 8 ticks."},
+ Entry{Id::impact_guard,Slot::guard,"impact_guard","Impact Guard","epicfight:skillbook_impact_guard","Guard with a greatsword, longsword, tachi or two-handed spear to reduce the cost of blocking and absorb most projectile damage."}
 };
 inline constexpr auto cooldown=6000ull;
 constexpr Entry const* lookup(Id id){
@@ -105,6 +107,7 @@ struct Loadout{
   if(target!=e->slot&&!(passive(target)&&passive(e->slot)))return false;
   if(id==equipped(target)||(passive(target)&&bonuses().has(id)))return false;
   if(creative)return true;
+  if((id==Id::parrying||id==Id::impact_guard)&&!knows(Id::guard))return false;
   if(book==id&&!knows(id))return true;
   return knows(id)&&now>=get(target).until;
  }
@@ -119,6 +122,10 @@ struct Loadout{
 constexpr Id drop(string_view actor,float chance,float pick){
  if(!(chance>=0&&chance<.025f&&pick>=0&&pick<1.f))return Id::none;
  if(actor.starts_with("minecraft:"))actor.remove_prefix(10);else return Id::none;
+ if(actor=="creeper")return pick>=.5f?Id::impact_guard:Id::none;
+ if(actor=="enderman")return pick>=5.f/6?Id::impact_guard:pick>=4.f/6?Id::parrying:Id::none;
+ if(actor=="piglin_brute")return pick>=.75f?Id::impact_guard:pick>=.25f&&pick<.5f?Id::parrying:Id::none;
+ if(actor=="evocation_illager"||actor=="evoker")return pick<.5f?Id::parrying:Id::impact_guard;
  if(actor=="witch"&&pick>=.5f)return Id::berserker;
  if(actor=="spider"||actor=="cave_spider")return pick<1.f/3?Id::roll:pick<2.f/3?Id::step:Id::guard;
  if(actor=="zombie"||actor=="husk"||actor=="drowned"||actor=="skeleton"||actor=="stray"){

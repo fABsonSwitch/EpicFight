@@ -190,7 +190,7 @@ public:
   auto next=arsenal::followUp(arsenal::phases[clip_].clip);
   if(!next)return false;
   // RESET_PLAYER_COMBO_COUNTER is false. Retain next_ across this cut.
-  auto speed=arsenal::modifiedSpeed(arsenal::baseSpeed(weapons::Family::TACHI,req.weapon),req.kit.weight);
+  auto speed=arsenal::equippedSpeed(req.weapon,req.kit);
   speed_=std::clamp(std::round(1000.*speed/arsenal::phases[*next].basisAttackSpeed)/1000.,.1,4.);
   clip_=*next;struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
   invalidate();age_=contactPhase_=chargeTicks_=0;pending_=true;second_=false;
@@ -252,7 +252,7 @@ private:
  bool beginSkill(Request req,unsigned skill){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
      !worldsword::modelToWorld(req.pose)||(skill!=arsenal::grab&&!arsenal::bladeRush(skill)&&recovering(req.attacker,req.weapon)))return false;
-  auto speed=arsenal::modifiedSpeed(arsenal::baseSpeed(weapons::classify(req.weapon),req.weapon),req.kit.weight);
+  auto speed=arsenal::equippedSpeed(req.weapon,req.kit);
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
   speed_=(arsenal::tsunami(skill)||skill==arsenal::thunder||arsenal::grapple(skill)||arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
   clip_=skill;tracking_=pending_=true;second_=false;
@@ -267,7 +267,7 @@ public:
   // The Forge constructor has no BASIS_ATTACK_SPEED property. AttackAnimation
   // uses the complete clip duration, including the portion after recovery.
   clip_=arsenal::sharp;
-  auto speed=arsenal::modifiedSpeed(arsenal::baseSpeed(weapons::Family::LONGSWORD,req_.weapon),req_.kit.weight);
+  auto speed=arsenal::equippedSpeed(req_.weapon,req_.kit);
   speed_=std::clamp(std::round(arsenal::phases[clip_].duration*speed*1000.)/1000.,.1,4.);
   tracking_=pending_=true;second_=false;
   return true;

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.72 · Advanced guards
+
+- Added Parrying and Impact Guard books, five parry motions and sounds for blocking, guard breaks, Swordmaster and Technician.
+- Guarding slows movement in both directions. Weapon skills that scale with attack speed now include passive bonuses.
+
 ## 0.1.0-beta.71 · Passive skills
 
 - Added three passive slots and books for Swordmaster, Berserker, Stamina Pillager and Technician.

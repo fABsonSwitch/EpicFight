@@ -197,6 +197,10 @@ inline double baseSpeed(Family family,std::string_view id){
  }
 }
 struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{},ochs{},sheathed{};skills::Bonuses traits{};float hp{},maxHp{};};
+inline double equippedSpeed(std::string_view item,Loadout const& kit){
+ auto family=weapons::classify(item);
+ return modifiedSpeed(kit.traits.speed(family,baseSpeed(family,item),kit.hp,kit.maxHp),kit.weight);
+}
 struct Move {unsigned clip{},next{};double speed{1};};
 inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned next,bool sprint){
  auto family=weapons::classify(item);
@@ -211,7 +215,7 @@ inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned nex
  }
  for(unsigned i=0;i<phases.size();++i){
   auto& phase=phases[i];if(phase.clip!=path)continue;
-  auto speed=modifiedSpeed(kit.traits.speed(family,baseSpeed(family,item),kit.hp,kit.maxHp),kit.weight);
+  auto speed=equippedSpeed(item,kit);
   auto basis=phase.basisAttackSpeed;
   if(!basis&&!kit.air&&!sprint&&!kit.mounted)basis=std::round(100./phase.duration)/100.;
   auto rate=basis?speed/basis:phase.duration*speed;

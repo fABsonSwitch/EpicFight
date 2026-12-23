@@ -136,6 +136,8 @@ int main(int argc,char** argv){
  for(auto hit:{"biped/skill/guard_sword_hit","biped/skill/guard_dualsword_hit",
                "biped/skill/guard_longsword_hit","biped/skill/guard_spear_hit",
                "biped/skill/guard_greatsword_hit","biped/skill/guard_uchigatana_hit",
+               "biped/skill/guard_sword_hit_active1","biped/skill/guard_sword_hit_active2","biped/skill/guard_sword_hit_active3",
+               "biped/skill/guard_longsword_hit_active1","biped/skill/guard_longsword_hit_active2",
                "biped/skill/guard_break1","biped/skill/guard_break2"})names.insert(hit);
  for(auto const& c:weapons::combos){
   if(c.count){
@@ -174,7 +176,7 @@ int main(int argc,char** argv){
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
   bool recall=path.starts_with("biped/skill/everlasting_allegiance_");
   if(recall||melee||
-     path.ends_with("uchigatana_scrap")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.find("/step_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
+     path.ends_with("uchigatana_scrap")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.find("/step_")!=path.npos||path.ends_with("_hit")||path.find("_hit_active")!=path.npos||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
   // Attacks hand their actual endpoint to the next controller.

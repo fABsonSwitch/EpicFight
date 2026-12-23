@@ -308,3 +308,11 @@ The Forge Coord tracks measure 1.342 blocks forward, 1.344 back, 1.518 left and 
 The integrated host started Survival with empty slots. Learning Step cleared the book from the hotbar and hand. The first forward Step spent three stamina and both sides reached 1.342 blocks in nine ticks. After equipping Swordmaster in Passive 2, the tachi opener ran at 1.30× and both sides measured 1.243 blocks. The next Step left 14 of 17 stamina. Its host reached 1.342 blocks but the client reported 0.686 before the final physics update. Check the client endpoint and any correction before signing off movement.
 
 Changing to Creative retained both skills. The host reported 17 maximum stamina and a regeneration multiplier of 1.2. The iron sword opener ran at 1.30× and both sides measured 0.241 blocks. This run used a fresh client launch after a stall and a global resources reset warning. It does not establish compatibility with additional global packs.
+
+## Beta 72 · Advanced guards
+
+Two full restarts retained Step and Swordmaster in Passive 2. A private input test ran five Steps on the integrated host in Survival. Before synchronization the client led the host and returned to the start on tick 5. Waiting for the host tick before consuming the next Step key gave matching nine-tick endpoints on both sides. The first two went 1.342 blocks forward each, the next two went 1.518 left and 1.437 right, and the last went 1.344 back.
+
+With a tachi equipped, a timed test used five-point damage events from a husk. The first trial skipped damage because of a low health reading. After healing, both health readings showed 20 and agreed with the HUD. Technician refunded the Step cost on tick 4. An early parry cost 0.05 stamina, a late block cost 0.30 and the second parry cost 0.05. The two active longsword reactions were requested for both views with 50 ms links. Impact Guard let one point of projectile damage through, visible as half a heart, and blocked the next melee hit.
+
+These checks used scheduled inputs and damage sources. Real arrows, guard knockback, environmental sources, controller timing, sound and observer playback remain open. The first-person tachi guard occupied much of the right half of the screen.
