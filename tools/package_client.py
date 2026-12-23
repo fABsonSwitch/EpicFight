@@ -88,7 +88,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             path = path.removeprefix("biped/")
             key = animation_key(path)
             duration, steps = float(length), int(count)
-            if float(lead) > 0:
+            if float(unlock) > 0:
                 links[key] = float(lead)
                 recovery[key] = float(unlock)
             if key in animations:
@@ -96,7 +96,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             moving = bool(int(loop)) and path != "living/jump"
             data = {"animation_length": duration, "loop": moving,
                     "override_previous_animation": True, "bones": {}}
-            if path.startswith(("combat/", "skill/eviscerate_", "skill/sweeping_edge", "skill/sharp_stab", "skill/rushing_tempo", "skill/heartpiercer", "skill/blade_rush_combo", "skill/battojutsu", "skill/grasping_spire_", "skill/relentless_combo", "skill/dancing_edge", "skill/the_guillotine")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
+            if path.startswith(("combat/", "skill/eviscerate_", "skill/sweeping_edge", "skill/sharp_stab", "skill/rushing_tempo", "skill/heartpiercer", "skill/blade_rush_", "skill/battojutsu", "skill/grasping_spire_", "skill/relentless_combo", "skill/dancing_edge", "skill/the_guillotine")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
                 data["anim_time_update"] = "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"
             if path=="skill/steel_whirlwind":
                 data["anim_time_update"] = "q.anim_time + q.delta_time * ((q.anim_time < 1.20) ? (v.epicfight_speed ?? 1.0) : 1.0)"
@@ -132,7 +132,17 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
-    attacks = 84
+    victim = "animation.epicfight.interact.blade_rush_hit"
+    reaction = animations.pop(victim)
+    if (set(reaction["bones"]) != {"body", "head", "leftarm", "rightarm", "leftleg", "rightleg"}
+            or reaction["loop"] or reaction["animation_length"] != 1.4):
+        raise ValueError("Missing Blade Rush reaction")
+    for bone in reaction["bones"].values():
+        if set(bone) != {"position", "rotation"} or any(
+                len(keys) != 85 or not all(math.isfinite(v) for vec in keys.values() for v in vec)
+                for keys in bone.values()):
+            raise ValueError("Incomplete Blade Rush reaction")
+    attacks = 87
     if len(animations) != attacks + 90 or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     for key,data in animations.items():
@@ -267,6 +277,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         walking, bones=dict(walking["bones"], **{k:{ch:list(keys.values())[-1] for ch,keys in channels.items()}
                                               for k,channels in upper.items()}))
     animations.update(views)
+    animations[victim] = reaction
     # BattojutsuSkill supplies -0.65 to ActionAnimation.setLinkAnimation.
     # Preserve the link, but start it at the draw pose in both cameras.
     for move in ("battojutsu", "battojutsu_dash"):
@@ -335,8 +346,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 64], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 64],
+                "uuid": UUID, "version": [0, 1, 65], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 65],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

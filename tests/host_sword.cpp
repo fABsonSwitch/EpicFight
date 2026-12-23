@@ -254,7 +254,9 @@ int main(){
   assert(sounds==1);
  }
  for(auto const& phase:arsenal::phases){
-  assert(phase.preDelay<phase.contact&&phase.contact<=phase.recovery);
+  if(arsenal::grapple(unsigned(&phase-arsenal::phases.data())))assert(phase.preDelay==phase.contact);
+  else assert(phase.preDelay<phase.contact);
+  assert(phase.contact<=phase.recovery);
  }
  assert(arsenal::armor("minecraft:netherite_chestplate")==25);
  assert(arsenal::modifiedSpeed(2.4,40)==2.4);
@@ -362,6 +364,32 @@ int main(){
     assert(hits==1&&state.recovering(attacker,pair.weapon)&&state.bladeReady(attacker,pair.weapon));
    }
    assert(!blade.next&&blade.stacks==1);
+   rush::Instability marks;
+   assert(!marks.hit(100,"cow"));
+   assert(marks.hit(100,"minecraft:husk")==1&&marks.hit(100,"husk")==2);
+   for(unsigned i=0;i<99;++i)marks.advance();
+   assert(!marks.ready(100)&&marks.hit(100,"husk")==3&&marks.ready(100)&&!marks.ready(101));
+   for(unsigned i=0;i<100;++i)marks.advance();
+   assert(!marks.ready(100));
+   for(bool grab:{true,false}){
+    assert(state.bladeRush(pair,0,target,true));
+    assert(state.startingClip()==arsenal::grab);
+    for(int i=0;i<10;i++)assert(!state.tick(attacker,pair.weapon,at));
+    auto c=state.tick(attacker,pair.weapon,at);
+    assert(c&&c->target==100&&c->clip==arsenal::grab&&c->interval==11);
+    assert(std::abs(c->from-.35)<1e-6&&c->to==.36&&state.resolveGrab(*c,grab));
+    assert(!state.resolveGrab(*c,grab));
+    assert(state.startingClip()==(grab?arsenal::execute:arsenal::miss));
+    int sound=0,hits=0;
+    for(unsigned i=1;i<=32;++i){
+     assert(!state.startsSwingSound());
+     if(state.bladeSound())++sound;
+     if(auto hit=state.tick(attacker,pair.weapon,at)){
+      assert(i==10&&grab&&hit->target==100&&state.consume(*hit)&&!state.consume(*hit));++hits;
+     }
+    }
+    assert(sound==(grab?2:0)&&hits==(grab?1:0));
+   }
    state.clear();
    innate::RushingTempo tempo;
    assert(!tempo.ready(false)&&tempo.ready(true));

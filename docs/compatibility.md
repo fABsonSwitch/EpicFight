@@ -194,6 +194,16 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 65 · Body hits and Blade Rush
+
+Forge tests root colliders with the translation removed from an empty root pose. Applying the torso pose instead had tilted the box away from the first Blade Rush cut. With the corrected basis, all three cuts intersected a 0.6-block-wide target at 4.5 blocks on four headings in the rig test. In the Battojutsu sprint test, the last hit moved from 10.75 to 10 blocks, with the next sample at 10.25 missing.
+
+In EF Range, each iron dagger cut hit the same stationary husk on tick 9 and added one Instability mark. Health went from 20 to 16.0576, 12.1152 and 8.1728. We reset the player and husk positions between casts. The fourth input selected the grab. An early build checked before the last movement step and played the missed-grab motion. The next cast after the marks expired applied a single new mark.
+
+On the retest, distance fell from 2.053 to 0.759 blocks during the final observed interval. The grab connected and the execution took the husk from 8.1728 health to zero on tick 10. Both blade cues returned active audio handles. A fifth cast without a target was rejected.
+
+The player model and dagger obscured much of the first-person view during the execution. The client and host also reported different approach distances at release (2.39 and 4.00 blocks). The victim pose, audible mix, moving targets, natural chaining, stun-based eligibility, execution resistance, Survival and secondary camera angles still need work or verification.
+
 ## Beta 64 · Blade Rush
 
 A world function equipped paired iron daggers and returned the player and an unarmored adult husk to their starting positions 4.5 blocks apart between casts. On the local host, the cuts advanced 9.08, 10.21 and 9.63 blocks. The second and third hit on tick 9, reducing health from 20 to 16.0576 and then 12.1152. The opener missed twice. An attempt facing away with no selected target was rejected.

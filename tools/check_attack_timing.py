@@ -41,6 +41,10 @@ def timings(name, code):
     if not ctor:
         raise ValueError(f"{name} has no recognized phase constructor")
     count = len(ctor[2])
+    if count == 2 and name == "skill/blade_rush_execute" and ctor[1] == "GrapplingAttackAnimation":
+        return [0, 0, numbers[0], numbers[0], numbers[1]]
+    if count == 2 and name == "skill/blade_rush_failed" and ctor[1] == "ActionAnimation":
+        return [numbers[0], 0, 0, 0, numbers[1]]
     if count == 4:
         # Short constructor shares anticipation and pre-delay.
         return [numbers[0], numbers[1], *numbers[1:4]]
@@ -77,7 +81,7 @@ def check_clip(name, clip, lead, end):
     for bone, channels in clip["bones"].items():
         for axis, keys in channels.items():
             times = {float(t): value for t, value in keys.items()}
-            if (times[0] != times[lead] or min(t for t in times if t > 0) != lead
+            if (times[0] != times[lead] or (lead > 0 and min(t for t in times if t > 0) != lead)
                     or not math.isclose(max(times), length, abs_tol=1e-5)):
                 raise ValueError(f"{name} truncates {bone}.{axis} or skips the opening hold")
 
@@ -94,7 +98,7 @@ def main():
     source = "\n".join((ROOT / "src" / file).read_text(encoding="utf8")
                        for file in ("arsenal.hpp", "sword_reference.hpp"))
     rows = re.findall(r'SwordPhase\{"biped/(\w+/\w+)",([^}]+)\}', source)
-    if len(rows) != 84 or len(dict(rows)) != len(rows):
+    if len(rows) != 87 or len(dict(rows)) != len(rows):
         raise ValueError("Check the native attack inventory before comparing timings")
     expected = {}
     with zipfile.ZipFile(args.jar) as jar:

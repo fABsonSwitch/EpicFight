@@ -159,7 +159,11 @@ public:
  double rate()const{return speed_;}
  unsigned spinCharge()const{return chargeTicks_;}
  std::uint64_t target()const{return tracking_?req_.target:0;}
+ bool bladeSound()const{
+  return tracking_&&clip_==arsenal::execute&&(age_==2||age_==6);
+ }
  bool startsSwingSound()const{
+  if(arsenal::grapple(clip_))return false;
   if(!tracking_||!pending_)return false;
   if(multiPhase(clip_)){
    for(double start:starts(clip_))
@@ -196,11 +200,16 @@ public:
   if(!recovering(id,weapon))return true;
   return arsenal::bladeRush(clip_)&&clockAt(age_)+1e-8>=rush::cuts[clip_-arsenal::blade].chain;
  }
- bool bladeRush(Request req,unsigned cut,collision::Vec dest){
+ bool bladeRush(Request req,unsigned cut,collision::Vec dest,bool grapple=false){
   if(cut>=rush::cuts.size()||!req.target||weapons::classify(req.weapon)!=weapons::Family::DAGGER||
      req.kit.off!=weapons::Family::DAGGER||!rush::inRange(req.pose.feet,dest)||
      !bladeReady(req.attacker,req.weapon))return false;
-  return beginSkill(std::move(req),arsenal::blade+cut);
+  return beginSkill(std::move(req),grapple?arsenal::grab:arsenal::blade+cut);
+ }
+ bool resolveGrab(Contact const& c,bool caught){
+  if(clip_!=arsenal::grab||!consume(c))return false;
+  clip_=caught?arsenal::execute:arsenal::miss;
+  age_=0;pending_=true;invalidate();return true;
  }
  bool battojutsu(Request req){
   auto clip=req.sprint?arsenal::battoDash:arsenal::batto;
@@ -242,10 +251,10 @@ public:
 private:
  bool beginSkill(Request req,unsigned skill){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
-     !worldsword::modelToWorld(req.pose)||(!arsenal::bladeRush(skill)&&recovering(req.attacker,req.weapon)))return false;
+     !worldsword::modelToWorld(req.pose)||(skill!=arsenal::grab&&!arsenal::bladeRush(skill)&&recovering(req.attacker,req.weapon)))return false;
   auto speed=arsenal::modifiedSpeed(arsenal::baseSpeed(weapons::classify(req.weapon),req.weapon),req.kit.weight);
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
-  speed_=(arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
+  speed_=(arsenal::grapple(skill)||arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
   clip_=skill;tracking_=pending_=true;second_=false;
   return true;
  }
@@ -309,7 +318,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::grapple(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){
    // The swing has already selected its clip, speed and style. The paired
@@ -345,6 +354,21 @@ public:
   auto to=clockAt(age_);
   if(!pending_)return {};
   auto phase=arsenal::phases[clip_];
+  // GrapplingTryAnimation tests just the last interval at natural end.
+  // GrapplingAttackAnimation strikes only its captive at the time boundary.
+  if(arsenal::grapple(clip_)){
+   if(clip_==arsenal::miss){pending_=false;return {};}
+   double event=clip_==arsenal::grab?phase.duration:phase.contact;
+   if(clip_==arsenal::grab){
+    // HostPlayerTick commits the new action after movement. Its first
+    // physical interval runs on the next tick. End the try only after
+    // movement has sampled the final Coord, using the actual two poses.
+    if(from+1e-8<event)return {};
+    from=clockAt(age_-2);
+   }else if(to+1e-8<event)return {};
+   pending_=false;issued_=true;
+   return Contact{req_.target,clip_,from,event,old,now,serial_,age_,weapons::Family::DAGGER,1.,0,1,req_.attacker};
+  }
   if(multiPhase(clip_)){
    while(contactPhase_<ends(clip_).size()&&from>=ends(clip_)[contactPhase_]-1e-8)++contactPhase_;
    if(contactPhase_>=ends(clip_).size()){pending_=false;return {};}
@@ -412,6 +436,7 @@ inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
  auto phase=arsenal::phases[c.clip];
+ if(c.clip==arsenal::grab){phase.preDelay=c.from;phase.contact=c.to;}
  if(multiPhase(c.clip)){
   if(c.phase>=starts(c.clip).size())return false;
   phase.preDelay=starts(c.clip)[c.phase];phase.contact=ends(c.clip)[c.phase];

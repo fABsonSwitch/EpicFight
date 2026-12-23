@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.65 · Blade Rush finisher
+
+- Body hitboxes follow the player’s facing through spins and lunges. This fixes the opening Blade Rush miss and corrects the reach of sprinting Battojutsu.
+- Added Instability, a grab, the execution and a recovery animation for a missed grab.
+
 ## 0.1.0-beta.64 · Blade Rush
 
 - Added three targeted cuts for paired daggers, a four-use meter and warnings for a missing or distant target.

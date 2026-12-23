@@ -109,7 +109,14 @@ bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
   auto world=worldAt(time);if(!world||!source::affine(*world))return false;
   for(unsigned h=0;h<hands;++h){
    auto joint=h?secondary:primary;
-   auto obb=box(pose::multiply(*world,scratch.model[joint]),true,family,phase.clip,i+1==count);
+   // Collider and MultiCollider use an empty root pose with the bind
+   // translation removed. Torso animation must not tip a body collider.
+   auto socketPose=scratch.model[joint];
+   if(r.joints[joint].name=="Root"){
+    socketPose=r.joints[joint].bind;
+    socketPose.m[3]=socketPose.m[7]=socketPose.m[11]=0.;
+   }
+   auto obb=box(pose::multiply(*world,socketPose),true,family,phase.clip,i+1==count);
    if(!obb)return false;
    out.boxes[i*hands+h]=*obb;
   }

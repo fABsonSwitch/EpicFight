@@ -70,6 +70,9 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/combat/uchigatana_sheath_airslash",0.1,0.1,0.1,0.16,0.3,0.6167,2.0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_auto",0.05,0.0,0.0,0.1,0.65,0.8333,0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_dash",0.05,0.05,0.2,0.35,0.65,0.85,0},
+ reference::SwordPhase{"biped/skill/blade_rush_try",.1,0,.4,.4,.45,.36,0},
+ reference::SwordPhase{"biped/skill/blade_rush_execute",0,0,.5,.5,1.5,1.5167,0},
+ reference::SwordPhase{"biped/skill/blade_rush_failed",0,0,0,0,.85,1.05,0},
  reference::SwordPhase{"biped/skill/blade_rush_combo1",.1,0,.15,.35,.85,1,0},
  reference::SwordPhase{"biped/skill/blade_rush_combo2",.1,0,.15,.35,.85,1,0},
  reference::SwordPhase{"biped/skill/blade_rush_combo3",.1,0,.2,.35,.85,1,0},
@@ -94,7 +97,8 @@ inline constexpr unsigned spin=static_cast<unsigned>(phases.size()-1),cut=spin-1
 inline constexpr unsigned tempo=sharp-3,heart=tempo-1,dance=heart-1,flurry=dance-1;
 inline constexpr unsigned spire=flurry-2,spireFinish=spire+1;
 inline constexpr unsigned batto=spire-2,battoDash=batto+1;
-inline constexpr unsigned blade=batto-3;
+inline constexpr unsigned blade=batto-3,grab=blade-3,execute=grab+1,miss=grab+2;
+inline constexpr bool grapple(unsigned clip){return clip>=grab&&clip<=miss;}
 inline constexpr bool bladeRush(unsigned clip){return clip>=blade&&clip<blade+3;}
 inline constexpr bool draw(unsigned clip){return clip==batto||clip==battoDash;}
 constexpr bool rushing(unsigned clip){return clip>=tempo&&clip<sharp;}
@@ -115,7 +119,7 @@ inline bool singleSword(std::string_view name,Family off){
 inline unsigned targets(std::string_view name,Family off,unsigned clip){
  if(clip<phases.size()&&phases[clip].clip.starts_with("biped/combat/uchigatana_sheath_"))
   return phases[clip].clip.ends_with("_airslash")?4:5;
- if(bladeRush(clip))return 1;
+ if(bladeRush(clip)||grapple(clip))return 1;
  if(draw(clip)||clip==spireFinish)return 8;
  if(clip==dance||clip==spire)return 3;
  if(rushing(clip))return 5;
