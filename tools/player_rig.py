@@ -1,0 +1,320 @@
+"""Articulated local player with continuous skin UVs and wrist sockets."""
+import json
+import math
+from pathlib import Path
+
+MODEL = "geometry.epicfight.player"
+CONTROLLER = "controller.render.epicfight.player"
+
+
+def geometry(slim=False):
+    bones = []
+
+    def bone(name, parent, pivot, cubes=()):
+        data = {"name": name, "pivot": pivot}
+        if parent:
+            data["parent"] = parent
+        if cubes:
+            data["cubes"] = list(cubes)
+        bones.append(data)
+
+    def block(origin, size, uv, inflate=0):
+        return {"origin": origin, "size": size, "uv": uv, "inflate": inflate}
+
+    def split(x, bottom, width, uv, lower, inflate, joint):
+        # Keep each side's texels continuous across the hinge. Expose
+        # a narrow strip of the adjacent row inside the bent joint.
+        u, v = uv
+        y = v+4+(6 if lower else 0)
+        def face(a, b, w, h):
+            return {"uv": [a, b], "uv_size": [w, h]}
+        faces = {"north": face(u+4, y, width, 6),
+                 "south": face(u+8+width, y, width, 6),
+                 "west": face(u+4+width, y, 4, 6),
+                 "east": face(u, y, 4, 6),
+                 "up": face(u+4, y if lower else v, width, 1 if lower else 4),
+                 "down": face(u+4+width, v+4, width, -4) if lower else face(u+4, y+5, width, 1)}
+        # Skin rows stay continuous even where the source hinge is
+        # slightly above or below the midpoint of a 12-pixel limb.
+        y0, y1 = (bottom, joint[1]) if lower else (joint[1], bottom+12)
+        return block([x, y0, joint[2]-2], [width, y1-y0, 4], faces, inflate)
+
+    def seam(pivot, width, uv, arm, inflate):
+        # A sliding insert extends only the outside half of the bend.
+        # The rear elbow and front kneecap follow the mesh's separate
+        # translation tracks. Keep their sides just inside the limb.
+        x, y, z = pivot
+        u, v = uv
+        edge = width/2 + inflate - .004
+        depth = 2 + inflate - .004
+        def face(start, span):
+            return {"uv": [start, v+9.98], "uv_size": [span, .04]}
+        outer = face(u+8+width if arm else u+4, width)
+        faces = {"north": outer, "south": outer, "up": outer, "down": outer,
+                 "east": face(u+(0 if arm else 2), 2),
+                 "west": face(u+4+width+(2 if arm else 0), 2)}
+        return block([x-edge, y, z if arm else z-depth], [2*edge, 3, depth], faces)
+
+    def knee_face(pivot, uv, inflate):
+        # Start at the moving kneecap. The lower edge tracks the front
+        # of the shin as the leg folds, spanning the two rigid pieces.
+        x, y, z = pivot
+        u, v = uv
+        edge = 2 + inflate - .006
+        strip = {"uv": [u+4, v+10], "uv_size": [4, .02]}
+        faces = {f: strip for f in ("up", "down", "north", "south")}
+        faces["east"] = {"uv": [u+2, v+10], "uv_size": [2, .02]}
+        faces["west"] = {"uv": [u+8, v+10], "uv_size": [2, .02]}
+        return block([x-edge, y, z], [2*edge, 1, 1], faces)
+
+    def hinge(pivot, width, uv, inflate):
+        # Eight overlapping prisms form a 16-sided cross-section. Keep
+        # the corners just inside the resting silhouette. Stagger the end
+        # faces so overlapping side texels never occupy the same plane.
+        x, y, z = pivot
+        radius = 2 + inflate - .015
+        depth = radius * math.cos(math.pi / 16)
+        height = radius * math.sin(math.pi / 16)
+        u, v = uv
+        def strip(start, span):
+            return {"uv": [start, v+9.98], "uv_size": [span, .04]}
+        faces = {"north": strip(u+4, width), "south": strip(u+8+width, width),
+                 "east": strip(u, 4), "west": strip(u+4+width, 4),
+                 "up": strip(u+4, width), "down": strip(u+8+width, width)}
+        for i in range(8):
+            edge = width/2 + inflate - .008 - .003*i
+            cube = block([x-edge, y-height, z-depth],
+                         [2*edge, 2*height, 2*depth], faces)
+            yield dict(cube, pivot=pivot, rotation=[i*22.5, 0, 0])
+
+    bone("root", None, [0, 0, 0])
+    bone("waist", "root", [0, 13.02355, -.01514])
+    # Chest is 0.3 blocks above Torso. The lower hem belongs to the
+    # pelvis while the neck and shoulder sockets follow the chest.
+    chest = [0, 17.82355, -.01514]
+    for lower, upper, uv, inflate in (("abdomen", "body", (16,16), 0),
+                                      ("lowerJacket", "jacket", (16,32), .25)):
+        pieces = [split(-4, 12, 8, uv, True, inflate, chest)]
+        pieces.extend(hinge(chest, 8, uv, inflate))
+        bone(lower, "waist", chest, pieces)
+        bone(upper, "waist" if upper == "body" else "body", chest,
+             [split(-4, 12, 8, uv, False, inflate, chest)])
+    bone("head", "body", [0,24,0], [block([-4,24,-4], [8,8,8], [0,0])])
+    bone("hat", "head", [0,24,0], [block([-4,24,-4], [8,8,8], [32,0], .5)])
+    bone("cape", "body", [0,24,3])
+    for side, sign in (("right", -1), ("left", 1)):
+        width = 3 if slim else 4
+        for arm in (True, False):
+            w = width if arm else 4
+            x = sign*(4+w/2 if arm else 1.9)
+            # The corrected biped binds put the arm axis through the
+            # centre of the sleeve. Preserve that axis on slim skins.
+            top = [x,22.29683,-.01514] if arm else [x,12.17826,-.01533]
+            base = 12 if arm else 0
+            joint = [x,17.49683,-.01514] if arm else [x,6.18274,-.01533]
+            upper = side+("Arm" if arm else "Leg")
+            lower = side+("Forearm" if arm else "Shin")
+            layer = "Sleeve" if arm else "Pants"
+            if arm:
+                uv, outer = ((40,16),(40,32)) if sign == -1 else ((32,48),(48,48))
+            else:
+                uv, outer = ((0,16),(0,32)) if sign == -1 else ((16,48),(0,48))
+            for half in (False, True):
+                name = lower if half else upper
+                pivot = joint if half else top
+                skin = [split(x-w/2, base, w, uv, half, 0, joint)]
+                clothes = [split(x-w/2, base, w, outer, half, .21, joint)]
+                if not half:
+                    skin.extend(hinge(joint, w, uv, 0))
+                    clothes.extend(hinge(joint, w, outer, .21))
+                bone(name, upper if half else ("body" if arm else "root"), pivot, skin)
+                bone(side+("Lower" if half else "")+layer, name, pivot, clothes)
+            cap = side+("Elbow" if arm else "Knee")
+            bone(cap, upper, joint, [seam(joint, w, uv, arm, 0)])
+            bone(cap+layer, cap, joint, [seam(joint, w, outer, arm, .21)])
+            if not arm:
+                for name, owner, coords, inflation in (("KneeFront", cap, uv, 0),
+                                                       ("KneeFrontPants", cap+layer, outer, .21)):
+                    front = [x, joint[1], joint[2]-2-inflation+.006]
+                    bone(side+name, owner, front, [knee_face(front, coords, inflation)])
+                # The round hip cores are inside the waist at rest.
+                # Move the sampled strip up to the waistband.
+                for name, owner, coords, inflation in (("Hip", upper, uv, 0),
+                                                       ("HipPants", side+layer, outer, .21)):
+                    u, v = coords
+                    bone(side+name, owner, top, hinge(top, w, (u,v-5), inflation))
+            if arm:
+                # Tool_R/L in the biped bind, converted to model pixels.
+                bone(side+"Item", lower, [x,13.15758,.46486])
+    return {"format_version": "1.16.0", "minecraft:geometry": [{
+        "description": {"identifier": MODEL, "texture_width": 64, "texture_height": 64,
+                        "visible_bounds_width": 5, "visible_bounds_height": 5,
+                        "visible_bounds_offset": [0, 1.5, 0]}, "bones": bones}]}
+
+
+def align_combo(idle, strikes):
+    """Use equivalent Euler angles across a chain without changing any pose."""
+    def alternate(a):
+        x, y, z = a
+        return (x+180, 180-y, z+180)
+
+    for bone, rest in idle.items():
+        neutral = next(iter(rest["rotation"].values()))
+        curves = [pose[bone]["rotation"] for pose, _ in strikes]
+        exits = [min(curve, key=lambda t: abs(float(t)-unlock))
+                 for curve, (_, unlock) in zip(curves, strikes)]
+        # The player can chain at recovery, wait for the last frame or
+        # return to idle. One constant transform preserves the entire arc,
+        # including deliberate spins. Keep the cheaper option on each pass.
+        for _ in range(4):
+            changed = False
+            for i, curve in enumerate(curves):
+                before = curves[i-1]
+                after = curves[(i+1) % len(curves)]
+                first = next(iter(curve.values()))
+                last = next(reversed(curve.values()))
+                start = next(iter(after.values()))
+                edges = [(first, neutral), (last, neutral)]
+                if len(curves) > 1:
+                    edges.extend(((first, before[exits[i-1]]), (first, next(reversed(before.values()))),
+                                  (curve[exits[i]], start), (last, start)))
+                def cost(flip, shift):
+                    return sum((x+d-y)**2 for a, b in edges
+                               for x, d, y in zip(alternate(a) if flip else a, shift, b))
+                best = cost(False, (0, 0, 0))
+                choice = None
+                for flip in (False, True):
+                    # Least squares on each axis, constrained to whole turns.
+                    shift = [360*round(sum(b[j]-(alternate(a) if flip else a)[j]
+                                           for a, b in edges)/(360*len(edges))) for j in range(3)]
+                    score = cost(flip, shift)
+                    if score < best - .001:
+                        best, choice = score, (flip, shift)
+                if choice:
+                    flip, shift = choice
+                    for t, a in curve.items():
+                        curve[t] = [round(x+d, 4) for x, d in zip(alternate(a) if flip else a, shift)]
+                    changed = True
+            if not changed:
+                break
+
+
+def bridge_knees(bones):
+    # Work in the upper leg frame. Bedrock's clockwise pitch takes a
+    # +Z vector to (sin(pitch), cos(pitch)) in the YZ plane.
+    for side in ("right", "left"):
+        for suffix, radius in (("kneefront", 1.994), ("kneefrontpants", 2.204)):
+            pitch, scale = {}, {}
+            previous = None
+            for t, angles in bones[side+"shin"]["rotation"].items():
+                flex = max(0., min(155., math.remainder(angles[0], 360.)))
+                a = math.radians(flex)
+                dy = -bones[side+"knee"]["position"][t][1]-radius*math.sin(a)
+                dz = radius*(1-math.cos(a))
+                length = math.hypot(dy, dz)
+                angle = math.degrees(math.atan2(dy, dz)) if length > .01 else 0.
+                # When the small insert switches sides, interpolate the
+                # endpoint instead of swinging the whole strip through air.
+                if previous and abs(angle-previous[3]) > 100:
+                    stamp, y, z, _ = previous
+                    near = -(y*(dy-y)+z*(dz-z))/((dy-y)**2+(dz-z)**2)
+                    if 0 < near < 1:
+                        key = str(round(float(stamp)+(float(t)-float(stamp))*near, 6))
+                        if float(stamp) < float(key) < float(t):
+                            sy, sz = y+near*(dy-y), z+near*(dz-z)
+                            pitch[key] = [round(math.degrees(math.atan2(sy, sz)), 4), 0, 0]
+                            scale[key] = [1, 1, round(max(.005, math.hypot(sy, sz)), 4)]
+                previous = (t, dy, dz, angle)
+                pitch[t] = [round(angle, 4), 0, 0]
+                scale[t] = [1, 1, round(max(.005, length), 4)]
+            bones[side+suffix] = {"rotation": pitch, "scale": scale}
+
+
+def support_height(bones, stamp, side):
+    """Lowest point of the foot after shin and thigh rotation, in pixels."""
+    hip, knee = 12.17826, 6.18274
+    def rotate(p, name):
+        x, y, z = bones[side+name]["rotation"][stamp]
+        v = list(p)
+        for i, angle in enumerate((-x, y, -z)):
+            c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+            a, b = (i+1) % 3, (i+2) % 3
+            v[a], v[b] = c*v[a]-s*v[b], s*v[a]+c*v[b]
+        return v
+    def height(x, y, z):
+        v = rotate((x, y-knee, z), "shin")
+        v[1] += knee-hip
+        return rotate(v, "leg")[1]+hip
+    return bones[side+"leg"]["position"][stamp][1]+min(
+        height(x, y, z) for x in (-2, 2) for y in (0, knee) for z in (-2, 2))
+
+
+def ground_pose(path, bones):
+    # Only stance and planted attacks. Runs, jumps, rolls and flight
+    # retain their source height. Share the correction across the pelvis
+    # branches so neither leg detaches, and never move the player actor.
+    short = path.removeprefix("animation.epicfight.")
+    if not (short in ("walk", "living.idle", "sword_1", "sword_2", "sword_3") or
+            short.startswith(("living.walk_", "living.hold_", "skill.guard_")) or
+            (short.startswith("combat.") and "_auto" in short)):
+        return
+    for t in bones["waist"]["position"]:
+        floor = min(support_height(bones, t, side) for side in ("right", "left"))
+        for key in ("waist", "rightleg", "leftleg"):
+            p = bones[key]["position"][t]
+            p[1] = round(p[1]-floor, 4)
+
+
+def link_view(scripts):
+    # The stock empty-hand animation repositions the shoulder for a floating
+    # arm. The articulated view instead uses the live shoulder, elbow and
+    # wrist, with the camera rotation supplied by the base pose.
+    if scripts["animate"] != ["root"]:
+        raise ValueError("Unrecognized player animation entry point")
+    scripts["pre_animation"].append(
+        "v.epicfight_rig = q.is_local_player && !q.is_spectator "
+        "&& !(v.is_paperdoll ?? 0) && !(v.epicfight_hide_arms ?? 0) && "
+        "v.ef_slot >= 0;")
+    scripts["animate"] = [{"root": "!v.is_first_person || !v.epicfight_rig"},
+                          {"first_person_base_pose": "v.is_first_person && v.epicfight_rig"},
+                          {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}]
+
+
+def adapt_player(source, entries):
+    # Derived from the local client's configuration at build time.
+    # Leave map, spectators and other players on their original controller.
+    entity = json.loads(Path(source).read_text(encoding="utf-8-sig"))
+    desc = entity["minecraft:client_entity"]["description"]
+    if desc["identifier"] != "minecraft:player":
+        raise ValueError("Expected player definition")
+    from viewmodel import equip_player
+    equip_player(entity, entries)
+    desc["animations"]["ef_view_basis"] = "animation.epicfight.view_basis"
+    link_view(desc["scripts"])
+    desc["geometry"]["epicfight"] = MODEL
+    third = "controller.render.player.third_person"
+    rule, = [r for r in desc["render_controllers"] if third in r]
+    when = rule[third]
+    rule[third] = f"({when}) && !q.is_local_player"
+    desc["render_controllers"].append({CONTROLLER: f"({when}) && q.is_local_player"})
+    return entity
+
+
+def controllers(first):
+    rules = first["render_controllers"]
+    hand = rules["controller.render.player.first_person"]
+    hand["geometry"] = "Geometry.epicfight"
+    parts = hand["part_visibility"]
+    visible = {name: value for part in parts for name, value in part.items()}
+    for side in ("right", "left"):
+        for child, owner in (("Forearm", "Arm"), ("LowerSleeve", "Sleeve"),
+                             ("Shin", "Leg"), ("LowerPants", "Pants"),
+                             ("Elbow", "Arm"), ("ElbowSleeve", "Sleeve"),
+                             ("Knee", "Leg"), ("KneePants", "Pants"),
+                             ("KneeFront", "Leg"), ("KneeFrontPants", "Pants"),
+                             ("Hip", "Leg"), ("HipPants", "Pants")):
+            parts.append({side+child: visible[side+owner]})
+    parts.extend([{"abdomen": visible["body"]}, {"lowerJacket": visible["jacket"]}])
+    rules[CONTROLLER] = {"geometry": "Geometry.epicfight", "materials": [{"*": "Material.default"}],
+                         "textures": ["Texture.default"], "part_visibility": [{"*": True}]}
+    return first

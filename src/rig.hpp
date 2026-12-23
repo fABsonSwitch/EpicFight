@@ -69,8 +69,10 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
   if(!out.coord.empty())resolver.root=false;
   auto t=source::decodeTrack(track,resolver);if(!t||!out.tracks[i].empty())return {};out.tracks[i]=std::move(*t);
  }
- out.separateTravel=out.coord.empty() && clip.name.starts_with("biped/combat/") &&
+ bool melee=clip.name.starts_with("biped/combat/") &&
   (clip.name.find("_auto")!=std::string::npos||clip.name.ends_with("_dash"));
+ bool roll=clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
+ out.separateTravel=out.coord.empty()&&(melee||roll);
  return out;
 }
 // Basic source pose: parent * local bind * animation transform. Output
@@ -91,6 +93,17 @@ inline std::optional<double> dashDistance(Rig const& rig,BoundClip const& clip,f
  auto travel=*start-*current;
  if(!std::isfinite(travel)||travel<-.001||travel>1.5)return {};
  return std::max(0.,travel);
+}
+// Coord is already in the engine's Y-up basis. Use a relative height
+// so a nonzero first key never moves the player when entering a clip.
+inline std::optional<double> attackHeight(BoundClip const& clip,float seconds){
+ if(clip.coord.empty()||!std::isfinite(seconds))return {};
+ auto current=source::sample(clip.coord,seconds);
+ auto first=source::sample(clip.coord,0.f);
+ if(!first||!current)return {};
+ auto height=current->translation.y-first->translation.y;
+ if(!std::isfinite(height)||std::abs(height)>2.)return {};
+ return height;
 }
 // Delta along the attack facing. With a Coord channel the model root
 // stays on the mesh. Older attacks store travel on the root itself.

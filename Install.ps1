@@ -33,6 +33,19 @@ function Restore-ResourceList([string]$BackupPath){
  if($hasSaved){Copy-Item -LiteralPath $saved -Destination $list -Force}
  elseif(Test-Path -LiteralPath $list){Remove-Item -LiteralPath $list -Force}
 }
+# Keep resource and behavior backups separate even though both directories are EpicFight.
+function Move-InstalledFiles([string]$BackupPath){
+ $moves=@(@{Path=$mod;Name='mod-removed'},@{Path=$pack;Name='resource-pack-removed'},@{Path=$bp;Name='behavior-pack-removed'})
+ foreach($entry in $moves){
+  if(Test-Path -LiteralPath $entry.Path){
+   $destination=Join-Path $BackupPath $entry.Name
+   if(Test-Path -LiteralPath $destination){throw "Backup destination already exists: $destination"}
+  }
+ }
+ foreach($entry in $moves){
+  if(Test-Path -LiteralPath $entry.Path){Move-Item -LiteralPath $entry.Path -Destination (Join-Path $BackupPath $entry.Name)}
+ }
+}
 if($Rollback){
  $previous=Get-Content -LiteralPath $marker -Raw
  if($previous -notmatch '^\d{17}$'){throw 'Invalid backup marker.'}
@@ -41,9 +54,7 @@ if($Rollback){
  if(!(Test-Path -LiteralPath $list -PathType Leaf) -or !(Test-Path -LiteralPath $bpList -PathType Leaf)){throw 'Pack list missing. Restore manually to preserve changes.'}
  if((Get-FileHash -LiteralPath $list).Hash -ne (Get-FileHash "$backup/installed.json").Hash){throw 'Pack list changed. Restore manually to preserve changes.'}
  if((Get-FileHash -LiteralPath $bpList).Hash -ne (Get-FileHash "$backup/installed-bp.json").Hash){throw 'Behavior pack list changed.'}
- foreach($path in @($mod,$pack,$bp)){
-  if(Test-Path -LiteralPath $path){Move-Item -LiteralPath $path -Destination "$backup/$(Split-Path (Split-Path $path) -Leaf)-removed"}
- }
+ Move-InstalledFiles $backup
  Restore-ResourceList $backup
  if(Test-Path "$backup/world_behavior_packs.json"){Copy-Item "$backup/world_behavior_packs.json" $bpList -Force}
  else{Move-Item -LiteralPath $bpList -Destination "$backup/removed-bp.json"}
@@ -73,9 +84,9 @@ New-Item -ItemType Directory -Path $backup|Out-Null
 if($hadList){Copy-Item -LiteralPath $list -Destination $backup}
 else{[IO.File]::WriteAllText("$backup/world_resource_packs.absent",'absent')}
 if(Test-Path $bpList){Copy-Item -LiteralPath $bpList -Destination $backup}
-$behaviors+=@{pack_id=$bpId;version=@(0,1,14)}
+$behaviors+=@{pack_id=$bpId;version=@(0,1,51)}
 [IO.File]::WriteAllText("$backup/installed-bp.json",(ConvertTo-Json -InputObject $behaviors -Depth 8))
-$entries+=@{pack_id=$id;version=@(0,1,14)}
+$entries+=@{pack_id=$id;version=@(0,1,51)}
 [IO.File]::WriteAllText("$backup/installed.json",(ConvertTo-Json -InputObject $entries -Depth 8))
 try{
  Copy-Item -LiteralPath $source -Destination $mod -Recurse
@@ -90,7 +101,7 @@ try{
  Restore-ResourceList $backup
  if(Test-Path "$backup/world_behavior_packs.json"){Copy-Item "$backup/world_behavior_packs.json" $bpList -Force}
  elseif(Test-Path $bpList){Move-Item -LiteralPath $bpList -Destination "$backup/removed-bp.json"}
- foreach($path in @($mod,$pack,$bp)){if(Test-Path -LiteralPath $path){Move-Item -LiteralPath $path -Destination "$backup/$(Split-Path (Split-Path $path) -Leaf)-removed"}}
+ Move-InstalledFiles $backup
  throw
 }
 Write-Output "EpicFight is ready in $World. Backups are in $backup."

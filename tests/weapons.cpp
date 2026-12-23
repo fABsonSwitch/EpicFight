@@ -1,4 +1,9 @@
 #include "locomotion.hpp"
+#include "guard.hpp"
+#include "dodge.hpp"
+#include "innate.hpp"
+#include "arsenal.hpp"
+#include "targeted_sword.hpp"
 #include "first_person.hpp"
 #include "weapons.hpp"
 #include "weapon_preview.hpp"
@@ -6,6 +11,170 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ {
+  epic::movement::PoseStart first;
+  assert(!first.refresh({},true));
+  assert(!first.refresh({21,0},false)&&first.refresh({21,0},true));
+  assert(!first.refresh({21,0},false)&&!first.refresh({21,0},true));
+  assert(first.refresh({21,1},true)&&first.refresh({22,1},true));
+  first={};
+  assert(first.refresh({22,1},true));
+ }
+ {
+  using namespace epic::innate;
+  Whirlwind spin;
+  assert(!spin.begin(false));
+  spin.credit(59);assert(!spin.begin(false));spin.credit(3);
+  assert(spin.begin(false)&&!spin.begin(true));
+  for(int t=1;t<=6;t++)assert(!spin.advance(false));
+  assert(spin.advance(true)==7&&!spin.holding);
+  assert(spin.begin(true));
+  for(int t=1;t<60;t++){
+   assert(!spin.advance(true));
+   assert(std::abs(spin.movement()-(1.-.8*std::min(t,30)/30.))<1.e-7);
+  }
+  assert(spin.advance(true)==30&&!spin.advance(false));
+  assert(std::abs(Whirlwind::time(Whirlwind::speed(30),10)-1.0833)<1.e-6);
+  assert(std::abs(Whirlwind::time(Whirlwind::speed(30),11)-1.1333)<1.e-6);
+  Gesture g;
+  assert(g.update(true,false)==Action::attack);
+  assert(g.update(false,false)==Action::none);
+  assert(g.update(true,true)==Action::none);
+  assert(g.update(false,true)==Action::none);
+  assert(g.update(false,true)==Action::none);
+  assert(g.update(false,true)==Action::skill);
+  assert(g.update(false,true)==Action::none&&g.update(false,false)==Action::none);
+  assert(g.update(true,true)==Action::none);
+  g={};assert(g.update(false,false)==Action::none);
+  Eviscerate skill;
+  assert(!skill.ready(false)&&skill.ready(true));
+  skill.credit(24.);assert(!skill.ready(false));
+  skill.credit(5.);assert(skill.ready(false)&&skill.charge==25.);
+  assert(skill.bonus("epicfight:iron_dagger",20.,10.)==2.);
+  assert(skill.bonus("epicfight:diamond_dagger",20.,10.)==2.5);
+  assert(skill.bonus("epicfight:netherite_dagger",300.,10.)==20.);
+  assert(skill.bonus("epicfight:iron_dagger",20.,0.)==0.);
+  Liechtenauer stance;
+  assert(!stance.trigger(false));
+  stance.contact(39.,50.,false);
+  assert(!stance.trigger(false));
+  stance.contact(10.,10.,true);
+  assert(stance.charge==40.&&stance.trigger(false)&&stance.charge==0.);
+  for(int i=0;i<6;++i)stance.tick();
+  assert(!stance.ready&&stance.remaining==234);
+  stance.contact(7.,7.,true);
+  assert(stance.remaining==234&&stance.charge==0.);
+  stance.contact(8.,7.,true);assert(stance.remaining==240);
+  for(int i=0;i<100;++i)stance.tick();
+  stance.contact(8.,7.,false);assert(stance.remaining==140);
+  stance.contact(8.,7.,true);assert(stance.remaining==200);
+  for(int i=0;i<200;++i)stance.tick();
+  assert(!stance.active()&&stance.trigger(true)&&stance.active());
+  assert(stance.trigger(false)&&!stance.active());
+  using namespace epic::arsenal;
+  epic::targetedsword::State block;
+  epic::preview::Identity user{1,0};
+  assert(!block.canDeflect());
+  assert(block.begin({user,0,"epicfight:iron_longsword",{},true,false,{.ochs=true}}));
+  assert(block.canDeflect());
+  for(unsigned i=0;i<8;++i)block.tick(user,"epicfight:iron_longsword",{});
+  assert(!block.canDeflect());
+  block.clear();
+  assert(block.begin({user,0,"epicfight:iron_longsword",{},true,false,{}}));
+  assert(!block.canDeflect());
+  for(unsigned i=0;i<3;++i){
+   auto move=select("epicfight:iron_longsword",{.ochs=true},i,true);
+   assert(move&&phases[move->clip].clip.starts_with("biped/combat/longsword_liechtenauer_auto"));
+   assert(move->next==(i+1)%3);
+  }
+ }
+ {
+  using namespace epic::dodge;
+  static_assert(!moving(0,0.)&&moving(0,.6333)&&moving(12,.6333)&&!moving(13,.6333));
+  static_assert(!moving(13,.65)&&!moving(900,.6333));
+  assert(!direction(0,0).backward&&direction(0,0).offset==0);
+  assert(direction(-1,0).backward&&direction(-1,0).offset==0);
+  assert(direction(1,1).offset==-45&&direction(1,-1).offset==45);
+  assert(direction(-1,1).offset==45&&direction(-1,-1).offset==-45);
+  assert(direction(0,1).offset==-90&&direction(0,-1).offset==90);
+  assert(cost(40)==4.&&cost(60)==6.&&cost(60,0)==4.);
+  assert(step(0.,.4,.5,false,false)==0.&&step(0.,-.4,0.,true,false)==-.4);
+  assert(step(3.,3.5,0.,false,false)<.65&&step(3.,3.5,2.,false,true)==0.);
+  epic::guard::State pool;
+  pool.hits=1;pool.sinceHit=39;
+  assert(spend(pool,60,false)&&pool.stamina==9.);
+  for(int i=0;i<29;++i)pool.tick({});
+  assert(pool.stamina==9.&&pool.hits==0);
+  pool.tick({});assert(pool.stamina>9.);
+  pool.stamina=3.;
+  assert(!spend(pool,40,false)&&spend(pool,40,true)&&pool.stamina==3.);
+  pool.broken=1;assert(!spend(pool,40,true));
+ }
+ {
+  using epic::guard::pose;
+  epic::guard::State state;
+  auto swordGuard=pose(Family::SWORD,Family::FIST);
+  assert(pose(Family::SWORD,Family::SHIELD).empty()&&pose(Family::DAGGER,Family::FIST).empty());
+  assert(pose(Family::TACHI,Family::FIST)=="biped/skill/guard_longsword");
+  assert(pose(Family::SPEAR,Family::FIST)=="biped/skill/guard_spear");
+  assert(!state.intercept(1.));
+  state.tick(swordGuard);
+  assert(!state.intercept(-1.)&&!state.intercept(0.));
+  assert(state.intercept(1.)&&state.clip()=="biped/skill/guard_sword_hit");
+  for(int t=0;t<10;++t)state.tick(swordGuard);
+  assert(state.clip()==swordGuard);
+  for(int t=0;t<15&&state.blocking();++t)assert(state.intercept(1.));
+  assert(!state.intercept(1.)&&state.clip()=="biped/skill/guard_break1");
+  for(int t=0;t<160;++t)state.tick({});
+  assert(state.stamina==15.&&!state.hits&&!state.blocking());
+ }
+ using epic::movement::transitionSeconds;
+ using epic::movement::attackTransition;
+ using epic::innate::attackTime;
+ assert(attackTime(2,1.,.1,false)==0.);
+ assert(std::abs(attackTime(2,1.25,.08,false)-.045)<1.e-8);
+ assert(std::abs(attackTime(12,2.,.15,true)-1.05)<1.e-8);
+ assert(std::abs(attackTime(13,2.,.15,true)-1.10)<1.e-8);
+ static_assert(transitionSeconds("biped/living/idle")==.15f);
+ static_assert(transitionSeconds("biped/living/walk")==.15f);
+ static_assert(transitionSeconds("biped/living/run")==.15f);
+ static_assert(transitionSeconds("biped/combat/bow_shot_up")==.05f);
+ static_assert(transitionSeconds("biped/combat/crossbow_shot_mid")==.15f);
+ static_assert(transitionSeconds("biped/combat/javelin_throw_down")==.08f);
+ static_assert(transitionSeconds("biped/skill/guard_longsword_hit_active1")==.05f);
+ static_assert(transitionSeconds("biped/living/jump")==.083f);
+ static_assert(transitionSeconds("biped/skill/roll_forward")==.1f);
+ static_assert(transitionSeconds("biped/skill/guard_greatsword_hit")==.05f);
+ static_assert(transitionSeconds("biped/skill/guard_greatsword")==.25f);
+ static_assert(transitionSeconds("biped/living/eat_mainhand")==.35f);
+ assert(attackTransition(.25,1.05)==.25f);
+ assert(attackTransition(.1,1.)==.1f);
+ assert(attackTransition(.05,1.)==.05f);
+ assert(attackTransition(.1,.8)==.15f);
+ using epic::movement::curveTime;
+ using epic::movement::elapsedAfterSample;
+ // Two render passes at the same instant must preserve one frame of
+ // progress. At the end, keep the reset performed by the controller.
+ float elapsed=0.f;
+ for(int i=0;i<6;++i){
+  auto sample=curveTime(elapsed,.05f);
+  elapsed=elapsedAfterSample(elapsed,sample,sample+1.f/120.f);
+  sample=curveTime(elapsed,.05f);
+  elapsed=elapsedAfterSample(elapsed,sample,sample);
+ }
+ assert(std::abs(elapsed-.05f)<1.e-6f);
+ assert(elapsedAfterSample(elapsed,.4f,0.f)==0.f);
+ for(float duration:{.05f,.083f,.1f,.15f,.25f,.35f}){
+  assert(curveTime(0,duration)==0.f);
+  assert(curveTime(duration/2,duration)==epic::movement::curveDuration/2);
+  assert(curveTime(duration,duration)==epic::movement::curveDuration);
+  assert(curveTime(duration+.05f,duration)==epic::movement::curveDuration);
+ }
+ assert(living(Family::TACHI,Style::TWO_HAND,"RUN","run")=="layer.tachi.run");
+ assert(living(Family::TACHI,Style::TWO_HAND,"SWIM","swim")=="layer.tachi.swim");
+ assert(living(Family::CROSSBOW,Style::ONE_HAND,"WALK","walk")=="layer.crossbow.walk");
+ assert(living(Family::GREATSWORD,Style::TWO_HAND,"RUN","run")=="biped/living/run_greatsword");
+ assert(living(Family::FIST,Style::ONE_HAND,"WALK","walk")=="biped/living/walk");
  static_assert(combos.size()==27&&motions.size()==108&&skills.size()==15);
  static_assert(classify("minecraft:diamond_sword")==Family::SWORD);
  static_assert(classify("minecraft:copper_axe")==Family::AXE);
@@ -68,6 +237,17 @@ int main(){
  auto move=[&](double x,bool sprint=false,bool attack=false,bool eligible=true){
   return locomotion.tick(id,x,0,eligible,sprint,attack);
  };
+ // Delayed root displacement must not start a walk on an idle combo.
+ // Holding forward still resumes movement on the first unlocked step.
+ {
+  epic::movement::Locomotion chain;
+  chain.tick(id,0,0,true,false,false,true);
+  chain.tick(id,0,.59,true,false,false,true,true);
+  chain.tick(id,0,1.28,true,false,false,false,true,false);
+  assert(!chain.moving());
+  assert(chain.tick(id,0,1.4,true,false,false,false,true,true)==Move::walk);
+  assert(chain.tick(id,0,1.6,true,true,false,false,true,true)==Move::run);
+ }
  assert(move(0)==Move::idle);
  assert(move(.2)==Move::walk);assert(move(.4)==Move::idle);
  assert(move(.7,true)==Move::run);

@@ -1,0 +1,112 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string_view>
+
+namespace epic::innate {
+enum class Action {none,attack,skill};
+
+// ControlEngine counts held updates from zero. A release is a basic
+// attack only until the long press has already claimed the gesture.
+struct Gesture {
+ unsigned ticks{};
+ bool pending{};
+ Action update(bool press,bool held,unsigned threshold=2){
+  if(press&&!pending){pending=true;ticks=0;}
+  if(!pending)return Action::none;
+  if(!held){pending=false;return Action::attack;}
+  if(ticks++>threshold){pending=false;return Action::skill;}
+  return Action::none;
+ }
+};
+
+struct Whirlwind {
+ static constexpr unsigned minimum=6,full=30,limit=60;
+ static constexpr double capacity=60.;
+ static constexpr std::array<double,3> start{0.,.45,1.};
+ static constexpr std::array<double,3> end{.2,.65,1.2};
+ double charge{};
+ unsigned held{};
+ bool holding{},released{};
+ bool ready(bool creative)const{return creative||charge>=capacity;}
+ void credit(double damage){
+  if(damage>0.&&std::isfinite(damage))charge=std::min(capacity,charge+damage);
+ }
+ void cancel(){held=0;holding=released=false;}
+ bool begin(bool creative){
+  if(holding||!ready(creative))return false;
+  cancel();holding=true;return true;
+ }
+ unsigned advance(bool down){
+  if(!holding)return 0;
+  if(!down)released=true;
+  ++held;
+  // ControlEngine defers early releases through the minimum tick.
+  if(held<limit&&(!released||held<=minimum))return 0;
+  unsigned ticks=std::min(held,full);
+  cancel();return ticks;
+ }
+ double movement()const{return holding?1.-.8*std::min(held,full)/full:1.;}
+ static double speed(unsigned ticks){return .6666+std::min(ticks,full)/20.;}
+ static double travel(unsigned ticks,double base,double atSecondKey){
+  return base+(.6666+std::min(ticks,full)/5.-1.)*std::min(base,atSecondKey);
+ }
+ // The Java speed modifier is evaluated at the start of each update.
+ static double time(double initial,unsigned tick,double link=0.){
+  auto fast=std::min(double(tick),std::ceil((1.05+link)*20./initial-1.e-8));
+  return std::max(0.,(tick+fast*(initial-1.))/20.-link);
+ }
+};
+
+// LinkAnimation.getStatesMap holds the opening pose until transitionTime.
+// The fractional remainder on its last tick starts the real clip.
+inline double attackTime(unsigned tick,double rate,double link,bool spin){
+ return spin?Whirlwind::time(rate,tick,link):std::max(0.,tick*rate/20.-link);
+}
+
+template<int Cost> struct Charge {
+ static constexpr double capacity=Cost;
+ double charge{};
+ void credit(double lost){
+  if(lost>0.&&std::isfinite(lost))charge=std::min(capacity,charge+lost);
+ }
+ bool ready(bool creative)const{return creative||charge>=capacity;}
+};
+using SweepingEdge=Charge<24>;
+using Guillotine=Charge<24>;
+struct Eviscerate:Charge<25> {
+ static double bonus(std::string_view item,double maxHealth,double health){
+  if(!(health>0.)||!(maxHealth>health)||!std::isfinite(maxHealth))return 0.;
+  int tier=item=="epicfight:netherite_dagger"?4:item=="epicfight:diamond_dagger"?3:
+           item=="epicfight:iron_dagger"?2:item=="epicfight:stone_dagger"?1:0;
+  return std::min(20.,(maxHealth-health)*(.10+.05*tier));
+ }
+};
+
+struct Liechtenauer {
+ static constexpr unsigned duration=240,refund=60;
+ static constexpr double capacity=40.;
+ double charge{};
+ unsigned remaining{},ready{};
+ bool active()const{return remaining!=0;}
+ void tick(){
+  if(remaining)--remaining;
+  if(ready)--ready;
+ }
+ void cancel(){remaining=ready=0;}
+ bool trigger(bool creative){
+  if(active()){cancel();return true;}
+  if(!creative&&charge<capacity)return false;
+  if(!creative)charge=0.;
+  remaining=duration;
+  ready=6;
+  return true;
+ }
+ void contact(double damage,double healthBefore,bool lethal){
+  if(!(damage>0.)||!(healthBefore>0.)||!std::isfinite(damage)||!std::isfinite(healthBefore))return;
+  if(!active())charge=std::min(capacity,charge+damage);
+  else if(lethal&&damage>healthBefore)remaining=std::min(duration,remaining+refund);
+ }
+};
+}

@@ -70,7 +70,31 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/combat/uchigatana_sheath_airslash",0.1,0.1,0.1,0.16,0.3,0.6167,2.0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_auto",0.05,0.0,0.0,0.1,0.65,0.8333,0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_dash",0.05,0.05,0.2,0.35,0.65,0.85,0},
+ reference::SwordPhase{"biped/skill/the_guillotine",.15,.2,.7,.75,1.1,1.1,0},
+ reference::SwordPhase{"biped/skill/sweeping_edge",.1,0,.15,.3,.8,1.,1.6},
+ reference::SwordPhase{"biped/skill/eviscerate_first",.08,0,.05,.15,.45,.45,2.4},
+ reference::SwordPhase{"biped/skill/eviscerate_second",.15,0,.04,.05,.4,.5,2.4},
+ reference::SwordPhase{"biped/skill/steel_whirlwind",.15,0,0,.2,2.55,2.5333,1.},
 };
+inline constexpr unsigned spin=static_cast<unsigned>(phases.size()-1),cut=spin-1,stab=cut-1,edge=stab-1,guillotine=edge-1;
+inline bool singleSword(std::string_view name,Family off){
+ return weapons::classify(name)==Family::SWORD&&off!=Family::SWORD&&name.starts_with("minecraft:");
+}
+// The player's base value is one. ItemCapabilityReloadListener applies
+// max_strikes as ADDITION. Sweeping Edge adds one further strike.
+inline unsigned targets(std::string_view name,Family off,unsigned clip){
+ if(clip==edge)return 3;
+ if(clip==guillotine||clip==stab||clip==cut)return 1;
+ switch(weapons::classify(name)){
+ case Family::GREATSWORD:return 5;
+ case Family::LONGSWORD:case Family::TACHI:return 3;
+ case Family::SPEAR:return off==Family::SHIELD?2:4;
+ case Family::UCHIGATANA:return 2;
+ case Family::SWORD:return name.starts_with("minecraft:")?2:1;
+ case Family::DAGGER:return off==Family::DAGGER?2:1;
+ default:return 1;
+ }
+}
 inline bool combatOnly(std::string_view item){
  auto f=weapons::classify(item);
  return f==Family::SWORD||f==Family::SPEAR||f==Family::GREATSWORD||f==Family::LONGSWORD||
@@ -120,11 +144,12 @@ inline double baseSpeed(Family family,std::string_view id){
  default:return 1.6;
  }
 }
-struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{};};
+struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{},ochs{};};
 struct Move {unsigned clip{},next{};double speed{1};};
 inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned next,bool sprint){
  auto family=weapons::classify(item);
- auto combo=weapons::combo(family,weapons::style(family,kit.off));
+ if(family==Family::LONGSWORD&&kit.ochs)sprint=false;
+ auto combo=weapons::combo(family,weapons::style(family,kit.off,{.ochs=kit.ochs}));
  if(!combo||!combo->count)return {};
  auto path=kit.air?combo->air:sprint?combo->dash:combo->basic[next%combo->count];
  if(kit.mounted){
@@ -140,6 +165,8 @@ inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned nex
   auto rate=basis?speed/basis:phase.duration*speed;
   rate=std::round(rate*1000.)/1000.;
   if(kit.air||sprint)rate=1.+(rate-1.)*.5;
+  // FIST_DASH overrides the normal dash modifier with CONSTANT_ONE.
+  if(path=="biped/combat/fist_dash")rate=1.;
   return Move{i,kit.air||sprint||kit.mounted?0u:unsigned((next+1)%combo->count),std::clamp(rate,.1,4.)};
  }
  return {};

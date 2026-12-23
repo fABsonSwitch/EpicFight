@@ -1,5 +1,206 @@
 # Changes
 
+## 0.1.0-beta.51 · The Guillotine
+
+- Added the axe skill, its charge meter and both camera animations. The overhead strike uses the same speed across axe tiers.
+- The shared attack button leaves block breaking available when the crosshair starts on a block.
+
+## 0.1.0-beta.50 · Automatic transitions
+
+- Removed Transition time from ModMenuBE. Movement and attacks use timings from the Java animation registry. Ordinary movement uses 150 ms. Weapon links account for attack speed.
+- An attack's forward step no longer counts as a request to walk. A stationary strike keeps its follow-through. Deliberate movement can still interrupt it once recovery ends.
+- Older settings files still load. The retired value is ignored, and saving the settings preserves targeting, perspective and key bindings.
+
+## 0.1.0-beta.49 · Sweeping Edge
+
+- Hold attack with a single vanilla sword to sweep through up to three enemies. The skill uses 24 charge in Survival and is available immediately in Creative.
+- The host now counts distinct targets across each attack phase. One arc can hit several monsters without damaging the same one twice. The number depends on the weapon and offhand.
+- Steel Whirlwind can reach five targets per turn. The previous limit left out the player's base strike.
+
+## 0.1.0-beta.48 · Combo timing
+
+- Both views now blend into the opening pose before playing the swing. At normal speed, the iron sword can chain after 500 ms and the dagger after 300 ms. Let either opener finish to see the full 700 ms motion.
+- Movement, hit windows, swing audio and recovery account for the time spent entering a strike. Reducing Transition time in ModMenuBE changes the visual blend only.
+- Shortened turns between combo poses on the articulated player. The front of the knee now contracts when the shin crosses the kneecap during a dash.
+
+## 0.1.0-beta.47 · Attack transitions and Steel Whirlwind
+
+- Attacks keep their final pose until the next action or stance takes over. This removes the extra return to neutral at the end of a swing in both views.
+- Attack transitions now follow the weapon's speed and animation, up to the limit set in ModMenuBE.
+- Hold the greatsword skill to charge Steel Whirlwind. Charging slows movement. Release to spin through nearby enemies. The charge affects forward travel and the speed of the opening cuts.
+
+## 0.1.0-beta.46 · Player movement
+
+- The front of each knee now spans the distance from the moving kneecap to the shin. This smooths the outline of a bent leg during greatsword swings.
+- Split the torso at the Java chest pivot. The hem and jacket stay with the waist when the shoulders pitch forward during a roll.
+
+## 0.1.0-beta.45 · Elbows and knees
+
+- The articulated model now follows the four outer joint tracks on the Java biped. The elbow and kneecap move independently of the wrist and shin.
+- Sample the narrow seam between adjacent skin rows on the joint and its clothing layer. This removes a light spot seen on the bent elbow in a greatsword cut.
+
+## 0.1.0-beta.44 · Initial stance
+
+- Reapply the grip, arms and idle pose once the game accepts movement input after loading a world. A first attack is no longer needed to bring the dagger stance into view.
+
+## 0.1.0-beta.43 · Roll recovery
+
+- Fixed a completed roll blocking movement on subsequent attacks. The roll now releases the client and host on their respective final ticks.
+- Adjusted the articulated dagger camera independently of the third-person grip. Idle and attack poses use separate offsets.
+
+## 0.1.0-beta.42 · Joint coverage
+
+- Refined the curved surfaces under elbows and knees on slim and classic models. The sleeve and trouser layers have their own inserts.
+- After an attack or roll, discard residual horizontal speed along the step direction. Leave vertical speed and changes of direction alone.
+
+## 0.1.0-beta.41 · Dagger contact
+
+- Eviscerate now uses the full first movement sample and shortens it for a nearby mob under the crosshair.
+- The stab cancels its knockback on a surviving mob. The finishing cut can land during the opening hit’s damage cooldown, provided another hit hasn’t intervened.
+- Added the finishing sound to the local player’s audio queue.
+- An occasional extra movement tick after a long lunge remains under investigation.
+
+## 0.1.0-beta.40 · Eviscerate
+
+- Single daggers have a charge indicator and a two-stage weapon skill. The second strike checks the original victim and adds damage based on missing health and dagger material.
+- Added both attack clips in each view and the sound for the finishing cut.
+- Known issue in this build. Bedrock can push the target out of the follow-up or reduce the second hit during damage immunity.
+
+## 0.1.0-beta.39 · Foot placement
+
+- The articulated rig now carries pelvis motion into the waist and both hips. Walking, ready stances and planted strikes use the lower foot to set the visual height.
+- The correction leaves horizontal travel and hit detection under host control. Running, airborne attacks and rolls retain their source height.
+
+## 0.1.0-beta.38 · Joint motion
+
+- The articulated player uses the Java elbow and knee pivot heights. Skin and clothing meet at the new pivots.
+- Shoulder and weapon positions now follow their source curves, including upper-body layers during a stride.
+- Fixed an early idle transition that shortened stationary dagger attacks by one tick.
+
+## 0.1.0-beta.37 · Attack recovery
+
+- Stationary strikes retain their follow-through after the movement lock ends. Movement and the next attack still unlock at the weapon’s recovery time.
+- Switching from a single dagger to dual wield starts the new chain at its first strike. Switching during recovery cannot make the next strike available early.
+- Moved the optional rig’s shoulders and item sockets to the Java bind heights. Added diagnostics for the camera ray on world entry.
+
+## 0.1.0-beta.36 · Joint and weapon alignment
+
+- Added skin, sleeve and trouser surfaces inside the elbows and knees of the optional player rig.
+- Dagger, tachi, spear, greatsword, longsword, bokken and uchigatana grips now follow the selected Java model’s display transform. Corrected the first-person pivot for the wrist mesh.
+- Added a stamina bar and a Liechtenauer indicator to the local HUD for testing.
+
+## 0.1.0-beta.35 · Longsword stance
+
+- Test Liechtenauer by holding the attack button with a longsword. A short press attacks on release. The innate skill can also use a separate button in ModMenuBE.
+- Added the ready pose, Ochs chain, timed stance, melee deflection and clash sound for local testing.
+
+## 0.1.0-beta.34 · Camera focus
+
+- Passive focus and Free Shift check the closest visible mob along the camera ray up to the focus range. Block outlines stop the ray. The melee sweep stays separate.
+
+## 0.1.0-beta.33 · Dodge testing
+
+- Left Alt requests a grounded roll. The local host checks recovery and shared guard stamina. The pack includes both directions, their first-person clips and the roll sound.
+
+## 0.1.0-beta.32 · Mode controls
+
+- Switch between vanilla and EpicFight combat with Mouse 4. An existing binding takes precedence during migration. Optional perspective switching follows the mode.
+- Bind a shortcut to open EpicFight settings directly in ModMenuBE.
+
+## 0.1.0-beta.31 · Target guide test
+
+- Apply the highlight flag when Bedrock builds the actor frame. Check the held tool and block before highlighting an unlocked focus.
+
+## 0.1.0-beta.30 · Health bar alignment
+
+- Draw the filled and empty portions alongside each other so the background cannot cover the current health value.
+- Suspend focus and combat keys when ModMenuBE is open. Leave Pick Block alone outside active targeting.
+
+## 0.1.0-beta.29 · Mob health
+
+- Add four health-bar visibility options to Targeting. Read nearby mob health from the local host and use the two Epic Fight faction textures.
+- Adjust the first-person camera for spears and greatswords while keeping the grips on the wrists.
+
+## 0.1.0-beta.28 · Camera orientation
+
+- Turn the local articulated model into the first-person camera frame. Apply the transform once to both arms and the equipped weapon before blending attack poses.
+
+## 0.1.0-beta.27 · First-person test
+
+- Resolve the equipped weapon before choosing the player animation and camera pass. First-person visibility remains under investigation in the articulated profile.
+
+## 0.1.0-beta.26 · Wrist attachment test
+
+- In the articulated profile, draw the first-person weapon on the same skeleton as the player's arms. Keep the external attachment for other views.
+- Reuse the held item dimensions and textures. Adjust texture coordinates for the player mesh.
+
+## 0.1.0-beta.25 · Articulated camera test
+
+- Let the articulated player use its wrist and elbow tracks in first person. Keep the separate arm animation for the stock profile.
+- Use a rear camera estimate when the render position is unavailable during a target search.
+
+## 0.1.0-beta.24 · Third-person lock
+
+- Frame the focused mob above the player in rear view. Track its eyes directly in first person.
+- Measure targeting range from both entities' feet.
+- Keep the current hotbar item when using middle mouse for targeting in Creative.
+- Move the greatsword across the opposite shoulder.
+
+## 0.1.0-beta.23 · Focused mobs
+
+- Correct vertical tracking. When a target stood above the player, the previous camera control turned toward the floor.
+- Test the Bedrock render highlight on the focused mob, with the second lock marker available if the renderer cannot submit a highlight.
+
+## 0.1.0-beta.22 · Camera tracking
+
+- Use relative mouse motion for target switches. Automatic turns previously triggered repeated switches with a stationary mouse.
+- Use the Java camera's 40% turn step and 30° limit. Route turns through the local player.
+- Change the rear-view greatsword angle independently of the view in first person.
+
+## 0.1.0-beta.21 · Combat controls
+
+- Retain a quick press between ticks using LeviLamina keyboard and mouse events. Clear pending actions when gameplay loses focus.
+- Log the result of a target search, including searches with no valid candidates.
+
+## 0.1.0-beta.20 · Targeting test
+
+- Add focus, camera tracking, directional target switching, free shift and mouse snapping for local mobs. The host checks reach and visibility before it can prioritize a locked mob.
+- Add a focus icon and a second lock marker. The Java silhouette outline is still pending.
+- Add Targeting and Controls to ModMenuBE. Keep older combat settings when reading the new bindings.
+
+## 0.1.0-beta.19 · Weapon art and movement
+
+- Use the inventory sprite for 26 items with separate held and menu art. Choose the 21.17.3.1 weapon textures, dimensions and grip points at build time. Forge remains the default.
+- Apply the Java arm masks to layered movement. The tachi leaves the other arm free during a stride.
+- Add a [Java skill reference](docs/weapons-reference.md#weapon-skills) and a local equipment log reader.
+
+## 0.1.0-beta.18 · Guard and articulated player test
+
+- Preserve held directions during attack recovery. Forward the first mining press with a dedicated weapon to the attack path while leaving the block intact.
+- Add right-mouse Guard, separate camera poses, frontal melee checks, rising stamina cost and guard breaks. Carry walking motion through the guard stance.
+- Change the sword carry angle and hand offsets separately for each camera. Keep head movement under the skin's look controller.
+- Add a local player rig with separate elbows, knees, wrist sockets and clothing segments. Keep the stock rig available as a separate build.
+
+## 0.1.0-beta.17 · Movement transitions
+
+- Apply the saved transition duration to Bedrock animation requests. The previous two builds always sent 80 ms. Movement defaults to 160 ms and attacks use up to 65 ms. Set the slider to zero for immediate changes.
+- Keep moving while holding a bow, trident or crossbow outside aim and release. Generate 47 combinations of held poses and movement from the same registry used in game.
+- Record the requested blend duration in the playback log.
+
+## 0.1.0-beta.16 · Empty-hand combat
+
+- Add bare-handed punches to Everyday movement. Show both hands during the combo and keep block breaking available.
+- Use the original fixed speed for sprint punches with or without a glove. Play a blunt impact on contact.
+
+## 0.1.0-beta.15 · Movement and grip adjustments
+
+- Add Everyday movement and Transition time to ModMenuBE. Existing settings keep their values.
+- Add empty-hand and ordinary item movement, water and flight poses, climbing, digging, eating, drinking, map and spyglass poses. Axe and pickaxe combat share a chain and still allow mining.
+- Fit the arm tracks to each stride. Check both leg curves before packaging.
+- Give each held model separate first-person and third-person transforms. Drive glove punches from the wrist instead of the blade angle.
+- Use the host recovery clock for input. Keep the attack lock when briefly leaving the ground. Limit compensating motion to 0.14 extra blocks per tick.
+- Check the world's item registry before enabling packaged combat. Exercise 90 attack and weapon combinations against standing targets in four directions.
+
 ## 0.1.0-beta.14 · Weapon geometry and movement
 
 - Close the blade edges and map the weapon textures around each edge. Use separate first-person angles for blades, spears and the glove.

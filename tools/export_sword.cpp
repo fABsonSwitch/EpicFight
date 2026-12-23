@@ -7,7 +7,8 @@
 #include "weapons.hpp"
 using namespace epic;
 int main(int argc,char** argv){
- if(argc!=3)return 1;
+ bool joints=argc==4&&std::string_view(argv[3])=="--joints";
+ if(argc!=3&&!joints)return 1;
  auto rigs=rig::load(argv[1]);
  auto lib=cache::load(argv[2]);
  auto it=std::find_if(rigs.begin(),rigs.end(),[](auto const& b){return b.name=="entity/biped";});
@@ -23,24 +24,121 @@ int main(int argc,char** argv){
  if(wrist==source.joints.end())return 2;
  auto wristIndex=std::size_t(wrist-source.joints.begin());
  auto arms=stockpreview::rigidArms(source);if(!arms)return 3;
- constexpr auto n=stockpreview::stockEdges.size();
- std::array<adapter::Bone,n> bones{};
+ constexpr auto count=stockpreview::stockEdges.size();
+ std::vector<adapter::Bone> bones(count);
  hierarchy::Parents parents{};
- for(size_t i=0;i<n;++i){
+ for(size_t i=0;i<count;++i){
   auto const& edge=stockpreview::stockEdges[i];auto& b=bones[i];b.name=edge.name;b.parent=-2;
   for(unsigned k=0;k<3;++k){b.rest[k]=edge.translation[k];b.rest[k+6]=1;}
   b.current=b.rest;
  }
  if(!stockpreview::stockParents(bones,parents))return 4;
- for(size_t i=0;i<n;++i)bones[i].parent=parents[i];
+ for(size_t i=0;i<count;++i)bones[i].parent=parents[i];
  auto profile=stockpreview::makeCompatible(bones,source);if(!profile)return 5;
- for(size_t i=0;i<n;++i)if(bones[i].name!=profile->bones[i].name)return 6;
+ for(size_t i=0;i<count;++i)if(bones[i].name!=profile->bones[i].name)return 6;
+ if(joints){
+  // Retain the calibrated shoulder and hip bases. Insert each lower
+  // limb before the held item, then remap the original child indices.
+  auto stock=bones;
+  auto entries=profile->bones;
+  bones.clear();profile->bones.clear();
+  std::array<int,count> index{};
+  for(size_t i=0;i<count;++i){
+   auto b=stock[i];auto e=entries[i];
+   if(b.parent>=0)b.parent=index[b.parent];
+   e.parent=b.parent;
+   index[i]=static_cast<int>(bones.size());
+   bones.push_back(b);profile->bones.push_back(e);
+   bool right=b.name=="rightarm"||b.name=="rightleg";
+   bool arm=b.name=="rightarm"||b.name=="leftarm";
+   if(!arm&&b.name!="rightleg"&&b.name!="leftleg")continue;
+   auto lower=arm?(right?"rightforearm":"leftforearm"):(right?"rightshin":"leftshin");
+   auto joint=arm?(right?"Hand_R":"Hand_L"):(right?"Leg_R":"Leg_L");
+   auto found=std::find_if(source.joints.begin(),source.joints.end(),[&](auto& j){return j.name==joint;});
+   if(found==source.joints.end())return 12;
+   adapter::Bone bone{};bone.name=lower;bone.parent=index[i];
+   bone.rest[1]=arm?-5.f:-6.f;
+   bone.rest[6]=bone.rest[7]=bone.rest[8]=1.f;bone.current=bone.rest;
+   index[i]=static_cast<int>(bones.size());
+   profile->bones.push_back({lower,bone.parent,static_cast<int>(found->sourceId)});
+   bones.push_back(bone);
+  }
+ }
+ auto n=bones.size();
+ // A shoulder rotates between the chest and upper arm in the source.
+ // Fold that joint into the arm socket in the parent skin's rest frame.
+ // Keep authored tool slides independent of the forearm rotation.
+ struct Socket { size_t index; int parent; pose::Vec bind; };
+ std::vector<Socket> sockets;
+ if(joints)for(size_t i=0;i<n;++i){
+  auto const& b=bones[i];
+  bool pelvis=b.name=="waist"||b.name=="rightleg"||b.name=="leftleg";
+  if(!pelvis&&b.name!="rightarm"&&b.name!="leftarm"&&b.name!="rightitem"&&b.name!="leftitem")continue;
+  auto child=profile->bones[i].source;
+  auto parent=profile->bones[b.parent].source;
+  if(child<0||(!pelvis&&parent<0))return 13;
+  auto it=std::find_if(source.joints.begin(),source.joints.end(),[&](auto const& j){return int(j.sourceId)==child;});
+  if(it==source.joints.end())return 13;
+  auto rest=source::inverseAffine(it->inverseGlobalBind);
+  if(!rest)return 13;
+  sockets.push_back({i,parent,pose::transformPoint(*rest,{})});
+ }
+ if(joints&&sockets.size()!=7)return 13;
+ // The outer vertices of each hinge use a separate translation in the
+ // Java mesh. Measure that displacement in its upper limb's frame.
+ struct Seam {size_t index; std::string_view name;};
+ std::vector<Seam> seams;
+ if(joints)for(size_t i=0;i<source.joints.size();++i){
+  auto const& name=source.joints[i].name;
+  if(name=="Elbow_R")seams.push_back({i,"rightelbow"});
+  if(name=="Elbow_L")seams.push_back({i,"leftelbow"});
+  if(name=="Knee_R")seams.push_back({i,"rightknee"});
+  if(name=="Knee_L")seams.push_back({i,"leftknee"});
+ }
+ if(joints&&seams.size()!=4)return 13;
  std::set<std::string_view> names{"biped/living/walk","biped/living/run","biped/living/fall","biped/living/jump"};
+ for(auto path:{"biped/living/idle","biped/living/sneak","biped/living/kneel","biped/living/swim",
+                "biped/living/float","biped/living/creative_idle","biped/living/creative_fly_forward",
+                "biped/living/creative_fly_backward","biped/living/climb","biped/living/fly","biped/living/mount",
+                "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
+                "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
+                "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
+ names.insert("biped/living/liechtenauer_ready");
+ names.insert("biped/skill/the_guillotine");
+ names.insert("biped/skill/sweeping_edge");
+ names.insert("biped/skill/steel_whirlwind");names.insert("biped/skill/steel_whirlwind_charging");
+ names.insert("biped/skill/eviscerate_first");names.insert("biped/skill/eviscerate_second");
+ for(auto path:{"biped/skill/roll_forward","biped/skill/roll_backward",
+                "biped/skill/pov/roll_forward","biped/skill/pov/roll_backward"})names.insert(path);
+ for(auto hit:{"biped/skill/guard_sword_hit","biped/skill/guard_dualsword_hit",
+               "biped/skill/guard_longsword_hit","biped/skill/guard_spear_hit",
+               "biped/skill/guard_greatsword_hit","biped/skill/guard_uchigatana_hit",
+               "biped/skill/guard_break1","biped/skill/guard_break2"})names.insert(hit);
  for(auto const& c:weapons::combos){
+  if(c.count){
+   std::cout<<"chain "<<weapons::living(c.family,c.style,"IDLE","idle");
+   for(auto path:c.basic)if(!path.empty())std::cout<<" "<<path;
+   std::cout<<"\n";
+  }
   for(auto path:c.basic)names.insert(path);
   names.insert(c.dash);names.insert(c.air);names.insert(c.mount);
  }
  for(auto const& m:weapons::motions)for(auto path:m.variants)names.insert(path);
+ // Export the same stance names the native player can request.
+ std::set<std::string> layers;
+ for(auto const& m:weapons::motions){
+  auto add=[&](std::string_view base){
+   auto name=weapons::living(m.family,m.style,m.event,base);
+   if(name.starts_with("layer."))layers.insert(name);
+  };
+  if(m.event=="CREATIVE_FLY"){add("creative_fly_forward");add("creative_fly_backward");}
+  else if(m.event!="CHASE"){
+   std::string base(m.event);
+   for(auto& c:base)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+   add(base);
+  }
+ }
+ for(auto const& layer:layers)std::cout<<"layer "<<layer<<"\n";
  for(auto path:names){
   if(path.empty())continue;
   auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==weapons::asset(path);});
@@ -49,17 +147,53 @@ int main(int argc,char** argv){
   double duration=0;
   for(auto const& track:bound->tracks)for(auto const& key:track)duration=std::max(duration,key.time);
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
+  if(path=="biped/skill/the_guillotine"||path=="biped/skill/sweeping_edge"||path=="biped/skill/steel_whirlwind"||path.starts_with("biped/skill/eviscerate_")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
-  bool melee=std::any_of(arsenal::phases.begin(),arsenal::phases.end(),[&](auto& p){return p.clip==path;});
+  auto phase=std::find_if(arsenal::phases.begin(),arsenal::phases.end(),[&](auto& p){return p.clip==path;});
+  bool melee=phase!=arsenal::phases.end();
+  // Attacks hand their actual endpoint to the next controller.
+  // A second fade through the bind pose cuts short the follow-through.
+  bool preserve=moving||melee;
   int frames=std::max(1,int(std::round(60*duration)));
-  std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<"\n";
+  std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<" "<<(melee?phase->blend:0.)<<" "<<(melee?phase->recovery:0.)<<"\n";
   rig::Sample sample;adapter::Result previous{};
   std::vector<adapter::Result> keys;
   for(int frame=0;frame<=frames;++frame){
    auto t=frame*duration/frames;
    adapter::Result pose{};
    if(!rig::evaluate(source,*bound,float(t),sample)){std::cerr<<"Sample "<<path<<" "<<t;return 9;}
+   for(auto const& s:seams){
+    auto const& joint=source.joints[s.index];
+    if(joint.parent<0)return 14;
+    auto inv=source::inverseAffine(sample.model[joint.parent]);
+    if(!inv)return 14;
+    auto local=pose::transformPoint(*inv,pose::transformPoint(sample.model[s.index],{}));
+    auto extension=(local.y-joint.bind.m[7])*16.;
+    if(!std::isfinite(extension))return 14;
+    auto w=preserve?1.:render::blendWeight(t,duration);
+    std::cout<<"offset "<<frame<<" "<<s.name<<" 0 "<<-std::clamp(extension,0.,3.)*w<<" 0\n";
+    std::cout<<frame<<" "<<s.name<<" 0 0 0\n";
+   }
+   for(auto const& s:sockets){
+    auto child=profile->bones[s.index].source;
+    auto world=pose::transformPoint(sample.skin[child],s.bind);
+    pose::Vec offset{};
+    if(s.parent<0){
+     // Bedrock parents both thighs and the waist directly to root.
+     // Recreate the three distinct attachment points of the pelvis.
+     // The host already applies horizontal travel to the actor.
+     auto travel=pose::transformPoint(sample.model.front(),{})-pose::transformPoint(source.joints.front().bind,{});
+     offset=(world-s.bind-pose::Vec{travel.x,0,travel.z})*16.;
+    }else{
+     auto inverse=source::inverseAffine(sample.skin[s.parent]);
+     if(!inverse)return 14;
+     offset=(pose::transformPoint(*inverse,world)-s.bind)*16.;
+    }
+    if(!collision::finite(offset))return 14;
+    auto w=preserve?1.:render::blendWeight(t,duration);
+    std::cout<<"offset "<<frame<<" "<<bones[s.index].name<<" "<<-offset.x*w<<" "<<offset.y*w<<" "<<offset.z*w<<"\n";
+   }
    if(melee){
     for(auto joint:{toolIndex,offIndex}){
      auto socket=sample.model[joint];
@@ -69,7 +203,7 @@ int main(int argc,char** argv){
       if(!sweep::box(socket,true))socket=sample.model[wristIndex];
       socket.m[3]+=1.02;
      }
-     auto v=firstperson::project(socket,t,duration);
+     auto v=firstperson::project(socket,t,duration,true);
      if(!v){std::cerr<<"Missing view pose "<<path<<" "<<t;return 10;}
      std::cout<<"view "<<frame<<" "<<(joint==toolIndex?"rightarm":"leftarm")<<" "<<v->x<<" "<<v->y<<" "<<v->z<<" "<<v->pitch<<" "<<v->yaw<<" "<<v->roll<<"\n";
     }
@@ -86,7 +220,7 @@ int main(int argc,char** argv){
     if(!collision::finite(x)||!collision::finite(y)||!collision::finite(z)){std::cerr<<"Singular "<<path;return 9;}
     mat.m={x.x,y.x,z.x,0,x.y,y.y,z.y,0,x.z,y.z,z.z,0,0,0,0,1};
    }
-   if(!stockpreview::projectRigidArms(*arms,source,sample)||
+   if((!joints&&!stockpreview::projectRigidArms(*arms,source,sample))||
       !adapter::evaluate(*profile,bones,{sample.skin.data(),source.joints.size()},pose,1.)){std::cerr<<"Map "<<path<<" "<<t;return 9;}
    // Unwrap the full pose first. Blending model-space quaternions toward
    // rest independently can flip the arm chain at the 180-degree boundary.
@@ -97,7 +231,7 @@ int main(int argc,char** argv){
   auto rest=previous;rest.rotation={};
   adapter::maintainContinuity(rest,previous,n,profile->radiansPerUnit);
   for(int frame=0;frame<=frames;++frame){
-   auto weight=moving?1.:render::blendWeight(frame*duration/frames,duration);
+   auto weight=preserve?1.:render::blendWeight(frame*duration/frames,duration);
    for(size_t i=0;i<n;++i)if(profile->bones[i].source>=0){
     auto a=keys[frame].rotation[i];
     for(unsigned axis=0;axis<3;++axis){

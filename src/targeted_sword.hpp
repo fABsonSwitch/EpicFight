@@ -2,6 +2,7 @@
 #include "world_sword.hpp"
 #include "arsenal.hpp"
 #include "preview.hpp"
+#include "innate.hpp"
 namespace epic::targetedsword {
 // A native replay bypass belongs to exactly one attacker/target pair
 // and one synchronous EntityAttack invocation. Other reentrant requests
@@ -31,23 +32,37 @@ struct Request{
  bool sweepOnly{},sprint{};
  arsenal::Loadout kit{};
 };
-struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};weapons::Family family{weapons::Family::SWORD};double speed{1};};
+// Only the surviving victim of this specific thrust may take the
+// immediate cut. A later hit by another actor invalidates this exception.
+struct ThrustHit {
+ std::uint64_t victim{},timestamp{};
+ bool matches(std::uint64_t target,std::uint64_t lastHit,int ticks)const{
+  return victim&&victim==target&&timestamp==lastHit&&ticks>0&&ticks<=10;
+ }
+};
+struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};weapons::Family family{weapons::Family::SWORD};double speed{1};unsigned phase{},limit{1};};
 class State{
  Request req_;
  unsigned next_{},clip_{},age_{};
  double speed_{1.};
+ unsigned chargeTicks_{},spinPhase_{};
+ std::array<std::array<ThrustHit,5>,3> struck_{};
+ double clockAt(unsigned tick)const{
+  return innate::attackTime(tick,speed_,arsenal::phases[clip_].blend,chargeTicks_!=0);
+ }
  unsigned timeout()const{
   // PlayerPatch only counts ticks in which a basic attack is legal.
   // BasicAttack expires the combo after 16 such ticks.
-  return unsigned(std::ceil(arsenal::phases[clip_].recovery*20/speed_-1e-8))+preview::comboTimeoutTicks;
+  if(chargeTicks_)return 60+preview::comboTimeoutTicks;
+  return unsigned(std::ceil((arsenal::phases[clip_].blend+arsenal::phases[clip_].recovery)*20/speed_-1e-8))+preview::comboTimeoutTicks;
  }
  // ControlEngine.reserveKey retains one attack for up to eight ticks.
  // Keep only the latest intent. Never retain an actor pointer.
  struct Intent{std::uint64_t target;unsigned at;};
  std::optional<Intent> reserved_;
  bool tracking_{},pending_{},issued_{},second_{};
- std::uint64_t serial_{};
- void invalidate(){reserved_.reset();if(++serial_==0)++serial_;issued_=false;}
+ std::uint64_t serial_{},stabVictim_{};
+ void invalidate(){stabVictim_=0;reserved_.reset();if(++serial_==0)++serial_;issued_=false;}
 public:
  std::optional<unsigned> startingClip()const{
   if(tracking_&&pending_&&age_==0)return clip_;
@@ -55,7 +70,7 @@ public:
  }
  bool recovering(preview::Identity actor,std::string_view weapon)const{
   return tracking_&&actor==req_.attacker&&weapon==req_.weapon&&
-   static_cast<double>(age_)*speed_/20.+1e-8<arsenal::phases[clip_].recovery;
+   clockAt(age_)+1e-8<arsenal::phases[clip_].recovery;
  }
  bool reserve(preview::Identity actor,std::string_view weapon,std::uint64_t target){
   if(!age_||!recovering(actor,weapon)||target==actor.actor)return false;
@@ -72,27 +87,106 @@ public:
   auto target=reserved_->target;reserved_.reset();
   return begin({actor,target,std::string(weapon),now,target==0,sprint,kit});
  }
+ // AttackAnimation levels one and two cover windup and contact.
+ bool canDeflect()const{
+  return tracking_&&req_.kit.ochs&&clockAt(age_)+1e-8<arsenal::phases[clip_].contact;
+ }
  bool playing()const{
-  return tracking_&&age_*speed_/20. < std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
+  return tracking_&&clockAt(age_) < std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
+ }
+ // An action can release movement and allow a combo well before
+ // its final pose. Never replace a stationary follow-through with idle.
+ bool showFollowThrough(bool moving,bool guarding)const{
+  // The host samples [age-1,age] on the dispatch tick. Visible time
+  // starts at the left endpoint, even though contact has advanced.
+  return tracking_&&age_&&!moving&&!guarding&&
+   clockAt(age_-1)+1e-8<std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
  }
  double rate()const{return speed_;}
+ unsigned spinCharge()const{return chargeTicks_;}
  std::uint64_t target()const{return tracking_?req_.target:0;}
  bool startsSwingSound()const{
   if(!tracking_||!pending_)return false;
+  if(chargeTicks_){
+   for(double start:innate::Whirlwind::start)
+    if(start==0.?age_==0:clockAt(age_)<=start+1e-8&&clockAt(age_+1)>start+1e-8)return true;
+   return false;
+  }
   auto delay=arsenal::phases[clip_].preDelay;
-  return age_==static_cast<unsigned>(std::floor(delay*20./speed_+1e-7));
+  return delay==0.?age_==0:clockAt(age_)<=delay+1e-8&&clockAt(age_+1)>delay+1e-8;
  }
  bool pending()const{return pending_;}
- void clear(){invalidate();req_={};next_=clip_=age_=0;tracking_=pending_=false;}
+ void clear(){invalidate();req_={};next_=clip_=age_=chargeTicks_=spinPhase_=0;tracking_=pending_=false;}
+ bool stabHit(Contact const& c,std::uint64_t victim){
+  if(!tracking_||pending_||issued_||c.serial!=serial_||c.interval!=age_||c.clip!=arsenal::stab||
+     clip_!=arsenal::stab||stabVictim_||!victim||victim==req_.attacker.actor)return false;
+  stabVictim_=victim;return true;
+ }
+ std::uint64_t followTarget()const{
+  return stabVictim_&&!recovering(req_.attacker,req_.weapon)?stabVictim_:0;
+ }
+ void cancelFollow(){stabVictim_=0;}
+ bool guillotine(Request req){
+  if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
+     weapons::classify(req.weapon)!=weapons::Family::AXE||!worldsword::modelToWorld(req.pose)||
+     recovering(req.attacker,req.weapon))return false;
+  clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
+  speed_=1.;clip_=arsenal::guillotine;
+  tracking_=pending_=true;second_=false;
+  return true;
+ }
+ bool sweepingEdge(Request req){
+  if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
+     !arsenal::singleSword(req.weapon,req.kit.off)||!worldsword::modelToWorld(req.pose)||
+     recovering(req.attacker,req.weapon))return false;
+  auto move=arsenal::select(req.weapon,req.kit,0,false);
+  if(!move)return false;
+  clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
+  speed_=move->speed;clip_=arsenal::edge;
+  tracking_=pending_=true;second_=false;
+  return true;
+ }
+ bool whirlwind(Request req,unsigned ticks){
+  if(ticks<=innate::Whirlwind::minimum||ticks>innate::Whirlwind::full||
+     !req.attacker.actor||req.kit.air||req.kit.mounted||req.target||!req.sweepOnly||
+     weapons::classify(req.weapon)!=weapons::Family::GREATSWORD||
+     !worldsword::modelToWorld(req.pose)||recovering(req.attacker,req.weapon))return false;
+  clear();struck_={};req.sprint=false;req_=std::move(req);
+  speed_=innate::Whirlwind::speed(ticks);clip_=arsenal::spin;chargeTicks_=ticks;
+  tracking_=pending_=true;second_=false;
+  return true;
+ }
+ bool eviscerate(Request req,bool follow=false){
+  if(!req.attacker.actor||req.target==req.attacker.actor||req.kit.air||req.kit.mounted||
+     weapons::classify(req.weapon)!=weapons::Family::DAGGER||req.kit.off==weapons::Family::DAGGER||
+     !worldsword::modelToWorld(req.pose)||recovering(req.attacker,req.weapon))return false;
+  if(follow&&(!followTarget()||req.target!=followTarget()||req.attacker!=req_.attacker||req.weapon!=req_.weapon))return false;
+  if(!follow&&stabVictim_)return false;
+  auto move=arsenal::select(req.weapon,req.kit,0,false);
+  if(!move)return false;
+  clear();req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
+  speed_=move->speed;clip_=follow?arsenal::cut:arsenal::stab;
+  tracking_=pending_=true;second_=false;
+  return true;
+ }
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||chargeTicks_)))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_=std::move(req);return true;}
   if(recovering(req.attacker,req.weapon))return false;
+  // Changing stance can select a different combo array for the
+  // same mainhand. Finish the old recovery before resetting the index.
+  if(tracking_){
+   auto family=weapons::classify(req.weapon);
+   auto style=[&](arsenal::Loadout kit){return weapons::style(family,kit.off,{.ochs=kit.ochs});};
+   if(style(req_.kit)!=style(req.kit)||req_.kit.mounted!=req.kit.mounted)next_=0;
+  }
   auto move=arsenal::select(req.weapon,req.kit,next_,req.sprint);
   if(!move)return false;
   req_=std::move(req);
+  chargeTicks_=spinPhase_=0;struck_={};
   clip_=move->clip;next_=move->next;speed_=move->speed;
   invalidate();age_=0;tracking_=pending_=true;second_=false;return true;
  }
@@ -103,28 +197,66 @@ public:
   issued_=false;
   if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1)){clear();return {};}
   auto old=req_.pose;req_.pose=now;
-  if(age_>timeout()){clear();return {};}
-  auto from=static_cast<double>(age_++)*speed_/20.,to=static_cast<double>(age_)*speed_/20.;
+  if(age_>timeout()&&!playing()){clear();return {};}
+  auto from=clockAt(age_);++age_;
+  auto to=clockAt(age_);
   if(!pending_)return {};
   auto phase=arsenal::phases[clip_];
+  if(chargeTicks_){
+   using W=innate::Whirlwind;
+   while(spinPhase_<3&&from>=W::end[spinPhase_]-1e-8)++spinPhase_;
+   if(spinPhase_>=3){pending_=false;return {};}
+   phase.preDelay=W::start[spinPhase_];phase.contact=W::end[spinPhase_];
+  }
   if(phase.clip=="biped/combat/dagger_dual_auto4"&&from>=.2-1e-8&&!second_){
    second_=true;invalidate();
   }
   if(second_){phase.preDelay=.2;phase.contact=.3;}
+  // AttackAnimation.linkTick can already collide on a zero-windup
+  // opener. Keep one hit ledger through the link and the clip.
+  bool linking=phase.preDelay==0.&&to<=1e-8;
+  double sampleSpeed=(to-from)*20.;
+  if(linking){
+   from=(age_-1)*speed_/20.;to=age_*speed_/20.;
+   sampleSpeed=speed_;
+  }else if(from==0.&&to>0.)sampleSpeed=speed_;
   auto lo=std::max(from,phase.preDelay),hi=std::min(to,phase.contact);
-  if(to>=phase.contact-1e-8&&(phase.clip!="biped/combat/dagger_dual_auto4"||second_))pending_=false;
+  if(!linking&&(!chargeTicks_||spinPhase_==2)&&to>=phase.contact-1e-8&&(phase.clip!="biped/combat/dagger_dual_auto4"||second_))pending_=false;
   if(hi-lo<=1e-8)return {};
   auto a=worldsword::interpolate(old,now,(lo-from)/(to-from));
   auto b=worldsword::interpolate(old,now,(hi-from)/(to-from));
   if(!a||!b){clear();return {};}
   issued_=true;
-  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),speed_};
+  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),sampleSpeed,second_?1u:spinPhase_,arsenal::targets(req_.weapon,req_.kit.off,clip_)};
  }
  // A contact from an earlier tick, cancelled request, or already consumed
  // interval cannot be replayed. The last contact interval remains valid
  // even though pending_ has become false at its end.
+ // A swing can touch several distinct mobs over multiple server ticks.
+ // Only this action's previous hit may shorten a native hurt cooldown.
+ bool claim(Contact const& c,std::uint64_t victim,ThrustHit& previous){
+  previous={};
+  if(!tracking_||!issued_||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||
+     c.phase!=(second_?1u:spinPhase_)||c.phase>=3||c.clip!=clip_||!victim||victim==req_.attacker.actor)return false;
+  auto limit=arsenal::targets(req_.weapon,req_.kit.off,clip_);
+  if(limit<2||limit>struck_[0].size()||limit!=c.limit)return false;
+  auto& list=struck_[c.phase];
+  for(auto const& hit:list)if(hit.victim==victim)return false;
+  for(auto& hit:std::span(list).first(limit))if(!hit.victim){
+   hit.victim=victim;
+   for(unsigned i=0;i<c.phase;++i)for(auto const& h:struck_[i])
+    if(h.victim==victim&&h.timestamp)previous=h;
+   return true;
+  }
+  return false;
+ }
+ void record(Contact const& c,std::uint64_t victim,std::uint64_t timestamp){
+  if(!chargeTicks_||c.serial!=serial_||c.phase>=3||c.interval!=age_||c.clip!=arsenal::spin)return;
+  for(auto& hit:struck_[c.phase])if(hit.victim==victim)hit.timestamp=timestamp;
+ }
  bool consume(Contact const& c){
   if(!tracking_||!issued_||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
+  if(chargeTicks_||clip_==arsenal::edge)return false;
   if(arsenal::phases[clip_].clip=="biped/combat/dagger_dual_auto4"&&!second_){
    second_=true;invalidate();
   }else{pending_=false;issued_=false;}
@@ -138,8 +270,12 @@ inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
  auto phase=arsenal::phases[c.clip];
+ if(c.clip==arsenal::spin){
+  if(c.phase>=3)return false;
+  phase.preDelay=innate::Whirlwind::start[c.phase];phase.contact=innate::Whirlwind::end[c.phase];
+ }
  if(phase.clip=="biped/combat/dagger_dual_auto4"&&c.from>=.2-1e-8){phase.preDelay=.2;phase.contact=.3;}
- return sweep::collect(r,clip,tool,phase,c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA?2:0,world,scratch,boxes,c.family);
+ return sweep::collect(r,clip,tool,phase,c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA?2:c.clip==arsenal::edge?1:0,world,scratch,boxes,c.family);
 }
 inline bool overlaps(sweep::Samples const& boxes,collision::Box target){
  if(!collision::finite(target.center)||!collision::validHalf(target.half))return false;
@@ -162,9 +298,23 @@ inline double dashScale(worldsword::ActorPose actor,collision::Box target,double
 }
 // Only supply the part of this step that normal player movement has
 // not already delivered. Never drag an actor back to an earlier position.
-inline double forwardStep(double planned,double previous,double actual,bool finalTick){
+inline double forwardStep(double planned,double previous,double actual,bool finalTick,bool thrust=false,bool spin=false){
  if(finalTick||!std::isfinite(planned)||!std::isfinite(previous)||!std::isfinite(actual))return 0.;
- return std::clamp(planned-std::max(previous,actual),0.,.65);
+ // Limit late compensation on a missed motion sample. Never bank
+ // travel against a wall or apply a correction on the release tick.
+ double remaining=planned-actual;
+ double allowance=std::max(0.,planned-previous)+.14;
+ // Both reference clips move 1.674514 blocks during the first 50 ms.
+ // Let the physics engine resolve obstacles during this one impulse.
+ return std::clamp(remaining,0.,std::min(spin?3.4:thrust?1.675:.65,allowance));
+}
+// Normal ground drag leaves part of a supplied impulse on the next
+// simulation frame. Remove only a smaller, collinear remainder once
+// physics has consumed the step. Keep new forces and vertical motion.
+inline bool spentImpulse(double x,double z,double vx,double vz){
+ auto step2=x*x+z*z,velocity2=vx*vx+vz*vz;
+ return step2>1e-8&&velocity2<step2&&vx*x+vz*z>0.&&
+        std::abs(vx*z-vz*x)<step2*1e-4;
 }
 struct Nearest {
  std::uint64_t id{};

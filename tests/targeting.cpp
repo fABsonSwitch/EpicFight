@@ -1,0 +1,176 @@
+#include "targeting.hpp"
+#include "health.hpp"
+#include "battle_hud.hpp"
+#include <cassert>
+#include <sstream>
+using namespace epic::targeting;
+
+int main(){
+ using namespace epic::health;
+ {
+  using namespace epic::hud;
+  Frame frame{15,20,0,true,false,false};
+  assert(!frame.bar()&&frame.value()==50&&frame.progress()==.5f);
+  frame.stamina=7.5f;frame.remaining=240;
+  assert(frame.bar()&&frame.fill()==.5f&&frame.value()==12&&frame.progress()==1.f);
+  frame.remaining=0;frame.creative=true;assert(frame.progress()==1.f);
+  assert(threshold(16,0)<.01f&&threshold(31,0)==.125f&&threshold(31,31)==.375f);
+  assert(threshold(0,31)==.625f&&threshold(0,0)==.875f&&threshold(15,0)>.99f);
+  for(int charge=0;charge<=40;++charge){
+   std::array<unsigned,1024> pixels{};
+   unsigned count=0;
+   for(bool fill:{false,true})slices(charge/40.f,fill,[&](int x,int y,int w,int h){
+    assert(w>0&&h>0&&x>=0&&y>=0&&x+w<=32&&y+h<=32);
+    for(int j=y;j<y+h;++j)for(int i=x;i<x+w;++i){
+     assert((threshold(i,j)<=charge/40.f)==fill);
+     ++pixels[j*32+i];
+     if(fill)++count;
+    }
+   });
+   for(auto p:pixels)assert(p==1);
+   if(charge%10==0)assert(count==unsigned(charge/10)*256);
+  }
+ }
+ Reading full{10,10,false},hurt{7,10,false},buff{10,10,true};
+ assert(!full.visible(Mode::hurt,true,0));
+ assert(buff.visible(Mode::hurt,false,399.99)&&!buff.visible(Mode::hurt,false,400));
+ assert(hurt.visible(Mode::hurt,false,1)&&!hurt.visible(Mode::target,false,1));
+ assert(full.visible(Mode::target,true,1)&&!hurt.visible(Mode::none,true,1));
+ assert(full.visible(Mode::combined,true,1)&&hurt.visible(Mode::combined,false,1));
+ assert(!full.visible(Mode::combined,false,1)&&!hurt.visible(Mode::combined,true,NAN));
+ assert(hurt.fraction()==.7f&&full.fraction()==1.f&&Reading{}.fraction()==0.f);
+ assert(faction("minecraft:blaze").row==20&&faction("minecraft:zombie").row==10);
+ assert(faction("minecraft:villager_v2").sheet==2&&faction("minecraft:cow").row==0);
+ FocusRay ray{{0,1,0},{0,0,1},20.};
+ ray.offer(1,{{0,1,20.5},{.5,.5,.5}});
+ ray.offer(2,{{.61,1,3},{.6,.5,.5}});
+ ray.offer(3,{{0,0,2},{.5,.5,.5}});
+ ray.offer(4,{{0,1,-3},{.5,.5,.5}});
+ assert(!ray.id);
+ ray.offer(5,{{0,1,19.99},{.5,.5,.5}});
+ assert(ray.id==5&&std::abs(ray.limit-19.49)<1e-6);
+ ray.offer(6,{{0,1,10},{.5,.5,.5}});
+ ray.offer(7,{{0,1,11},{.5,.5,.5}});
+ assert(ray.id==6&&ray.limit==9.5);
+ FocusRay wall{{0,1,0},{0,0,1},5.};
+ wall.offer(1,{{0,1,6},{.5,.5,.5}});
+ assert(!wall.id);
+ FocusRay diagonal{{0,0,0},{-.6,0,.8},20.};
+ diagonal.offer(8,{{-6,0,8},{.6,1,.8}});
+ assert(diagonal.id==8&&std::abs(diagonal.limit-9.)<1e-6);
+ diagonal.offer(9,{{0,0,0},{.5,1,.5}});
+ assert(diagonal.id==9&&diagonal.limit==0.);
+ FocusRay badRay{{0,0,0},{0,NAN,0},20.};
+ badRay.offer(1,{{0,0,0},{1,1,1}});
+ assert(!badRay.id);
+ Pick center;
+ center.offer(1,-.5,0,1,20);
+ center.offer(2,.15,0,361,20);
+ center.offer(3,.01,0,400,20);
+ center.offer(4,0,1.01,3,20);
+ center.offer(5,NAN,0,3,20);
+ assert(center.id==2);
+ Pick left{-1,2},right{1,2};
+ for(auto pick : {&left,&right}){
+  pick->offer(2,.01,0,1,20);
+  pick->offer(3,.4,0,1,20);
+  pick->offer(4,-.3,0,1,20);
+  pick->offer(5,0,0,1,20);
+ }
+ assert(left.id==4&&right.id==3);
+ assert(angles(-1,0,0).yaw==90.);
+ assert(angles(1,0,0).yaw==-90.);
+ assert(angles(0,1,1).pitch<0);
+ assert(std::abs(delta(-179.-179.)-2.)<1e-6);
+ auto step=turn({0,179},{0,-179});
+ assert(step.yaw>179&&step.yaw<181);
+ assert(focusThreshold(0)==.8&&std::abs(focusThreshold(64)-.96)<1e-6);
+ assert(frame({0,30},true,false).pitch==30.);
+ assert(frame({10,30},true,false).pitch==45.);
+ assert(frame({47,-60},true,false).pitch==75.);
+ assert(frame({-60,-60},true,false).pitch==-15.);
+ assert(frame({47,0},false,false).pitch==47.);
+ assert(frame({7,0},true,true).pitch==7.);
+ assert(frame({7,87},true,false).yaw==87.);
+ Snap snap;
+ assert(std::abs(step.yaw-179.8)<1e-6);
+ assert(turn({0,0},{50,120}).yaw==30.);
+ assert(turn({0,0},{50,120}).pitch==20.);
+ Aim observed{.07,-4.74},goal{-10,-47.09};
+ for(int i=0;i<20;++i){
+  auto input=turnInput(observed,goal);
+  observed.pitch-=input.pitch;
+  observed.yaw+=input.yaw;
+ }
+ assert(std::abs(observed.pitch-goal.pitch)<.002);
+ assert(std::abs(observed.yaw-goal.yaw)<.002);
+ assert(turnInput({0,0},{40,10}).pitch==-16.);
+ for(int i=0;i<100;++i){
+  step=turn(step,{0,double(i%2?140:-130)});
+  assert(!snap.update(0));
+ }
+ assert(!snap.update(133));
+ assert(snap.update(4)==1);
+ for(int i=0;i<4;++i)assert(snap.update(-150)==0);
+ assert(snap.update(-134)==-1);
+ std::array<int,8> keys{4,37,39,6,2,0,5,0};
+ auto known=[](int c){return c>=1&&c<200;};
+ std::istringstream oldConfig("4 37 39 6 2 0 3");
+ assert(readKeys(oldConfig,5,keys,known)&&keys[6]==5&&keys[7]==0);
+ int mode;
+ assert(oldConfig>>mode&&mode==3);
+ std::istringstream occupied("4 37 39 5 2 0");
+ assert(readKeys(occupied,4,keys,known)&&keys[3]==5&&keys[6]==0);
+ std::istringstream current("4 37 39 6 2 0 76 77 3 1");
+ assert(readKeys(current,6,keys,known)&&keys[6]==76&&keys[7]==77);
+ auto keep=keys;
+ for(auto invalid:{"4 37 39 6 2 0 4 0","4 37 39 6 2 0 76","4 37 39 6 2 0 76 -2","4 37 39 6 2 0 76 222"}){
+  std::istringstream bad(invalid);
+  assert(!readKeys(bad,6,keys,known)&&keys==keep);
+ }
+ std::array<int,9> extended{4,37,39,6,2,0,5,0,164};
+ std::istringstream previous("4 37 39 6 2 164 5 0 3 1");
+ assert(readKeys(previous,6,extended,known)&&extended[5]==164&&extended[8]==0);
+ assert(previous>>mode&&mode==3);
+ std::istringstream updated("4 37 39 6 2 0 5 0 164 1 0");
+ assert(readKeys(updated,7,extended,known)&&extended[8]==164);
+ assert(updated>>mode&&mode==1);
+ std::array<int,10> innate{4,37,39,6,2,0,5,0,164,1};
+ std::istringstream v7("4 37 39 6 2 1 5 0 164 3 0");
+ assert(readKeys(v7,7,innate,known)&&innate[9]==0&&innate[5]==1);
+ assert(v7>>mode&&mode==3);
+ std::istringstream v8("4 37 39 6 2 0 5 0 164 1 3 0");
+ assert(readKeys(v8,8,innate,known)&&innate[9]==1);
+ for(int version:{5,8,9}){
+  std::istringstream cfg(version<9?"1 300 1 0 1 1 20 4 37 39 6 2 0 5 0 164 1 3 0":
+                                  "1 1 0 1 1 20 4 37 39 6 2 0 5 0 164 1 3 0");
+  bool daily=false,on=false,icon=true,guide=false,snapEnabled=false;
+  int range=0;
+  assert(readEveryday(cfg,version,daily)&&daily);
+  assert(cfg>>on>>icon>>guide>>snapEnabled>>range);
+  assert(on&&!icon&&guide&&snapEnabled&&range==20);
+  assert(readKeys(cfg,version,innate,known)&&innate[0]==4&&innate[5]==0);
+  if(version>=8)assert(innate[9]==1&&cfg>>mode&&mode==3);
+ }
+ std::istringstream truncated("1");
+ bool daily=false;
+ assert(!readEveryday(truncated,8,daily));
+ Button button;
+ assert(!button.down()&&!button.press());
+ button.update(true);
+ button.update(false);
+ assert(!button.down()&&button.press()&&!button.press());
+ button.update(true);
+ assert(button.press()&&button.down());
+ button.update(true);
+ assert(!button.press());
+ button.update(false);
+ button.update(true);
+ assert(button.press());
+ button.update(false);
+ button.update(true);
+ button.clear();
+ assert(!button.down()&&!button.press());
+ static_assert(mouseKey(0)==0&&mouseKey(1)==1&&mouseKey(2)==2&&mouseKey(3)==4);
+ static_assert(mouseKey(4)==0&&mouseKey(5)==5&&mouseKey(6)==6&&mouseKey(7)==0);
+}

@@ -15,6 +15,7 @@ inline std::string_view socket(std::string_view path,double time){
  if(path=="biped/combat/fist_auto1"||path=="biped/combat/fist_auto3"||
     path=="biped/combat/sword_dual_auto2"||path=="biped/combat/dagger_dual_auto2"||
     (path=="biped/combat/dagger_dual_auto4"&&time<.2))return "Tool_L";
+ if(path=="biped/skill/steel_whirlwind")return "Root";
  if(path=="biped/combat/fist_dash")return "Shoulder_R";
  if(path.ends_with("_dual_airslash"))return "Torso";
  if(path=="biped/combat/uchigatana_sheath_auto"||path=="biped/combat/uchigatana_sheath_dash")return "Root";
@@ -47,6 +48,7 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  if(path=="biped/combat/dagger_dual_airslash"){half={.8,.4,.75};offset={0,.5,-.5};}
  if(path=="biped/combat/uchigatana_sheath_auto"){half={3,.4,1.5};offset={0,1.2,-1};}
  if(path=="biped/combat/uchigatana_sheath_dash"){half={finalSample?1.5:.7,.7,1};offset={0,1,-1};}
+ if(path=="biped/skill/steel_whirlwind"){half={1.8,.6,1.5};offset={0,1,-.5};}
  out.center=pose::transformPoint(m,offset);
  std::array<double,3> scale{};
  for(unsigned i=0;i<3;++i){
@@ -82,7 +84,9 @@ bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
  if(tool>=r.joints.size()||r.joints[tool].name!="Tool_R"||
     !std::isfinite(from)||!std::isfinite(to)||from>to||from<0||
     !std::isfinite(phase.preDelay)||!std::isfinite(phase.contact)||phase.preDelay<0||phase.contact<phase.preDelay)return false;
- auto count=collision::sampleCount(speed,extra);if(!count)return false;
+ bool spin=phase.clip=="biped/skill/steel_whirlwind";
+ auto count=collision::sampleCount(speed,spin?5:extra);if(!count)return false;
+ if(spin)count=std::max(4u,count); // four root boxes plus four extra samples
  auto a=std::max(from,phase.preDelay),b=std::min(to,phase.contact);
  if(a>b||to==from)return true;
  auto find=[&](std::string_view joint){

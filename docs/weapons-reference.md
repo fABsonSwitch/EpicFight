@@ -30,10 +30,67 @@ A standing player's base weight is about 40. Equipped armor contributes the foll
 
 The host applies the default 100% weight penalty above 40. A dagger's attack speed drops from 2.4 to 2.0 in full diamond. The effect on a greatsword is smaller. Custom armor weights, stamina costs and stun resistance remain open.
 
+## Simulated reach
+
+The rig test sweeps each attack against a stationary, upright target 0.6 blocks wide and 1.8 blocks tall. Target centers sit 0.5 to 7 blocks from the start, in quarter-block increments. Each test uses the original source travel at normal clip speed and checks all four cardinal headings. These results include forward motion. Obstacles, live movement, the selected target and the attack phase can change the actual contact distance.
+
+| Opening attack | Farthest sampled contact in blocks |
+|---|---:|
+| Glove | 2.00 |
+| Sword or bokken | 2.25 |
+| Dagger | 2.50 |
+| Tachi | 3.00 |
+| Longsword or uchigatana | 3.25 |
+| Greatsword | 3.75 |
+| Two-handed spear | 4.00 |
+
+The second greatsword and uchigatana strikes missed some close positions in this simulation. Their later arcs reached farther. Direct comparison with Java at those positions is pending.
+
 ## Coverage
 
-The registry covers 27 style records, 108 movement assignments and 65 attack phases. The converter produces 122 distinct stock-rig clips. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
+The registry covers 27 style records, 108 movement assignments and 65 basic attack phases. Eviscerate adds two skill strikes. Sweeping Edge and Steel Whirlwind each add one. The converter produces 158 source clips including the six guard reactions and two guard breaks. Java's hoe opener reuses sword_auto1 and the dual-dagger air slash reuses sword_dual_airslash. Both aliases are explicit in [Animations.java](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/gameasset/Animations.java).
 
-The current host checks one target per strike. Full dual-hand and multi-hit collision, special skill stances, lock-on, detailed 3D weapon models, held-item offsets, ranged transitions and the complete Java impact and armor systems are unfinished. The resource pack builds closed weapon meshes from the item art. The Java third-person display scale sets the dimensions. Each blade pivots at a measured handle pixel. Collision uses the source socket and collider, independently of how the item appears in the camera. Stone recipes use cobblestone. Bedrock pack order affects first-person visibility.
+Forge starts the player at one strike. ItemCapabilityReloadListener reads the weapon’s max_strikes value as an addition. Sweeping Edge adds one more. The local host keeps an independent list of victims for each phase and gives priority to the eligible selected target. Additional targets must be visible monsters in the swept volume.
+
+| Weapon or style | Distinct targets per phase |
+|---|---:|
+| Fists, tools, glove, single dagger | 1 |
+| Vanilla sword, dual daggers, one-handed spear, uchigatana | 2 |
+| Tachi, longsword, Sweeping Edge | 3 |
+| Two-handed spear | 4 |
+| Greatsword, Steel Whirlwind | 5 |
+
+Full dual-hand and multi-hit collision, special skill stances, lock-on, detailed 3D weapon models, held-item offsets, ranged transitions and the complete Java impact and armor systems are unfinished. The resource pack builds closed weapon meshes from the item art. The Java third-person display scale sets the dimensions. Each blade pivots at a measured handle pixel. Collision uses the source socket and collider, independently of how the item appears in the camera. Stone recipes use cobblestone. Bedrock pack order affects first-person visibility.
 
 [Java weapon presets](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/world/capabilities/item/WeaponCapabilityPresets.java) · [Weight calculation](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/world/capabilities/entitypatch/player/PlayerPatch.java) · [Host phases](../src/arsenal.hpp)
+
+## Weapon skills
+
+These are the Java assignments. Liechtenauer and Eviscerate are playable on the local host. See the [parity matrix](parity.md) for their remaining differences. Other innate skills still need gameplay implementation. Consumption is the raw skill parameter. The files are relative to `biped/skill/` unless otherwise indicated. Multiple paths include conditional branches.
+
+| Equipment | Skill | Consumption | Animation resources |
+|---|---|---:|---|
+| Sword | Sweeping Edge | 24 | `sweeping_edge` |
+| Two swords | Dancing Edge | 30 | `dancing_edge` |
+| Axe | The Guillotine | 24 | `the_guillotine` |
+| Two-handed spear | Grasping Spire | 40 | `combat/spear_dash`, then `grasping_spire_second` |
+| Spear and shield | Heartpiercer | 40 | `heartpiercer` |
+| Tachi | Rushing Tempo | 25 | `rushing_tempo1` through `3`, up to three stacks |
+| Greatsword | Steel Whirlwind | 60 | `steel_whirlwind_charging`, `steel_whirlwind` |
+| Two-handed longsword | Liechtenauer | 40 | `living/liechtenauer_ready`, `living/hold_liechtenauer`, `living/walk_liechtenauer`, `combat/longsword_liechtenauer_auto1` through `3` |
+| Longsword and shield | Sharp Stab | 30 | `sharp_stab` |
+| Uchigatana | Battojutsu | 30 | `battojutsu`, `battojutsu_dash` |
+| Dagger | Eviscerate | 25 | `eviscerate_first`, `eviscerate_second` |
+| Two daggers | Blade Rush | 25 | `blade_rush_combo1` through `3`, `blade_rush_try`, `blade_rush_failed`, `blade_rush_execute` and the target's `interact/blade_rush_hit` |
+| Glove | Relentless Combo | 20 | `relentless_combo` |
+| Trident with Riptide | Tsunami | 50 | `tsunami`, `tsunami_reinforced` |
+| Trident with Channeling | Wrathful Lightning | 50 | `wrathful_lighting` |
+| Trident with Loyalty | Everlasting Allegiance | 40 | `everlasting_allegiance_call`, `everlasting_allegiance_catch` |
+
+Liechtenauer changes the stance and chain for up to 240 ticks. The return parameter is 60 ticks. The Forge damage listener checks whether the incoming damage strictly exceeds remaining health. The timer cannot exceed 240. In the Bedrock test, ordinary hits credit observed health loss. On lethal hits the damage calculation hook estimates excess damage when available. Armor and damage modifiers can change that estimate. Compare overkill and exact lethal hits separately.
+
+The local client checks for a short release or a hold with the Java profile's long press count of two. The fourth held update requests the skill. A separate binding uses the initial press. In Creative, try a tap on a mob, a hold at rest, three spaced taps and a second hold. Verify the ready pose and the Ochs chain, sprint suppression, frontal deflection before the end of contact and normal movement after expiration. Repeat without sufficient charge in Survival. The Creative HUD, separate binding and first Ochs attack were observed in beta 40. Stance layering, block reaction, knockback, effect particles and the shared mouse gesture need further comparison. Blade Rush allows four stacks. A failed target search does not establish that the execution clip played.
+
+Both Java references share `axe_auto1`, `axe_auto2`, `axe_dash` and `axe_airslash` for axe and pickaxe combat. Mining uses `living/dig_mainhand`. Forge 20.15.2 assigns The Guillotine to the axe. In NeoForge 21.17.3.1, EpicFightItemCapabilityPresets gives pickaxes and shovels the axe parent. EpicFightMovesets assigns The Guillotine to AXE_1H. The newer bokken inherits sword and adds the tachi moveset under a conditional style. The newer trident also has a Grasping Spire fallback.
+
+Run `python tools/java_session.py path/to/epic-fight.jar path/to/debug.log` locally. Omit the log for just the skill catalog. The reader checks the JAR hash, icons, labels, parameters and animation paths. It reports possible skills at each equipment change. Verify actual use with the HUD and source. Keep logs private.

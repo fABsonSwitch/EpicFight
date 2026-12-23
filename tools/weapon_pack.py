@@ -1,12 +1,14 @@
 """Build Bedrock items from the authorized Forge 20.15.2 reference."""
+from contextlib import nullcontext
 import json
+import math
 import zipfile
 import zlib
 
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 14]
+VERSION = [0, 1, 51]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -30,6 +32,7 @@ def first_person():
     visible = f"({held} || q.equipped_item_any_tag('slot.weapon.mainhand','epicfight:weapon','minecraft:is_sword','minecraft:is_axe','minecraft:is_hoe','minecraft:is_pickaxe','minecraft:is_shovel')) && !(v.epicfight_hide_arms ?? 0)"
     parts = [{"*": False}]
     body = f"{main}=='' && {off}=='' && (v.epicfight_body ?? 0)"
+    visible = f"({visible}) || ({body} && !(v.epicfight_hide_arms ?? 1))"
     for piece in ("body", "jacket", "leftLeg", "rightLeg", "leftPants", "rightPants"):
         parts.append({piece: body})
     for side, default in (("right", right), ("left", left)):
@@ -41,22 +44,31 @@ def first_person():
         "part_visibility": parts}}}
 
 
-def add_weapons(jar, archive, icon, rp_id):
+def weapon_items():
     items = {tier+"_"+family: (base+bonus, durability)
              for tier, (bonus, durability) in TIERS.items() for family, base in DAMAGE.items()}
     items.update(uchigatana=(6, 1625), glove=(2, 255), bokken=(3, 59))
+    return items
+
+
+def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None):
+    items = weapon_items()
     atlas = {}
     lang = []
     recipe_count = 0
-    with zipfile.ZipFile(jar) as source:
+    with zipfile.ZipFile(jar) as source, (zipfile.ZipFile(visuals) if visuals else nullcontext(source)) as art:
         names = json.loads(source.read("assets/epicfight/lang/en_us.json"))
         for key, (damage, durability) in items.items():
             identifier = "epicfight:" + key
             texture = "textures/items/epicfight/" + key
-            png = source.read("assets/epicfight/textures/item/" + key + ".png")
+            path = "assets/epicfight/textures/item/" + key
+            png = art.read(path + ".png")
             if not png.startswith(b"\x89PNG"):
                 raise ValueError(key)
             archive.writestr(RP + texture + ".png", png)
+            if path+"_gui.png" in art.namelist():
+                texture += "_gui"
+                archive.writestr(RP + texture + ".png", art.read(path+"_gui.png"))
             atlas["epicfight_"+key] = {"textures": texture}
             lang.append(f"item.{identifier}.name=" + names["item.epicfight."+key])
             components = {"minecraft:icon": {"textures": {"default": "epicfight_"+key}},
@@ -108,10 +120,18 @@ def add_weapons(jar, archive, icon, rp_id):
         "resource_pack_name": "EpicFight", "texture_name": "atlas.items", "texture_data": atlas}))
     archive.writestr(RP+"texts/languages.json", '["en_US"]')
     archive.writestr(RP+"texts/en_US.lang", "\n".join(lang)+"\n")
-    archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(first_person()))
-    held_models(archive, items, jar)
+    models = held_models(archive, items, visuals or jar, NEO_HANDLES if visuals else HANDLES, bool(player))
+    rules = first_person()
+    if player:
+        from player_rig import geometry, controllers, adapt_player
+        from viewmodel import index_items, add_mesh, add_pass
+        entries = index_items(items, TIERS)
+        rules = add_pass(controllers(rules), entries)
+        archive.writestr(RP+"entity/player.entity.json", encode(adapt_player(player, entries)))
+        archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(add_mesh(geometry(slim), models, held_poses(visuals or jar))))
+    archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(rules))
 
-def grip_animations(jar):
+def grip_animations(jar, joints=False):
     # The held mesh carries its size. Never apply display scale twice.
     result = {}
     for name in (*DAMAGE, "bokken", "glove", "uchigatana"):
@@ -119,17 +139,34 @@ def grip_animations(jar):
             "loop": True, "animation_length": 1, "bones": {"rightitem": {"scale": [1, 1, 1]}}}
     result["animation.epicfight.grip.reset"] = {"animation_length": .05,
         "bones": {"rightitem": {"scale": [1, 1, 1]}}}
-    for name, angles in HELD_POSES.items():
-        result["animation.epicfight.held."+name] = {
-            "loop": True, "bones": {"epicfight_grip": {"rotation": angles}}}
+    for family, poses in held_poses(jar).items():
+        for view, (angles, offset) in poses.items():
+            if joints and view == "view":
+                # Epic Fight renders its first-person armature through the
+                # same hand item layer. Keep the view channel independent.
+                angles, offset = poses["world"]
+            result["animation.epicfight.held."+family+"."+view] = {
+                "loop": True, "bones": {"epicfight_grip": {"rotation": angles, "position": offset}}}
     return result
 
 
-# Slot binding supplies the hand transform. Rotate the sprite diagonal
-# around the handle in the local basis of each camera. The spear points
-# farther into the scene to keep its shaft away from the near plane.
-HELD_POSES = {"world": [0, 90, 0], "blade": [-65, -70, -90],
-              "pole": [110, 30, -80], "glove": [0, 0, 0]}
+def grip(world, view, shift=(0, -.25, 0), hand=(0, -.5, 0)):
+    # Both translations are in model pixels from the slot pivot. Only
+    # the camera-side pose accounts for the stock empty-hand rotation.
+    return {"world": (world, shift), "view": (view, hand)}
+
+
+HELD_POSES = {
+    "sword": grip([155, 65, 0], [50, -5, 115]),
+    "bokken": grip([155, 65, 0], [50, -5, 115]),
+    "dagger": grip([145, 60, 0], [60, -10, 115], hand=(0, .25, 0)),
+    "greatsword": grip([180, 90, -52], [-100, 65, 70], (0, -1, 0), (0, -.25, 0)),
+    "longsword": grip([155, 65, 0], [50, -5, 115], (0, -1, 0)),
+    "tachi": grip([0, 90, 10], [-100, 65, 70], (0, -1, 0)),
+    "uchigatana": grip([0, 90, 10], [-100, 65, 70]),
+    "spear": grip([0, 90, 5], [-85, 50, 70], (0, -1, 0), (0, .25, 0)),
+    "glove": grip([0, 0, 0], [0, 0, 0], (0, -.5, 0), (0, 0, 0)),
+}
 
 # Source sprite width and grip center measured from its lower left.
 # One model per silhouette. Textures remain in the owning pack.
@@ -139,12 +176,63 @@ HANDLES = {
     "longsword": (32, 6.5, 6.5), "dagger": (16, 4, 4),
     "uchigatana": (32, 4.5, 4.5), "bokken": (32, 4.5, 4.5)
 }
+# Grip centres in the 21.17.3.1 sprites, measured from the lower left.
+NEO_HANDLES = dict(HANDLES, greatsword=(32, 7, 7), longsword=(24, 5, 5),
+                   tachi=(30, 4.5, 4.5), spear=(40, 18.5, 18.5), uchigatana=(32, 3.5, 3.5))
+# Tool_R's global bind is a rotation about X. The animation exporter
+# supplies skin matrices (animated model times inverse bind), so the
+# mesh needs that bind exactly once before the Java item transform.
+TOOL_BIND = -5.2738879894829935
+
+
+def java_grip(display, handle):
+    rx, ry, rz = display["rotation"]
+    tx, ty, tz = display["translation"]
+    sx, sy, _ = display["scale"]
+    if ry != -90 or sx != sy:
+        raise ValueError("Unsupported handheld model transform")
+    width, u, v = handle
+    # RenderItemBase translates by -0.13 blocks then rotates -90 on X.
+    # The two pinned handheld profiles use Ry(-90), so the model's
+    # final Z rotation becomes an X rotation in the tool frame.
+    theta = TOOL_BIND - 90 + rx - rz
+    if not -180 < theta < 0:
+        raise ValueError("Unexpected handheld rotation branch")
+    a = math.radians(theta)
+    b = math.radians(TOOL_BIND)
+    # solid_blade starts at the measured handle. Java rotates about
+    # sprite centre. Transform the difference before rotating the bone.
+    dx = (u/width-.5)*16*sx
+    dy = (v/width-.5)*16*sy
+    h = 16*.13+ty
+    y = math.cos(b)*tz+math.sin(b)*h - math.sin(a)*dx+math.cos(a)*dy
+    z = math.sin(b)*tz-math.cos(b)*h + math.cos(a)*dx+math.sin(a)*dy
+    # Convert to the same mirrored X basis and Bedrock Euler signs as
+    # the parent animation. Reverse depth to keep the basis right-handed.
+    return [90, round(-90-theta, 6), -90], (-tx, round(y, 6), round(z, 6))
+
+
+def held_poses(jar):
+    if jar is None:
+        return HELD_POSES
+    poses = dict(HELD_POSES)
+    with zipfile.ZipFile(jar) as source:
+        handles = NEO_HANDLES if "data/epicfight/recipe/iron_dagger.json" in source.namelist() else HANDLES
+        for family in handles:
+            if family in ("glove", "sword"):
+                continue
+            model = json.loads(source.read("assets/epicfight/models/item/"+family+".json"))
+            display = model.get("base", model)["display"]["thirdperson_righthand"]
+            poses[family] = dict(poses[family], world=java_grip(display, handles[family]))
+    return poses
+
+
 OWNER = "q.is_owner_identifier_any('minecraft:player')"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
 
 
 def silhouette(png, pixels):
-    """Read the nontransparent cells of the pinned, unfiltered palette sprites."""
+    """Read the two pinned sprite encodings without resampling either one."""
     chunks = {}
     pos = 8
     while pos + 12 <= len(png):
@@ -154,6 +242,22 @@ def silhouette(png, pixels):
         pos += length + 12
     header = chunks[b"IHDR"]
     bits = header[8]
+    if header == pixels.to_bytes(4, "big") * 2 + bytes([8, 6, 0, 0, 0]):
+        # RGBA8 with PNG Sub filtering. Alpha deltas restart each row.
+        rows = zlib.decompress(chunks[b"IDAT"])
+        stride = 1 + 4*pixels
+        if len(rows) != pixels*stride or set(rows[::stride]) != {1}:
+            raise ValueError("Unexpected RGBA weapon filter")
+        cells = set()
+        for v in range(pixels):
+            opacity = 0
+            for u in range(pixels):
+                opacity = (opacity + rows[v*stride + 4*(u+1)]) % 256
+                if opacity:
+                    cells.add((u, v))
+        if not cells:
+            raise ValueError("Empty weapon texture")
+        return cells
     if (header[:8] != pixels.to_bytes(4, "big") * 2 or bits not in (4, 8)
             or header[9:] != bytes([3, 0, 0, 0])):
         raise ValueError("Unexpected held texture format")
@@ -174,12 +278,12 @@ def silhouette(png, pixels):
     return cells
 
 
-def solid_blade(family, scale, cells):
+def solid_blade(family, scale, cells, handles=HANDLES):
     # One closed prism per contiguous column of opaque pixels. The front,
     # back and both edges sample the same column. Cap each end with its
     # adjacent pixel. Vanilla textures come from the active pack, so keep
     # each pixel independent and let alpha testing determine their shape.
-    pixels, x, y = HANDLES[family]
+    pixels, x, y = handles[family]
     unit = 16 * scale[0] / pixels
     depth = scale[2]
     cubes = []
@@ -203,13 +307,13 @@ def solid_blade(family, scale, cells):
     return cubes
 
 
-def held_models(archive, items, jar):
+def held_models(archive, items, jar, handles, jointed=False):
     models = []
     scales = {"sword": [1.0, 1.0, 1.0]}
     masks = {}
     with zipfile.ZipFile(jar) as source:
         glove = json.loads(source.read("assets/epicfight/models/item/glove.json"))["elements"][0]
-        for family in HANDLES.keys() - scales.keys():
+        for family in handles.keys() - scales.keys():
             obj = json.loads(source.read("assets/epicfight/models/item/"+family+".json"))
             scales[family] = obj.get("base", obj)["display"]["thirdperson_righthand"]["scale"]
         for key in items:
@@ -217,11 +321,11 @@ def held_models(archive, items, jar):
             if family == "glove":
                 continue
             png = source.read("assets/epicfight/textures/item/"+key+".png")
-            cells = silhouette(png, HANDLES[family][0])
+            cells = silhouette(png, handles[family][0])
             if masks.setdefault(family, cells) != cells:
                 # Keep a boundary wherever any tier has a transparent pixel.
                 masks[family] = None
-    for family, (pixels, x, y) in HANDLES.items():
+    for family, (pixels, x, y) in handles.items():
         scale = scales[family]
         if scale[0] != scale[1] or min(scale) <= 0:
             raise ValueError("Unexpected weapon proportions for "+family)
@@ -231,9 +335,9 @@ def held_models(archive, items, jar):
                 u, v, u1, v1 = face["uv"]
                 faces[side] = {"uv": [u, v], "uv_size": [u1-u, v1-v]}
             half = 2 * scale[0]
-            columns = [{"origin": [-half, 23-half, -half], "size": [2*half]*3, "uv": faces}]
+            columns = [{"origin": [-half, 24-half, -half], "size": [2*half]*3, "uv": faces}]
         else:
-            columns = solid_blade(family, scale, masks.get(family))
+            columns = solid_blade(family, scale, masks.get(family), handles)
         models.append({"description": {"identifier": "geometry.epicfight."+family,
                        "texture_width": pixels, "texture_height": pixels,
                        "visible_bounds_width": 5, "visible_bounds_height": 5,
@@ -250,9 +354,10 @@ def held_models(archive, items, jar):
                              "enchanted": "textures/misc/enchanted_item_glint"},
                 "geometry": {"default": "geometry.epicfight."+family},
                 "render_controllers": ["controller.render.item_default"]}
-        pose = {"glove": "glove", "spear": "pole"}.get(family, "blade")
-        desc["animations"] = {"view": "animation.epicfight.held."+pose,
-                              "world": "animation.epicfight.held."+("glove" if family == "glove" else "world")}
+        if jointed:
+            desc["render_controllers"] = [{"controller.render.item_default": "!c.is_first_person"}]
+        desc["animations"] = {view: "animation.epicfight.held."+family+"."+view
+                              for view in ("world", "view")}
         desc["scripts"] = {"animate": [{"view": "c.is_first_person"}, {"world": "!c.is_first_person"}]}
         archive.writestr(RP+"attachables/epicfight."+key+".json",
                          encode({"format_version": "1.10.0", "minecraft:attachable": {"description": desc}}))
@@ -262,3 +367,4 @@ def held_models(archive, items, jar):
     for tier in (*TIERS, "copper"):
         texture = {"wooden": "wood", "golden": "gold"}.get(tier, tier)
         attach(tier+"_sword", "minecraft:"+tier+"_sword", texture+"_sword", "sword")
+    return models

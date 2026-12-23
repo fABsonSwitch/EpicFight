@@ -4,9 +4,9 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.14**
+**Combat test · 0.1.0-beta.51**
 
-Use a disposable world. Java skills, progression, multi-target attacks and multiplayer playback are unfinished.
+Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
 [Releases](https://github.com/fABsonSwitch/EpicFight/releases) · [Changes](CHANGELOG.md) · [Compatibility](docs/compatibility.md) · [Java comparison](docs/parity.md)
 
@@ -32,23 +32,48 @@ The DLL applies to the instance. The installer activates the animation and weapo
 
 You can also [build the test ZIP locally](docs/sword-combat-quickstart.md) with an authorized reference. The CI kit contains code only.
 
+The [jointed player test](docs/player-motion.md) adds elbows and knees to a standard skin. Use the stock build for custom player models and to isolate pack conflicts.
+
 ## Play
 
 Find the weapons under Equipment in Creative. Try **Iron Dagger**, **Iron Greatsword** and **Iron Spear** first. A shield switches the spear to a one-handed grip. Equip a second dagger in the offhand to use the dual chain where Bedrock allows it.
 
-Use the normal attack control. A vanilla sword chains three swings. Sprint and attack for a dash or strike while falling for an air slash. Clicks during recovery are discarded. Start the next swing within 16 ticks after recovery to continue a chain. During a grounded attack the clip controls forward travel. Direct attacks check the selected target. A swing through empty space can catch one monster in the blade path.
+Use the normal attack control. A vanilla sword chains three swings. With Everyday movement enabled, empty hands chain three punches. Sprint with an empty hand or glove to dash into a punch. Sprint and attack for a dash or strike while falling for an air slash. Clicks during recovery are discarded. Start the next swing within 16 ticks after recovery to continue a chain. During a grounded attack the clip controls forward travel. You can start an attack while walking. The strike locks walking until recovery. Direct attacks check the selected target. A swing through empty space can catch one monster in the blade path.
 
-With host combat enabled, swords and dedicated melee weapons block mining. Switch to an empty hand or a tool to break blocks.
+With host combat enabled, swords and dedicated melee weapons block mining. Aim at grass or a block and tap attack to swing. Switch to an empty hand or a tool to break blocks.
+
+Hold **right mouse** to guard against a melee attack from the front. Try a sword, greatsword, axe, two-handed spear, longsword, tachi or uchigatana. Blocking repeatedly costs more stamina. Guard is available immediately for testing. Shields use the normal Bedrock controls. Gamepad guard, Parrying and Impact Guard are pending.
 
 Armor affects recovery. The [weapon reference](docs/weapons-reference.md) lists attack speeds, armor weights and differences from Java.
 
-Open **F8 → EpicFight** to change the following settings. Reset enables all four.
+Open **F8 → EpicFight** to change the following settings. Reset restores the combat switches, controls and 20-block focus range. The mod chooses transition times automatically from the Java animations.
+
+In a local world, use **middle mouse** to lock or release. Switch with **Left Arrow** and **Right Arrow**, or flick sideways with snapping enabled. Hold **Mouse 5** to look around and aim at a different mob. The overhead marker shows focus. The second marker on the mob indicates a lock. This is an experimental alternative to the Java outline.
+
+Use **Targeting** to change the range, indicators, health bars and snapping. **Hurt** shows bars on injured mobs and mobs with an active effect. Choose **Target** for the current focus, **Target and hurt** for both groups or **None** to hide all bars.
+
+With an **axe**, hold attack while facing a mob or open air for **The Guillotine**. The axe arcs down onto one target. Aim at a block to use the axe normally. A separate skill key also works over blocks. The skill costs 24 charge in Survival.
+
+With a single vanilla **Sword**, tap left mouse for a basic swing or hold it for **Sweeping Edge**. A basic swing can hit two targets. The skill doubles base damage and can hit three. In Survival, build 24 charge through basic hits. To use a separate key, open **Controls → Weapon innate skill**.
+
+In Creative, equip a **Longsword**. Tap left mouse for a basic attack or hold it for **Liechtenauer**. Hold again to end the stance. In Survival, land basic hits to build 40 charge. The stance changes the attack chain and prevents sprinting for up to 12 seconds.
+
+With a single **Dagger**, the same control triggers **Eviscerate**. Build 25 charge through basic hits in Survival. The stab leads into a slash if the target survives and stays in reach.
+
+With a **Greatsword**, hold the skill to charge **Steel Whirlwind**. Release for three sweeping cuts. The charge bar fills in 1.5 seconds and the skill releases automatically after 3 seconds. In Survival, build 60 charge through basic hits first. Creative skips the requirement for all four skills.
+
+Press **Left Alt** on the ground to roll in the direction of movement. Without movement input the roll goes forward. The test build makes Roll available immediately. It shares stamina with Guard in Survival.
+
+**Mouse 4** switches between combat and vanilla input in a local world. The host melee setting must be enabled. Turn on **Switch perspective** to enter third person for combat and first person for vanilla. This option starts off.
+
+Under **Controls**, choose keys for lock, left, right, free shift, guard, dodge, weapon innate skill, combat mode, an extra attack and a settings shortcut. The two shortcuts for extra attack and settings start unbound. Assigning a key that another EpicFight control uses swaps the two. A targeting action bound to middle mouse takes priority over Creative Pick Block while targeting is active. Rebind that action to keep Pick Block available.
 
 | Setting | Effect |
 | --- | --- |
 | Host melee combat | Checks the blade at contact time in locally hosted worlds. |
 | Attack animations | Plays weapon clips on the local player. |
 | Weapon movement | Uses weapon stances, walking, running, jumping and falling. Turn this off to keep another pack's movement. |
+| Everyday movement | Enables empty-hand combat and the Java idle, walk, run, jump, fall, water, flight, climbing and item-use poses with empty hands or ordinary items. |
 | First-person arms | Enables the separate arm animation during melee attacks and a test body view with empty hands. |
 
 ## Troubleshooting

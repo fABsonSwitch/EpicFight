@@ -57,3 +57,107 @@ The initial beta 11 test logged invalid unlocks for the wooden dagger and greats
 In beta 13 the tachi completed two consecutive three-strike sequences. The earlier build restarted the opener. Hands were visible, but blades had open edges and first-person placement was incorrect. The tester also saw movement reverse after a forward step.
 
 Beta 14 adds separate host and local travel measurements. Compare planned distance, forward displacement and lateral drift on level ground. Include an attack without movement keys and a second sequence while holding forward. A swing log by itself does not establish player movement or visible contact.
+
+In beta 14 three spear contacts registered on tick five. Health changed from 18 to 14, 13 to 7 and 4 to 0. Four of 68 paired end-of-strike readings differed by over 0.15 blocks between the integrated host and local player. The largest gap measured 0.70 blocks. Those samples do not measure every frame of a strike. The glove and closed spear edges were visible. The spear crossed too much of the screen.
+
+Beta 15 separates grip transforms by perspective, retimes the stance tracks to the leg cycle and uses the host recovery clock to filter input. The live item registry recognized the weapon pack in the test world.
+
+In beta 15 the largest difference between paired end-of-strike readings was 0.61 blocks during a glove dash. Nine of 76 pairs differed by more than 0.15 blocks. Beta 16 corrects the fist dash speed from 2.3335× to 1×. In beta 16 the glove dash played at 1×, lasted 14 ticks through recovery, and one contact on tick four reduced the target from 17 to 14 health. Two ordinary punches still showed gaps above 0.15 blocks.
+
+## Movement checks
+
+Beta 17 packages 47 stance combinations and two digging poses. The tachi walk and sprint loops last 0.7833 and 0.5333 seconds. Their left leg pitch spans 54.8° and 93.6° respectively in the resource file. To check playback, walk and sprint on flat ground, jump, land and continue forward without releasing the movement key. Beta 17 exposed a Transition time slider. Beta 50 retires it and ignores previously saved values. Visible motion still needs an in-game check.
+
+## Player profiles
+
+The [articulated profile](player-motion.md) uses a local player definition and a slim or classic mesh. It can conflict with packs that replace the player. The stock profile omits that definition and the extra mesh. Both still use the first-person render controller. Neither profile ships a mob controller or mob geometry. Mob packs, armor, custom skins and both pack orders require separate visual checks. The installed test profile is slim.
+
+## Weapon visuals
+
+Beta 19 packages both the default Forge art and a separately selectable NeoForge art profile in separate builds. The 124 common biped combat clips and 65 common biped skill clips have matching JSON data between the two pinned JARs. Across the item textures, 26 of 69 shared PNG files differ. Resource equality alone says little about the camera, pose modifiers or timing. The local test installation pairs the slim rig with NeoForge art. In-game appearance and compatibility remain unverified.
+
+The Java 21.17.3.1 iron dagger showed 4 damage, 2.40 speed, 1 impact and 10% armor negation. In a first-person sample, the left arm was low at idle and the dagger rose from the lower right with its point below the crosshair. The dagger left the frame during recovery. The capture did not resolve the entire attack.
+
+All ten dagger combat clips matched between the pinned versions. The model changed from a 35-degree display rotation and 0.8 planar scale to 45 degrees and 1.0. Beta 36 uses the active art profile for display transforms and the Tool_R correction from RenderItemBase. The offline projection test compares five points on each of the two dagger profiles and the newer spear, tachi and greatsword. It does not establish camera alignment.
+
+In beta 36 on the slim rig, a close side view of a dagger strike showed continuous surfaces on the bent elbow and knee. In first person the blade appeared farther right than in the Java sample. The Bedrock sample used a netherite dagger and the Java sample used iron. Repeat with the same tier before judging the grip. The host and client each measured 0.595 blocks of travel for the first strike. Idle or walk could replace the 0.65-second clip after only 0.20–0.25 seconds.
+
+In beta 37, the iron dagger tip appeared just below the crosshair in both games, with the left arm higher in Bedrock. Two isolated openers returned to idle at 0.599 and 0.600 seconds, one tick short of the source. Three presses spaced 0.50 seconds apart selected dagger_auto1, dagger_auto2 and dagger_auto3. The last strike moved the client and host 1.346 blocks each.
+
+The beta 36 iron longsword displayed its cyan skill icon in the lower right in Creative. A short mouse gesture played longsword_auto1. In beta 40, a separate key activated Liechtenauer for 240 ticks. The HUD showed 10 seconds remaining during longsword_liechtenauer_auto1. Survival stamina and shared-button activation still need testing.
+
+## Targeting and controls
+
+On the regular mod stack both beta 35 and 36 logged a targeting failure on the first active input tick. Beta 37 supplies the outline clip callback. In a first-person test a lock at 10.47 blocks converged to within 0.02 degrees on both axes by tick 10. A stone wall prevented selection. Removing it restored passive focus at 9.33 blocks. A second lock and release also worked. Opening chat resets focus, so the wall test only demonstrates occluded acquisition.
+
+In beta 20, the local client opened both new settings tabs. Assigning Left to Lock-on moved Mouse 3 to Switch left, and the settings file retained both changes. Short taps during play did not produce a lock event with animals in view. The slim profile also showed a greatsword angled down across the back at rest. Both issues need client retests.
+
+In beta 21, a short key press reached the search, acquired a mob and drew both markers. Reset bindings restored the middle mouse button and arrow keys while preserving the 300 ms transition. Middle mouse toggled lock, and pausing disabled input. The camera stayed off center and switched between two targets without mouse movement.
+
+In beta 22, yaw settled on the target but pitch moved away from it. In beta 23, with an iron sword in Creative and three stationary mobs, middle mouse selected the cow ten blocks ahead over a closer pig to the left. Left, Right, Right selected the pig, cow and sheep in sequence. Another Right kept the sheep selected. On these changes, yaw and pitch errors fell below 0.2° by tick 10 and rounded to 0.00° by tick 30. The rear camera left the mob behind the player's head. The renderer accepted the highlight request, but the outline was obscured. Over a stone wall, middle mouse also triggered Pick Block.
+
+On the same platform in beta 24, the center target measured 10.00 blocks. The rear camera cleared the player's head. A three-block-wide stone wall blocked acquisition, and pressing middle mouse on it left the sword in the selected slot. The red target icon was visible. There was no visible Java outline with the active shader. In first person the sword and greatsword clipped into the camera.
+
+In beta 25, Left and Right switched from the cow to the pig and back at a steep rear camera angle. In first person the diamond greatsword hilt appeared to the left of the hand. Changing the arm pose alone did not align the item.
+
+In beta 26 the separate wrist pass removed the oversized hilt. The weapon disappeared from the first-person view. In beta 27 the spear thrust moved both host and client 1.20143 blocks in nine ticks. The iron sword attack over a solid block moved both 0.24078 blocks in eight ticks. Neither weapon was visible in the sampled first-person attack frames. The content log contained no errors naming the wrist or player definition. These tests used the slim player model, NeoForge weapon textures and the existing client mod stack.
+
+In beta 28, the iron sword and spear reappeared at the bottom of the screen during attacks. The spear tip stayed below the Java reference in the sampled frames. The diamond greatsword still obscured the camera at rest. In rear view, lock-on switched between two visible targets, returned to the cow and released. Its final angular errors rounded to 0.00° at tick 30.
+
+With Hurt selected in beta 29, a slowed sheep showed a full bar and a cow that had taken five damage showed half. At a starting distance of 2.20 blocks from a pig and 10.00 from the cow, level aim selected the cow. Lowering the crosshair onto the pig changed focus. The host recorded a sword strike on tick 2 taking the pig from 10 to 3 HP. At close range, part of the fill disappeared behind the background. Target mode showed a bar over the pig alone. None hid the bars and kept the red target marker. All four choices were saved through ModMenuBE. A later second cut on tick 3 took the pig from 3 to 0 HP while unlocked. Several earlier attacks registered no contact against this short target.
+
+Beta 30 showed 30%, 50% and 100% on a pig, cow and sheep in the same first-person view. The new bar draws adjacent sections with shared alignment. On two separate pigs at 3 HP, the host registered a lethal first sword cut on tick 2. With snapping on, the client locked the cow 52 ms later. With snapping off, the client cleared its lock 43 ms later. Opening F8 suspended game input even though Bedrock still reported a captured mouse. Closing the menu restored input. The health display still uses particles. Faction mapping, absorption, effect icons, smooth damage transitions, other camera angles and shader compatibility remain open.
+
+The first-person diamond greatsword no longer blocked the idle camera in this sample. Only a corner of the weapon was visible in one early attack frame. Grip and swing alignment remain unverified.
+
+In beta 31, switching between the cow and sheep in rear view still showed no colored silhouette. The renderer received the target during frame generation. Its scratch list was empty after the call, so that probe could not show whether the highlight reached the shader.
+
+Beta 32 keeps the host combat setting separate from the current mode. The reference profile uses Mouse 4 for mode and leaves the EpicFight settings shortcut unbound. Earlier Bedrock control files keep all six assignments. If Mouse 4 was already in use, the new mode shortcut starts unbound. Migration tests cover the health setting that follows the old bindings, duplicate keys and truncated input. In-game checks of the new shortcuts are pending.
+
+Beta 34 introduces a separate camera ray for passive focus and Free Shift. Java clips against block outlines before picking entities. The local client checks the nearest eligible mob within the configured range and leaves melee collision to the host. Offline tests cover a nearer mob in front of a farther mob, diagonal aim, a box behind the camera, a wall nearer than the mob and the exact range cutoff. The rear view uses the observed camera position when available. Live checks remain open for both perspectives, thin blocks, the front-facing camera and camera mods.
+
+## Roll
+
+Beta 33 uses Forge 20.15.2 for the Roll skill. The NeoForge control profile supplies the Left Alt binding. The direction comes from movement input. Backward and backward-diagonal inputs choose the backward clip. Sideways input rotates the travel direction by 90 degrees. Each of the two body clips and its corresponding first-person clip lasts 0.6333 seconds. The converter samples 38 intervals and both endpoints.
+
+The rig test measures 3.5192 blocks forward and 3.4996 backward from the source root. It checks that horizontal displacement is removed from the rendered pose. The host uses the same curves for movement. These numbers describe the source files. In-game displacement, collision, speed effects, rotated poses and first-person alignment still need measurement.
+
+The base cost is four stamina at weight 40. In Survival the local test shares a 15-point pool with Guard and applies the default weight penalty. The host checks for ground, a valid player state and attack recovery. During a roll it rejects melee and projectile damage. The Java bounding box change to 0.6 by 0.8, projectile pass-through, full damage tags, skill unlocks and network synchronization remain open.
+
+In beta 37 Creative, Left Alt without movement covered 3.514 blocks on the client and host over 13 ticks against a 3.519-block curve. A simultaneous Alt+S gesture also selected the forward clip. Repeat with backward movement established before pressing Alt.
+
+Test on a level surface. Press Left Alt once without a direction, then repeat with backward and sideways input. Compare the two views. Repeat while attacking, airborne, mounted and in water. Check recovery against an attacker and repeat in Survival until exhausted. Compare the host and client roll-end logs to the observed movement.
+
+## Eviscerate
+
+In Creative, equip an iron dagger and leave the offhand empty. Assign a separate weapon skill key in Controls. Aim at a stationary husk on level ground. At 1.55 blocks engage lock-on before the stab. At 1.8 blocks leave it off.
+
+In beta 41 both fresh husks went from 20 to 17 to 12 HP. The host measured 4 and 4.6 damage before Bedrock mitigation. At 2.15 and 2.7 blocks a husk starting at 12 HP fell to 8 then 2. A stab on a husk with 2 HP ended the sequence. The audio engine reported the finishing sound playing on three of the four cuts.
+
+The Java movement track reaches 1.675 blocks at 50 ms. On flat ground the first of four consecutive untargeted attempts overshot, then three matched within 0.001 block. The armored damage formula, HOLD and LONG stun effects, trails, default hold gesture and Survival charge still need direct comparison.
+
+In beta 42 eight untargeted attempts in two groups of four landed within 0.000001 block of the 1.674514-block track on the local client and host. The forward roll was unchanged at 3.514 blocks. Both strikes connected at 1.55 and 1.8 blocks. The 2.7-block retest produced an attack start with no recorded step or contact, so long-range consistency remains open.
+
+The missing step in beta 42 followed a roll. The finished roll still intercepted movement on later attacks. In beta 43 the first dagger opener after a roll moved 0.595 blocks. A second roll followed by an untargeted Eviscerate moved 3.514 and 1.675 blocks respectively. At 2.7 blocks both strikes landed on a husk in gold armor, removing 2 HP each under Bedrock armor rules.
+
+## Steel Whirlwind
+
+In beta 47, a separate skill key started an iron greatsword charge in Creative. Releasing early triggered the sweep after seven ticks. The charge bar appeared above the hotbar. The first two cuts struck the same husk 500 ms apart, dropping its health from 20 to 7 to 0. The host moved 4.402 blocks forward over 51 ticks. The third cut had no surviving target in range.
+
+The iron sword chain in the same session requested a 100 ms blend for each swing. With Transition time at 300 ms, the switch to idle came 600 ms after the third swing. These are controller timings. Visual continuity across each change still needs comparison with Java.
+
+## Sweeping Edge
+
+In beta 49 a separate skill key activated Sweeping Edge with an iron sword. Three marked husks stood 1.75 to 1.90 blocks ahead. Two registered hits on tick 6 and the third on tick 7. Each went from 20 HP to 7. The player remained in place through tick 18. On this setup the overhead bars briefly appeared twice during knockback. Shared mouse input and Survival still need checks.
+
+## Dagger timing
+
+The beta 49 calibration sampled the right upper arm every 25 ms during an iron dagger opener. A 50 ms attack setting took effect on exit. The 300 ms idle setting was still contributing to the pose 277 ms into the attack, and the final pose was stable at 302 ms. The arm returned to idle between 752 and 777 ms. This indicates Bedrock applies the packet fade to the outgoing state.
+
+Beta 50 uses the incoming clip on the local body and first-person tracks. In a netherite dagger test, the first-person controller completed the first blend at 50 ms of controller time, 66 ms after dispatch. During the second swing, right upper arm pitch moved from −134.6° at 87 ms to −35.5° at 188 ms and +18.8° at 237 ms.
+
+In a stationary two-hit check, late attack displacement originally started a walk after 300 ms. After filtering for movement input, the two strikes started 350 ms apart. The second step finished at 300 ms and the return to idle began at 699 ms, with a 150 ms transition and no intervening walk. The old settings file still contained 300 ms. This checks local timing for this chain. Other weapons, movement input during recovery and observer playback still need comparison.
+
+## The Guillotine
+
+In beta 51 a separate skill key triggered The Guillotine with an iron axe in Creative. A side view showed the player airborne with the weapon raised. A husk wearing gold armor 3.2 blocks ahead registered one contact on tick 18 and fell from 20 HP to zero. The step ended on tick 25. The host measured 2.2305 blocks forward and the client measured 2.2114. Both animation tracks requested a 150 ms transition. The lethal hit does not establish the exact armor calculation. First-person grip, the default mouse gesture, mining and Survival charging still need live comparison.

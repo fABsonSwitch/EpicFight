@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(EpicFightCore LANGUAGES CXX)
 enable_testing()
-foreach(test IN ITEMS core integration collision pose cache source_track source_matrix rig preview retarget sword_sweep render_snapshot rotation_adapter host_sword mob_calibration hierarchy stock_preview weapons)
+foreach(test IN ITEMS core integration collision pose cache source_track source_matrix rig preview retarget sword_sweep render_snapshot rotation_adapter host_sword mob_calibration hierarchy stock_preview weapons targeting)
   add_executable(${test}Tests tests/${test}.cpp)
   target_include_directories(${test}Tests PRIVATE src)
   target_compile_features(${test}Tests PRIVATE cxx_std_20)
@@ -17,8 +17,7 @@ add_executable(exportSword tools/export_sword.cpp)
 target_include_directories(exportSword PRIVATE src)
 target_compile_features(exportSword PRIVATE cxx_std_20)
 
-# Exercise the installer against synthetic worlds on Windows CI; no game or
-# original assets required. Keep Linux core builds independent of PowerShell.
+# Exercise fresh-world pack list handling without Minecraft or source assets.
 if(WIN32)
   find_program(EPIC_POWERSHELL NAMES pwsh powershell REQUIRED)
   add_test(NAME install_pack_list COMMAND "${EPIC_POWERSHELL}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_install.ps1")

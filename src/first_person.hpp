@@ -13,10 +13,10 @@ inline std::optional<Blade> blade(pose::Matrix const& socket){
               pose::transformPoint(socket,{0,-.05,-.95})};
 }
 struct Offset{float x{},y{},z{},roll{},pitch{},yaw{};};
-inline std::optional<Offset> project(pose::Matrix const& socket,double seconds,double duration){
+inline std::optional<Offset> project(pose::Matrix const& socket,double seconds,double duration,bool retainPose=false){
  auto points=blade(socket);
  if(!points||!std::isfinite(seconds)||seconds<0||!std::isfinite(duration)||duration<=0)return {};
- auto weight=render::blendWeight(seconds,duration);
+ auto weight=retainPose?1.:render::blendWeight(seconds,duration);
  auto edge=points->tip-points->base;
  auto length=std::sqrt(collision::dot(edge,edge));
  if(!std::isfinite(length)||length<1e-6)return {};

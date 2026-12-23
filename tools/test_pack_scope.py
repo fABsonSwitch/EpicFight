@@ -1,11 +1,14 @@
 """Check animation ownership without private assets or game installations."""
 import io
+import math
 import json
 import unittest
 import zipfile
+import zlib
 
-from package_client import PACK, check_player_scope
-from weapon_pack import first_person, solid_blade, HANDLES, HELD_POSES
+from package_client import PACK, target_effect, arm_motion, check_player_scope, mix_stance, stance_sides
+from player_rig import geometry, controllers, link_view
+from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HELD_POSES, NEO_HANDLES, silhouette
 
 
 class PackScope(unittest.TestCase):
@@ -14,9 +17,207 @@ class PackScope(unittest.TestCase):
             archive.writestr(PACK + path, json.dumps(data))
             check_player_scope(archive)
 
+    def test_target_icons(self):
+        for name in ("focus", "locked"):
+            effect = target_effect(name)["particle_effect"]
+            self.assertEqual(effect["description"]["identifier"], "epicfight:"+name)
+            components = effect["components"]
+            billboard = components["minecraft:particle_appearance_billboard"]
+            self.assertEqual(billboard["uv"]["uv"], [97, 2])
+            self.assertEqual(billboard["uv"]["uv_size"], [31, 31])
+            self.assertLess(components["minecraft:particle_lifetime_expression"]["max_lifetime"], .1)
+        with self.assertRaises(ValueError):
+            target_effect("unknown")
+
+    def test_health_bars(self):
+        from package_client import health_effect
+        for sheet in (1, 2):
+            for front in (False, True):
+                name, data = health_effect(sheet, front)
+                effect = data["particle_effect"]
+                self.assertEqual(effect["description"]["identifier"], "epicfight:"+name)
+                face = effect["components"]["minecraft:particle_appearance_billboard"]
+                self.assertEqual(face["uv"]["texture_width"], 64)
+                self.assertEqual(face["uv"]["uv_size"][1], 5)
+                self.assertEqual(face["facing_camera_mode"], "rotate_xyz")
+                self.assertIn("ef_health_fill", face["size"][0])
+                self.assertIn("ef_health_fill", face["uv"]["uv_size"][0])
+                self.assertEqual(face["uv"]["uv"][0] == 0, front)
+                self.assertEqual("1 - " in face["size"][0], not front)
+                self.assertEqual("+ 5" in face["uv"]["uv"][1], front)
+        with self.assertRaises(ValueError):
+            health_effect(0, False)
+
+    def test_ground_pose(self):
+        from player_rig import ground_pose, support_height
+        bones = {n: {"position": {"0": [1, -3, 2]}, "rotation": {"0": [0, 0, 0]}}
+                 for n in ("rightleg", "rightshin", "leftleg", "leftshin", "waist")}
+        self.assertAlmostEqual(support_height(bones, "0", "right"), -3)
+        bones["rightshin"]["rotation"]["0"] = [70, 0, 0]
+        bones["leftleg"]["rotation"]["0"] = [-30, 15, 5]
+        for clip in ("combat.dagger_airslash", "skill.roll_backward", "run", "living.jump"):
+            ground_pose("animation.epicfight."+clip, bones)
+            self.assertEqual(bones["waist"]["position"]["0"], [1, -3, 2])
+        ground_pose("animation.epicfight.combat.dagger_auto1", bones)
+        self.assertAlmostEqual(min(support_height(bones, "0", s) for s in ("left", "right")), 0, places=4)
+        for leg in ("rightleg", "leftleg"):
+            self.assertEqual(bones[leg]["position"], bones["waist"]["position"])
+            self.assertEqual(bones[leg]["position"]["0"][::2], [1, 2])
+
+    def test_joint_sockets(self):
+        for slim in (True, False):
+            model, = geometry(slim)["minecraft:geometry"]
+            bones = {bone["name"]: bone for bone in model["bones"]}
+            self.assertEqual(len(bones), len(model["bones"]))
+            for side in ("left", "right"):
+                self.assertEqual(bones[side+"Item"]["parent"], side+"Forearm")
+                hand = bones[side+"Item"]["pivot"]
+                self.assertEqual(hand[0], bones[side+"Arm"]["pivot"][0])
+                self.assertEqual(hand[1:], [13.15758, .46486])
+                self.assertAlmostEqual(bones[side+"Arm"]["pivot"][1]-hand[1], 9.13925)
+                for lower, upper, clothing in (("Forearm", "Arm", "LowerSleeve"), ("Shin", "Leg", "LowerPants")):
+                    child, parent = bones[side+lower], bones[side+upper]
+                    self.assertEqual(child["parent"], side+upper)
+                    self.assertEqual(bones[side+clothing]["parent"], side+lower)
+                    a, b = child["cubes"][0], parent["cubes"][0]
+                    self.assertEqual(a["origin"][1]+a["size"][1], b["origin"][1])
+                    self.assertEqual(a["uv"]["north"]["uv"][1], b["uv"]["north"]["uv"][1]+6)
+                    self.assertEqual(child["pivot"][1], b["origin"][1])
+                    length = parent["pivot"][1]-child["pivot"][1]
+                    self.assertAlmostEqual(length, 4.8 if upper == "Arm" else 5.99552, places=5)
+                    self.assertAlmostEqual(a["size"][1]+b["size"][1], 12.)
+                    self.assertEqual(a["size"][0], 3 if slim and upper == "Arm" else 4)
+
+    def test_elbow_and_knee_coverage(self):
+        for slim in (False, True):
+            bones = {b["name"]: b for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
+            for side in ("right", "left"):
+                for upper, child in (("Arm", "Forearm"), ("Leg", "Shin"),
+                                     ("Sleeve", "Forearm"), ("Pants", "Shin")):
+                    base, *caps = bones[side+upper]["cubes"]
+                    pivot = bones[side+child]["pivot"]
+                    width = base["size"][0]/2 + base["inflate"]
+                    radius = 2 + base["inflate"]
+                    self.assertEqual(len(set(c["size"][0] for c in caps)), 8)
+                    for c in caps:
+                        self.assertEqual(c["pivot"], pivot)
+                        self.assertLess(c["size"][0]/2, width)
+                        self.assertLess(math.hypot(*c["size"][1:])/2, radius)
+                        for axis in range(3):
+                            self.assertAlmostEqual(c["origin"][axis]+c["size"][axis]/2, pivot[axis])
+                        for face in ("north", "south", "west", "east"):
+                            u, v = base["uv"][face]["uv"]
+                            self.assertEqual(c["uv"][face]["uv"], [u, v+5.98])
+                            self.assertEqual(c["uv"][face]["uv_size"][1], .04)
+                    # A disk at 97% of the radius must be solid at every
+                    # bend angle even if neither limb covers that point.
+                    for angle in range(360):
+                        def covers(c):
+                            a = math.radians(angle-c["rotation"][0])
+                            return (abs(math.sin(a))*.97*radius <= c["size"][1]/2 and
+                                    abs(math.cos(a))*.97*radius <= c["size"][2]/2)
+                        self.assertTrue(any(map(covers, caps)), (upper, angle))
+
+    def test_spine_and_hips(self):
+        model, = geometry(True)["minecraft:geometry"]
+        bones = {bone["name"]: bone for bone in model["bones"]}
+        self.assertAlmostEqual(bones["body"]["pivot"][1]-bones["waist"]["pivot"][1], 4.8)
+        for lower, upper in (("abdomen", "body"), ("lowerJacket", "jacket")):
+            below = bones[lower]["cubes"][0]
+            above = bones[upper]["cubes"][0]
+            self.assertEqual(bones[lower]["parent"], "waist")
+            self.assertAlmostEqual(below["origin"][1]+below["size"][1], above["origin"][1])
+            self.assertAlmostEqual(below["size"][1]+above["size"][1], 12.)
+            for face in ("north","south","east","west"):
+                u, v = above["uv"][face]["uv"]
+                self.assertEqual(below["uv"][face]["uv"], [u, v+6])
+        for side in ("left","right"):
+            self.assertEqual(bones[side+"Hip"]["pivot"], bones[side+"Leg"]["pivot"])
+            self.assertEqual(bones[side+"HipPants"]["parent"], side+"Pants")
+
+    def test_combo_winding(self):
+        from player_rig import align_combo
+        def arm(*keys):
+            return {"rightarm": {"rotation": dict(enumerate(keys))}}
+        def curve(pose):
+            return pose["rightarm"]["rotation"]
+        idle = arm([0, 0, 0])
+        first = arm([-126, 130, -13], [-221, 213, -178])
+        second = arm([-102, -23, 77], [-28, 29, 68])
+        align_combo(idle, [(first, 1.), (second, 1.)])
+        self.assertLess(max(abs(x-y) for x,y in zip(curve(first)[1],curve(second)[0])), 120)
+        self.assertEqual(curve(first)[1], [-41, -33, 2])
+        self.assertEqual(curve(first)[0], [54, 50, 167])
+        spin = arm([0, 0, 0], [0, 360, 0])
+        align_combo(idle, [(spin, 1.)])
+        self.assertEqual(abs(curve(spin)[1][1]-curve(spin)[0][1]), 360)
+
+    def test_shin_join(self):
+        from player_rig import bridge_knees
+        import math
+        cases = [(0.,0.), (15.,0.), (65.,1.1), (88.,1.6), (105.,1.68), (137.,.79)]
+        bones = {}
+        for side in ("right", "left"):
+            bones[side+"shin"] = {"rotation": {i: [a,0,0] for i,(a,d) in enumerate(cases)}}
+            bones[side+"knee"] = {"position": {i: [0,-d,0] for i,(a,d) in enumerate(cases)}}
+        bridge_knees(bones)
+        for side in ("right", "left"):
+            for suffix, r in (("kneefront", 1.994), ("kneefrontpants", 2.204)):
+                joint = bones[side+suffix]
+                for i,(a,d) in enumerate(cases):
+                    angle = math.radians(joint["rotation"][i][0])
+                    length = joint["scale"][i][2]
+                    self.assertGreater(length, 0.)
+                    self.assertAlmostEqual(-d+length*math.sin(angle), -r*math.sin(math.radians(a)), delta=.006)
+                    self.assertAlmostEqual(-r+length*math.cos(angle), -r*math.cos(math.radians(a)), delta=.006)
+
+    def test_outer_joint_seams(self):
+        for slim in (True, False):
+            bones = {b["name"]: b for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
+            for side in ("right", "left"):
+                for name, parent, layer, sign in (("Elbow", "Arm", "Sleeve", 1),
+                                                   ("Knee", "Leg", "Pants", -1)):
+                    pivot = bones[side+name]["pivot"]
+                    self.assertEqual(bones[side+name]["parent"], side+parent)
+                    self.assertEqual(bones[side+name+layer]["parent"], side+name)
+                    for suffix, owner in (("", parent), (layer, layer)):
+                        piece, = bones[side+name+suffix]["cubes"]
+                        skin = bones[side+owner]["cubes"][0]
+                        x, y, z = piece["origin"]
+                        w, h, d = piece["size"]
+                        self.assertAlmostEqual(x+w/2, pivot[0])
+                        self.assertEqual(y, pivot[1])
+                        self.assertAlmostEqual(z+d/2, pivot[2]+sign*d/2)
+                        self.assertAlmostEqual(d, 2+skin["inflate"]-.004)
+                        self.assertGreaterEqual(h, 3)
+                        face = "south" if sign == 1 else "north"
+                        u, v = skin["uv"][face]["uv"]
+                        self.assertEqual(piece["uv"][face]["uv"], [u, v+5.98])
+                        self.assertEqual(piece["uv"][face]["uv_size"][1], .04)
+
+    def test_first_person_joint_visibility(self):
+        rules = controllers(first_person())["render_controllers"]
+        visible = {k: v for part in rules["controller.render.player.first_person"]["part_visibility"]
+                   for k, v in part.items()}
+        self.assertEqual(visible["rightArm"], visible["rightForearm"])
+        self.assertEqual(visible["leftLowerSleeve"], visible["leftSleeve"])
+        self.assertEqual(visible["rightShin"], visible["rightLeg"])
+        self.assertEqual(visible["abdomen"], visible["body"])
+        self.assertEqual(visible["lowerJacket"], visible["jacket"])
+        self.assertEqual(visible["leftKneeFront"], visible["leftLeg"])
+        self.assertEqual(visible["rightElbow"], visible["rightArm"])
+        self.assertEqual(visible["leftKneePants"], visible["leftPants"])
+        self.assertNotIn("head", visible)
+
     def test_player(self):
         self.check("render_controllers/arms.json", first_person())
         self.check("animations/sword.json", {"animations": {"animation.epicfight.sword_1": {}}})
+
+    def test_bare_punch_visibility(self):
+        player = first_person()["render_controllers"]["controller.render.player.first_person"]
+        parts = {name: rule for pair in player["part_visibility"] for name, rule in pair.items()}
+        for arm in ("leftArm", "leftSleeve", "rightArm", "rightSleeve"):
+            self.assertIn(parts["body"]+" && !(v.epicfight_hide_arms ?? 1)", parts[arm])
 
     def test_closed_edges(self):
         cells = {(2, 1), (2, 2), (2, 5), (3, 3)}
@@ -39,10 +240,165 @@ class PackScope(unittest.TestCase):
                 self.assertLessEqual(origin, pivot)
                 self.assertLessEqual(pivot, origin + size)
 
+    def test_articulated_camera(self):
+        scripts = {"pre_animation": [], "animate": ["root"]}
+        link_view(scripts)
+        self.assertIn("q.is_local_player", scripts["pre_animation"][-1])
+        self.assertIn("!q.is_spectator", scripts["pre_animation"][-1])
+        self.assertEqual(scripts["animate"], [{"root": "!v.is_first_person || !v.epicfight_rig"},
+                                               {"first_person_base_pose": "v.is_first_person && v.epicfight_rig"},
+                                               {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}])
+        with self.assertRaises(ValueError):
+            link_view(scripts)
+        rig = grip_animations(None, True)
+        for family in HELD_POSES:
+            key = "animation.epicfight.held."+family+"."
+            self.assertEqual(rig[key+"view"], rig[key+"world"])
+            self.assertIsNot(rig[key+"view"], rig[key+"world"])
+
+    def test_camera_families(self):
+        from viewmodel import equip_player, index_items
+        from weapon_pack import weapon_items, TIERS
+        entries = index_items(weapon_items(), TIERS)
+        desc = {"textures": {}, "scripts": {"pre_animation": []}, "render_controllers": []}
+        equip_player({"minecraft:client_entity": {"description": desc}}, entries)
+        scripts = desc["scripts"]["pre_animation"]
+        for family in ("dagger", "greatsword"):
+            line, = [s for s in scripts if s.startswith("v.ef_"+family+" = ")]
+            slots = [int(test.split("==")[1]) for test in line.rstrip(";").split(" = ")[1].split(" || ")]
+            self.assertEqual(len(slots), 6)
+            self.assertEqual([entries[i][1][1] for i in slots], [family]*6)
+
+    def test_wrist_mesh(self):
+        from viewmodel import add_mesh, add_pass, index_items, CONTROLLER
+        from weapon_pack import weapon_items, TIERS
+        entries = index_items(weapon_items(), TIERS)
+        self.assertEqual(len(entries), 40)
+        rules = add_pass(controllers(first_person()), entries)["render_controllers"]
+        self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 40)
+        self.assertIn({"efBlade_sword": False}, rules["controller.render.epicfight.player"]["part_visibility"])
+        cube = {"origin": [0, 24, 0], "size": [1, 2, 3],
+                "uv": {"north": {"uv": [2, 5], "uv_size": [1, 3]}}}
+        model = {"description": {"identifier": "geometry.epicfight.sword", "texture_width": 16},
+                 "bones": [{"pivot": [0, 24, 0], "cubes": [cube]}]}
+        for slim in (False, True):
+            rig = add_mesh(geometry(slim), [model], HELD_POSES)
+            bones = {b["name"]: b for b in rig["minecraft:geometry"][0]["bones"]}
+            mesh = bones["efBlade_sword"]
+            self.assertEqual(mesh["parent"], "rightItem")
+            wrist = bones["rightItem"]["pivot"]
+            shift = HELD_POSES["sword"]["world"][1]
+            self.assertEqual(mesh["pivot"], [a+b for a, b in zip(wrist, shift)])
+            self.assertEqual(mesh["pivot"], mesh["cubes"][0]["origin"])
+            self.assertEqual(mesh["cubes"][0]["size"], cube["size"])
+            self.assertEqual(mesh["cubes"][0]["uv"]["north"]["uv"], [8, 20])
+            self.assertEqual(cube["origin"], [0, 24, 0])
+
+    def test_java_display_to_wrist(self):
+        from weapon_pack import java_grip, TOOL_BIND
+
+        def rotate(point, axis, deg):
+            xyz = list(point)
+            a, b = (axis+1)%3, (axis+2)%3
+            c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+            xyz[a], xyz[b] = c*xyz[a]-s*xyz[b], s*xyz[a]+c*xyz[b]
+            return xyz
+
+        for family, handles, angles, translation, scale in (
+            ("dagger", HANDLES, [0,-90,35], [0,2,.3], .8),
+            ("dagger", NEO_HANDLES, [0,-90,45], [0,2,.3], 1),
+            ("tachi", NEO_HANDLES, [20,-90,55], [0,11.5,2.5], 1.875),
+            ("spear", NEO_HANDLES, [0,-90,35], [0,2,1.5], 2.5),
+            ("greatsword", NEO_HANDLES, [0,-90,45], [0,11.25,0], 2)):
+            width, hx, hy = handles[family]
+            model = dict(rotation=angles, translation=translation, scale=[scale, scale, 1])
+            (x,y,z), shift = java_grip(model, handles[family])
+            unit = 16*scale/width
+            for u, v in ((hx,hy), (0,0), (width,width), (width,0), (0,width)):
+                expected = [(u-width/2)*unit, (v-width/2)*unit, 0]
+                for i in (2,1,0):
+                    expected = rotate(expected, i, angles[i])
+                expected = rotate([a+b for a,b in zip(expected, translation)], 0, -90)
+                expected[2] -= .13*16
+                expected = rotate(expected, 0, TOOL_BIND)
+                expected[0] *= -1
+                actual = [(u-hx)*unit, (v-hy)*unit, 0]
+                for i, angle in enumerate((-x,y,-z)):
+                    actual = rotate(actual, i, angle)
+                for a,b,c in zip(expected, actual, shift):
+                    self.assertAlmostEqual(a, b+c, places=5, msg=family)
+
     def test_perspectives(self):
-        self.assertNotEqual(HELD_POSES["world"], HELD_POSES["blade"])
-        self.assertNotEqual(HELD_POSES["pole"], HELD_POSES["blade"])
-        self.assertEqual(HELD_POSES["glove"], [0, 0, 0])
+        self.assertEqual(set(HELD_POSES), set(HANDLES))
+        for family, poses in HELD_POSES.items():
+            self.assertEqual(set(poses), {"world", "view"})
+            self.assertNotEqual(poses["world"], poses["view"])
+            for angles, offset in poses.values():
+                self.assertEqual(len(angles), 3)
+                self.assertLessEqual(max(map(abs, offset)), 1)
+        self.assertEqual(HELD_POSES["glove"]["view"][0], [0, 0, 0])
+
+    def test_punch(self):
+        for hand, sign in (("rightarm", -1), ("leftarm", 1)):
+            position, rotation = arm_motion("combat/fist_auto1", hand, sign*.3, .05, .02, 60, 90, 80)
+            self.assertGreater(position[0]*sign, 0)
+            self.assertGreater(position[2], 3)
+            self.assertLessEqual(max(map(abs, rotation)), 6)
+            for v in arm_motion("combat/fist_auto1", hand, 0, 0, 0, 0, 0, 0):
+                self.assertEqual(v, (0, 0, 0))
+
+    def test_stance_clock(self):
+        def clip(stamps):
+            return {"bones": {joint: {"rotation": {t: [i, 0, 0] for i, t in enumerate(stamps)}}
+                    for joint in ("rightarm", "leftarm", "rightitem", "leftitem", "rightleg", "leftleg")}}
+        run = clip(["0", ".25", ".5"])
+        hold = clip(["0", ".6", "1.2", "1.8", "2.4"])
+        hold["bones"]["rightitem"]["position"] = {t: [i, -i, 2*i] for i, t in
+            enumerate(hold["bones"]["rightitem"]["rotation"])}
+        mixed = mix_stance(run, hold)
+        self.assertEqual(mixed["bones"]["rightitem"]["position"][".25"], [2, -2, 4])
+        self.assertNotIn("position", run["bones"]["rightitem"])
+        for part in mixed["bones"].values():
+            self.assertEqual(list(part["rotation"]), ["0", ".25", ".5"])
+        self.assertEqual(mixed["bones"]["rightarm"]["rotation"][".25"], [2, 0, 0])
+        self.assertEqual(mixed["bones"]["leftleg"], run["bones"]["leftleg"])
+
+    def test_one_arm_masks(self):
+        rows = [{"livingmotion": "ALL", "type": "arms"}, {"livingmotion": "SWIM", "type": "right_arms"}]
+        self.assertEqual(stance_sides(rows, "walk"), ("right", "left"))
+        sides = stance_sides(rows, "swim")
+        self.assertEqual(sides, ("right",))
+        def pose(degrees):
+            return {"bones": {s+p: {"rotation": {"0": [degrees]*3, "1": [degrees]*3}}
+                              for s in ("right", "left") for p in ("arm", "forearm", "item")}}
+        gait, hold = pose(1), pose(2)
+        mixed = mix_stance(gait, hold, sides=sides)
+        for joint, curve in mixed["bones"].items():
+            self.assertEqual(curve, (gait if joint.startswith("left") else hold)["bones"][joint])
+
+    def test_sub_filtered_sprite(self):
+        def chunk(tag, content):
+            return len(content).to_bytes(4, "big") + tag + content + bytes(4)
+        header = (2).to_bytes(4, "big")*2 + bytes([8, 6, 0, 0, 0])
+        # Opaque, transparent, then a new scanline with two opaque pixels.
+        row = bytes([1, 0, 0, 0, 255, 0, 0, 0])
+        stream = zlib.compress(row + bytes([1]) + row + bytes([0]))
+        png = bytes(8) + chunk(b"IHDR", header) + chunk(b"IDAT", stream)
+        self.assertEqual(silhouette(png, 2), {(0, 0), (0, 1), (1, 1)})
+        with self.assertRaises(ValueError):
+            silhouette(png, 3)
+
+    def test_modern_grips(self):
+        self.assertEqual(set(NEO_HANDLES), set(HANDLES))
+        for family, (width, x, y) in NEO_HANDLES.items():
+            if family == "glove":
+                continue
+            scale = width / 16
+            cube, = solid_blade(family, [scale, scale, 1], {(int(x), width-1-int(y))}, NEO_HANDLES)
+            self.assertEqual(cube["size"], [1, 1, 1])
+            for pivot, origin in zip([0, 24, 0], cube["origin"]):
+                self.assertLessEqual(origin, pivot)
+                self.assertLessEqual(pivot, origin+1)
 
     def test_mob_files(self):
         for path in ("entity/cow.entity.json", "models/entity/pig.geo.json",

@@ -13,6 +13,22 @@ int main(int argc,char** argv){
   assert(rigs.size()==14);std::size_t total=0;for(auto const& r:rigs)total+=r.joints.size();assert(total==250);
   auto lib=cache::load(argv[2]);auto b=std::find_if(rigs.begin(),rigs.end(),[](auto const& r){return r.name=="entity/biped";});assert(b!=rigs.end());
   auto tool=std::find_if(b->joints.begin(),b->joints.end(),[](auto const& j){return j.name=="Tool_R";});assert(tool!=b->joints.end());
+  for(bool backward:{false,true}){
+   auto path=backward?"biped/skill/roll_backward":"biped/skill/roll_forward";
+   auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==path;});
+   assert(c!=lib.clips.end());
+   auto bound=rig::bind(*b,*c);assert(bound&&bound->separateTravel);
+   double last=0;
+   for(int i=0;i<=13;++i){
+    auto d=rig::attackTravel(*b,*bound,i/20.f);assert(d);
+    assert(backward?*d<=last+1e-5:*d>=last-1e-5);
+    rig::Sample sample;assert(rig::evaluate(*b,*bound,i/20.f,sample));
+    assert(near(sample.model[0].m[11],b->joints[0].bind.m[11]));
+    last=*d;
+   }
+   std::cout<<path<<" travel "<<last<<" blocks"<<std::endl;
+   assert(std::abs(last-(backward?-3.499568:3.519203))<.001);
+  }
   for(auto const& phase:std::array<std::string_view,4>{"biped/combat/sword_auto1","biped/combat/sword_auto2","biped/combat/sword_auto3","biped/combat/sword_dash"}){
    auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==phase;});assert(c!=lib.clips.end());auto bound=rig::bind(*b,*c);assert(bound);
    rig::Sample sample;for(unsigned frame=0;frame<=12;++frame)assert(rig::evaluate(*b,*bound,frame/20.f,sample));
@@ -81,16 +97,63 @@ int main(int argc,char** argv){
    }
    bool covered=false;
    for(auto const& combo:weapons::combos){
-    if(std::find(combo.basic.begin(),combo.basic.end(),phase.clip)==combo.basic.end()&&
+    bool innate=phase.clip.starts_with("biped/skill/eviscerate_")&&combo.family==weapons::Family::DAGGER&&combo.style==weapons::Style::ONE_HAND;
+    if(phase.clip=="biped/skill/the_guillotine"&&combo.family==weapons::Family::AXE&&combo.style==weapons::Style::ONE_HAND){
+     innate=true;
+     assert(bound->coord.size()==6);
+     assert(near(rig::attackTravel(*b,*bound,1.1f).value(),2.230474));
+     assert(near(rig::attackHeight(*bound,.2667f).value(),.718599));
+     assert(near(rig::attackHeight(*bound,.6167f).value(),.827413));
+     assert(near(rig::attackHeight(*bound,1.1f).value(),-.023896));
+    }
+    bool edge=phase.clip=="biped/skill/sweeping_edge";
+    if(edge&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)innate=true;
+    bool spinning=phase.clip=="biped/skill/steel_whirlwind";
+    if(spinning&&combo.family==weapons::Family::GREATSWORD)innate=true;
+    if(!innate&&std::find(combo.basic.begin(),combo.basic.end(),phase.clip)==combo.basic.end()&&
        combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
-    int extra=combo.family==weapons::Family::UCHIGATANA?2:0;
+    int extra=combo.family==weapons::Family::UCHIGATANA?2:edge?1:0;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));
-    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(3u+extra));
+    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(spinning?8u:3u+extra));
+    if(spinning){
+     assert(sweep::socket(phase.clip,0.)=="Root"&&bound->coord.size()==8);
+     auto turn=rig::attackTravel(*b,*bound,1.f).value();
+     auto end=rig::attackTravel(*b,*bound,2.5333f).value();
+     std::cout<<"Whirlwind travel "<<turn<<" "<<end<<std::endl;
+     assert(near(turn,1.618385)&&near(end,2.675813));
+     assert(near(epic::innate::Whirlwind::travel(30,end,turn),1.618385*6.6666+1.057428));
+    }
     for(auto const& box:boxes.view()){
      assert(collision::valid(box));
      assert(targetedsword::overlaps(boxes,{box.center,{.01,.01,.01}}));
     }
     assert(!targetedsword::overlaps(boxes,{{0,100,0},{.3,.9,.3}}));
+    // Scan a standing target a quarter block at a time along the
+    // attacker's facing. Report gaps and compare all four headings.
+    unsigned baseline=0;
+    for(int angle:{0,90,180,-90}){
+     auto radians=angle*std::numbers::pi/180.;
+     collision::Vec forward{-std::sin(radians),0,std::cos(radians)};
+     unsigned mask=0;
+     for(double t=phase.preDelay;t<phase.contact-1e-7;t+=.05){
+      double end=std::min(t+.05,phase.contact);
+      auto world=[&](float at){
+       double distance=rig::attackTravel(*b,*bound,at).value();
+       return worldsword::modelToWorld({forward*distance,double(angle)});
+      };
+      assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,t,end,1.,extra,world,sample,boxes,combo.family));
+      for(unsigned i=2;i<=28;++i){
+       auto center=forward*(i*.25)+collision::Vec{0,.9,0};
+       if(targetedsword::overlaps(boxes,{center,{.3,.9,.3}}))mask|=1u<<i;
+      }
+     }
+     if(!angle)baseline=mask;
+     assert(mask==baseline);
+    }
+    assert(baseline!=0 && !(baseline&(1u<<28)));
+    std::cout<<"Grid "<<phase.clip<<" "<<int(combo.family)<<" ";
+    for(unsigned i=2;i<=28;++i)std::cout<<((baseline>>i)&1u);
+    std::cout<<std::endl;
     covered=true;++variants;
    }
    if(covered)++checked;else std::cerr<<"Uncovered "<<phase.clip<<std::endl;

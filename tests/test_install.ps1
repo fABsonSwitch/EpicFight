@@ -36,6 +36,13 @@ try{
  & $installer -Instance $instance -World Test -Rollback
  Check (!(Test-Path -LiteralPath $list) -and !(Test-Path -LiteralPath $bpList)) 'Fresh world rollback must remove both created lists'
  Check (!(Test-Path -LiteralPath $mod) -and !(Test-Path -LiteralPath $pack) -and !(Test-Path -LiteralPath $bp)) 'Rollback left installed files'
+ $backupRoot=Join-Path $instance 'EpicFight Backups/test'
+ $backups=@(Get-ChildItem -LiteralPath $backupRoot -Directory)
+ Check ($backups.Count -eq 1) 'Expected exactly one rollback backup'
+ $backup=$backups[0].FullName
+ Check (Test-Path -LiteralPath "$backup/mod-removed/EpicFightLeviLamina.dll") 'Missing mod backup'
+ Check (Test-Path -LiteralPath "$backup/resource-pack-removed/animations/epicfight.animation.json") 'Missing separate resource pack backup'
+ Check (Test-Path -LiteralPath "$backup/behavior-pack-removed/manifest.json") 'Missing separate behavior pack backup'
  $original='[{"pack_id":"c6d5c579-8e13-488f-949d-c5416b420f03","version":[1,2,3]}]'
  Put $list $original
  Put $bpList $original

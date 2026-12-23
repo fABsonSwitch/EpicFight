@@ -5,7 +5,7 @@ namespace epic::reference {
 struct SwordPhase { std::string_view clip; double blend, antic, preDelay, contact, recovery, duration, basisAttackSpeed; };
 // Epic Fight 20.15.2 Animations.lambda$build$132-134; BasicAttackAnimation
 // four-float constructor duplicates antic into preDelay. Clip time is seconds,
-// not wall-clock ticks; runtime speed and transition rules still need porting.
+// not wall-clock ticks. See innate::attackTime for the link interval.
 inline constexpr std::array sword{
  SwordPhase{"biped/combat/sword_auto1",.1,0,0,.1,.4,.6,1.6},
  SwordPhase{"biped/combat/sword_auto2",.1,.05,.05,.15,.4,.6,1.6},
