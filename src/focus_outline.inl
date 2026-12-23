@@ -35,7 +35,9 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
   for(auto const& cube:*part.mCubes){
    auto const& o=*cube.mOrigin;
    auto const& size=*cube.mSize;
-   if(!part.mVisible||part.mNeverRender)continue;
+   // The geometry is shared by skin and item-only passes. The latter
+   // hide the skin cubes but still animate the full player hierarchy.
+   if(part.mNeverRender||(!part.mVisible&&!(body&&bones.size()>=40)))continue;
    if(model.size()>=512)return;
    // ModelPart bounds include inflation in the animated joint's frame.
    // Multi-cube origins are in model space with Y pointing upwards.

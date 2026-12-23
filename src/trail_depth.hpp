@@ -3,6 +3,14 @@
 #include "world_sword.hpp"
 
 namespace epic::trail {
+// The deferred path can submit the item pass after the world projection
+// is restored. Its 70 degree vertical field of view is independent of the
+// world's FOV. Keep the live aspect ratio for ultrawide and windowed play.
+inline std::array<double,2> handLens(double sx,double sy,double hx,double hy){
+ if(hx>0&&hy>0&&std::abs(hx/hy-sx/sy)<.01&&std::abs(hy-sy)>.0001)return {hx,hy};
+ auto scale=1./std::tan(35.*std::numbers::pi/180.);
+ return {sx/sy*scale,scale};
+}
 // Keep old samples fixed in world space as the attacker translates and turns.
 class Travel {
  struct Frame {double time;worldsword::ActorPose pose;};

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.92 · First-person trails
+
+- Follow the field of view used to draw the weapon when projecting its attack trail.
+
 ## 0.1.0-beta.91 · Sprint and attack recovery
 
 - Use the dedicated first-person greatsword sprint from Epic Fight.

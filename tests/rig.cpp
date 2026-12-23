@@ -45,6 +45,10 @@ int main(int argc,char** argv){
   };
   frame(0);frame(.31);assert(!triangles);
   frame(.05);assert(triangles==2);
+  auto lens=handLens(.5625,1.,0.,0.);
+  assert(near(lens[1],1.428148)&&near(lens[0]/lens[1],.5625));
+  assert(near(handLens(.5,1.,.625,1.25)[0],.625));
+  assert(near(handLens(.5,1.,.5,1.)[1],lens[1]));
   Attachment attachment;
   Strip hand{};
   hand.keys={{0,{0,1,0},{0,1,-1}},{.1,{0,1,0},{0,1,-1}}};

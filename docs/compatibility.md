@@ -444,3 +444,9 @@ Forge and NeoForge supply a separate first-person greatsword run with an identit
 The tachi opener ends near (190°, 180°, 180°) at the wrist. Its idle rotation is near (10°, 0°, 0°). Interpolating the orientations keeps this equivalent pair stationary. The client recorded 21 bones entering the opener and returning to idle, with a 100 ms entry and 150 ms return. The character was upright in the sampled return frame. The side-facing stance and chained recoveries remain under review.
 
 Both the bare and gloved openers triggered fist_auto1 at 1.25 speed with a left jab. The right glove was visible around the hand in third person and on an isolated second punch in first person. The new hotbar icon uses the model's GUI transform. The first-person spear trail remained visibly above the spearhead even though the initial rendered socket discrepancy measured 0.012 blocks. The rear camera reported only six occlusion boxes.
+
+## Beta 92 · First-person trails
+
+EF Range reported vertical projection scales of 1.000 for the world and 1.428 for the hand. All three spear openers used the clip clock, with a 0.032 block discrepancy before wrist correction at the first visible trail sample. The streak moved down toward the weapon. The captured frame missed the spearhead, so precise overlap remains unconfirmed. The tachi returned upright with the handle in the hand. Both rear views still supplied six rigid sections for trail clipping.
+
+Run `python tools/check_player_gaits.py <jointed-archive>` to check the exported poses. Both views passed 28 gait checks and 801 tachi handle intersections. With the eye at 26.72 model pixels, the first-person greatsword sprint left at least 2.39 pixels between the eye and the blade surface. The third-person pose intersects that same point, which is clear of the actual rear camera. These measurements exclude interpolation between keys and player input.

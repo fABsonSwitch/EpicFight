@@ -1965,17 +1965,45 @@ LL_TYPE_INSTANCE_HOOK(MissedSword,ll::memory::HookPriority::Normal,LocalPlayer,&
  origin();
 }
 static thread_local unsigned firstDepth=0;
+static thread_local ::BaseActorRenderContext* handContext{};
+static thread_local double handX{},handY{};
+static void sampleHandProjection(){
+ if(!handContext)return;
+ auto& camera=handContext->mScreenContext.camera;
+ if(camera.projectionMatrixStack->stack->empty())return;
+ auto p=camera.getProjectionMatrix();
+ double sx=std::abs(p[0][0]),sy=std::abs(p[1][1]);
+ if(sx>.1&&sx<10&&sy>.1&&sy<10&&std::abs(p[2][3])>.5){
+  handX=sx;handY=sy;
+ }
+}
 LL_TYPE_INSTANCE_HOOK(FirstPass,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderFirstPerson,void,
  ::BaseActorRenderContext& context,::Matrix const& projection,::ItemContextFlags flags){
  struct Depth{Depth(){++firstDepth;}~Depth(){--firstDepth;}} guard;
+ // The parameter is prevProj, the world camera that will be restored
+ // after the arm pass. Read the hand lens while its geometry is drawn.
+ if(!ribbons::active())return origin(context,projection,flags);
+ struct Scope{
+  ::BaseActorRenderContext* previous=handContext;
+  ~Scope(){handContext=previous;}
+ } scope;
+ handContext=&context;
+ handX=handY=0.;
  origin(context,projection,flags);
- if(ribbons::active()){
-  auto const& p=*projection._m;
-  ribbons::view({nowMillis(),true,std::abs(p[0][0]),std::abs(p[1][1])});
+ auto const& p=*projection._m;
+ double sx=std::abs(p[0][0]),sy=std::abs(p[1][1]);
+ if(!(sx>0&&sy>0))return;
+ auto lens=epic::trail::handLens(sx,sy,handX,handY);
+ ribbons::view({nowMillis(),true,lens[0],lens[1]});
+ static bool reported{};
+ if(!reported){
+  reported=true;
+  logger().info("EPIC_HAND_LENS world={} pass={} used={}",sy,handY,lens[1]);
  }
 }
 LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderItem,void,
  ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,bool json,::ItemContextFlags flags,bool asIs,bool mainHand){
+ if(handContext)sampleHandProjection();
  auto draw=[&]{origin(context,actor,item,json,flags,asIs,mainHand);};
  // With visible arms the item must inherit the equipped hand transform.
  // A second screen-space sword arc would detach the grip during attacks.
@@ -4297,6 +4325,7 @@ static void captureMob(::Actor const& actor,BoneMap const& dest){
 LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeletalAnimationPlayer,&ActorSkeletalAnimationPlayer::$applyToPose,void,
  ::ApplyAnimationContext const& context,::RenderParams& params,BoneMap& dest,float weight){
  origin(context,params,dest,weight);
+ if(handContext)sampleHandProjection();
  if(enabled&&poses&&battle&&jointplay::ready&&weight>.99f&&params.mActor&&params.mActor->hasRuntimeID()&&
     params.mActor->getRuntimeID().rawID==jointplay::owner.load())
   jointplay::apply(getRawName().getString(),mFriendlyName->getString(),mAnimTime,dest);
@@ -4535,6 +4564,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  struct Depth{unsigned& d;explicit Depth(unsigned& v):d(v){++d;}~Depth(){--d;}} guard(geometryDepth);
  auto& bones=origin(sourceGeo);
  if(geometryDepth==1&&enabled&&ribbons::active()){
+  sampleHandProjection();
   auto* actor=(*mRenderParams).mActor;
   if(actor&&actor->hasRuntimeID()&&actor->getRuntimeID().rawID==ribbons::actorId.load())
    captureOutline(actor->getRuntimeID().rawID,sourceGeo,bones,true);
@@ -4710,7 +4740,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.91 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.92 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
