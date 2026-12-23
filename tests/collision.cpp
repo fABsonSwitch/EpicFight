@@ -10,6 +10,13 @@ int main(){
  assert(sampleCount(1,1)==4);assert(sampleCount(1000)==0);assert(sampleCount(std::numeric_limits<double>::quiet_NaN())==0);
  Pose p;auto box=swordBox(p);assert(intersects(box,{{0,0,-.9},{.1,.1,.1}}));assert(!intersects(box,{{2,0,0},{.1,.1,.1}}));
  p.axis={{{0,0,-1},{0,1,0},{1,0,0}}};assert(intersects(swordBox(p),{{-.9,0,0},{.1,.1,.1}}));
+ // Six face projections overlap, but the edge axis (-.6,0,.8)
+ // has a .10 block gap. Forge accepts this oblique tachi strike.
+ OBB tachi{{},{.4,.4,.95},{{{.8,0,.6},{.36,.8,-.48},{-.48,.6,.64}}}};
+ assert(intersects(tachi,{{-1.2,0,1},{.3,.9,.3}}));
+ assert(!intersects(tachi,{{-1.3,0,1},{.3,.9,.3}}));
+ assert(!intersects(box,{{.5,0,-.35},{.1,.1,.1}}));
+ assert(intersects(box,{{.499999,0,-.35},{.1,.1,.1}}));
  auto malformed=box;malformed.axis[0]={0,0,0};assert(!intersects(malformed,{{0,0,0},{1,1,1}}));
  std::array<OBB,3> sweep{box,swordBox(Pose{{1,0,0}}),swordBox(Pose{{2,0,0}})};
  std::array<Target,4> targets{{{9,{{20,0,0},{.1,.1,.1}}},{2,{{0,0,-.9},{.1,.1,.1}}},{3,{{1,0,-.9},{.1,.1,.1}}},{4,{{2,0,-.9},{.1,.1,.1}}}}};

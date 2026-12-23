@@ -97,8 +97,8 @@ struct Series{
   auto t0=at(age),t1=at(age+1);++age;
   auto const& p=phase();
   if(hit||t1<=p.preDelay+1.e-7||t0>=p.contact-1.e-7)return false;
-  auto world=[&](float time){
-   auto frame=worldsword::interpolate(before,now,std::clamp((time-t0)/(t1-t0),0.,1.));
+  auto world=[&](float,double fraction){
+   auto frame=worldsword::interpolate(before,now,fraction);
    auto transform=frame?worldsword::modelToWorld(*frame):std::nullopt;
    // WitherSkeletonPatch.getModelMatrix scales all three basis vectors.
    // Leave world translation and the behavior's 2-block test unchanged.

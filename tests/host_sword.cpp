@@ -537,8 +537,14 @@ int main(){
     for(unsigned tick=1;tick<=8;++tick){
      assert(!state.begin(tachi)&&!state.rushingTempo(tachi));
      sounds+=state.startsSwingSound();
-     auto c=state.tick(attacker,tachi.weapon,at);
+     auto advance=at;advance.feet.z=tick*.125;
+     auto c=state.tick(attacker,tachi.weapon,advance);
      assert(bool(c)==(tick>=(i==2?7:6)));
+     if(c){
+      // First and last contact frames can be shorter than the actor tick.
+      assert(c->before.feet.z==(tick-1)*.125&&c->after.feet.z==tick*.125);
+      if(tick==(i==2?7:6))assert(c->to-c->from<.03749);
+     }
      if(!c)continue;
      targetedsword::ThrustHit prior;
      assert(c->limit==5&&!state.consume(*c));

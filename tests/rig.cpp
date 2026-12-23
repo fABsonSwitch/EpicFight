@@ -522,6 +522,20 @@ int main(int argc,char** argv){
      phase.clip=="biped/combat/tachi_auto1"?6u:tempo||combo.family==weapons::Family::UCHIGATANA?5u:edge?4u:3u;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,0,identity,sample,boxes,combo.family));
     assert(boxes.count==(sweep::paired(phase.clip)?2:1)*expected);
+    if(tempo||one){
+     // Compare moving and fixed poses over a partially active tick.
+     // MultiCollider spans both feet positions. A lone Collider samples the end.
+     sweep::Samples fixed,traveling;
+     auto start=std::max(0.,phase.preDelay-.01),end=phase.preDelay+.02;
+     auto moving=[&](float time,double fraction){
+      auto matrix=identity(time);matrix->m[3]+=fraction*.45;return matrix;
+     };
+     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,start,end,1.,0,identity,sample,fixed,combo.family));
+     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,start,end,1.,0,moving,sample,traveling,combo.family));
+     assert(fixed.count==expected&&traveling.count==expected);
+     for(unsigned k=0;k<expected;++k)
+      assert(near(traveling.boxes[k].center.x-fixed.boxes[k].center.x,.45*(one?1.:double(k)/(expected-1))));
+    }
     if(spinning){
      assert(sweep::socket(phase.clip,0.)=="Root"&&bound->coord.size()==8);
      auto turn=rig::attackTravel(*b,*bound,1.f).value();

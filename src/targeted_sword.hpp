@@ -403,7 +403,6 @@ public:
   if(!tracking_)return {};
   issued_=false;
   if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1,drawStep(now)||clip_==arsenal::slam)){clear();return {};}
-  auto longStep=drawStep(now)||clip_==arsenal::slam;
   auto old=req_.pose;req_.pose=now;
   if(age_>timeout()&&!playing()){clear();return {};}
   auto from=clockAt(age_);++age_;
@@ -445,11 +444,11 @@ public:
   auto lo=std::max(from,phase.preDelay),hi=std::min(to,phase.contact);
   if(!linking&&(!multiPhase(clip_)||contactPhase_+1==ends(clip_).size())&&to>=phase.contact-1e-8&&(phase.clip!="biped/combat/dagger_dual_auto4"||second_))pending_=false;
   if(hi-lo<=1e-8)return {};
-  auto a=worldsword::interpolate(old,now,(lo-from)/(to-from),longStep);
-  auto b=worldsword::interpolate(old,now,(hi-from)/(to-from),longStep);
-  if(!a||!b){clear();return {};}
+  // AttackAnimation clips the animation window only. MultiCollider still
+  // interpolates the entity's previous and current tick poses over [0,1].
+  // The full tick displacement was checked on entry, before advancing age.
   issued_=true;
-  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),sampleSpeed,second_?1u:contactPhase_,arsenal::targets(req_.weapon,req_.kit.off,clip_),req_.attacker};
+  return Contact{req_.target,clip_,lo,hi,old,now,serial_,age_,weapons::classify(req_.weapon),sampleSpeed,second_?1u:contactPhase_,arsenal::targets(req_.weapon,req_.kit.off,clip_),req_.attacker};
  }
  // A contact from an earlier tick, cancelled request, or already consumed
  // interval cannot be replayed. The last contact interval remains valid
@@ -487,8 +486,8 @@ public:
 };
 inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,rig::Sample& scratch,sweep::Samples& boxes){
  if(c.clip>=arsenal::phases.size()||c.to<=c.from)return false;
- auto world=[&](float t)->std::optional<pose::Matrix>{
-  auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.),c.clip==arsenal::battoDash||c.clip==arsenal::slam);
+ auto world=[&](float,double fraction)->std::optional<pose::Matrix>{
+  auto p=worldsword::interpolate(c.before,c.after,fraction,c.clip==arsenal::battoDash||c.clip==arsenal::slam);
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
  auto phase=arsenal::phases[c.clip];

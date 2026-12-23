@@ -48,8 +48,9 @@ inline std::optional<std::array<Vec,3>> repairSourceAxes(std::array<Vec,3> a){
  if(!valid({{}, {1,1,1},{x,y,z}}))return {};
  return std::array<Vec,3>{x,y,z};
 }
-// Full separating-axis test: 3 world axes, 3 weapon axes, 9 cross products.
-// Geometrical primitive, not a claim of exact Java collision predicate parity.
+// Forge OBBCollider.isCollide tests only the face normals of both boxes.
+// Edge cross products would reject glancing hits accepted by the game.
+// checkSeparateAxisOverlap uses strict overlap, excluding face-only contact.
 inline bool intersects(OBB a,Box b){
  if(!valid(a)||!finite(b.center)||!validHalf(b.half))return false;
  constexpr std::array<Vec,3> world{{{1,0,0},{0,1,0},{0,0,1}}};
@@ -58,11 +59,10 @@ inline bool intersects(OBB a,Box b){
   if(dot(n,n)<1e-18)return false;
   double ar=a.half.x*std::abs(dot(n,a.axis[0]))+a.half.y*std::abs(dot(n,a.axis[1]))+a.half.z*std::abs(dot(n,a.axis[2]));
   double br=b.half.x*std::abs(n.x)+b.half.y*std::abs(n.y)+b.half.z*std::abs(n.z);
-  return std::abs(dot(delta,n))>ar+br+1e-9;
+  return std::abs(dot(delta,n))>=ar+br;
  };
  for(auto n:world)if(separated(n))return false;
  for(auto n:a.axis)if(separated(n))return false;
- for(auto n:a.axis)for(auto m:world)if(separated(cross(n,m)))return false;
  return true;
 }
 // Source MultiCollider count formula. Bound extreme inputs as a safety policy;

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.106 · Glancing hits
+
+- Match the way Epic Fight tests a blade against the target's sides and corners. Flat contact with no overlap no longer scores a hit.
+- Account for the full movement of the attacker during the first and last ticks of a strike, including short Rushing Tempo windows.
+
 ## 0.1.0-beta.105 · Fast attacks
 
 - Follow rapid arm and wrist turns more closely on the articulated rig, including the Battojutsu dash. Attack speed, recovery and damage windows are unchanged.

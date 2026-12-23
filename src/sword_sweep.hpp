@@ -130,7 +130,14 @@ bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
   auto t=count==1?b:a+(b-a)*static_cast<double>(i)/(count-1);
   auto time=static_cast<float>(t);
   if(!rig::evaluate(r,clip,time,scratch))return false;
-  auto world=worldAt(time);if(!world||!source::affine(*world))return false;
+  // Use an independent movement fraction when the provider accepts it.
+  // A single Collider uses the current actor transform even on a short window.
+  auto world=[&]{
+   if constexpr(requires{worldAt(time,1.);})
+    return worldAt(time,count==1?1.:double(i)/(count-1));
+   else return worldAt(time);
+  }();
+  if(!world||!source::affine(*world))return false;
   for(unsigned h=0;h<hands;++h){
    auto joint=h?secondary:primary;
    // Collider and MultiCollider use an empty root pose with the bind

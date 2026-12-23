@@ -550,3 +550,11 @@ The jointed package evaluates each melee interval at four times the previous sam
 The exported attack set grew from 5,693 to 7,788 pose samples before opening holds. During the Battojutsu dash, the sampled upper arm differed from the previous interpolated orientation by up to 13.67 degrees. Original upper-body keys agreed within 0.002 degrees. These are offline comparisons against the supplied motion data.
 
 The slim pack has 9,371 grip samples per view including 1,073 tachi checks. At 400 and 408.333 ms of the two-handed spear air strike, the shaft touches the sleeve only. At 404.167 ms the finer sampling reveals a gap. The shaft centre and basis at those three instants agree with the Java BIPED hand transform and spear display within 0.003 model pixels. The grip test reports those instants separately and checks them against the reference. This does not establish the final appearance on either client.
+
+## Beta 106 · Glancing hits
+
+Forge 20.15.2 uses three face normals from each box in `OBBCollider.isCollide`. Each projection must overlap strictly. The previous test checked nine extra axes and accepted equality. The regression covers an angled tachi where an edge axis separates by 0.10 blocks, a nearby miss and exact face contact. Weapon dimensions are unchanged.
+
+`AttackAnimation.hurtCollidingEntities` clips the pose interval to the active part of a strike. `MultiCollider` interpolates the actor between the previous and current tick over the entire sample sequence. A single `Collider` uses the current actor. Host tests cover all three Rushing Tempo follow-ups with a moving player. Rig tests compare moving and fixed samples on the same clip.
+
+In a scripted Creative run in EF Range, four adult husks (0.6 × 1.9 blocks) each took six hits from an iron tachi. Each chain alternated three normal attacks with the three Rushing Tempo follow-ups. The run included first and third person with the crosshair above the target and again with the target highlighted. Lock-on was off throughout. All 24 strikes reduced health exactly once. The renderer logged 12 trails per view. This run does not explain the two misses against a target of unknown size in beta 102 or establish visual agreement with the Java client.
