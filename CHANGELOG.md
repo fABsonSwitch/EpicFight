@@ -1,5 +1,28 @@
 # Changes
 
+## 0.1.0-beta.64 · Blade Rush
+
+- Added three targeted cuts for paired daggers, a four-use meter and warnings for a missing or distant target.
+- The first cut missed a stationary husk in testing. The execution is still in development.
+
+## 0.1.0-beta.63 · Scabbard and gloves
+
+- Added the uchigatana scabbard to the jointed player model.
+- Gloves can now go in the offhand. Each fist uses the glove model’s own display transform.
+- Removed an extra first-person offset that moved offhand equipment away from the wrist.
+
+## 0.1.0-beta.62 · Battojutsu
+
+- Added Battojutsu and its sprinting dash for the uchigatana.
+- The uchigatana returns to its sheath after five seconds of free movement. The next basic attack changes and Battojutsu starts 0.65 seconds further into the draw.
+- Restored the sharp slash sound for Rushing Tempo.
+
+## 0.1.0-beta.61 · Grasping Spire
+
+- Land a two-handed spear thrust to pull targets in for a second strike.
+- Left-hand attacks now use the striking hand for weapon damage, armor negation and damage enchantments.
+- Added a second wrist mesh to the jointed first-person view for paired daggers and swords. Adjusted sword and tool scale and grip to match the Java handheld model.
+
 ## 0.1.0-beta.60 · Relentless Combo and Dancing Edge
 
 - Added the glove's eight punches and a three-cut skill for paired swords.

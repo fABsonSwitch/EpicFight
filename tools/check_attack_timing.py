@@ -11,7 +11,8 @@ import zipfile
 from convert import SHA
 
 ROOT = Path(__file__).resolve().parents[1]
-REDIRECT = {"combat/tool_auto1": "combat/sword_auto1",
+REDIRECT = {"skill/grasping_spire_first": "combat/spear_dash",
+            "combat/tool_auto1": "combat/sword_auto1",
             "combat/dagger_dual_airslash": "combat/sword_dual_airslash"}
 ALIAS = {"combat/sword_auto1": "sword_1", "combat/sword_auto2": "sword_2",
          "combat/sword_auto3": "sword_3", "combat/sword_dash": "sword_4"}
@@ -93,7 +94,7 @@ def main():
     source = "\n".join((ROOT / "src" / file).read_text(encoding="utf8")
                        for file in ("arsenal.hpp", "sword_reference.hpp"))
     rows = re.findall(r'SwordPhase\{"biped/(\w+/\w+)",([^}]+)\}', source)
-    if len(rows) != 77 or len(dict(rows)) != len(rows):
+    if len(rows) != 84 or len(dict(rows)) != len(rows):
         raise ValueError("Check the native attack inventory before comparing timings")
     expected = {}
     with zipfile.ZipFile(args.jar) as jar:
@@ -114,6 +115,14 @@ def main():
                 "resource_packs/EpicFight/animations/epicfight.animation.json"))["animations"]
         for name, (lead, end) in expected.items():
             check_clip(name, tracks[name], lead, end)
+            if ".skill.battojutsu" in name:
+                draw = tracks[name+".draw"]
+                check_clip(name+".draw", draw, lead, end-.65)
+                for joint, channels in draw["bones"].items():
+                    for axis, curve in channels.items():
+                        original = tracks[name]["bones"][joint][axis]
+                        if any(original[str(round(max(float(t), lead)+.65, 6))] != v for t, v in curve.items()):
+                            raise ValueError(f"{name} draw key diverges on {joint}.{axis}")
         print(f"{archive} passed {len(rows)} registry comparisons and {len(expected)} motion checks")
 
 

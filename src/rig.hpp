@@ -61,6 +61,9 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
    auto t=source::decodeTrack(track,source::coordResolver);if(!t||!out.coord.empty())return {};out.coord=std::move(*t);continue;
   }
   auto j=std::find_if(rig.joints.begin(),rig.joints.end(),[&](auto const& v){return v.name==track.name;});
+  // Blender handles in Blade Rush 1 are outside the exported armature.
+  // JsonAssetLoader skips these without consuming the root-space flag.
+  if(j==rig.joints.end()&&(track.name=="IK_left"||track.name=="IK_right"))continue;
   if(j==rig.joints.end())return {};
   auto i=static_cast<std::size_t>(j-rig.joints.begin());
   // JsonAssetLoader consumes the Z-up correction on Coord when it
@@ -72,7 +75,7 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
  bool melee=clip.name.starts_with("biped/combat/") &&
   (clip.name.find("_auto")!=std::string::npos||clip.name.ends_with("_dash"));
  bool roll=clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
- out.separateTravel=out.coord.empty()&&(melee||roll);
+ out.separateTravel=out.coord.empty()&&(melee||roll||clip.name.starts_with("biped/skill/battojutsu"));
  return out;
 }
 // Basic source pose: parent * local bind * animation transform. Output

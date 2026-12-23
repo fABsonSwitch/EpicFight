@@ -43,9 +43,32 @@ constexpr float protectedDelta(float delta,int protection){
  return delta<0.f?delta*(1.f-std::clamp(protection,0,20)/25.f):delta;
 }
 
+// Explicit InteractionHand values in Animations. A two-handed collider
+// can track both tools without changing the damage hand.
+constexpr bool leftStrike(string_view clip,unsigned phase){
+ if(clip=="biped/skill/relentless_combo")return phase<8&&phase%2==0;
+ if(clip=="biped/skill/dancing_edge")return phase==1;
+ if(phase!=0)return false;
+ return clip=="biped/combat/fist_auto1"||clip=="biped/combat/fist_auto3"||
+        clip=="biped/combat/dagger_dual_auto2"||clip=="biped/combat/dagger_dual_auto4"||
+        clip=="biped/combat/sword_dual_auto2";
+}
+constexpr bool pairedWeapon(string_view main,string_view off){
+ if(main.starts_with("minecraft:")&&main.ends_with("_sword"))
+  return off.starts_with("minecraft:")&&off.ends_with("_sword");
+ if(main.ends_with("_dagger")&&swordWear(main))return off.ends_with("_dagger")&&swordWear(off);
+ return main=="epicfight:glove"&&off==main;
+}
+
 // Vanilla 1.20.1 Items constructors plus the tier attack bonus.
 // The attacker's base attribute (one point for a player) stays separate.
 constexpr std::optional<float> itemBonus(string_view name){
+ if(name=="epicfight:glove")return 2.f;
+ if(name.ends_with("_dagger")&&swordWear(name)){
+  name.remove_prefix(10);
+  auto tier=name.substr(0,name.find('_'));
+  return 1.f+(tier=="netherite"?4.f:tier=="diamond"?3.f:tier=="iron"?2.f:tier=="stone"?1.f:0.f);
+ }
  if(!name.starts_with("minecraft:"))return {};
  name.remove_prefix(10);
  auto split=name.find('_');
@@ -94,7 +117,8 @@ constexpr int negation(string_view name,bool shield,string_view clip){
  auto base=weapon(name,shield);
  if(clip=="biped/skill/heartpiercer")return base+10;
  if(clip=="biped/skill/the_guillotine"||clip=="biped/skill/sweeping_edge")return base+20;
- if(clip=="biped/skill/eviscerate_second"||clip.starts_with("biped/skill/rushing_tempo"))return base+50;
+ if(clip.starts_with("biped/combat/uchigatana_sheath_"))return base+30;
+ if(clip.starts_with("biped/skill/battojutsu")||clip=="biped/skill/eviscerate_second"||clip.starts_with("biped/skill/rushing_tempo"))return base+50;
  return base;
 }
 

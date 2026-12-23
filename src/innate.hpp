@@ -75,9 +75,9 @@ template<int Cost> struct Charge {
 };
 // Skill.setConsumption grants at most one stack on a damage event.
 // Charge above the threshold is discarded, including when the stack fills.
-struct RushingTempo {
- static constexpr double capacity=25,damage=1.7;
- static constexpr unsigned maximum=3;
+template<unsigned Limit> struct StackedCharge {
+ static constexpr double capacity=25;
+ static constexpr unsigned maximum=Limit;
  double charge{};
  unsigned stacks{};
  void credit(double lost){
@@ -88,6 +88,11 @@ struct RushingTempo {
  bool ready(bool creative)const{return creative||stacks;}
  void spend(bool creative){if(!creative&&stacks)--stacks;}
 };
+struct RushingTempo:StackedCharge<3> {static constexpr double damage=1.7;};
+struct BladeRush:StackedCharge<4> {
+ unsigned next{};
+ void advance(bool creative){spend(creative);next=(next+1)%3;}
+};
 struct Relentless:Charge<20> {
  static constexpr double damage=.6;
  static constexpr std::array<double,8> start{.016,.133,.25,.366,.483,.6,.716,.833};
@@ -96,6 +101,23 @@ struct Relentless:Charge<20> {
 struct DancingEdge:Charge<30> {
  static constexpr std::array<double,3> start{.25,.4,.6};
  static constexpr std::array<double,3> end{.4,.5,.7};
+};
+struct Battojutsu:Charge<30> {
+ static constexpr double skip=.65;
+ static constexpr unsigned delay=100,animation=10;
+ unsigned idle{},remaining{};
+ bool sheathed()const{return idle==delay;}
+ void resetPassive(){idle=remaining=0;}
+ bool tick(bool action,bool paused){
+  if(action){resetPassive();return false;}
+  if(remaining)--remaining;
+  if(paused||sheathed()||++idle!=delay)return false;
+  remaining=animation;
+  return true;
+ }
+};
+struct Spire:Charge<40> {
+ static constexpr double follow=.75,damage=1.25;
 };
 struct Heartpiercer:Charge<40> {
  static constexpr std::array<double,3> start{.3,.5,.75};

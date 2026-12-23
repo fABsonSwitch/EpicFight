@@ -13,10 +13,10 @@ inline std::optional<pose::Matrix> modelToWorld(ActorPose p){
  double c=std::cos(rad),s=std::sin(rad);
  return pose::Matrix{{-c,0,-s,p.feet.x,0,1,0,p.feet.y,s,0,-c,p.feet.z,0,0,0,1}};
 }
-inline std::optional<ActorPose> interpolate(ActorPose a,ActorPose b,double t){
+inline std::optional<ActorPose> interpolate(ActorPose a,ActorPose b,double t,bool drawDash=false){
  if(!collision::finite(a.feet)||!collision::finite(b.feet)||!std::isfinite(a.yawDegrees)||!std::isfinite(b.yawDegrees)||!std::isfinite(t)||t<0||t>1)return {};
  // Reject teleport-like discontinuities rather than sweep through walls.
- auto delta=b.feet-a.feet;if(collision::dot(delta,delta)>16)return {};
+ auto delta=b.feet-a.feet;if(collision::dot(delta,delta)>(drawDash?37.:16.))return {};
  auto yaw=std::remainder(a.yawDegrees,360.);
  return ActorPose{a.feet+delta*t,yaw+std::remainder(std::remainder(b.yawDegrees,360.)-yaw,360.)*t};
 }

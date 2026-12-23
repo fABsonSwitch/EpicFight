@@ -103,6 +103,7 @@ int main(int argc,char** argv){
                 "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
+ names.insert("biped/living/uchigatana_scrap");
  names.insert("biped/living/liechtenauer_ready");
  // Keep views into the static registry. Each registered melee skill
  // needs a body and an eye-space track.
@@ -150,7 +151,7 @@ int main(int argc,char** argv){
   bool melee=phase!=arsenal::phases.end();
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
   if(melee||
-     path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
+     path.ends_with("uchigatana_scrap")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
   // Attacks hand their actual endpoint to the next controller.

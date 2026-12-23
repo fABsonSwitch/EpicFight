@@ -194,6 +194,30 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 64 · Blade Rush
+
+A world function equipped paired iron daggers and returned the player and an unarmored adult husk to their starting positions 4.5 blocks apart between casts. On the local host, the cuts advanced 9.08, 10.21 and 9.63 blocks. The second and third hit on tick 9, reducing health from 20 to 16.0576 and then 12.1152. The opener missed twice. An attempt facing away with no selected target was rejected.
+
+The skill icon appeared in first person. The daggers were out of view in a sample during the second cut. The test used Creative with a separate skill key. It did not cover Survival charge, the shared attack control or repeated casts on a moving target.
+
+## Beta 63 · Scabbard and gloves
+
+In EF Range, the jointed slim model showed the scabbard on the left in rear view, with the blade and scabbard on separate wrists in the front view of Battojutsu. Neither was visible in a first-person sample near the quick draw. The sheathed hilt sits near the head in front view. Its angle still needs a matched Java comparison.
+
+A world function equipped two gloves. Both appeared at the ends of the arms in front view and low in first person during Relentless Combo. At rest the first-person camera showed the sleeves. Manual offhand placement, full motion, the classic rig and multiplayer remain open.
+
+## Beta 62 · Battojutsu
+
+In EF Range, Creative, the normal draw hit a stationary husk at 1.85 blocks on tick 19. The sheathed draw hit on tick 6. Both took a fresh husk from 20 to 6.112 health. After another five seconds the sheathed basic cut finished the second husk on tick 2. The client requested the two draw tracks with a 150 ms link. The sound engine reported active sharp and sheath events on repeat trials. First-person hands and blade were out of frame during the sampled wind-up.
+
+The rig test checks 106 weapon and attack combinations across 81 registered attacks. On the sprinting variant the root advances 7.82 blocks. The sweep intersected a 0.6-block-wide target at 10.75 blocks and missed at 11 on all four headings. The sprint result uses the authored track. Live dash motion, obstacle handling, particles, the scabbard model, audible mix and Survival charge still need checks.
+
+## Beta 61 · Grasping Spire and left-hand damage
+
+In EF Range, Creative, an iron spear without a shield hit a stationary husk at 2.35 blocks on tick 9. Grasping Spire pulled one target at the transition and hit again on tick 13 of the second animation. The husk went from 20 to 14.096 to 6.716 health.
+
+With a single glove, Relentless Combo landed eight punches. Bare left and gloved right hits alternated between 0.5592 and 1.7208 damage. Dancing Edge landed a netherite cut for 7.8848 and an iron offhand cut for 5.904. The first-person camera passed through the arm on the second cut. After moving the paired sword rig forward, the world remained visible in a capture at the same delay. The upper arms still cross the view and the blades are mostly below the frame at rest. Survival durability, manual sword placement, multiple targets and the third cut remain open.
+
 ## Beta 60 · Relentless Combo and Dancing Edge
 
 Two Creative trials in EF Range with a glove against a husk 1.05 blocks away gave eight contacts each, on ticks 2, 4, 7, 9, 11, 14, 16 and 18. Each hit did 1.7208 damage. Health dropped from 20 to 6.2336. The glove icon and hit flashes were visible. The damage still needs to distinguish left and right punches.

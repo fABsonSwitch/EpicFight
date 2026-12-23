@@ -29,6 +29,18 @@ int main(){
   assert(std::abs(protectedDelta(-10.f,16)+3.6f)<1.e-5f);
   assert(std::abs(protectedDelta(-10.f,24)+2.f)<1.e-5f);
   static_assert(itemBonus("minecraft:iron_sword")==5.f);
+  static_assert(itemBonus("epicfight:glove")==2.f&&itemBonus("epicfight:iron_dagger")==3.f);
+  static_assert(itemBonus("epicfight:netherite_dagger")==5.f);
+  static_assert(pairedWeapon("minecraft:netherite_sword","minecraft:iron_sword"));
+  static_assert(!pairedWeapon("epicfight:glove","minecraft:shield"));
+  static_assert(pairedWeapon("epicfight:iron_dagger","epicfight:golden_dagger"));
+  static_assert(!pairedWeapon("epicfight:iron_dagger","minecraft:iron_sword"));
+  static_assert(leftStrike("biped/combat/dagger_dual_auto4",0)&&!leftStrike("biped/combat/dagger_dual_auto4",1));
+  static_assert(!leftStrike("biped/combat/sword_dual_auto3",0));
+  for(unsigned i=0;i<8;++i){
+   assert(leftStrike("biped/skill/relentless_combo",i)==(i%2==0));
+   assert(leftStrike("biped/skill/dancing_edge",i)==(i==1));
+  }
   static_assert(itemBonus("minecraft:iron_axe")==8.f);
   static_assert(itemBonus("minecraft:stone_axe")==8.f);
   static_assert(itemBonus("minecraft:golden_axe")==6.f);

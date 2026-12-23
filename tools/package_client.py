@@ -96,7 +96,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             moving = bool(int(loop)) and path != "living/jump"
             data = {"animation_length": duration, "loop": moving,
                     "override_previous_animation": True, "bones": {}}
-            if path.startswith(("combat/", "skill/eviscerate_", "skill/sweeping_edge", "skill/sharp_stab", "skill/rushing_tempo", "skill/heartpiercer", "skill/relentless_combo", "skill/dancing_edge", "skill/the_guillotine")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
+            if path.startswith(("combat/", "skill/eviscerate_", "skill/sweeping_edge", "skill/sharp_stab", "skill/rushing_tempo", "skill/heartpiercer", "skill/blade_rush_combo", "skill/battojutsu", "skill/grasping_spire_", "skill/relentless_combo", "skill/dancing_edge", "skill/the_guillotine")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
                 data["anim_time_update"] = "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"
             if path=="skill/steel_whirlwind":
                 data["anim_time_update"] = "q.anim_time + q.delta_time * ((q.anim_time < 1.20) ? (v.epicfight_speed ?? 1.0) : 1.0)"
@@ -132,8 +132,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
-    attacks = 77
-    if len(animations) != attacks + 89 or "animation.epicfight.skill.sharp_stab" not in animations:
+    attacks = 84
+    if len(animations) != attacks + 90 or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     for key,data in animations.items():
         if len(data["bones"]) != (17 if joints else 9):
@@ -267,6 +267,19 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         walking, bones=dict(walking["bones"], **{k:{ch:list(keys.values())[-1] for ch,keys in channels.items()}
                                               for k,channels in upper.items()}))
     animations.update(views)
+    # BattojutsuSkill supplies -0.65 to ActionAnimation.setLinkAnimation.
+    # Preserve the link, but start it at the draw pose in both cameras.
+    for move in ("battojutsu", "battojutsu_dash"):
+        for view in ("", "view."):
+            key = "animation.epicfight."+view+"skill."+move
+            source = animations[key]
+            bones = {}
+            for joint, channels in source["bones"].items():
+                bones[joint] = {}
+                for axis, curve in channels.items():
+                    trimmed = {str(round(float(t)-.65, 6)): v for t, v in curve.items() if float(t) >= .8}
+                    bones[joint][axis] = {"0.0": trimmed["0.15"], **trimmed}
+            animations[key+".draw"] = dict(source, bones=bones, animation_length=1.0)
     animations.update(grip_animations(visuals or jar, joints))
     # Keep a separate arm layer active throughout weapon use.
     # The extra layer adds an eye-space offset only in first person.
@@ -306,10 +319,13 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             position[2] = f"{position[2]} - ((v.is_first_person && v.ef_dagger && v.epicfight_rig) ? 2.5 : 0)"
         # NeoForge FirstPersonRenderer uses eye height + 0.05 block
         # and zero forward translation for standing dagger attacks.
+        # Paired blades cross the near plane on the second cut. Move
+        # the entire wrist hierarchy together in the local view only.
         animations["animation.epicfight.view_basis"] = {
             "loop": True, "animation_length": 1, "bones": {
-                "root": {"position": [0, -.8, "v.ef_greatsword ? -2 : (v.ef_dagger ? 0 : 2.5)"],
-                         "rotation": [0, 180, 0]}}}
+                "root": {"position": [0, -.8, "v.ef_greatsword ? -2 : (v.ef_dagger ? 0 : (v.ef_off >= 0 ? 9 : 2.5))"],
+                         "rotation": [0, 180, 0]},
+                "body": {"rotation": ["q.target_x_rotation", "q.target_y_rotation", 0]}}}
     for name in (() if joints else ("arms", "gauntlet")):
         animations["animation.epicfight."+name]["bones"]["rightitem"] = {
             "position": [0, "-2.0 * "+fp, 0]}
@@ -319,8 +335,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 60], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 60],
+                "uuid": UUID, "version": [0, 1, 64], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 64],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -368,7 +384,7 @@ def health_effect(sheet, foreground):
 def add_targets(jar, archive):
     with zipfile.ZipFile(jar) as source:
         atlas = source.read("assets/epicfight/textures/gui/battle_icons.png")
-        for name in ("liechtenauer", "eviscerate", "steel_whirlwind", "sweeping_edge", "the_guillotine", "sharp_stab", "rushing_tempo", "heartpiercer", "relentless_combo", "dancing_edge"):
+        for name in ("liechtenauer", "eviscerate", "steel_whirlwind", "sweeping_edge", "the_guillotine", "sharp_stab", "rushing_tempo", "heartpiercer", "blade_rush", "battojutsu", "grasping_spire", "relentless_combo", "dancing_edge"):
             skill = source.read(f"assets/epicfight/textures/gui/skills/weapon_innate/{name}.png")
             if skill[16:24] != (32).to_bytes(4, "big")*2:
                 raise ValueError("Unexpected skill icon for "+name)
@@ -388,7 +404,7 @@ def add_targets(jar, archive):
 
 
 def sword_audio(jar, archive):
-    events = {"swing": "entity.weapon.whoosh", "sharp": "entity.weapon.whoosh_sharp", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll", "clash": "entity.hit.clash", "eviscerate": "entity.hit.eviscerate"}
+    events = {"sheath": "entity.weapon.sword_in", "swing": "entity.weapon.whoosh", "sharp": "entity.weapon.whoosh_sharp", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll", "clash": "entity.hit.clash", "eviscerate": "entity.hit.eviscerate"}
     definitions = {}
     with zipfile.ZipFile(jar) as source:
         sounds = json.loads(source.read("assets/epicfight/sounds.json"))
@@ -404,7 +420,7 @@ def sword_audio(jar, archive):
                 asset = "sounds/epicfight/" + path
                 archive.writestr(PACK + asset + ".ogg", data)
                 files.append(asset)
-            if len(files) != (1 if name in {"swing", "sharp", "roll", "clash", "eviscerate"} else 3):
+            if len(files) != (1 if name in {"sheath", "swing", "sharp", "roll", "clash", "eviscerate"} else 3):
                 raise ValueError("Unexpected audio variants for " + name)
             definitions["epicfight.skill.roll" if name == "roll" else "epicfight.sword." + name] = {"category": "player", "sounds": files}
     archive.writestr(PACK + "sounds/sound_definitions.json", json.dumps({
@@ -429,7 +445,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             from weapon_pack import weapon_items, held_poses
             models = json.loads(archive.read(PACK+"models/entity/epicfight.held.geo.json"))["minecraft:geometry"]
             expected = (adapt_player(player, index_items(weapon_items(), TIERS)) if folder == "entity"
-                        else add_mesh(geometry(slim), models, held_poses(art)))
+                        else add_mesh(geometry(slim), models, held_poses(art), art))
             if json.loads(archive.read(file)) != expected:
                 raise ValueError("Unexpected player override")
             continue
@@ -462,7 +478,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             raise ValueError("Unexpected entity override in " + file)
         if folder == "render_controllers":
             definitions = json.loads(archive.read(file))["render_controllers"]
-            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player", "controller.render.epicfight.wrist"} if player else {allowed_controller}):
+            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player", "controller.render.epicfight.wrist", "controller.render.epicfight.left_wrist", "controller.render.epicfight.sheath"} if player else {allowed_controller}):
                 raise ValueError("Unexpected render controller in " + file)
         if folder == "animations":
             names = json.loads(archive.read(file))["animations"]
@@ -510,7 +526,7 @@ def package(jar, player=None, slim=False, visuals=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) if player else 0
-            expected_count = (174 if player else 172) + tool_count + 26 + 15 + (3 if visuals else 0)
+            expected_count = (179 if player else 176) + tool_count + 26 + 15 + (3 if visuals else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:

@@ -335,6 +335,34 @@ int main(){
   assert(arsenal::targets("epicfight:iron_tachi",F::unknown,0)==3);
   {
    static_assert(weapons::style(F::LONGSWORD,F::SHIELD,{.ochs=true})==weapons::Style::ONE_HAND);
+   innate::BladeRush blade;
+   assert(blade.ready(true)&&!blade.ready(false));
+   for(int i=0;i<5;++i)blade.credit(25.);
+   assert(blade.stacks==4&&!blade.next);
+   auto pair=air;pair.weapon="epicfight:iron_dagger";pair.kit.off=F::DAGGER;
+   auto target=pair.pose.feet+collision::Vec{0,0,5};
+   state.clear();
+   assert(!state.bladeRush(pair,0,target));
+   pair.target=100;pair.sweepOnly=false;
+   assert(!state.bladeRush(pair,0,pair.pose.feet+collision::Vec{0,0,10}));
+   assert(!state.bladeRush(pair,3,target));
+   for(unsigned i=0;i<3;++i){
+    assert(blade.next==i&&state.bladeRush(pair,i,target));
+    blade.advance(false);
+    assert(state.rate()==1.&&state.startingClip()==arsenal::blade+i);
+    unsigned hits=0;
+    for(unsigned tick=1;tick<=(i==2?14u:15u);++tick){
+     assert(!state.bladeRush(pair,i,target));
+     if(auto c=state.tick(attacker,pair.weapon,at)){
+      ++hits;
+      assert(c->interval==(i==2?7:6)&&c->limit==1&&c->target==100);
+      assert(state.consume(*c)&&!state.consume(*c));
+     }
+    }
+    assert(hits==1&&state.recovering(attacker,pair.weapon)&&state.bladeReady(attacker,pair.weapon));
+   }
+   assert(!blade.next&&blade.stacks==1);
+   state.clear();
    innate::RushingTempo tempo;
    assert(!tempo.ready(false)&&tempo.ready(true));
    tempo.credit(24.);tempo.credit(10.);assert(tempo.stacks==1&&tempo.charge==0.);
@@ -352,7 +380,7 @@ int main(){
      state.tick(attacker,tachi.weapon,at);
     }
     assert(state.rushingTempo(tachi));
-    assert(state.startingClip()==arsenal::tempo+i&&state.tempoSound()&&state.rate()==.75);
+    assert(state.startingClip()==arsenal::tempo+i&&state.sharpSound()&&state.rate()==.75);
     tempo.spend(false);
     unsigned touched=0,sounds=0;
     for(unsigned tick=1;tick<=8;++tick){
@@ -396,7 +424,79 @@ int main(){
     }
     assert(sounds==(glove?8u:3u)&&hits==(glove?8u:9u)&&!state.recovering(attacker,req.weapon));
    }
+   innate::Battojutsu draw;
+   for(int i=0;i<99;++i)assert(!draw.tick(false,false));
+   assert(!draw.tick(false,true)&&!draw.sheathed());
+   assert(draw.tick(false,false)&&draw.sheathed()&&draw.remaining==10);
+   assert(!draw.tick(false,false)&&draw.sheathed());
+   assert(!draw.tick(true,false)&&!draw.sheathed()&&!draw.remaining);
+   auto katana=air;katana.weapon="epicfight:uchigatana";
+   for(bool sprint:{false,true})for(bool ready:{false,true}){
+    katana.kit.sheathed=ready;katana.sprint=sprint;
+    katana.kit.weight=80;
+    auto basic=arsenal::select(katana.weapon,katana.kit,0,sprint);
+    assert(basic&&arsenal::phases[basic->clip].clip.starts_with("biped/combat/uchigatana_sheath_")==ready);
+    assert(arsenal::targets(katana.weapon,F::unknown,basic->clip)==(ready?5u:2u));
+    state.clear();assert(state.battojutsu(katana));
+    assert(state.rate()==1.&&state.sharpSound()&&state.startingClip()==(sprint?arsenal::battoDash:arsenal::batto));
+    unsigned contact=0,swing=0,sheath=0;
+    auto here=at;
+    for(int tick=1;tick<=32;++tick){
+     swing+=state.startsSwingSound();sheath+=state.sheathSound();
+     if(sprint&&tick==(ready?5:18)){
+      auto yaw=here.yawDegrees*std::numbers::pi/180.;
+      here.feet.z+=5.73*std::cos(yaw);here.feet.x-=5.73*std::sin(yaw);
+     }
+     auto c=state.tick(attacker,katana.weapon,here);
+     assert(state.recovering(attacker,katana.weapon)==(tick<(sprint?31:27)-(ready?13:0)));
+     if(!c)continue;
+     if(!contact)assert(tick==(sprint?18:19)-(ready?13:0));
+     ++contact;assert(c->limit==8&&!state.consume(*c));
+     for(unsigned i=0;i<9;++i){
+      targetedsword::ThrustHit old;
+      assert(state.claim(*c,120+i,old)==(contact==1&&i<8));
+     }
+    }
+    assert(contact==(sprint?2u:1u)&&swing==1&&sheath==unsigned(!ready));
+   }
    auto spear=air;state.clear();spear.weapon="epicfight:iron_spear";
+   for(unsigned landed:{0u,1u,3u}){
+    state.clear();assert(state.graspingSpire(spear));
+    assert(state.startingClip()==arsenal::spire&&state.rate()==1.);
+    for(unsigned tick=1;tick<=17;++tick){
+     assert(!state.continueSpire(attacker,spear.weapon,F::unknown).count);
+     auto c=state.tick(attacker,spear.weapon,at);
+     if(!c)continue;
+     assert(c->limit==3&&!state.consume(*c));
+     for(unsigned i=0;i<4;++i){
+      targetedsword::ThrustHit old;
+      if(state.claim(*c,100+i,old)){
+       assert(i<3);
+       if(i<landed)state.record(*c,100+i,985);
+      }
+     }
+    }
+    auto pull=state.continueSpire(attacker,spear.weapon,F::unknown);
+    assert(pull.count==landed);
+    if(!landed){assert(!state.startingClip());continue;}
+    assert(state.startingClip()==arsenal::spireFinish);
+    for(unsigned i=0;i<landed;++i)assert(pull.victims[i]==100+i);
+    unsigned hits=0;
+    for(unsigned tick=1;tick<=21;++tick){
+     assert(!state.continueSpire(attacker,spear.weapon,F::unknown).count);
+     auto c=state.tick(attacker,spear.weapon,at);
+     if(!c)continue;
+     assert(c->limit==8&&!state.consume(*c));
+     for(unsigned i=0;i<9;++i){
+      targetedsword::ThrustHit old;
+      if(state.claim(*c,100+i,old)){assert(i<8);++hits;}
+     }
+    }
+    assert(hits==8&&!state.recovering(attacker,spear.weapon));
+   }
+   state.clear();assert(state.graspingSpire(spear));
+   assert(!state.continueSpire(attacker,spear.weapon,F::SHIELD).count&&!state.playing());
+   state.clear();
    assert(!state.heartpiercer(spear));
    spear.kit.off=F::SHIELD;spear.kit.air=true;assert(!state.heartpiercer(spear));
    spear.kit.air=false;assert(state.heartpiercer(spear));

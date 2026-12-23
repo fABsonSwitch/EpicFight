@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.60**
+**Combat test · 0.1.0-beta.64**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -60,17 +60,23 @@ With a **Longsword**, tap left mouse for a basic attack or hold it for **Liechte
 
 Equip a **shield** in your off hand to switch the longsword skill to **Sharp Stab**. Hold attack to lunge. In Survival, build 30 charge first. Changing styles resets the charge.
 
+Hold attack with an **Uchigatana** for **Battojutsu**. Sprint to dash through the cut. Wait five seconds between actions to sheathe the blade and draw faster. The skill takes 30 charge in Survival.
+
 With a **Tachi**, tap attack, then use **Rushing Tempo** after the blade passes through the target. Each basic cut has its own follow-up. Use the skill before the swing ends. The skill costs 25 charge per use and stores up to three uses. For precise timing, assign **Weapon innate skill** to a separate key.
 
 Hold attack with a **Glove** to start **Relentless Combo**. Stay close to your target for the eight punches. The skill takes 20 charge in Survival.
 
 **Dancing Edge** uses two swords. Hold attack to swing right, left and right. It takes 30 charge in Survival. Offhand sword support is experimental in local worlds.
 
+With a **Spear** in both hands, hold attack for **Grasping Spire**. Land the opening thrust to pull enemies in for a second strike. A miss ends the attack. In Survival, build 40 charge first.
+
 Equip a **Spear** and an offhand **shield** for **Heartpiercer**. Hold attack for three quick thrusts. In Survival, build 40 charge with basic hits first.
 
 With a single **Dagger**, the same control triggers **Eviscerate**. Build 25 charge through basic hits in Survival. The stab leads into a slash if the target survives and stays in reach.
 
-With a **Greatsword**, hold the skill to charge **Steel Whirlwind**. Release for three sweeping cuts. The charge bar fills in 1.5 seconds and the skill releases automatically after 3 seconds. In Survival, build 60 charge through basic hits first. Creative skips the requirement for all four skills.
+With **two daggers**, aim at a living target less than ten blocks away and use **Blade Rush**. The first cut veers right, the second goes straight through and the third exits left. Each costs 25 charge in Survival. You can store four uses. The execution is still in development.
+
+With a **Greatsword**, hold the skill to charge **Steel Whirlwind**. Release for three sweeping cuts. The charge bar fills in 1.5 seconds and the skill releases automatically after 3 seconds. In Survival, build 60 charge through basic hits first. Creative skips the damage requirement for weapon skills.
 
 Press **Left Alt** on the ground to roll in the direction of movement. Without movement input the roll goes forward. The test build makes Roll available immediately. It shares stamina with Guard in Survival.
 

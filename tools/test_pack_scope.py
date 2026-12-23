@@ -253,7 +253,6 @@ class PackScope(unittest.TestCase):
         self.assertIn("q.is_local_player", scripts["pre_animation"][-1])
         self.assertIn("!q.is_spectator", scripts["pre_animation"][-1])
         self.assertEqual(scripts["animate"], [{"root": "!v.is_first_person || !v.epicfight_rig"},
-                                               {"first_person_base_pose": "v.is_first_person && v.epicfight_rig"},
                                                {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}])
         with self.assertRaises(ValueError):
             link_view(scripts)
@@ -298,13 +297,20 @@ class PackScope(unittest.TestCase):
                                 "textures": {"default": "textures/items/iron_axe"}}}})
 
     def test_wrist_mesh(self):
-        from viewmodel import add_mesh, add_pass, index_items, CONTROLLER
+        from viewmodel import add_mesh, add_pass, index_items, CONTROLLER, LEFT, paired
         from weapon_pack import weapon_items, TIERS
         entries = index_items(weapon_items(), TIERS)
         self.assertEqual(len(entries), 68)
         rules = add_pass(controllers(first_person()), entries)["render_controllers"]
         self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 68)
         self.assertIn({"efBlade_sword": False}, rules["controller.render.epicfight.player"]["part_visibility"])
+        sheath = rules["controller.render.epicfight.sheath"]
+        self.assertEqual(sheath["part_visibility"], [{"*": False}, {"efSheath": True}])
+        self.assertIn({"efSheath": False}, rules["controller.render.epicfight.player"]["part_visibility"])
+        self.assertEqual(len(paired(entries)), 14)
+        self.assertTrue(all(item.endswith(("_sword", "_dagger")) or item == "epicfight:glove" for _, item, _ in paired(entries)))
+        self.assertEqual(rules[LEFT]["textures"], ["Array.ef_offhand[math.max(0,v.ef_off)]"])
+        self.assertIn({"efOff_dagger": False}, rules["controller.render.epicfight.player"]["part_visibility"])
         cube = {"origin": [0, 24, 0], "size": [1, 2, 3],
                 "uv": {"north": {"uv": [2, 5], "uv_size": [1, 3]}}}
         model = {"description": {"identifier": "geometry.epicfight.sword", "texture_width": 16},
@@ -314,6 +320,12 @@ class PackScope(unittest.TestCase):
             bones = {b["name"]: b for b in rig["minecraft:geometry"][0]["bones"]}
             mesh = bones["efBlade_sword"]
             self.assertEqual(mesh["parent"], "rightItem")
+            off = bones["efOff_sword"]
+            self.assertEqual(off["parent"], "leftItem")
+            self.assertEqual(off["rotation"], mesh["rotation"])
+            self.assertEqual(off["pivot"], off["cubes"][0]["origin"])
+            self.assertEqual(off["pivot"][0], bones["leftItem"]["pivot"][0])
+            self.assertEqual(off["cubes"][0]["uv"], mesh["cubes"][0]["uv"])
             wrist = bones["rightItem"]["pivot"]
             shift = HELD_POSES["sword"]["world"][1]
             self.assertEqual(mesh["pivot"], [a+b for a, b in zip(wrist, shift)])
@@ -323,7 +335,7 @@ class PackScope(unittest.TestCase):
             self.assertEqual(cube["origin"], [0, 24, 0])
 
     def test_java_display_to_wrist(self):
-        from weapon_pack import java_grip, TOOL_BIND
+        from weapon_pack import java_grip, centred_transform, TOOL_BIND
 
         def rotate(point, axis, deg):
             xyz = list(point)
@@ -333,6 +345,9 @@ class PackScope(unittest.TestCase):
             return xyz
 
         for family, handles, angles, translation, scale in (
+            ("glove", {"glove": (16,8,8)}, [95,0,0], [0,-1.75,.5], 1.15),
+            ("sheath", {"sheath": (32,16,16)}, [71.91,87.25,-10.41], [-.45,-9.7,-2.7], 2),
+            ("sword", HANDLES, [0,-90,55], [0,4,.5], .85),
             ("dagger", HANDLES, [0,-90,35], [0,2,.3], .8),
             ("dagger", NEO_HANDLES, [0,-90,45], [0,2,.3], 1),
             ("tachi", NEO_HANDLES, [20,-90,55], [0,11.5,2.5], 1.875),
@@ -340,7 +355,7 @@ class PackScope(unittest.TestCase):
             ("greatsword", NEO_HANDLES, [0,-90,45], [0,11.25,0], 2)):
             width, hx, hy = handles[family]
             model = dict(rotation=angles, translation=translation, scale=[scale, scale, 1])
-            (x,y,z), shift = java_grip(model, handles[family])
+            (x,y,z), shift = centred_transform(model) if family in ("glove","sheath") else java_grip(model, handles[family])
             unit = 16*scale/width
             for u, v in ((hx,hy), (0,0), (width,width), (width,0), (0,width)):
                 expected = [(u-width/2)*unit, (v-width/2)*unit, 0]
