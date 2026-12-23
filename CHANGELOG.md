@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.101 · Trail depth
+
+- Hide the part of a slash that passes behind the focused creature while keeping the near side visible.
+
 ## 0.1.0-beta.100 · Ranged poses
 
 - On the articulated player, looking up or down blends the bow, crossbow and trident poses without restarting the draw.

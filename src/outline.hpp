@@ -24,8 +24,8 @@ struct Camera {
 
  // Bedrock bone matrices are relative to the model's 24-pixel origin.
  // Project the eight corners independently to preserve perspective.
- bool project(Corners const& model,Polygon& result)const{
-  if(!(scale>0&&scaleX>0&&scaleY>0))return false;
+ bool eyeSpace(Corners const& model,Corners& out,double lensX,double lensY)const{
+  if(!(scale>0&&scaleX>0&&scaleY>0&&lensX>0&&lensY>0))return false;
   double angle=yaw*std::numbers::pi/180.,s=std::sin(angle),c=std::cos(angle);
   for(unsigned i=0;i<8;++i){
    auto p=model[i];
@@ -33,7 +33,18 @@ struct Camera {
    auto d=relativeFeet+offset*(scale/16.);
    auto depth=collision::dot(d,forward);
    if(!(depth>.05))return false;
-   auto x=collision::dot(d,right)*scaleX/depth,y=collision::dot(d,up)*scaleY/depth;
+   // The hand and world lenses share the same screen. Preserve distance
+   // while mapping each point to the lens used to draw the trail.
+   out[i]={collision::dot(d,right)*scaleX/lensX,collision::dot(d,up)*scaleY/lensY,depth};
+   if(!collision::finite(out[i]))return false;
+  }
+  return true;
+ }
+ bool project(Corners const& model,Polygon& result)const{
+  Corners eye;
+  if(!eyeSpace(model,eye,scaleX,scaleY))return false;
+  for(unsigned i=0;i<8;++i){
+   auto x=eye[i].x*scaleX/eye[i].z,y=eye[i].y*scaleY/eye[i].z;
    if(!std::isfinite(x)||!std::isfinite(y)||std::abs(x)>100.||std::abs(y)>100.)return false;
    result[i]={.5+.5*x,.5-.5*y};
   }

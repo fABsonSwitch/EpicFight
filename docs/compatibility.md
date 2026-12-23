@@ -512,3 +512,9 @@ Forge AimAnimation interpolates from the forward pose toward the up or down pose
 The Creative test moved one bow draw from 45 degrees up to 25 and 45 degrees down. Recorded pose weights were 0.500, 0.278 and 0.500, with the animation clock advancing from 0.008 to 0.340 and 0.392 seconds. The crossbow moved from 30 degrees up to 60 degrees down. Both camera runs registered one shot from each weapon. Prone use and first-person bow geometry still need direct comparison.
 
 Both tachi runs registered all three cuts and one single strike. Each camera produced four trails. The isolated neutral stance sample did not recur after excluding animation calls that skip bone evaluation. Switching directly from the tachi to the bow while teleporting and changing pitch produced a sharp change in the hand pass. Ordinary item switching still needs a separate check.
+
+## Beta 101 · Trail depth
+
+The local trail renderer uses up to 64 animated cuboids from the current target, including its armor. It preserves world depth while mapping the target to the hand or world lens. The target guide can be hidden. The geometry must come from the same world, target and camera interval. A test with both lenses keeps the near triangle and removes the one behind the target.
+
+In EF Range the iron tachi and Rushing Tempo drew six trails in each view and registered twelve hits on two husks. Five or six target parts were available when each trail started. A temporary area counter recorded partial clipping on eleven attacks. The second Tempo strike dealt different damage between passes despite the same armor calculation. Terrain, bystanders and remote trails remain open.

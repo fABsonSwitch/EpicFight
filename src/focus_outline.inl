@@ -18,6 +18,35 @@ static struct OutlineFrame {
  std::vector<ol::Corners> boxes;
 } outlineFrame;
 
+// Keep trail depth independent of the optional red target guide.
+static aim::Id geometryTarget(){
+ if(auto guide=highlightTarget.load())return guide;
+ return ribbons::active()?combatTarget.load():0;
+}
+static void ribbons::targetDepth(View const& view,std::vector<Shadow>& shadows){
+ auto id=combatTarget.load();
+ if(!id||!highlightHook||!inputActive)return;
+ static thread_local std::vector<ol::Corners> model;
+ ol::Camera camera;
+ {
+  auto& f=outlineFrame;
+  std::unique_lock lock(f.mutex,std::try_to_lock);
+  if(!lock)return;
+  auto gen=generation.load();
+  auto now=nowMillis();
+  if(!f.view.valid(id,gen,now)||!f.pose.valid(id,gen,now)||
+     std::abs(view.time-f.view.time)>35||std::abs(view.time-f.pose.time)>35)return;
+  camera=f.camera;
+  model.assign(f.boxes.begin(),f.boxes.begin()+std::min<std::size_t>(64,f.boxes.size()));
+ }
+ for(auto const& part:model){
+  ol::Corners eye;
+  if(!camera.eyeSpace(part,eye,view.sx,view.sy))continue;
+  Shadow shadow;
+  if(shadow.create(eye))shadows.push_back(shadow);
+ }
+}
+
 static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vector<::BoneOrientation> const& bones,bool body=false){
  static thread_local std::vector<ol::Corners> model;
  model.clear();
@@ -93,7 +122,7 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
 
 LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDrivenRendererV2,&DataDrivenRendererV2::generateFrame,uint,
  ::GameplayRelatedRenderData const& data){
- auto id=highlightTarget.load();
+ auto id=geometryTarget();
  ::BaseActorRenderContext* ctx=data.mContext;
  if(ctx&&enabled&&inputActive&&ribbons::active()){
   auto owner=ribbons::actorId.load();
@@ -104,7 +133,7 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
    break;
   }
  }
- if(!id||!enabled||!inputActive||!targetGuide||!targetEnabled||!ctx)return origin(data);
+ if(!id||!enabled||!inputActive||!targetEnabled||!ctx)return origin(data);
  for(auto const& request:*mRequestedActors){
   auto* actor=request.mActor;
   if(!actor||!actor->hasRuntimeID()||actor->getRuntimeID().rawID!=id)continue;
