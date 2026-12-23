@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.55 · Target selection
+
+- Focus follows the camera in both third-person views. The distance check uses the player's position.
+- Lock-on checks the lower body, torso and head for a clear line of sight. A tall enemy can remain eligible with its center above the screen.
+- Switching considers the whole nearby group. Automatic switching on death keeps the best candidate in the search.
+
 ## 0.1.0-beta.54 · Tool grips
 
 - The articulated player now holds axes, pickaxes, shovels and hoes at the animated wrist. These tools use the textures from your active resource packs.

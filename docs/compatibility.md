@@ -193,3 +193,11 @@ The first dagger test missed the undead bonus and consumed two durability points
 The first-person iron axe reached the right hand on the opening strike in Creative. There was no separate axe at the right edge in that frame. The diamond pickaxe head entered at the bottom of the frame, with its grip below the camera. Both tools played the axe opener. At 0.9× speed the iron axe moved 1.2900 blocks over 19 host ticks. At 1.2× speed the diamond pickaxe moved 1.2900 blocks over 15 ticks. The samples leave the full swing, off-camera grip, third-person alignment and mining unverified.
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
+
+## Beta 55 · Lock-on
+
+The local client acquired the central husk on a 9.60-block camera ray with two nearer husks to the sides. Locking in first person kept that target. Left selected the nearer left husk and Right returned to center. The yaw error on return was 0.19° at tick 10 and 0.00° to two decimal places at tick 30.
+
+In rear view the red indicator moved to the left husk after the center husk died. Right then selected the remaining husk on the right. At tick 30 the camera had settled at −30.62° and +30.72° yaw respectively. Releasing lock kept passive focus until the camera changed. No colored outline was visible with this shader.
+
+Regression tests cover three visibility samples, a tall box crossing the screen edge, exact range and direction boundaries, the reversed camera basis and a choice among 400 candidates. The live run used three stationary targets in open space.

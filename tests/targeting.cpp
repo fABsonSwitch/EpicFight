@@ -66,21 +66,51 @@ int main(){
  FocusRay badRay{{0,0,0},{0,NAN,0},20.};
  badRay.offer(1,{{0,0,0},{1,1,1}});
  assert(!badRay.id);
+ // The zoom threshold is based on feet, independent of camera distance.
+ assert(retainsFocus({0,0,0},{0,1.6,-4},{0,0,1},{0,0,2}));
+ assert(!retainsFocus({0,0,0},{0,1.6,0},{0,0,1},{0,0,2}));
+ assert(retainsFocus({0,0,0},{0,0,0},{0,0,1},{.6,0,.8}));
+ assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{1.8,0,2.4})); // 2.4/3 rounds below 0.8
+ int probes=0;
+ assert(canBeSeen({0,1.6,0},{0,0,6},2.,20.,[&](auto p){++probes;return p.y>1.8;}));
+ assert(probes==3);
+ probes=0;
+ assert(canBeSeen({0,1.6,0},{0,0,6},2.,20.,[&](auto p){++probes;return p.y<.4;}));
+ assert(probes==1);
+ assert(!canBeSeen({0,1.6,0},{0,0,20},2.,20.,[](auto){return true;}));
+ assert(!canBeSeen({0,1.6,0},{0,0,3},2.,20.,[](auto){return false;}));
+ assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{4,0,8}));
+ assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{0,0,0}));
+ assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{NAN,0,1}));
+ View view{{0,0,0},{0,0,1},{-1,0,0},{0,1,0},1.,1.};
+ auto upper=view.project({{2,11,10},{.5,1.2,.5}});
+ assert(upper&&upper->x==-.2&&upper->y>1.);
+ assert(view.project({{-2,-11,10},{.5,1.2,.5}}));
+ assert(!view.project({{0,12,10},{.5,1.2,.5}}));
+ assert(!view.project({{10.1,0,10},{.5,1.2,.5}}));
+ assert(!view.project({{0,0,-1},{.5,1.2,.5}}));
+ View front{{0,0,4},{0,0,-1},{1,0,0},{0,1,0},1.,1.};
+ assert(front.project({{2,0,0},{.5,1,.5}})->x==.5);
+ Pick crowd;
+ for(int i=1;i<=400;++i)crowd.offer(i,1./i,36,20);
+ assert(crowd.id==400);
  Pick center;
- center.offer(1,-.5,0,1,20);
- center.offer(2,.15,0,361,20);
- center.offer(3,.01,0,400,20);
- center.offer(4,0,1.01,3,20);
- center.offer(5,NAN,0,3,20);
+ center.offer(1,-.5,1,20);
+ center.offer(2,.15,361,20);
+ center.offer(3,.01,400,20);
+ center.offer(5,NAN,3,20);
  assert(center.id==2);
  Pick left{-1,2},right{1,2};
  for(auto pick : {&left,&right}){
-  pick->offer(2,.01,0,1,20);
-  pick->offer(3,.4,0,1,20);
-  pick->offer(4,-.3,0,1,20);
-  pick->offer(5,0,0,1,20);
+  pick->offer(2,.01,1,20);
+  pick->offer(3,.4,1,20);
+  pick->offer(4,-.3,1,20);
  }
  assert(left.id==4&&right.id==3);
+ // MathUtils.getSign(0) returns -1.
+ left.offer(5,0,1,20);
+ right.offer(5,0,1,20);
+ assert(left.id==5&&right.id==3);
  assert(angles(-1,0,0).yaw==90.);
  assert(angles(1,0,0).yaw==-90.);
  assert(angles(0,1,1).pitch<0);
