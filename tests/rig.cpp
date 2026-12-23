@@ -281,6 +281,16 @@ int main(int argc,char** argv){
    assert(near(spear[0].keys.front().time,.3)&&near(spear[0].keys.back().time,.4));
    auto sword=sample("biped/combat/sword_auto1","minecraft:iron_sword","",2.);
    assert(sword.size()==1&&near(sword[0].keys.back().time,.15));
+   auto enhanced=[&](std::string_view path,std::string_view item,double rate=1.){
+    return trail::build(registry,*b,catalog,path,item,"",.1,rate,0.,true);
+   };
+   auto slash=enhanced("biped/combat/sword_auto1","minecraft:iron_sword",2.);
+   assert(slash.size()==1&&slash[0].skin.texture==2&&sword[0].skin.texture==0);
+   assert(near(slash[0].expiry()-sword[0].expiry(),.1)&&slash[0].keys.size()==sword[0].keys.size());
+   auto tempo=enhanced("biped/skill/rushing_tempo1","epicfight:iron_tachi");
+   assert(tempo.size()==1&&tempo[0].skin.texture==1&&tempo[0].skin.life==tachi[0].skin.life+2);
+   auto thrust=enhanced("biped/combat/spear_twohand_auto1","epicfight:iron_spear");
+   assert(thrust.size()==1&&thrust[0].skin.life==spear[0].skin.life&&thrust[0].skin.texture==spear[0].skin.texture);
    assert(sample("biped/combat/dagger_auto1","epicfight:iron_dagger").empty());
    auto paired=sample("biped/combat/dagger_dual_auto4","epicfight:diamond_dagger","epicfight:iron_dagger");
    assert(paired.size()==2&&paired[0].skin.r==216&&paired[1].skin.r==51);
@@ -522,6 +532,20 @@ int main(int argc,char** argv){
      phase.clip=="biped/combat/tachi_auto1"?6u:tempo||combo.family==weapons::Family::UCHIGATANA?5u:edge?4u:3u;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,0,identity,sample,boxes,combo.family));
     assert(boxes.count==(sweep::paired(phase.clip)?2:1)*expected);
+    if(tempo||one){
+     // Compare moving and fixed poses over a partially active tick.
+     // MultiCollider spans both feet positions. A lone Collider samples the end.
+     sweep::Samples fixed,traveling;
+     auto start=std::max(0.,phase.preDelay-.01),end=phase.preDelay+.02;
+     auto moving=[&](float time,double fraction){
+      auto matrix=identity(time);matrix->m[3]+=fraction*.45;return matrix;
+     };
+     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,start,end,1.,0,identity,sample,fixed,combo.family));
+     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,start,end,1.,0,moving,sample,traveling,combo.family));
+     assert(fixed.count==expected&&traveling.count==expected);
+     for(unsigned k=0;k<expected;++k)
+      assert(near(traveling.boxes[k].center.x-fixed.boxes[k].center.x,.45*(one?1.:double(k)/(expected-1))));
+    }
     if(spinning){
      assert(sweep::socket(phase.clip,0.)=="Root"&&bound->coord.size()==8);
      auto turn=rig::attackTravel(*b,*bound,1.f).value();

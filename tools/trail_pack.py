@@ -2,7 +2,7 @@
 import json
 import zipfile
 
-TEXTURES = ("swing_trail", "katana_trail")
+TEXTURES = ("swing_trail", "katana_trail", "swordmaster_trail")
 
 
 def trail_data(art):

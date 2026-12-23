@@ -1,5 +1,24 @@
 # Changes
 
+## 0.1.0-beta.109 · Melee impacts
+
+- Play impact sounds at each enemy you hit, including multiple enemies caught in a single swing.
+- Add animated cut and blunt impacts, dust and droplets. The Blood effects switch in ModMenuBE hides cut flashes and changes the droplet color.
+
+## 0.1.0-beta.108 · Weapon sounds and Swordmaster
+
+- Give daggers, greatswords and spears their own swing sounds. Wooden weapons and the bokken use blunt impacts, including offhand hits.
+- Extend Swordmaster trails by two ticks and use the passive's artwork for standard slashes. Rushing Tempo keeps its katana trail and sharp swing.
+
+## 0.1.0-beta.107 · Trails in groups
+
+- Let nearby mobs hide the parts of a weapon trail that pass behind them. Only the targeted mob gets the red outline.
+
+## 0.1.0-beta.106 · Glancing hits
+
+- Match the way Epic Fight tests a blade against the target's sides and corners. Flat contact with no overlap no longer scores a hit.
+- Account for the full movement of the attacker during the first and last ticks of a strike, including short Rushing Tempo windows.
+
 ## 0.1.0-beta.105 · Fast attacks
 
 - Follow rapid arm and wrist turns more closely on the articulated rig, including the Battojutsu dash. Attack speed, recovery and damage windows are unchanged.

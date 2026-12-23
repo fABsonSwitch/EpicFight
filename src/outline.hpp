@@ -1,6 +1,7 @@
 #pragma once
 #include "collision.hpp"
 #include <bitset>
+#include <cstdint>
 #include <numbers>
 #include <string_view>
 
@@ -49,6 +50,26 @@ struct Camera {
    result[i]={.5+.5*x,.5-.5*y};
   }
   return true;
+ }
+};
+
+// Keep nearby silhouettes separate from the target outline. A normal third
+// person camera can be four blocks behind the player, so allow the reach of
+// a long blade beyond that. Keep only the nearest visible actors.
+struct Nearby {
+ struct Entry {std::uint64_t id{};Camera camera{};double distance{};};
+ std::array<Entry,4> entries{};
+ void offer(std::uint64_t id,Camera const& camera){
+  auto pos=camera.relativeFeet;
+  auto distance=collision::dot(pos,pos);
+  if(!id||!(distance<81.)||collision::dot(pos,camera.forward)<-1.)return;
+  for(auto const& entry:entries)if(entry.id==id)return;
+  Entry next{id,camera,distance};
+  for(auto& entry:entries){
+   if(!entry.id){entry=next;return;}
+   if(next.distance<entry.distance||(next.distance==entry.distance&&next.id<entry.id))
+    std::swap(next,entry);
+  }
  }
 };
 

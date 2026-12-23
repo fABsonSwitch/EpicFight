@@ -54,6 +54,7 @@
 #include "rig.hpp"
 #include "preview.hpp"
 #include "sword_sweep.hpp"
+#include "impact.hpp"
 #include "world_sword.hpp"
 #include "targeted_sword.hpp"
 #include "undead.hpp"
@@ -247,7 +248,9 @@ static std::int64_t nowMillis();
 static std::string_view activeGrip;
 static std::atomic<unsigned> localAudio{};
 static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate","epicfight.sword.sharp","epicfight.sword.sheath","item.trident.thunder","item.trident.riptide_3","item.trident.return","epicfight.sword.rod","epicfight.sword.swordmaster","epicfight.sword.technician","epicfight.sword.neutralize","epicfight.sword.tumble","epicfight.sword.rocket_jump","epicfight.sword.entity_move","epicfight.sword.hypervitality","epicfight.sword.forbidden_strength","epicfight.sword.adrenaline","epicfight.sword.vengeance",
- "epicfight.sword.adaptive_skin_increase","epicfight.sword.adaptive_skin_decrease","epicfight.sword.catharsis","epicfight.sword.emergency_escape","mob.wither.ambient","epicfight.sword.endurance"};
+ "epicfight.sword.adaptive_skin_increase","epicfight.sword.adaptive_skin_decrease","epicfight.sword.catharsis","epicfight.sword.emergency_escape","mob.wither.ambient","epicfight.sword.endurance",
+ "epicfight.sword.small","epicfight.sword.hard"};
+static_assert(swordAudio.size()<=std::numeric_limits<unsigned>::digits);
 struct AttackMotion{
  epic::preview::Identity id{};
  std::string weapon;
@@ -708,6 +711,7 @@ static unsigned hudGeneration{};
 static epic::hud::Frame hudFrame;
 static float previousStamina=15.f;
 static std::atomic<bool> inputActive{},keyEvents{},mouseEvents{};
+static std::atomic<bool> bloodEffects{true};
 static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> mouseTravel{};
 #include "emote_wheel.inl"
@@ -948,7 +952,7 @@ static std::atomic<aim::Id> selectedTarget{},highlightTarget{},combatTarget{};
 static std::atomic<std::int64_t> lastHostTick{};
 static void resetTargetSettings(){
  for(int i=0;i<epic::emote::count;++i)wheel::slots[i]=i;
- targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
+ bloodEffects=true;targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
  for(auto& b:bindings)b.key=b.initial;
 }
 static void loadTargetSettings(std::istream& in,int version){
@@ -1003,6 +1007,7 @@ static void registerTargetSettings(ModMenuApi const* api){
    [](void* p,int64_t v){if(v>=0&&v<epic::emote::count)static_cast<std::atomic<int>*>(p)->store(int(v));},&wheel::slots[i]);
  }
 }
+#include "impact.inl"
 static void changeSetting(void* option,int value){
  std::lock_guard lock(previewMutex);
  if(option)static_cast<std::atomic<bool>*>(option)->store(value!=0);
@@ -1011,18 +1016,19 @@ static void changeSetting(void* option,int value){
  guardState.stance={};guardState.reaction=0;
  attackHint={};skillRequest={};interceptAttack=false;claimedMouse=false;
  if(!battle){stance.cancel();suppressSprint=false;}
- wheel::playback={};wheel::reset();generation.fetch_add(1);hostSlots={};dash={};dodge={};mover={};captureJump=false;guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";rangedPose={};localAudio=0;previewClock.clear();renderMailbox.clear();
+ wheel::playback={};wheel::reset();generation.fetch_add(1);hostSlots={};dash={};dodge={};mover={};captureJump=false;guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";rangedPose={};localAudio=0;impacts::clear();previewClock.clear();renderMailbox.clear();
 }
 static void saveSettings(void*){
  try{
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"13 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
+  std::ofstream out(temp);out<<"14 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
    <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
   for(auto& b:bindings)out<<' '<<b.key.load();
   out<<' '<<healthMode.load()<<' '<<autoPerspective.load();
   for(auto& slot:wheel::slots)out<<' '<<slot.load();
+  out<<' '<<bloodEffects.load();
   out<<'\n';out.close();
   if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
    logger().warn("Could not save combat.cfg");
@@ -1031,7 +1037,7 @@ static void saveSettings(void*){
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=13&&(version==1||(in>>move>>hands))&&
+ if(in>>version>>mode>>visuals&&version>=1&&version<=14&&(version==1||(in>>move>>hands))&&
     aim::readEveryday(in,version,normal)){
   resetTargetSettings();if(version>=4)loadTargetSettings(in,version);
   int barMode;
@@ -1042,6 +1048,8 @@ static void setupSettings(){
    int index;
    if((in>>index)&&epic::emote::valid(index))slot=index;
   }
+  bool blood;
+  if(version>=14&&in>>blood)bloodEffects=blood;
   hostCombat=mode;battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;
  }
  else if(in.is_open()){hostCombat=false;battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
@@ -1054,6 +1062,8 @@ static void setupSettings(){
  api->addBool(modId,"poses","Attack animations","Apply local attack poses on supported player models.",read,changeSetting,&poses);
  api->addBool(modId,"motion","Weapon movement","Play stances, walking, running, jumping and falling with supported weapons.",read,changeSetting,&gait);
  api->addBool(modId,"arms","First-person arms","Show arms with melee weapons and the body when both hands are empty.",read,changeSetting,&arms);
+ api->addBool(modId,"blood","Blood effects","Show cut flashes and red droplets on blade hits. Turn off for muted particles.",read,
+  [](void*,int value){bloodEffects=value!=0;},&bloodEffects);
  api->addBool(modId,"everyday","Everyday movement","Enable bare-handed combat, ordinary movement, swimming, climbing and item use.",read,changeSetting,&everyday);
  api->addButton(modId,"defaults","Reset to defaults","Enable all settings.",[](void*){changeSetting(nullptr,1);},nullptr);
  registerTargetSettings(api);
@@ -1788,6 +1798,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
  bool grounded=enabled&&battle&&isOnGround();
  movementTick(*this,false,[&]{origin();});
  if(!enabled.load())return;
+ try{impacts::play(*this);}catch(...){logger().warn("Client hit effects unavailable");}
  auto audio=localAudio.exchange(0);
  if(audio&&battle&&hasRuntimeID()&&isAlive()){
   try{
@@ -3257,7 +3268,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    std::lock_guard lock(previewMutex);
    poseStart={};
    hostSlots={};dash={};dodge={};clearInnate();guardState={};guardHeld=false;guardView=false;locomotion={};armLayer=0;activeGrip={};activeMotion={};
-   lastHostTick=0;localAudio=0;previewClock.clear();renderMailbox.clear();
+   lastHostTick=0;localAudio=0;impacts::clear();previewClock.clear();renderMailbox.clear();
    logger().info("EPIC_WORLD weapons={}",installed);
   }
   if(!installed){origin();return;}
@@ -3881,8 +3892,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(bladeSound&&battle)playSwordSound(*this,"epicfight.sword.blade");
    if(sheathSound&&battle)playSwordSound(*this,"epicfight.sword.sheath");
    if(whoosh&&battle)try{
-    bool master=traitsOf(*this).has(epic::skills::Id::swordmaster)&&epic::guard::parryWeapon(gear::classify(getCarriedItem().getTypeName()));
-    playSwordSound(*this,master?"epicfight.sword.swordmaster":sharpSound?"epicfight.sword.sharp":"epicfight.sword.swing");}
+    bool master=traitsOf(*this).has(epic::skills::Id::swordmaster);
+    playSwordSound(*this,gear::swingSound(gear::classify(getCarriedItem().getTypeName()),sharpSound,master));}
     catch(...){logger().warn("Swing sound unavailable");}
    if((recall.calling||recall.caught)&&battle){
     auto path=recall.caught?"biped/skill/everlasting_allegiance_catch":"biped/skill/everlasting_allegiance_call";
@@ -4041,7 +4052,6 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(executing){negationPercent=100;extraDamage=2147483647.f;}
    bool counter=epic::arsenal::revelation(contact->clip);
    if(counter){attackScale=0;extraDamage=2.f;negationPercent=0;}
-   bool blunt=counter||contact->family==gear::Family::FIST||getCarriedItem().getTypeName()=="minecraft:wooden_sword";
    auto traits=traitsOf(*this);
    bool bones=traits.has(epic::skills::Id::bonebreaker);
    if(bones)fractures.begin(contact->serial,contact->phase);
@@ -4049,9 +4059,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
                (traits.has(epic::skills::Id::vengeance)?revenge.scale(victimId):1.f);
    if(!executing&&!counter){attackScale*=scale;extraDamage*=scale;}
    auto hp=preciseHealth(*target);
+   auto hitBounds=actorBounds(*target);
    bool stab=contact->clip==epic::arsenal::stab;
    bool hold=drawing||stab||punching||hooking||piercing||epic::arsenal::rushing(contact->clip);
    auto const& strikingItem=strikeHand==StrikeHand::main?getCarriedItem():getOffhandSlot();
+   bool blunt=counter||strikeHand==StrikeHand::empty||gear::bluntHit(strikingItem.getTypeName());
    int knockback=strikeHand!=StrikeHand::empty&&strikingItem.isEnchanted()?
      ::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,strikingItem):0;
    auto impact=epic::stun::impact(strikeHand==StrikeHand::empty?std::string_view{}:std::string_view(strikingItem.getTypeName()),
@@ -4072,7 +4084,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      [&]{return getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);},
      [&]{return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
    }();
-   if(!executing&&static_cast<bool>(result))try{playSwordSound(*this,finisher?"epicfight.sword.eviscerate":blunt?"epicfight.sword.blunt":"epicfight.sword.blade");}catch(...){}
+   if(!executing&&result&&hitBounds){
+    using K=epic::impact::Kind;
+    impacts::submit({finisher?K::eviscerate:blunt?K::blunt:K::blade,
+      *hitBounds,contact->after.yawDegrees,id.actor,id.dimension,gen,nowMillis()});
+   }
    auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
    auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
    if(result&&remaining<hp){
@@ -4613,8 +4629,10 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  if(geometryDepth==1&&enabled){
   auto id=geometryTarget();
   auto* actor=(*mRenderParams).mActor;
-  if(id&&actor&&actor->hasRuntimeID()&&actor->getRuntimeID().rawID==id)
-   captureOutline(actor->getRuntimeID().rawID,sourceGeo,bones);
+  if(actor&&actor->hasRuntimeID()){
+   auto key=aim::Id(actor->getRuntimeID().rawID);
+   if((id&&key==id)||depthActor(key))captureOutline(key,sourceGeo,bones);
+  }
  }
  if(geometryDepth!=1||controllerDepth||!enabled.load()||!geometryPath.load())return bones;
  try{
@@ -4784,7 +4802,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.105 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.109 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

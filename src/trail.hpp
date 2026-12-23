@@ -104,15 +104,22 @@ struct Curve {
 // Sample both outer edges from the same source joint and animation clock.
 // The host already moves the player, so exclude root travel from the socket.
 inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::Catalog const& catalog,
- std::string_view path,std::string_view main,std::string_view off,double link,double rate,double offset=0){
+ std::string_view path,std::string_view main,std::string_view off,double link,double rate,double offset=0,bool swordmaster=false){
  Motion result;
  auto index=catalog.find(path);
  if(!index||!(rate>.01&&rate<=32)||!(link>=0&&link<=5)||!(offset>=0&&offset<10))return result;
  auto const& entry=catalog.entries()[*index];
  for(auto const& w:registry.windows){
   if(w.path!=weapons::asset(path)||w.end<=offset)continue;
-  auto skin=registry.skin(w.joint=="Tool_L"?off:main).apply(w.patch);
+  auto item=w.joint=="Tool_L"?off:main;
+  auto skin=registry.skin(item).apply(w.patch);
   if(!skin.complete())continue;
+  // Both Java versions extend the resolved particle by two ticks.
+  // A phase-specific katana texture survives the passive modifier.
+  if(swordmaster&&weapons::swordmasterWeapon(weapons::classify(item))){
+   skin.life+=2;
+   if(skin.texture==0)skin.texture=2;
+  }
   auto joint=std::find_if(rig.joints.begin(),rig.joints.end(),[&](auto const& j){return j.name==w.joint;});
   if(joint==rig.joints.end())continue;
   auto id=std::size_t(joint-rig.joints.begin());

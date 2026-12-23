@@ -250,6 +250,29 @@ inline constexpr Family classify(std::string_view id){
  }
  return Family::unknown;
 }
+
+constexpr bool swordmasterWeapon(Family family){
+ using enum Family;
+ return family==SWORD||family==UCHIGATANA||family==LONGSWORD||family==TACHI;
+}
+// Phase properties override the weapon's sound, including Swordmaster's
+// replacement for the ordinary swing. Tridents use the default swing.
+constexpr std::string_view swingSound(Family family,bool sharp,bool master){
+ if(sharp)return "epicfight.sword.sharp";
+ if(master&&swordmasterWeapon(family))return "epicfight.sword.swordmaster";
+ if(family==Family::DAGGER)return "epicfight.sword.small";
+ if(family==Family::GREATSWORD)return "epicfight.sword.hard";
+ if(family==Family::SPEAR)return "epicfight.sword.rod";
+ return "epicfight.sword.swing";
+}
+constexpr bool bluntHit(std::string_view item){
+ auto family=classify(item);
+ if(family==Family::FIST||family==Family::SHOVEL||item=="epicfight:bokken")return true;
+ if(item=="minecraft:wooden_sword")return true;
+ return item.starts_with("epicfight:wooden_")&&
+  (family==Family::DAGGER||family==Family::TACHI||family==Family::GREATSWORD||
+   family==Family::SPEAR||family==Family::LONGSWORD);
+}
 struct StyleContext {bool mounted{},sheathed{},ochs{},oneHandLongsword{};};
 inline constexpr Style style(Family main,Family off,StyleContext ctx={}){
  if(ctx.mounted)return Style::MOUNT;
