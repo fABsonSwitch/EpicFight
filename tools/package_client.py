@@ -98,6 +98,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
                     "override_previous_animation": True, "bones": {}}
             if path.startswith(("combat/", "skill/revelation_", "skill/eviscerate_", "skill/sweeping_edge", "skill/sharp_stab", "skill/rushing_tempo", "skill/heartpiercer", "skill/blade_rush_", "skill/battojutsu", "skill/grasping_spire_", "skill/relentless_combo", "skill/dancing_edge", "skill/everlasting_allegiance_", "skill/tsunami", "skill/wrathful_lighting", "skill/the_guillotine")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
                 data["anim_time_update"] = "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"
+            if path=="skill/greatsword_slam":
+                data["anim_time_update"] = "q.anim_time + q.delta_time * ((q.anim_time < 0.25) ? (v.epicfight_speed ?? 1.0) : 1.0)"
             if path=="skill/steel_whirlwind":
                 data["anim_time_update"] = "q.anim_time + q.delta_time * ((q.anim_time < 1.20) ? (v.epicfight_speed ?? 1.0) : 1.0)"
             if path=="skill/steel_whirlwind_charging":
@@ -156,7 +158,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         if path == "combat.hit_short":
             reaction["animation_length"] = 2.5
         reactions[victim] = reaction
-    attacks = 95 + 2  # Damaging actions plus the trident call and catch
+    attacks = 96 + 2  # Damaging actions plus the trident call and catch
     if len(animations) != attacks + 105 or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     for key,data in animations.items():
@@ -382,8 +384,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 79], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 79],
+                "uuid": UUID, "version": [0, 1, 80], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 80],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -621,7 +623,7 @@ def package(jar, player=None, slim=False, visuals=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
-            expected_count = (228 if player else 225) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
+            expected_count = (229 if player else 226) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}

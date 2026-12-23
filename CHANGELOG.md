@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.80 · Meteor Slam
+
+- Added Meteor Slam to the Identity slot for greatswords, longswords, spears and tachis.
+- Added distance-based descent speed, a landing shockwave and stamina payment for falls.
+
 ## 0.1.0-beta.79 · Revelation
 
 - Added the Identity slot and Revelation book to Skills.

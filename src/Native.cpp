@@ -202,7 +202,8 @@ static thread_local epic::skills::AdaptiveSkin adaptation;
 static thread_local epic::skills::Escape escapeSkill;
 static thread_local epic::skills::Endurance enduranceShield;
 static thread_local epic::skills::Revelation revelation;
-static thread_local bool canCounter{};
+static thread_local bool canCounter{},canSlam{};
+static epic::meteor::Landing meteorLanding;
 static thread_local epic::stun::State playerStun;
 static thread_local unsigned pendingStagger{};
 static thread_local std::vector<epic::innate::HarvestOrb> harvest;
@@ -239,7 +240,8 @@ struct AttackMotion{
  epic::rush::Route route{};
  bool attached{},failedGrab{},tidal{},wet{};
  double pitch{};
- double clockAt(unsigned tick)const{return offset+epic::innate::attackTime(tick,rate,link,spinTicks!=0);}
+ epic::meteor::Plan meteor{};
+ double clockAt(unsigned tick)const{return meteor?epic::meteor::time(tick,rate):offset+epic::innate::attackTime(tick,rate,link,spinTicks!=0);}
  bool locked()const{return id.actor&&clockAt(age)+1e-8<recovery;}
 };
 static AttackMotion dash;
@@ -321,6 +323,7 @@ static thread_local float extraDamage{};
 static std::atomic<bool> shareAttack{},suppressSprint{};
 static thread_local float measuredDamage{};
 static void clearInnate(){
+ meteorLanding={};
  mover={};captureJump=false;
  recallAvailable=false;recallPressed=0;recallLock=0;loyaltyCharge={};
  strikeLayer=false;whirl={};edgeCharge={};axeCharge={};lightningCharge={};tidalCharge={};sharpCharge={};bladeCharge={};instability={};rushWarning=rushNotice=0;tempoCharge={};heartCharge={};spireCharge={};katana={};gloveCharge={};danceCharge={};chargeMovement=1.f;
@@ -1045,6 +1048,22 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
  auto actor=worldPose(player);
  if(!actor)return {};
  auto const& clip=swordPoses->catalog.entries()[dash.index].pose;
+ if(dash.meteor){
+  // Preserve native collision. The corrected Java track ends five
+  // blocks through the surface, so stop applying it on landing.
+  auto from=dash.clockAt(age+1),to=dash.clockAt(age+2);
+  ++age;
+  if(!player.isOnGround()&&from<.2-1.e-8){
+   auto a=dash.meteor.displacement(clip.coord,from);
+   auto b=dash.meteor.displacement(clip.coord,to);
+   if(a&&b){
+    auto step=*b-*a;
+    lift=float(std::min(0.,step.y));
+    return ::Vec3(float(step.x),0.f,float(step.z));
+   }
+  }
+  return ::Vec3(0.f,0.f,0.f);
+ }
  if(dash.tidal){
   auto t=dash.clockAt(age),end=std::min(dash.clockAt(age+1),dash.recovery);
   ++age;
@@ -2288,6 +2307,54 @@ static LoyaltyEvent updateLoyalty(ServerPlayer& player,epic::preview::Identity i
  }
  return result;
 }
+static void meteorImpact(ServerPlayer& player,epic::collision::Vec tip,double radius){
+ if(!epic::collision::finite(tip)||!(radius>=.5&&radius<=8.))return;
+ auto& level=player.getLevel();
+ auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
+ auto clip=[&](::Vec3 from,::Vec3 to){
+  return region.clip(from,to,false,::ShapeType::Collision,16,false,false,&player,
+    [](::BlockSource const&,::Block const&,bool){return true;},false);
+ };
+ auto feet=player.getFeetPos();
+ ::Vec3 end(float(tip.x),float(tip.y),float(tip.z));
+ auto edge=clip(feet+::Vec3(0,.1f,0),end);
+ auto point=edge.mType==HitResultType::Tile?edge.mPos:end;
+ auto floor=clip(point+::Vec3(0,1.f,0),point-::Vec3(0,1.5f,0));
+ if(floor.mType!=HitResultType::Tile)return;
+ auto center=floor.mPos;
+ center.x=std::floor(center.x);center.z=std::floor(center.z);
+ ::BlockPos pos(int(center.x),int(std::floor(center.y-.01f)),int(center.z));
+ player.playSound(region,::SharedTypes::Legacy::LevelSoundEvent::Hit,center,int(region.getBlock(pos).mNetworkId));
+ static const HashedString effect("epicfight:air_burst"),size("variable.ef_burst");
+ auto& vars=*player.mMolangVariables;
+ vars.setMolangVariable(size,::MolangScriptArg(float(radius*2)));
+ level.addParticleEffect(effect,center+::Vec3(0,.05f,0),vars);
+ auto extent=::Vec3(float(radius),2.f,float(radius));
+ ::AABB bounds(center-extent,center+extent);
+ std::vector<std::uint64_t> targets;
+ for(auto a:region.fetchEntities(&player,bounds,true,false))
+  if(a&&a->hasRuntimeID()&&!a->isPlayer()&&a->hasCategory(::ActorCategory::Mob))
+   targets.push_back(std::uint64_t(a->getRuntimeID().rawID));
+ ::ActorDamageByActorSource source(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
+ unsigned count=0;
+ for(auto id:targets){
+  auto* mob=level.getRuntimeEntity(::ActorRuntimeID{id},false);
+  if(!mob||mob==&player||!mob->isAlive()||mob->isPlayer()||!player.canAttack(*mob)||
+     mob->getDimensionId()!=player.getDimensionId()||mob->getOwnerId()==player.getOrCreateUniqueID())continue;
+  auto d=mob->getFeetPos()-center;
+  auto amount=epic::meteor::shock(radius,std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z));
+  if(amount<=0||!player.canSee(mob->getHeadPos(),::ShapeType::Collision))continue;
+  auto hp=preciseHealth(*mob);
+  ::HurtParameters hit{};hit.mIgnition=false;hit.mKnockback=false;hit.mExtraKnockbackPower=0.f;
+  mob->hurt(source,amount,hit);
+  auto* live=level.getRuntimeEntity(::ActorRuntimeID{id},false);
+  if(!live||preciseHealth(*live)<hp){
+   ++count;
+   if(live&&live->isAlive())reactToHit(player,*live,{epic::stun::Kind::knockdown,.5f});
+  }
+ }
+ logger().info("EPIC_METEOR ground={} {} {} radius={} hits={}",center.x,center.y,center.z,radius,count);
+}
 static void summonThunder(ServerPlayer& player,std::uint64_t selected){
  if(!channeling(player.getCarriedItem()))return;
  auto& level=player.getLevel();
@@ -2578,6 +2645,10 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
   std::lock_guard lock(previewMutex);
   if(localIdentity==epic::preview::Identity{std::uint64_t(getRuntimeID().rawID),int(getDimensionId())}){
    auto loss=mover.state.protectedDamage(damage);
+   if(meteorLanding.protectedFall){
+    loss=meteorLanding.absorb(loss,guardState.stamina,!isClientSide());
+    logger().info("EPIC_METEOR fall side={} raw={} final={} stamina={}",isClientSide()?"client":"host",damage,loss,guardState.stamina);
+   }
    if(loss!=damage)logger().info("EPIC_MOVER side={} damage={} final={}",isClientSide()?"client":"host",damage,loss);
    damage=loss;
   }
@@ -2738,6 +2809,7 @@ static void refresh(Player& player,Loadout const& state){
  traitOwner=player.hasRuntimeID()?std::uint64_t(player.getRuntimeID().rawID):0;
  killCredits=0;
  canCounter=state.equipped(Slot::identity)==Id::revelation;
+ canSlam=state.equipped(Slot::identity)==Id::meteor_slam;
  if(reset||!canCounter)revelation={};
  learnedMover=state.equipped(Slot::mover);
  auto dodgeSkill=state.equipped(Slot::dodge);
@@ -2945,6 +3017,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   catch(...){if(healthMode.exchange(0))logger().warn("Host health unavailable");}
   epic::targetedsword::State::Pull pull;
   epic::rush::Route route;
+  epic::meteor::Plan slam;
+  double fractureRadius=0;
+  epic::collision::Vec fracturePoint{};
   std::optional<epic::targetedsword::Contact> contact;
   std::optional<unsigned> starting;
   bool localEffects=false,thunder=false,bladeSound=false,whoosh=false,sharpSound=false,sheathSound=false,quick=false,sheathing=false,holdingDash=false,wasRecovering=false;
@@ -2988,6 +3063,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    std::lock_guard lock(previewMutex);
    recallLocal=id==localIdentity;
    if(recallLocal){
+    if(isOnGround()||!isAlive()||!battle||getVehicle()||!canSlam)meteorLanding={};
     vitality.tick(hostTraits,stance.active());
     auto* current=hostSlot(id,false);
     canRecall=inputActive&&!mover.state.busy()&&!recallLock&&!guardHeld&&!guardState.interrupted()&&!dodge.active()&&!dash.locked()&&
@@ -3171,6 +3247,22 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(slot&&p&&swordPoses){
     auto const& weapon=getCarriedItem().getTypeName();
     pull=slot->state.continueSpire(id,weapon,gear::classify(getOffhandSlot().getTypeName()));
+    if(canSlam&&id==localIdentity&&!isOnGround()&&!getVehicle()&&getRotation().x>=40.f&&
+       slot->state.startingClip()&&epic::meteor::supported(gear::classify(weapon))){
+     auto eye=getEyePos();
+     auto ray=getDimension().getBlockSourceFromMainChunkSource().clip(eye,eye+getViewVector(1.f)*50.f,
+       false,::ShapeType::Collision,104,false,false,this,[](::BlockSource const&,::Block const&,bool){return true;},false);
+     if(ray.mType==HitResultType::Tile){
+      auto dest=ray.mPos;
+      auto plan=epic::meteor::aim(gear::classify(weapon),false,getRotation().x,p->feet,{dest.x,dest.y,dest.z});
+      if(slot->state.meteorSlam(plan)){
+       slam=plan;
+       meteorLanding.start(guardState.stamina);
+       localAudio.fetch_or(1u<<17);
+       logger().info("EPIC_METEOR distance={} rate={} dy={} stamina={}",slam.distance,slam.rate,slam.delta.y,guardState.stamina);
+      }
+     }
+    }
     starting=slot->state.startingClip();
     whoosh=slot->state.startsSwingSound();
     bladeSound=slot->state.bladeSound();
@@ -3186,8 +3278,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      auto& phase=epic::arsenal::phases[*starting];
      auto motionIndex=swordPoses->catalog.find(phase.clip);
      bool attached=*starting==epic::arsenal::execute;
-     if(motionIndex&&(isOnGround()||epic::arsenal::tsunami(*starting)||epic::arsenal::grapple(*starting))&&!getVehicle()){
+     if(motionIndex&&(isOnGround()||slam||epic::arsenal::tsunami(*starting)||epic::arsenal::grapple(*starting))&&!getVehicle()){
       dash={id,weapon,0,p->yawDegrees,1.,p->feet,*motionIndex,rate,phase.recovery};
+      dash.meteor=slam;
       dash.tidal=epic::arsenal::tsunami(*starting);
       dash.wet=*starting==epic::arsenal::tidalWet;
       if(dash.tidal){
@@ -3232,6 +3325,15 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     wasRecovering=slot->state.recovering(id,weapon);
     contact=slot->state.tick(id,weapon,*p);
     thunder=id==localIdentity&&slot->state.summonsThunder();
+    if(id==localIdentity&&dash.meteor&&slot->state.fracturesGround()&&dash.index<swordPoses->catalog.entries().size()){
+     auto world=epic::worldsword::modelToWorld(*p);
+     auto& clip=swordPoses->catalog.entries()[dash.index].pose;
+     if(world&&epic::rig::evaluate(swordPoses->rig,clip,.3f,collisionPoseScratch)){
+      auto tool=epic::pose::multiply(*world,collisionPoseScratch.model[swordPoses->toolIndex]);
+      fracturePoint=epic::pose::transformPoint(tool,{0,-.2,-1.8});
+      fractureRadius=dash.meteor.radius(epic::stun::impact(weapon,getOffhandSlot().getTypeName()=="minecraft:shield"));
+     }
+    }
     if(contact&&contact->clip==epic::reference::dash&&id==localIdentity&&dash.id.actor){
      auto delta=p->feet-dash.start;
      logger().info("EPIC_DASH interval={} distance={}",contact->interval,std::hypot(delta.x,delta.z));
@@ -3541,6 +3643,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    }else if(!transition.empty())playTrack(*this,transition);
   }
   if(localEffects)retireBolts(*this,gen);
+  if(fractureRadius>0&&battle&&gen==generation)meteorImpact(*this,fracturePoint,fractureRadius);
   if(thunder&&battle&&gen==generation)summonThunder(*this,selectedTarget.load());
   if(!contact)return;
   bool executing=contact->clip==epic::arsenal::execute;
@@ -3692,7 +3795,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     struct Restore { decltype(restore)& fn; ~Restore(){fn();} } guard{restore};
     if(fall>0.f)setFallDistance(0.f);
     if(chained)target->mInvulnerableTime=0;
-    InnateContact innate(!counter&&epic::arsenal::phases[contact->clip].clip.starts_with("biped/skill/")?target:nullptr);
+    InnateContact innate(!counter&&contact->clip!=epic::arsenal::slam&&epic::arsenal::phases[contact->clip].clip.starts_with("biped/skill/")?target:nullptr);
     return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
    }();
    if(!executing&&static_cast<bool>(result))try{playSwordSound(*this,finisher?"epicfight.sword.eviscerate":blunt?"epicfight.sword.blunt":"epicfight.sword.blade");}catch(...){}
@@ -4374,7 +4477,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.79 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.80 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

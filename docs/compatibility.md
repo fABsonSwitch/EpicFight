@@ -362,3 +362,11 @@ In EF Range, a scheduled Survival combo hit an adult husk on ticks one, four and
 Two pigs started at six health. Sweeping Edge killed the first, emitted smoke and returned eight charge after 23 ticks. The normal sword kill earned 8.05 attack charge without creating another orb. The corrected ambient event returned a sound handle. Audible playback still needs checking.
 
 A husk hit two ticks into Sweeping Edge caused six ticks of stagger with Endurance on cooldown. The same hit after cooldown spent 5.7 of 19 stamina and left 5.2 shield. A later hit left 4.7. Both dealt health damage without stagger. The countdown was visible and removing the passive restored the health cap to 20. Physical input, reaction poses and the visual flash still need checking.
+
+## Beta 80 · Identity skills
+
+Two scheduled Survival runs in EF Range used temporary skill selections and timed guard, damage and attack requests. At 1.55 blocks, aiming level at a husk picked it each tick but failed Java's camera-to-feet focus check. Neither set of four blocks produced a counter. At 25 degrees down, both sets advanced through three, six and nine stacks before opening a 20-tick window. The sword counter hit on tick three, the iron tachi on tick four. Both husks went from 20 to 18.08 health, with 41 ticks of neutralization. The first target bent into view during the reaction.
+
+At 80 degrees down, an aerial tachi attack picked a point 14.012 blocks away. Meteor Slam started at 0.707× speed and landed on the platform. Both host evaluations of the same fall returned zero damage. Stamina went from 15 to six once and health stayed at 20. The 3.556-block shockwave hit a husk and applied knockdown. At 39 degrees, the tachi used its normal longsword air slash instead.
+
+Live coverage does not yet include physical counter inputs, parries, target switches mid-window, uneven terrain, the moving ground effect or an exhausted landing.

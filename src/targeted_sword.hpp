@@ -4,6 +4,7 @@
 #include "preview.hpp"
 #include "innate.hpp"
 #include "blade_rush.hpp"
+#include "meteor.hpp"
 #include <atomic>
 namespace epic::targetedsword {
 // A native replay bypass belongs to exactly one attacker/target pair
@@ -69,6 +70,7 @@ class State{
  unsigned chargeTicks_{},contactPhase_{};
  std::array<std::array<ThrustHit,14>,innate::Relentless::start.size()> struck_{};
  double clockAt(unsigned tick)const{
+  if(clip_==arsenal::slam)return meteor::time(tick,speed_);
   return offset()+innate::attackTime(tick,speed_,arsenal::phases[clip_].blend,chargeTicks_!=0);
  }
  unsigned timeout()const{
@@ -171,7 +173,17 @@ public:
  bool bladeSound()const{
   return tracking_&&clip_==arsenal::execute&&(age_==2||age_==6);
  }
+ bool meteorSlam(meteor::Plan const& plan){
+  if(!plan||!startingClip()||!req_.kit.air||!meteor::supported(weapons::classify(req_.weapon))||
+     !arsenal::phases[clip_].clip.ends_with("_airslash"))return false;
+  clip_=arsenal::slam;speed_=plan.rate;next_=0;
+  return true;
+ }
+ bool fracturesGround()const{
+  return tracking_&&clip_==arsenal::slam&&age_&&clockAt(age_-1)+1.e-8<.25&&clockAt(age_)+1.e-8>=.25;
+ }
  bool startsSwingSound()const{
+  if(clip_==arsenal::slam)return false;
   if(arsenal::grapple(clip_))return false;
   if(!tracking_||!pending_)return false;
   if(multiPhase(clip_)){
@@ -375,8 +387,8 @@ public:
  std::optional<Contact> tick(preview::Identity id,std::string_view weapon,worldsword::ActorPose now){
   if(!tracking_)return {};
   issued_=false;
-  if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1,drawStep(now))){clear();return {};}
-  auto longStep=drawStep(now);
+  if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1,drawStep(now)||clip_==arsenal::slam)){clear();return {};}
+  auto longStep=drawStep(now)||clip_==arsenal::slam;
   auto old=req_.pose;req_.pose=now;
   if(age_>timeout()&&!playing()){clear();return {};}
   auto from=clockAt(age_);++age_;
@@ -461,7 +473,7 @@ public:
 inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,rig::Sample& scratch,sweep::Samples& boxes){
  if(c.clip>=arsenal::phases.size()||c.to<=c.from)return false;
  auto world=[&](float t)->std::optional<pose::Matrix>{
-  auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.),c.clip==arsenal::battoDash);
+  auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.),c.clip==arsenal::battoDash||c.clip==arsenal::slam);
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
  auto phase=arsenal::phases[c.clip];

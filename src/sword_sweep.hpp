@@ -54,6 +54,7 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  if(path=="biped/combat/uchigatana_sheath_dash"||path=="biped/skill/battojutsu_dash"){half={finalSample?1.5:.7,.7,1};offset={0,1,-1};}
  if(path=="biped/skill/steel_whirlwind"){half={1.8,.6,1.5};offset={0,1,-.5};}
  if(path.starts_with("biped/skill/blade_rush_")||path.starts_with("biped/skill/tsunami")){half={.8,.5,1};offset={0,1,-.6};}
+ if(path=="biped/skill/greatsword_slam"){half={.5,.8,1};offset={0,0,-1};}
  if(path=="biped/skill/revelation_normal"){half={.4,.4,.4};offset={};}
  if(path=="biped/skill/revelation_twohand"||path=="biped/skill/relentless_combo"){half={.4,.4,.5};offset={0,1.25,-.85};}
  out.center=pose::transformPoint(m,offset);

@@ -17,6 +17,21 @@ using namespace epic::weapons;
 int main(){
  {
   using namespace epic::skills;
+  using namespace epic::meteor;
+  using F=epic::weapons::Family;
+  assert(!aim(F::SWORD,false,80,{0,12,0},{}));
+  assert(!aim(F::TACHI,false,80,{0,6,0},{}));
+  assert(!aim(F::SPEAR,false,39,{0,9,0},{}));
+  assert(!aim(F::GREATSWORD,true,90,{0,9,0},{}));
+  auto plan=aim(F::LONGSWORD,false,40,{0,7,0},{});
+  assert(plan&&plan.rate==1&&std::abs(plan.radius(3)-std::log(21.))<.0001);
+  assert(shock(3,0)==6&&shock(3,3)==3&&shock(3,4)==0);
+  Landing landing;
+  double pool=5;
+  landing.start(pool);
+  assert(landing.absorb(8,pool,false)==3&&pool==5);
+  assert(landing.absorb(8,pool,true)==3&&pool==0);
+  assert(landing.absorb(8,pool,true)==3&&pool==0);
   Revelation counter;
   static_assert(Revelation::threshold("minecraft:husk")==10);
   static_assert(Revelation::threshold("minecraft:wither_skeleton")==20);

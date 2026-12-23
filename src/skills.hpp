@@ -12,7 +12,7 @@ namespace epic::skills {
 using std::string_view;
 enum class Slot { dodge,guard,passive1,passive2,passive3,mover,identity,count };
 inline constexpr std::array passives{Slot::passive1,Slot::passive2,Slot::passive3};
-enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance,adaptive_skin,catharsis,emergency_escape,death_harvest,endurance,revelation };
+enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance,adaptive_skin,catharsis,emergency_escape,death_harvest,endurance,revelation,meteor_slam };
 constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<=Slot::passive3;}
 constexpr unsigned number(Slot slot){return 1+unsigned(slot)-unsigned(Slot::passive1);}
 constexpr unsigned bit(Id id){return 1u<<unsigned(id);}
@@ -240,7 +240,8 @@ inline constexpr std::array entries{
  Entry{Id::emergency_escape,Slot::passive1,"emergency_escape","Emergency Escape","epicfight:skillbook_emergency_escape","Dodge during attacks with fists, swords, daggers or uchigatana. Dodge without enough stamina once every 5 seconds. Adds 30% stamina regeneration."},
  Entry{Id::death_harvest,Slot::passive1,"death_harvest","Death Harvest","epicfight:skillbook_death_harvest","Kills with a weapon skill release an orb that charges the weapon you hold when it returns. Adds 15% attack damage."},
  Entry{Id::endurance,Slot::passive1,"endurance","Endurance","epicfight:skillbook_endurance","When struck during windup, spend 30% of your stamina (at least 1.5) on a stagger shield. Adds 2 health and 4 stamina."},
- Entry{Id::revelation,Slot::identity,"revelation","Revelation","epicfight:skillbook_revelation","Block, parry or dodge attacks from your target. When Revelation lights up, use your weapon skill within one second to counter."}
+ Entry{Id::revelation,Slot::identity,"revelation","Revelation","epicfight:skillbook_revelation","Block, parry or dodge attacks from your target. When Revelation lights up, use your weapon skill within one second to counter."},
+ Entry{Id::meteor_slam,Slot::identity,"meteor_slam","Meteor Slam","epicfight:skillbook_meteor_slam","Attack in midair while looking down at a block more than six blocks away. Use a greatsword, spear, tachi or longsword. Stamina absorbs landing damage."}
 };
 inline constexpr auto cooldown=6000ull;
 constexpr Entry const* lookup(Id id){

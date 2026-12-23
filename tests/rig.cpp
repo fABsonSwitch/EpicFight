@@ -135,6 +135,10 @@ int main(int argc,char** argv){
      assert(step&&collision::finite(*step));
      auto rotated=rush::location(bound->coord,window,{},{-5,0,0},t);
      assert(rotated&&near(rotated->x,-prev->z)&&near(rotated->z,prev->x));
+    }else if(name=="biped/skill/greatsword_slam"){
+     auto route=meteor::aim(weapons::Family::TACHI,false,90,{0,12,0},{});
+     auto at=route.displacement(bound->coord,t);
+     assert(at&&collision::finite(*at)&&at->y<=.001&&std::abs(at->z)<1e-6);
     }else assert(rig::attackTravel(*b,*bound,t));
    }
    if(name=="biped/combat/tachi_auto1"){
@@ -229,6 +233,12 @@ int main(int argc,char** argv){
      }
     }
     if(tempo&&combo.family==weapons::Family::TACHI&&combo.style==weapons::Style::TWO_HAND)innate=true;
+    if(phase.clip=="biped/skill/greatsword_slam"&&meteor::supported(combo.family)){
+     innate=true;
+     auto plan=meteor::aim(combo.family,false,75,{0,10,0},{0,0,3});
+     auto begin=plan.displacement(bound->coord,0),end=plan.displacement(bound->coord,.2);
+     assert(begin&&end&&std::abs(begin->y)<1e-5&&end->y<-10&&end->z>3);
+    }
     bool counter=phase.clip=="biped/skill/revelation_normal";
     bool heavyCounter=phase.clip=="biped/skill/revelation_twohand";
     if((counter&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)||
@@ -265,7 +275,8 @@ int main(int argc,char** argv){
      for(double t=phase.preDelay;t<phase.contact-1e-7;t+=.05){
       double end=std::min(t+.05,phase.contact);
       auto world=[&](float at){
-       double distance=rushCombo?0.:rig::attackTravel(*b,*bound,at).value();
+       // The vertical slam is already on the floor during contact.
+       double distance=(rushCombo||name=="biped/skill/greatsword_slam")?0.:rig::attackTravel(*b,*bound,at).value();
        return worldsword::modelToWorld({forward*distance,double(angle)});
       };
       assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,t,end,1.,extra,world,sample,boxes,combo.family));

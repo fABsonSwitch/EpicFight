@@ -101,8 +101,10 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/skill/steel_whirlwind",.15,0,0,.2,2.55,2.5333,1.},
  reference::SwordPhase{"biped/skill/revelation_normal",.05,0,.05,.1,.35,.6667,1.},
  reference::SwordPhase{"biped/skill/revelation_twohand",.1,0,.05,.1,.35,.6667,1.},
+ reference::SwordPhase{"biped/skill/greatsword_slam",.05,0,.2,.3,1.,.5833,1.},
 };
-inline constexpr unsigned counter=static_cast<unsigned>(phases.size()-2),counterHeavy=counter+1;
+inline constexpr unsigned slam=static_cast<unsigned>(phases.size()-1);
+inline constexpr unsigned counter=slam-2,counterHeavy=counter+1;
 constexpr bool revelation(unsigned clip){return clip==counter||clip==counterHeavy;}
 inline constexpr unsigned spin=counter-1,cut=spin-1,stab=cut-1,edge=stab-1,guillotine=edge-1,sharp=guillotine-1;
 inline constexpr unsigned tempo=sharp-3,heart=tempo-1,dance=heart-1,flurry=dance-1;

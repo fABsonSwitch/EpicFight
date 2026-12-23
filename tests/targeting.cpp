@@ -108,6 +108,10 @@ int main(){
  // The zoom threshold is based on feet, independent of camera distance.
  assert(retainsFocus({0,0,0},{0,1.6,-4},{0,0,1},{0,0,2}));
  assert(!retainsFocus({0,0,0},{0,1.6,0},{0,0,1},{0,0,2}));
+ // A ray through a nearby husk's head can acquire it, then lose
+ // focus in the camera-to-feet cone check during the very same tick.
+ assert(!retainsFocus({},{0,1.62,0},{0,0,-1},{0,0,-1.55}));
+ assert(retainsFocus({},{0,1.62,0},{0,-.42261826,-.90630779},{0,0,-1.55}));
  assert(retainsFocus({0,0,0},{0,0,0},{0,0,1},{.6,0,.8}));
  assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{1.8,0,2.4})); // 2.4/3 rounds below 0.8
  int probes=0;
