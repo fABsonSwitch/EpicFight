@@ -213,6 +213,10 @@ int main(){
  assert(v7>>mode&&mode==3);
  std::istringstream v8("4 37 39 6 2 0 5 0 164 1 3 0");
  assert(readKeys(v8,8,innate,known)&&innate[9]==1);
+ std::array<int,11> expanded{};expanded[10]=75;
+ std::istringstream legacyNine("4 37 39 6 2 0 5 0 164 1 3 0");
+ assert(readKeys(legacyNine,9,expanded,known)&&expanded[10]==75);
+ int bar=-1;legacyNine>>bar;assert(bar==3);
  for(int version:{5,8,9}){
   std::istringstream cfg(version<9?"1 300 1 0 1 1 20 4 37 39 6 2 0 5 0 164 1 3 0":
                                   "1 1 0 1 1 20 4 37 39 6 2 0 5 0 164 1 3 0");

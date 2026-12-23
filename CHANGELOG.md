@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.70 · Skill books
+
+- Added Roll, Step and Guard books and a Skills menu. Press K to see the current loadout or read a held book.
+- Added four directional Step motions and a separate first-person track for forward and backward dodges.
+- Survival now requires learning a dodge and Guard. Creative keeps the previous starting skills.
+
 ## 0.1.0-beta.69 · Loyalty
 
 - Added Everlasting Allegiance for Loyalty tridents. Use the innate skill while the trident is in flight to call it back through nearby enemies.

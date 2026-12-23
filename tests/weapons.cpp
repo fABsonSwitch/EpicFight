@@ -1,5 +1,6 @@
 #include "locomotion.hpp"
 #include "guard.hpp"
+#include "skills.hpp"
 #include "armor_damage.hpp"
 #include "dodge.hpp"
 #include "innate.hpp"
@@ -12,6 +13,29 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ {
+  using namespace epic::skills;
+  Loadout l;
+  static_assert(fromBook("epicfight:skillbook_guard")==Id::guard);
+  static_assert(fromBook("other:skillbook_guard")==Id::none);
+  static_assert(drop("minecraft:zombie",.025f,.5f)==Id::none);
+  static_assert(drop("minecraft:zombie",.024f,.5f)==Id::roll);
+  static_assert(drop("minecraft:spider",.024f,.5f)==Id::step);
+  static_assert(drop("minecraft:zombie_pigman",0,.5f)==Id::guard);
+  static_assert(drop("other:spider",0,.5f)==Id::none);
+  assert(!l.allowed(Id::step,99,false,Id::none));
+  assert(l.allowed(Id::step,99,true,Id::none));
+  l.read("epicfight.equipped.step.20x");
+  assert(l.get(Slot::dodge).id==Id::none);
+  l.read(Loadout::choice(*lookup(Id::roll),99));
+  assert(l.equipped(Slot::dodge)==Id::none);
+  l.read(learned(*lookup(Id::roll)));
+  assert(l.equipped(Slot::dodge)==Id::roll&&!l.allowed(Id::roll,9000,true,Id::roll));
+  assert(l.allowed(Id::step,100,false,Id::step)&&!l.allowed(Id::step,100,false,Id::guard));
+  l.read(learned(*lookup(Id::step)));
+  assert(!l.allowed(Id::step,6098,false,Id::step)&&l.allowed(Id::step,6099,false,Id::none));
+  assert(l.allowed(Id::guard,100,false,Id::guard));
+ }
  {
   using namespace epic::armor;
   static_assert(undead("minecraft:husk")&&undead("zombie_pigman")&&!undead("mod:husk"));
@@ -182,6 +206,10 @@ int main(){
   assert(direction(-1,1).offset==45&&direction(-1,-1).offset==-45);
   assert(direction(0,1).offset==-90&&direction(0,-1).offset==90);
   assert(cost(40)==4.&&cost(60)==6.&&cost(60,0)==4.);
+  assert(direction(0,1).stepPath()=="biped/skill/step_left"&&direction(0,-1).stepPath()=="biped/skill/step_right");
+  assert(direction(1,1).stepPath()=="biped/skill/step_forward"&&direction(-1,-1).stepPath()=="biped/skill/step_backward");
+  assert(cost(40.,100.,true)==3.&&cost(60.,100.,true)==4.5);
+  assert(step(0.,.86,0.,false,false,true)==.86);
   assert(step(0.,.4,.5,false,false)==0.&&step(0.,-.4,0.,true,false)==-.4);
   assert(step(3.,3.5,0.,false,false)<.65&&step(3.,3.5,2.,false,true)==0.);
   epic::guard::State pool;

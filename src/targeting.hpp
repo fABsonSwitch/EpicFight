@@ -166,7 +166,7 @@ struct Snap {
 template<std::size_t N, class Valid>
 bool readKeys(std::istream& in,int version,std::array<int,N>& keys,Valid known){
  static_assert(N>=6);
- auto used=version<6?std::size_t{6}:version==6?std::min(N,std::size_t{8}):version==7?std::min(N,std::size_t{9}):N;
+ auto used=version<6?std::size_t{6}:version==6?std::min(N,std::size_t{8}):version==7?std::min(N,std::size_t{9}):version<10?std::min(N,std::size_t{10}):N;
  auto result=keys;
  for(std::size_t i=0;i<used;++i){
   int code;

@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.69**
+**Combat test · 0.1.0-beta.70**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -42,7 +42,7 @@ Use the normal attack control. A vanilla sword chains three swings. With Everyda
 
 With host combat enabled, swords and dedicated melee weapons block mining. Aim at grass or a block and tap attack to swing. Switch to an empty hand or a tool to break blocks.
 
-Hold **right mouse** to guard against a melee attack from the front. Try a sword, greatsword, axe, two-handed spear, longsword, tachi or uchigatana. Blocking repeatedly costs more stamina. Guard is available immediately for testing. Shields use the normal Bedrock controls. Gamepad guard, Parrying and Impact Guard are pending.
+Hold **right mouse** to guard against a melee attack from the front. Try a sword, greatsword, axe, two-handed spear, longsword, tachi or uchigatana. Blocking repeatedly costs more stamina. Learn Guard from a book in Survival. Creative starts with Guard and Roll. Shields use the normal Bedrock controls. Gamepad guard, Parrying and Impact Guard are pending.
 
 Armor affects recovery. The [weapon reference](docs/weapons-reference.md) lists attack speeds, armor weights and differences from Java.
 
@@ -78,11 +78,13 @@ With **two daggers**, aim at a living target less than ten blocks away and use *
 
 With a **Greatsword**, hold the skill to charge **Steel Whirlwind**. Release for three sweeping cuts. The charge bar fills in 1.5 seconds and the skill releases automatically after 3 seconds. In Survival, build 60 charge through basic hits first. Creative skips the damage requirement for weapon skills.
 
-Press **Left Alt** on the ground to roll in the direction of movement. Without movement input the roll goes forward. The test build makes Roll available immediately. It shares stamina with Guard in Survival.
+Press **K** to view your skills. In Survival, look for skill books from zombies, skeletons and spiders. Hold a book and press **K** or use it to learn and equip its skill. Learning consumes one book. Switching back to a previously learned skill has a five-minute cooldown.
+
+Press **Left Alt** on the ground to dodge in the direction of movement. Without movement input you dodge forward. Roll uses four stamina and Step uses three before weight adjustments. Step preserves the combo counter. Both share stamina with Guard.
 
 **Mouse 4** switches between combat and vanilla input in a local world. The host melee setting must be enabled. Turn on **Switch perspective** to enter third person for combat and first person for vanilla. This option starts off.
 
-Under **Controls**, choose keys for lock, left, right, free shift, guard, dodge, weapon innate skill, combat mode, an extra attack and a settings shortcut. The two shortcuts for extra attack and settings start unbound. Assigning a key that another EpicFight control uses swaps the two. A targeting action bound to middle mouse takes priority over Creative Pick Block while targeting is active. Rebind that action to keep Pick Block available.
+Under **Controls**, choose keys for lock, left, right, free shift, guard, dodge, Skills, weapon innate skill, combat mode, an extra attack and a settings shortcut. The two shortcuts for extra attack and settings start unbound. Assigning a key that another EpicFight control uses swaps the two. A targeting action bound to middle mouse takes priority over Creative Pick Block while targeting is active. Rebind that action to keep Pick Block available.
 
 | Setting | Effect |
 | --- | --- |

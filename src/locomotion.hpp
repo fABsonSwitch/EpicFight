@@ -21,7 +21,7 @@ constexpr float transitionSeconds(std::string_view path){
  if(path.find("guard_break")!=path.npos||path.ends_with("_hit")||path.find("_hit_active")!=path.npos)return .05f;
  if(path.find("guard_greatsword")!=path.npos||path.find("guard_longsword")!=path.npos||
     path.find("guard_uchigatana")!=path.npos)return .25f;
- if(path.find("roll_")!=path.npos||path.ends_with("liechtenauer_ready")||
+ if(path.find("step_")!=path.npos||path.find("roll_")!=path.npos||path.ends_with("liechtenauer_ready")||
     path.find("dig.")!=path.npos||path.ends_with("dig_mainhand"))return .1f;
  return .15f;
 }

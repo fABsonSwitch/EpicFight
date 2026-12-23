@@ -13,6 +13,23 @@ int main(int argc,char** argv){
   assert(rigs.size()==14);std::size_t total=0;for(auto const& r:rigs)total+=r.joints.size();assert(total==250);
   auto lib=cache::load(argv[2]);auto b=std::find_if(rigs.begin(),rigs.end(),[](auto const& r){return r.name=="entity/biped";});assert(b!=rigs.end());
   auto tool=std::find_if(b->joints.begin(),b->joints.end(),[](auto const& j){return j.name=="Tool_R";});assert(tool!=b->joints.end());
+  for(auto key:{"forward","backward","left","right"}){
+   auto path=std::string("biped/skill/step_")+key;
+   auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==path;});
+   assert(c!=lib.clips.end());
+   auto bound=rig::bind(*b,*c);assert(bound&&bound->separateTravel);
+   double last=0.;
+   for(int tick=0;tick<=7;++tick){
+    float at=tick*.05f;
+    bool side=path.ends_with("left")||path.ends_with("right");
+    auto d=side?rig::sideTravel(*b,*bound,at):rig::attackTravel(*b,*bound,at);
+    assert(d&&std::abs(*d-last)<1.);
+    last=*d;
+   }
+   double expected=path.ends_with("left")?1.518147:path.ends_with("right")?1.437085:
+                   path.ends_with("backward")?-1.344226:1.342043;
+   assert(near(last,expected));
+  }
   for(bool backward:{false,true}){
    auto path=backward?"biped/skill/roll_backward":"biped/skill/roll_forward";
    auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==path;});

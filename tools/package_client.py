@@ -157,7 +157,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             reaction["animation_length"] = 2.5
         reactions[victim] = reaction
     attacks = 93 + 2  # Damaging actions plus the trident call and catch
-    if len(animations) != attacks + 90 or "animation.epicfight.skill.sharp_stab" not in animations:
+    if len(animations) != attacks + 96 or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     for key,data in animations.items():
         if len(data["bones"]) != (17 if joints else 9):
@@ -283,6 +283,18 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         body["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
         eye["blend_weight"] = "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)"
         views["animation.epicfight.view."+path] = eye
+    for direction in ("forward", "backward", "left", "right"):
+        path = "skill.step_"+direction
+        body = animations["animation.epicfight."+path]
+        eye = animations.pop("animation.epicfight.skill.pov.step_"+direction, None)
+        if eye is None:
+            # Forge has no separate eye-space tracks for the side steps.
+            eye = dict(body)
+        if body["loop"] or abs(body["animation_length"] - .35) > .0001 or eye["loop"]:
+            raise ValueError("Unexpected Step timeline")
+        body["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
+        eye["blend_weight"] = "(v.is_first_person ?? 0) && !(v.epicfight_hide_arms ?? 0)"
+        views["animation.epicfight.view."+path] = eye
     charge = animations["animation.epicfight.skill.steel_whirlwind_charging"]
     walking = animations["animation.epicfight.walk"]
     upper = {k:v for k,v in charge["bones"].items() if not any(
@@ -360,8 +372,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 69], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 69],
+                "uuid": UUID, "version": [0, 1, 70], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 70],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -581,7 +593,7 @@ def package(jar, player=None, slim=False, visuals=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
-            expected_count = (181 if player else 178) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
+            expected_count = (186 if player else 183) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}

@@ -75,7 +75,8 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
  }
  bool melee=clip.name.starts_with("biped/combat/") &&
   (clip.name.find("_auto")!=std::string::npos||clip.name.ends_with("_dash"));
- bool roll=clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
+ bool quick=clip.name.starts_with("biped/skill/step_")||clip.name.starts_with("biped/skill/pov/step_");
+ bool roll=quick||clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
  out.tidal=clip.name.starts_with("biped/skill/tsunami");
  out.separateTravel=out.coord.empty()&&(out.tidal||melee||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
  return out;
@@ -140,6 +141,18 @@ inline std::optional<WaterStep> waterStep(Rig const& rig,BoundClip const& clip,f
  if(!(std::hypot(up,forward)<3.))return {};
  auto rad=pitch*std::numbers::pi/180.;
  return WaterStep{forward*std::cos(rad)+up*std::sin(rad),up*std::cos(rad)-forward*std::sin(rad)};
+}
+// Pure sidesteps use the lateral axis of the Root track. The player
+// keeps facing the enemy while the movement basis turns by 90 degrees.
+inline std::optional<double> sideTravel(Rig const& rig,BoundClip const& clip,float time){
+ if(!clip.separateTravel||rig.joints.empty()||clip.tracks.empty()||!std::isfinite(time))return {};
+ auto a=source::sample(clip.tracks.front(),0),b=source::sample(clip.tracks.front(),time);
+ if(!a||!b)return {};
+ auto delta=b->translation-a->translation;
+ auto& root=rig.joints.front().bind.m;
+ auto length=std::abs(root[0]*delta.x+root[1]*delta.y+root[2]*delta.z);
+ if(!(length<=2.))return {};
+ return length;
 }
 struct Sample{std::array<pose::Matrix,maxJoints> model,skin;};
 inline bool evaluate(Rig const& rig,BoundClip const& clip,float seconds,Sample& out){
