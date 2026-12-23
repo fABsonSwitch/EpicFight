@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 60]
+VERSION = [0, 1, 61]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -221,10 +221,15 @@ def java_grip(display, handle):
     return [90, round(-90-theta, 6), -90], (-tx, round(y, 6), round(z, 6))
 
 
+# The handheld item profile is also used by the vanilla tool models.
+HANDHELD = dict(rotation=[0, -90, 55], translation=[0, 4, .5], scale=[.85]*3)
+
+
 def held_poses(jar):
     if jar is None:
         return HELD_POSES
     poses = dict(HELD_POSES)
+    poses["sword"] = dict(poses["sword"], world=java_grip(HANDHELD, HANDLES["sword"]))
     with zipfile.ZipFile(jar) as source:
         handles = NEO_HANDLES if "data/epicfight/recipe/iron_dagger.json" in source.namelist() else HANDLES
         for family in handles:
@@ -318,7 +323,7 @@ def solid_blade(family, scale, cells, handles=HANDLES):
 
 def held_models(archive, items, jar, handles, jointed=False):
     models = []
-    scales = {"sword": [1.0, 1.0, 1.0]}
+    scales = {"sword": HANDHELD["scale"]}
     masks = {}
     with zipfile.ZipFile(jar) as source:
         glove = json.loads(source.read("assets/epicfight/models/item/glove.json"))["elements"][0]

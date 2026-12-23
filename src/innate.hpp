@@ -97,6 +97,9 @@ struct DancingEdge:Charge<30> {
  static constexpr std::array<double,3> start{.25,.4,.6};
  static constexpr std::array<double,3> end{.4,.5,.7};
 };
+struct Spire:Charge<40> {
+ static constexpr double follow=.75,damage=1.25;
+};
 struct Heartpiercer:Charge<40> {
  static constexpr std::array<double,3> start{.3,.5,.75};
  static constexpr std::array<double,3> end{.36,.56,.81};

@@ -4,6 +4,14 @@ from copy import deepcopy
 CONTROLLER = "controller.render.epicfight.wrist"
 
 
+LEFT = "controller.render.epicfight.left_wrist"
+
+
+def paired(entries):
+    return [(i, item, family) for i, (item, (_, family)) in enumerate(entries)
+            if item.endswith(("_sword", "_dagger")) and family in ("sword", "dagger")]
+
+
 TOOLS = ("axe", "pickaxe", "hoe", "shovel")
 
 
@@ -51,6 +59,18 @@ def add_mesh(avatar, models, poses):
                     face[key] = [v*ratio for v in face[key]]
         bones.append({"name": "efBlade_"+family, "parent": "rightItem",
                       "pivot": pivot, "rotation": angles, "cubes": cubes})
+        if family in ("sword", "dagger"):
+            # Both Java handheld profiles mirror Y and Z rotations in the
+            # left-hand display entry. ItemTransform.apply reverses those
+            # signs again. The left tool joint already supplies the pose.
+            left = next(b for b in bones if b["name"] == "leftItem")["pivot"]
+            delta = [a-b for a, b in zip(left, wrist)]
+            mirror = deepcopy(bones[-1])
+            mirror.update(name="efOff_"+family, parent="leftItem",
+                          pivot=[a+b for a, b in zip(pivot, delta)])
+            for cube in mirror["cubes"]:
+                cube["origin"] = [a+b for a, b in zip(cube["origin"], delta)]
+            bones.append(mirror)
     return avatar
 
 
@@ -68,6 +88,11 @@ def equip_player(player, entries):
         selected = " || ".join(f"v.ef_slot == {i}" for i, (_, value)
                                in enumerate(entries) if value[1] == family)
         scripts.append(f"v.ef_{family} = {selected};")
+    scripts.append("v.ef_off = -1;")
+    for i, item, family in paired(entries):
+        main = " || ".join(f"v.ef_slot == {j}" for j, _, kind in paired(entries) if kind == family)
+        scripts.append(f"v.ef_off = ({main}) && v.ef_off < 0 && q.is_item_name_any('slot.weapon.offhand',0,'{item}') ? {i} : v.ef_off;")
+    desc["render_controllers"].append({LEFT: "v.is_first_person && !q.is_spectator && v.ef_off >= 0"})
     desc["render_controllers"].append({CONTROLLER: "v.is_first_person && !q.is_spectator && v.ef_slot >= 0"})
     return player
 
@@ -88,4 +113,16 @@ def add_pass(controllers, entries):
             "Texture.ef_weapon_"+str(i) for i in range(len(entries))]}},
         "textures": ["Array.ef_weapons[math.max(0,v.ef_slot)]"],
         "part_visibility": visible}
+    off = [{"*": False}]
+    for family in ("sword", "dagger"):
+        name = "efOff_"+family
+        third.append({name: False})
+        off.append({name: " || ".join(f"v.ef_off == {i}" for i, _, kind in paired(entries) if kind == family)})
+    rules[LEFT] = {
+        "geometry": "Geometry.epicfight",
+        "materials": [{"*": "Material.default"}],
+        "arrays": {"textures": {"Array.ef_offhand": [
+            "Texture.ef_weapon_"+str(i) for i in range(len(entries))]}},
+        "textures": ["Array.ef_offhand[math.max(0,v.ef_off)]"],
+        "part_visibility": off}
     return controllers

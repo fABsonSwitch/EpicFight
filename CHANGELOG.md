@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.61 · Grasping Spire
+
+- Land a two-handed spear thrust to pull targets in for a second strike.
+- Left-hand attacks now use the striking hand for weapon damage, armor negation and damage enchantments.
+- Added a second wrist mesh to the jointed first-person view for paired daggers and swords. Adjusted sword and tool scale and grip to match the Java handheld model.
+
 ## 0.1.0-beta.60 · Relentless Combo and Dancing Edge
 
 - Added the glove's eight punches and a three-cut skill for paired swords.

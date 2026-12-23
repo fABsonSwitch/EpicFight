@@ -194,6 +194,12 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 61 · Grasping Spire and left-hand damage
+
+In EF Range, Creative, an iron spear without a shield hit a stationary husk at 2.35 blocks on tick 9. Grasping Spire pulled one target at the transition and hit again on tick 13 of the second animation. The husk went from 20 to 14.096 to 6.716 health.
+
+With a single glove, Relentless Combo landed eight punches. Bare left and gloved right hits alternated between 0.5592 and 1.7208 damage. Dancing Edge landed a netherite cut for 7.8848 and an iron offhand cut for 5.904. The first-person camera passed through the arm on the second cut. After moving the paired sword rig forward, the world remained visible in a capture at the same delay. The upper arms still cross the view and the blades are mostly below the frame at rest. Survival durability, manual sword placement, multiple targets and the third cut remain open.
+
 ## Beta 60 · Relentless Combo and Dancing Edge
 
 Two Creative trials in EF Range with a glove against a husk 1.05 blocks away gave eight contacts each, on ticks 2, 4, 7, 9, 11, 14, 16 and 18. Each hit did 1.7208 damage. Health dropped from 20 to 6.2336. The glove icon and hit flashes were visible. The damage still needs to distinguish left and right punches.

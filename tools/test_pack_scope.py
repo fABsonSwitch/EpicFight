@@ -298,13 +298,17 @@ class PackScope(unittest.TestCase):
                                 "textures": {"default": "textures/items/iron_axe"}}}})
 
     def test_wrist_mesh(self):
-        from viewmodel import add_mesh, add_pass, index_items, CONTROLLER
+        from viewmodel import add_mesh, add_pass, index_items, CONTROLLER, LEFT, paired
         from weapon_pack import weapon_items, TIERS
         entries = index_items(weapon_items(), TIERS)
         self.assertEqual(len(entries), 68)
         rules = add_pass(controllers(first_person()), entries)["render_controllers"]
         self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 68)
         self.assertIn({"efBlade_sword": False}, rules["controller.render.epicfight.player"]["part_visibility"])
+        self.assertEqual(len(paired(entries)), 13)
+        self.assertTrue(all(item.endswith(("_sword", "_dagger")) for _, item, _ in paired(entries)))
+        self.assertEqual(rules[LEFT]["textures"], ["Array.ef_offhand[math.max(0,v.ef_off)]"])
+        self.assertIn({"efOff_dagger": False}, rules["controller.render.epicfight.player"]["part_visibility"])
         cube = {"origin": [0, 24, 0], "size": [1, 2, 3],
                 "uv": {"north": {"uv": [2, 5], "uv_size": [1, 3]}}}
         model = {"description": {"identifier": "geometry.epicfight.sword", "texture_width": 16},
@@ -314,6 +318,12 @@ class PackScope(unittest.TestCase):
             bones = {b["name"]: b for b in rig["minecraft:geometry"][0]["bones"]}
             mesh = bones["efBlade_sword"]
             self.assertEqual(mesh["parent"], "rightItem")
+            off = bones["efOff_sword"]
+            self.assertEqual(off["parent"], "leftItem")
+            self.assertEqual(off["rotation"], mesh["rotation"])
+            self.assertEqual(off["pivot"], off["cubes"][0]["origin"])
+            self.assertEqual(off["pivot"][0], bones["leftItem"]["pivot"][0])
+            self.assertEqual(off["cubes"][0]["uv"], mesh["cubes"][0]["uv"])
             wrist = bones["rightItem"]["pivot"]
             shift = HELD_POSES["sword"]["world"][1]
             self.assertEqual(mesh["pivot"], [a+b for a, b in zip(wrist, shift)])
@@ -333,6 +343,7 @@ class PackScope(unittest.TestCase):
             return xyz
 
         for family, handles, angles, translation, scale in (
+            ("sword", HANDLES, [0,-90,55], [0,4,.5], .85),
             ("dagger", HANDLES, [0,-90,35], [0,2,.3], .8),
             ("dagger", NEO_HANDLES, [0,-90,45], [0,2,.3], 1),
             ("tachi", NEO_HANDLES, [20,-90,55], [0,11.5,2.5], 1.875),

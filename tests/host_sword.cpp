@@ -397,6 +397,43 @@ int main(){
     assert(sounds==(glove?8u:3u)&&hits==(glove?8u:9u)&&!state.recovering(attacker,req.weapon));
    }
    auto spear=air;state.clear();spear.weapon="epicfight:iron_spear";
+   for(unsigned landed:{0u,1u,3u}){
+    state.clear();assert(state.graspingSpire(spear));
+    assert(state.startingClip()==arsenal::spire&&state.rate()==1.);
+    for(unsigned tick=1;tick<=17;++tick){
+     assert(!state.continueSpire(attacker,spear.weapon,F::unknown).count);
+     auto c=state.tick(attacker,spear.weapon,at);
+     if(!c)continue;
+     assert(c->limit==3&&!state.consume(*c));
+     for(unsigned i=0;i<4;++i){
+      targetedsword::ThrustHit old;
+      if(state.claim(*c,100+i,old)){
+       assert(i<3);
+       if(i<landed)state.record(*c,100+i,985);
+      }
+     }
+    }
+    auto pull=state.continueSpire(attacker,spear.weapon,F::unknown);
+    assert(pull.count==landed);
+    if(!landed){assert(!state.startingClip());continue;}
+    assert(state.startingClip()==arsenal::spireFinish);
+    for(unsigned i=0;i<landed;++i)assert(pull.victims[i]==100+i);
+    unsigned hits=0;
+    for(unsigned tick=1;tick<=21;++tick){
+     assert(!state.continueSpire(attacker,spear.weapon,F::unknown).count);
+     auto c=state.tick(attacker,spear.weapon,at);
+     if(!c)continue;
+     assert(c->limit==8&&!state.consume(*c));
+     for(unsigned i=0;i<9;++i){
+      targetedsword::ThrustHit old;
+      if(state.claim(*c,100+i,old)){assert(i<8);++hits;}
+     }
+    }
+    assert(hits==8&&!state.recovering(attacker,spear.weapon));
+   }
+   state.clear();assert(state.graspingSpire(spear));
+   assert(!state.continueSpire(attacker,spear.weapon,F::SHIELD).count&&!state.playing());
+   state.clear();
    assert(!state.heartpiercer(spear));
    spear.kit.off=F::SHIELD;spear.kit.air=true;assert(!state.heartpiercer(spear));
    spear.kit.air=false;assert(state.heartpiercer(spear));

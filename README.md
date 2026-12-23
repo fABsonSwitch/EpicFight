@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.60**
+**Combat test · 0.1.0-beta.61**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -65,6 +65,8 @@ With a **Tachi**, tap attack, then use **Rushing Tempo** after the blade passes 
 Hold attack with a **Glove** to start **Relentless Combo**. Stay close to your target for the eight punches. The skill takes 20 charge in Survival.
 
 **Dancing Edge** uses two swords. Hold attack to swing right, left and right. It takes 30 charge in Survival. Offhand sword support is experimental in local worlds.
+
+With a **Spear** in both hands, hold attack for **Grasping Spire**. Land the opening thrust to pull enemies in for a second strike. A miss ends the attack. In Survival, build 40 charge first.
 
 Equip a **Spear** and an offhand **shield** for **Heartpiercer**. Hold attack for three quick thrusts. In Survival, build 40 charge with basic hits first.
 

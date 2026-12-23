@@ -233,6 +233,7 @@ inline constexpr Style style(Family main,Family off,StyleContext ctx={}){
 }
 // Explicit setResourceLocation aliases in Animations.java.
 inline constexpr std::string_view asset(std::string_view path){
+ if(path=="biped/skill/grasping_spire_first")return "biped/combat/spear_dash";
  if(path=="biped/combat/tool_auto1")return "biped/combat/sword_auto1";
  if(path=="biped/combat/dagger_dual_airslash")return "biped/combat/sword_dual_airslash";
  return path;

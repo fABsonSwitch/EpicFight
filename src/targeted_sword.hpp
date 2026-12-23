@@ -66,7 +66,7 @@ class State{
  unsigned next_{},clip_{},age_{};
  double speed_{1.};
  unsigned chargeTicks_{},contactPhase_{};
- std::array<std::array<ThrustHit,5>,innate::Relentless::start.size()> struck_{};
+ std::array<std::array<ThrustHit,8>,innate::Relentless::start.size()> struck_{};
  double clockAt(unsigned tick)const{
   return innate::attackTime(tick,speed_,arsenal::phases[clip_].blend,chargeTicks_!=0);
  }
@@ -177,6 +177,28 @@ public:
   invalidate();age_=contactPhase_=chargeTicks_=0;pending_=true;second_=false;
   return true;
  }
+ bool graspingSpire(Request req){
+  return weapons::classify(req.weapon)==weapons::Family::SPEAR&&req.kit.off!=weapons::Family::SHIELD&&
+    beginSkill(std::move(req),arsenal::spire);
+ }
+ struct Pull {
+  std::array<std::uint64_t,3> victims{};
+  unsigned count{};
+ };
+ // Grasping Spire transitions at the timed server event. The outgoing
+ // animation pulls only entities that actually took damage.
+ Pull continueSpire(preview::Identity id,std::string_view item,weapons::Family off){
+  Pull pull;
+  if(!tracking_||clip_!=arsenal::spire)return pull;
+  if(req_.attacker!=id||req_.weapon!=item||off==weapons::Family::SHIELD){clear();return pull;}
+  if(!age_||clockAt(age_)+1e-8<innate::Spire::follow||clockAt(age_-1)+1e-8>=innate::Spire::follow)return pull;
+  for(auto const& h:std::span(struck_[0]).first(3))
+   if(h.victim&&h.timestamp)pull.victims[pull.count++]=h.victim;
+  if(pull.count){
+   invalidate();clip_=arsenal::spireFinish;struck_={};age_=0;pending_=true;
+  }
+  return pull;
+ }
  bool relentless(Request req){
   return req.weapon=="epicfight:glove"&&beginSkill(std::move(req),arsenal::flurry);
  }
@@ -258,7 +280,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||multiPhase(clip_))))return false;
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){
    // The swing has already selected its clip, speed and style. The paired
@@ -341,12 +363,12 @@ public:
   return false;
  }
  void record(Contact const& c,std::uint64_t victim,std::uint64_t timestamp){
-  if(!multiPhase(clip_)||c.attacker!=req_.attacker||c.serial!=serial_||c.phase>=starts(clip_).size()||c.interval!=age_||c.clip!=clip_)return;
+  if(c.phase>=(clip_==arsenal::spire?1u:starts(clip_).size())||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.clip!=clip_)return;
   for(auto& hit:struck_[c.phase])if(hit.victim==victim)hit.timestamp=timestamp;
  }
  bool consume(Contact const& c){
   if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
-  if(multiPhase(clip_)||clip_==arsenal::edge||clip_==arsenal::sharp||arsenal::rushing(clip_))return false;
+  if(multiPhase(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||clip_==arsenal::edge||clip_==arsenal::sharp||arsenal::rushing(clip_))return false;
   if(arsenal::phases[clip_].clip=="biped/combat/dagger_dual_auto4"&&!second_){
    second_=true;invalidate();
   }else{pending_=false;issued_=false;}

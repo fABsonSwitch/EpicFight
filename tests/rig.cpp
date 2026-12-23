@@ -123,6 +123,8 @@ int main(int argc,char** argv){
       for(auto const& box:boxes.view())assert(collision::valid(box));
      }
     }
+    if(phase.clip.starts_with("biped/skill/grasping_spire_")&&combo.family==weapons::Family::SPEAR&&
+       combo.style==weapons::Style::TWO_HAND)innate=true;
     bool tempo=phase.clip.starts_with("biped/skill/rushing_tempo");
     if(phase.clip=="biped/skill/heartpiercer"&&combo.family==weapons::Family::SPEAR&&combo.style==weapons::Style::ONE_HAND){
      innate=true;

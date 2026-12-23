@@ -11,7 +11,8 @@ import zipfile
 from convert import SHA
 
 ROOT = Path(__file__).resolve().parents[1]
-REDIRECT = {"combat/tool_auto1": "combat/sword_auto1",
+REDIRECT = {"skill/grasping_spire_first": "combat/spear_dash",
+            "combat/tool_auto1": "combat/sword_auto1",
             "combat/dagger_dual_airslash": "combat/sword_dual_airslash"}
 ALIAS = {"combat/sword_auto1": "sword_1", "combat/sword_auto2": "sword_2",
          "combat/sword_auto3": "sword_3", "combat/sword_dash": "sword_4"}
@@ -93,7 +94,7 @@ def main():
     source = "\n".join((ROOT / "src" / file).read_text(encoding="utf8")
                        for file in ("arsenal.hpp", "sword_reference.hpp"))
     rows = re.findall(r'SwordPhase\{"biped/(\w+/\w+)",([^}]+)\}', source)
-    if len(rows) != 77 or len(dict(rows)) != len(rows):
+    if len(rows) != 79 or len(dict(rows)) != len(rows):
         raise ValueError("Check the native attack inventory before comparing timings")
     expected = {}
     with zipfile.ZipFile(args.jar) as jar:
