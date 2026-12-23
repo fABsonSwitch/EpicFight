@@ -3,6 +3,14 @@
 #include <cmath>
 
 namespace epic::dodge {
+inline constexpr double link=.10;
+constexpr double sampleTime(unsigned tick,double duration){
+ return std::clamp(tick*.05-link,0.,duration-link);
+}
+constexpr bool evades(unsigned tick,double duration){
+ // AttackResult is set on DodgeAnimation, after its link ends.
+ return tick*.05+1.e-8>=link&&tick*.05+1.e-8<duration;
+}
 // Forge DodgeSkill chooses the backward clip only for negative vertical
 // input. A positive horizontal component means left, as in Java's Input.
 struct Direction {
@@ -21,6 +29,16 @@ constexpr Direction direction(int forward,int left){
  forward=(forward>0)-(forward<0);
  left=(left>0)-(left<0);
  return {forward<0,-left*(forward?45*forward:90),forward?0:left};
+}
+// Keyboard taps can begin and end between two engine input samples.
+// Native movement takes priority on each axis, including controller input.
+constexpr unsigned tap(std::string_view action){
+ return action=="key.forward"?1u:action=="key.back"?2u:action=="key.left"?4u:action=="key.right"?8u:0u;
+}
+constexpr Direction sampledDirection(int forward,int left,unsigned taps){
+ if(!forward)forward=int(bool(taps&1))-int(bool(taps&2));
+ if(!left)left=int(bool(taps&4))-int(bool(taps&8));
+ return direction(forward,left);
 }
 // A completed roll may still have a matching actor identity. Each
 // simulation side must yield to the next attack after its last tick.

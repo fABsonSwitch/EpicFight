@@ -103,7 +103,7 @@ int main(int argc,char** argv){
  if(joints)for(size_t i=0;i<n;++i){
   auto const& b=bones[i];
   bool pelvis=b.name=="waist"||b.name=="rightleg"||b.name=="leftleg";
-  if(!pelvis&&b.name!="rightarm"&&b.name!="leftarm"&&b.name!="rightitem"&&b.name!="leftitem")continue;
+  if(!pelvis&&b.name!="body"&&b.name!="rightarm"&&b.name!="leftarm"&&b.name!="rightitem"&&b.name!="leftitem")continue;
   auto child=profile->bones[i].source;
   auto parent=profile->bones[b.parent].source;
   if(child<0||(!pelvis&&parent<0))return 13;
@@ -111,9 +111,11 @@ int main(int argc,char** argv){
   if(it==source.joints.end())return 13;
   auto rest=source::inverseAffine(it->inverseGlobalBind);
   if(!rest)return 13;
-  sockets.push_back({i,parent,pose::transformPoint(*rest,{})});
+  // The vanilla chestplate is suspended from y=24. Project that point
+  // through Chest relative to Torso instead of moving the armor down.
+  sockets.push_back({i,parent,b.name=="body"?pose::Vec{0.,1.5,0.}:pose::transformPoint(*rest,{})});
  }
- if(joints&&sockets.size()!=7)return 13;
+ if(joints&&sockets.size()!=8)return 13;
  // The outer vertices of each hinge use a separate translation in the
  // Java mesh. Measure that displacement in its upper limb's frame.
  struct Seam {size_t index; std::string_view name;};

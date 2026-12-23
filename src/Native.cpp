@@ -139,6 +139,8 @@
 #include "mc/deps/audio/SoundPlayerInterface.h"
 #include "mc/deps/audio/ServerSoundHandle.h"
 #include "mc/entity/components/MoveInputComponent.h"
+#include "mc/entity/components/RawMoveInputComponent.h"
+#include "mc/world/actor/player/Inventory.h"
 #include "mc/deps/shared_types/legacy/actor/ArmorSlot.h"
 #include "mc/client/game/IClientInstance.h"
 #include "mc/client/renderer/game/ItemInHandRenderer.h"
@@ -173,6 +175,7 @@ static std::atomic<bool> traceArm{};
 struct LinkTime {
  std::atomic<std::uint64_t> actor{};
  std::atomic<float> seconds{.15f};
+ std::atomic<std::int64_t> until{};
 };
 static LinkTime bodyLink,viewLink;
 static std::atomic<std::int64_t> traceStart{};
@@ -249,7 +252,8 @@ static std::string_view activeGrip;
 static std::atomic<unsigned> localAudio{};
 static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate","epicfight.sword.sharp","epicfight.sword.sheath","item.trident.thunder","item.trident.riptide_3","item.trident.return","epicfight.sword.rod","epicfight.sword.swordmaster","epicfight.sword.technician","epicfight.sword.neutralize","epicfight.sword.tumble","epicfight.sword.rocket_jump","epicfight.sword.entity_move","epicfight.sword.hypervitality","epicfight.sword.forbidden_strength","epicfight.sword.adrenaline","epicfight.sword.vengeance",
  "epicfight.sword.adaptive_skin_increase","epicfight.sword.adaptive_skin_decrease","epicfight.sword.catharsis","epicfight.sword.emergency_escape","mob.wither.ambient","epicfight.sword.endurance",
- "epicfight.sword.small","epicfight.sword.hard"};
+ "epicfight.sword.small","epicfight.sword.hard","epicfight.sword.slam_light","epicfight.sword.slam_heavy"};
+static_assert(swordAudio.size()<=32);
 static_assert(swordAudio.size()<=std::numeric_limits<unsigned>::digits);
 struct AttackMotion{
  epic::preview::Identity id{};
@@ -1113,7 +1117,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   if(!p){dodge={};return {};}
   auto& clip=swordPoses->catalog.entries()[m.index].pose;
   auto at=[&](unsigned i){
-   auto time=float(std::clamp(i*.05-(dodge.quick?.10:0.),0.,m.recovery));
+   auto time=float(epic::dodge::sampleTime(i,m.recovery));
    return dodge.lateral?epic::rig::sideTravel(swordPoses->rig,clip,time):epic::rig::attackTravel(swordPoses->rig,clip,time);
   };
   auto from=at(tick),to=at(tick+1);
@@ -1358,6 +1362,9 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
  };
  if(!input){simulate();return;}
  auto move=*input->mMove;
+ constexpr auto lockBit=unsigned(::MoveInputComponent::Flag::MoveInputStateLocked);
+ bool locked=input->mFlagValues->test(lockBit);
+ input->mFlagValues->set(lockBit,true);
  auto processed=*input->mInputState,raw=*input->mRawInputState;
  auto directions=[](MoveInputState& dest,MoveInputState const* source){
   *dest.mAnalogMoveVector=source?*source->mAnalogMoveVector:Vec2{0.f,0.f};
@@ -1367,9 +1374,21 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
  *input->mMove=Vec2{0.f,0.f};
  directions(*input->mInputState,nullptr);
  directions(*input->mRawInputState,nullptr);
+ auto physical=player.getEntityContext().tryGetComponent<::RawMoveInputComponent>();
+ std::optional<::RawMoveInputComponent> savedRaw;
+ if(physical){
+  savedRaw.emplace(*physical);
+  *physical->mRawMove=Vec2{0.f,0.f};
+  directions(*physical->mRawInput,nullptr);
+ }
  simulate();
+ if(savedRaw&&player.getEntityContext().tryGetComponent<::RawMoveInputComponent>()==physical){
+  *physical->mRawMove=*savedRaw->mRawMove;
+  directions(*physical->mRawInput,&*savedRaw->mRawInput);
+ }
  if(auto live=player.getEntityContext().tryGetComponent<::MoveInputComponent>();live&&live==input){
   *live->mMove=move;
+  live->mFlagValues->set(lockBit,locked);
   directions(*live->mInputState,&processed);
   directions(*live->mRawInputState,&raw);
  }
@@ -1488,8 +1507,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  auto& state=targetState;
  if(state.owner!=owner||state.gen!=gen){clearFocus();state.owner=owner;state.gen=gen;}
- if(!inputActive&&wheel::available)wheel::readMovement(player.mClient.getOptions());
+ if(!inputActive)wheel::readMovement(player.mClient.getOptions());
  sampleInput();
+ auto movementTaps=wheel::taps.exchange(0);
  holdingBook=epic::skills::fromBook(player.getCarriedItem().getTypeName())!=epic::skills::Id::none;
  if(bindings[10].press()){skillsPressed=nowMillis();return;}
  if(bindings[7].press()){
@@ -1543,7 +1563,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  if(bindings[8].press()&&learnedDodge!=epic::skills::Id::none&&guardAvailable&&!guardHeld&&rollAllowed(player)&&player.isOnGround()){
   std::lock_guard lock(previewMutex);
-  if(!recallLock&&!dodge.active()&&owner==localIdentity)dodge.request={owner,epic::dodge::direction(forward,left),nowMillis(),gen};
+  if(!recallLock&&!dodge.active()&&owner==localIdentity)dodge.request={owner,epic::dodge::sampledDirection(forward,left,movementTaps),nowMillis(),gen};
  }
  bool longsword=gear::classify(player.getCarriedItem().getTypeName())==gear::Family::LONGSWORD&&
                  eligibleWeapon(player)&&!player.getVehicle();
@@ -1798,7 +1818,6 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
  bool grounded=enabled&&battle&&isOnGround();
  movementTick(*this,false,[&]{origin();});
  if(!enabled.load())return;
- try{impacts::play(*this);}catch(...){logger().warn("Client hit effects unavailable");}
  auto audio=localAudio.exchange(0);
  if(audio&&battle&&hasRuntimeID()&&isAlive()){
   try{
@@ -1809,7 +1828,8 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    }
   }catch(...){logger().warn("Client audio unavailable");}
  }
- struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};};
+ try{impacts::play(*this);}catch(...){logger().warn("Client hit effects unavailable");}
+ struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};bool rig{};};
  static thread_local Observation previous;
  try{
    auto g=generation.load();
@@ -1819,6 +1839,31 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    if(!previous.ready||previous.gen!=g||previous.id!=id||previous.dim!=dim||previous.sleeping!=sleeping){
       logger().info("Epic Fight native lifecycle observer: dimension={} sleeping={}",dim,sleeping);
       previous={g,id,dim,true,sleeping};
+   }
+   if(resourcePlayback&&activeWorld()){
+    // Use the registered client variable indices. The script parser
+    // canonicalizes v.* names before looking them up in the actor map.
+    auto index=[](const char* name){
+     auto full=MolangVariable::getVariableIndex(HashedString(name).getHash());
+     return full!=MolangVariableIndex::Unknown?full:MolangVariable::getVariableIndex(HashedString(name+9).getHash());
+    };
+    auto stride=index("variable.ef_stride"),combat=index("variable.ef_combat");
+    auto item=getCarriedItem().getTypeName();
+    auto family=gear::classify(item);
+    bool useRig=battle&&poses&&!sleeping&&!isSpectator()&&
+     (melee(item)||item.empty()||item=="minecraft:air"||family==gear::Family::BOW||
+      family==gear::Family::CROSSBOW||family==gear::Family::TRIDENT);
+    if(combat!=MolangVariableIndex::Unknown)
+     mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
+    if(useRig&&stride!=MolangVariableIndex::Unknown){
+     auto feet=getFeetPos();
+     auto speed=previous.stride.tick(feet.x,feet.z,bodyLink.actor==id&&nowMillis()<bodyLink.until.load());
+     mMolangVariables->setMolangVariable(stride,::MolangScriptArg(speed));
+    }else previous.stride={};
+    if(previous.rig!=useRig){
+     previous.rig=useRig;
+     logger().info("EPIC_RIG combat={} modeIndex={} strideIndex={}",useRig,unsigned(combat),unsigned(stride));
+    }
    }
    // Only sample the guard button in a focused, mouse-captured game.
    DWORD focus=0;
@@ -1896,6 +1941,11 @@ static bool localSword(Player& p){
 // Allow vanilla swords through the normal inventory rules only for the
 // local combat player. Bedrock still owns item transfers and validation.
 LL_TYPE_INSTANCE_HOOK(OffhandSword,ll::memory::HookPriority::Normal,Player,&Player::canStackInOffhand,bool,ItemStack const& stack){
+ if(enabled&&activeWorld()&&hostSwordEnabled&&!stack.isNull()&&!isSpectator()&&
+    gear::classify(getCarriedItem().getTypeName())==gear::Family::GREATSWORD&&hasRuntimeID()){
+  std::unique_lock lock(previewMutex,std::try_to_lock);
+  if(!lock.owns_lock()||localIdentity.actor==static_cast<std::uint64_t>(getRuntimeID().rawID))return false;
+ }
  if(origin(stack))return true;
  if(!enabled||!battle||!activeWorld()||!hostSwordEnabled||!hasRuntimeID()||isSpectator()||
     nowMillis()-lastHostTick.load()>350||!epic::arsenal::dualSword(stack.getTypeName(),gear::Family::SWORD))return false;
@@ -2549,8 +2599,8 @@ static void meteorImpact(ServerPlayer& player,epic::collision::Vec tip,double ra
  if(floor.mType!=HitResultType::Tile)return;
  auto center=floor.mPos;
  center.x=std::floor(center.x);center.z=std::floor(center.z);
- ::BlockPos pos(int(center.x),int(std::floor(center.y-.01f)),int(center.z));
- player.playSound(region,::SharedTypes::Legacy::LevelSoundEvent::Hit,center,int(region.getBlock(pos).mNetworkId));
+ // LevelUtil chooses the landing sound by fracture radius.
+ localAudio.fetch_or(1u<<(radius<1.5?30:31));
  static const HashedString effect("epicfight:air_burst"),size("variable.ef_burst");
  auto& vars=*player.mMolangVariables;
  vars.setMolangVariable(size,::MolangScriptArg(float(radius*2)));
@@ -2692,6 +2742,7 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
  if(timed){
   auto& link=view?viewLink:bodyLink;
   link.seconds=blend;
+  link.until=nowMillis()+std::lround(blend*1000.f);
   link.actor=player.getRuntimeID().rawID;
  }
  bool jointed=timed&&!view&&jointplay::ready;
@@ -2926,7 +2977,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
     (source.mCause==Cause::EntityAttack||source.mCause==Cause::Projectile)&&rollAllowed(*this)){
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   std::lock_guard lock(previewMutex);
-  if(id==localIdentity&&id==dodge.motion.id&&dodge.active()){
+  if(id==localIdentity&&id==dodge.motion.id&&epic::dodge::evades(dodge.motion.hostAge,dodge.motion.recovery)){
    if(dodge.refundable>0.&&traitsOf(*this).has(epic::skills::Id::technician)){
     guardState.stamina=std::min(guardState.maximum,guardState.stamina+dodge.refundable);
     dodge.refundable=0;localAudio.fetch_or(1u<<13);
@@ -3327,6 +3378,25 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   };
   unsigned hitTicks=0;
   bool recallLocal=false,canRecall=false;
+  if(isAlive()&&!isSpectator()&&!getOffhandSlot().isNull()&&gear::classify(getCarriedItem().getTypeName())==gear::Family::GREATSWORD){
+   bool local;
+   {std::lock_guard lock(previewMutex);local=id==localIdentity;}
+   if(local){
+    // Selecting a greatsword can bypass the slot insertion check. Keep
+    // the original stack intact if there is nowhere to put it.
+    auto& inventory=getInventory();
+    int slot=inventory.getFirstEmptySlot();
+    if(slot>=0&&slot<inventory.getContainerSize()&&inventory.getItem(slot).isNull()){
+     auto copy=getOffhandSlot();
+     setOffhandSlot(ItemStack::EMPTY_ITEM());
+     inventory.setItem(slot,copy);
+     sendInventory(false);
+    }else for(int i=0;i<9;++i){
+     if(gear::classify(inventory.getItem(i).getTypeName())==gear::Family::GREATSWORD)continue;
+     setSelectedSlot(i);sendInventory(true);break;
+    }
+   }
+  }
   {
    std::lock_guard lock(previewMutex);
    recallLocal=id==localIdentity;
@@ -3646,8 +3716,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     bool movementEnabled=pose&&battle&&poses&&isAlive()&&!isSleeping()&&!isSpectator()&&
       !isDancing()&&!isCrawling()&&
       ((gait&&(melee(item)||family==gear::Family::BOW||family==gear::Family::CROSSBOW||family==gear::Family::TRIDENT))||
-       (everyday&&(family==gear::Family::unknown||family==gear::Family::SHIELD||family==gear::Family::FIST)&&
-        (item.empty()||std::string_view(item).starts_with("minecraft:"))));
+       (everyday&&family==gear::Family::FIST&&(item.empty()||item=="minecraft:air")));
     std::string_view itemName=item;
     // The renderer can drop animation packets while the world loads.
     // Re-send only the presentation layers when input first becomes live.
@@ -3692,7 +3761,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
        if(cancel){contact.reset();pull={};thunder=false;strikeLayer=false;}
        dodge.refundable=before-guardState.stamina;
        dodge.quick=quick;dodge.lateral=quick&&request.direction.side;
-       if(quick)duration+=.1;
+       duration+=epic::dodge::link;
        dodge.backward=request.direction.backward;
        dodge.motion={id,{},0,pose->yawDegrees+request.direction.offset,1.,pose->feet,*index,1.,duration};
        dash={};
@@ -4063,7 +4132,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    bool stab=contact->clip==epic::arsenal::stab;
    bool hold=drawing||stab||punching||hooking||piercing||epic::arsenal::rushing(contact->clip);
    auto const& strikingItem=strikeHand==StrikeHand::main?getCarriedItem():getOffhandSlot();
-   bool blunt=counter||strikeHand==StrikeHand::empty||gear::bluntHit(strikingItem.getTypeName());
+   auto effect=epic::impact::select(strikeHand==StrikeHand::empty?std::string_view{}:std::string_view(strikingItem.getTypeName()),
+                                    epic::arsenal::phases[contact->clip].clip);
    int knockback=strikeHand!=StrikeHand::empty&&strikingItem.isEnchanted()?
      ::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,strikingItem):0;
    auto impact=epic::stun::impact(strikeHand==StrikeHand::empty?std::string_view{}:std::string_view(strikingItem.getTypeName()),
@@ -4085,9 +4155,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      [&]{return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
    }();
    if(!executing&&result&&hitBounds){
-    using K=epic::impact::Kind;
-    impacts::submit({finisher?K::eviscerate:blunt?K::blunt:K::blade,
-      *hitBounds,contact->after.yawDegrees,id.actor,id.dimension,gen,nowMillis()});
+    impacts::submit({effect.particle,*hitBounds,contact->after.yawDegrees,id.actor,id.dimension,gen,nowMillis(),effect.bluntSound});
    }
    auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
    auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
@@ -4802,7 +4870,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.109 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.115 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

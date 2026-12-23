@@ -7,7 +7,7 @@ MODEL = "geometry.epicfight.player"
 CONTROLLER = "controller.render.epicfight.player"
 
 
-def geometry(slim=False):
+def geometry(slim=False, *, armor=None):
     bones = []
 
     def bone(name, parent, pivot, cubes=()):
@@ -92,12 +92,14 @@ def geometry(slim=False):
     # Chest is 0.3 blocks above Torso. The lower hem belongs to the
     # pelvis while the neck and shoulder sockets follow the chest.
     chest = [0, 17.82355, -.01514]
-    for lower, upper, uv, inflate in (("abdomen", "body", (16,16), 0),
+    for lower, upper, uv, inflate in (("abdomen", "body", (16,16), armor or 0),
                                       ("lowerJacket", "jacket", (16,32), .25)):
         pieces = [split(-4, 12, 8, uv, True, inflate, chest)]
         pieces.extend(hinge(chest, 8, uv, inflate))
         bone(lower, "waist", chest, pieces)
-        bone(upper, "waist" if upper == "body" else "body", chest,
+        # Armor binds to body at the vanilla collar. The exporter moves
+        # this pivot with Chest, keeping the lower seam at the Java hinge.
+        bone(upper, "waist" if upper == "body" else "body", [0,24,0],
              [split(-4, 12, 8, uv, False, inflate, chest)])
     bone("head", "body", [0,24,0], [block([-4,24,-4], [8,8,8], [0,0])])
     bone("hat", "head", [0,24,0], [block([-4,24,-4], [8,8,8], [32,0], .5)])
@@ -120,18 +122,20 @@ def geometry(slim=False):
                 uv, outer = ((40,16),(40,32)) if sign == -1 else ((32,48),(48,48))
             else:
                 uv, outer = ((0,16),(0,32)) if sign == -1 else ((16,48),(0,48))
+            if armor:
+                uv = (40,16) if arm else (0,16)
             for half in (False, True):
                 name = lower if half else upper
                 pivot = [top[0], *joint[1:]] if half else top
-                skin = [split(x-w/2, base, w, uv, half, 0, joint)]
+                skin = [split(x-w/2, base, w, uv, half, armor or 0, joint)]
                 clothes = [split(x-w/2, base, w, outer, half, .21, joint)]
                 if not half:
-                    skin.extend(hinge(joint, w, uv, 0))
+                    skin.extend(hinge(joint, w, uv, armor or 0))
                     clothes.extend(hinge(joint, w, outer, .21))
                 bone(name, upper if half else ("body" if arm else "root"), pivot, skin)
                 bone(side+("Lower" if half else "")+layer, name, pivot, clothes)
             cap = side+("Elbow" if arm else "Knee")
-            bone(cap, upper, joint, [seam(joint, w, uv, arm, 0)])
+            bone(cap, upper, joint, [seam(joint, w, uv, arm, armor or 0)])
             bone(cap+layer, cap, joint, [seam(joint, w, outer, arm, .21)])
             if not arm:
                 for name, owner, coords, inflation in (("KneeFront", cap, uv, 0),
@@ -140,7 +144,7 @@ def geometry(slim=False):
                     bone(side+name, owner, front, [knee_face(front, coords, inflation)])
                 # The round hip cores are inside the waist at rest.
                 # Move the sampled strip up to the waistband.
-                for name, owner, coords, inflation in (("Hip", upper, uv, 0),
+                for name, owner, coords, inflation in (("Hip", upper, uv, armor or 0),
                                                        ("HipPants", side+layer, outer, .21)):
                     u, v = coords
                     bone(side+name, owner, top, hinge(top, w, (u,v-5), inflation))
@@ -294,7 +298,7 @@ def link_view(scripts):
     if scripts["animate"] != ["root"]:
         raise ValueError("Unrecognized player animation entry point")
     scripts["pre_animation"].append(
-        "v.epicfight_rig = q.is_local_player && !q.is_spectator "
+        "v.epicfight_rig = v.ef_local && !q.is_spectator "
         "&& !(v.is_paperdoll ?? 0) && !(v.epicfight_hide_arms ?? 0) && "
         "(v.ef_slot >= 0 || (q.get_equipped_item_name(0,1)=='' && "
         "((v.epicfight_body ?? 0) || v.ef_off >= 0)));")
@@ -314,11 +318,15 @@ def adapt_player(source, entries):
     desc["animations"]["ef_view_basis"] = "animation.epicfight.view_basis"
     link_view(desc["scripts"])
     desc["geometry"]["epicfight"] = MODEL
-    third = "controller.render.player.third_person"
-    rule, = [r for r in desc["render_controllers"] if third in r]
-    when = rule[third]
-    rule[third] = f"({when}) && !q.is_local_player"
-    desc["render_controllers"].append({CONTROLLER: f"({when}) && q.is_local_player"})
+    for view, custom, gate in (("third_person", CONTROLLER, "v.ef_local"),
+                               ("first_person", "controller.render.epicfight.hands", "v.epicfight_rig")):
+        stock = "controller.render.player."+view
+        rule, = [r for r in desc["render_controllers"] if stock in r]
+        when = rule[stock]
+        rule[stock] = f"({when}) && !{gate}"
+        # Give the jointed skeleton precedence when Bedrock resolves
+        # equipment sockets. The stock controller remains the fallback.
+        desc["render_controllers"].insert(0, {custom: f"({when}) && {gate}"})
     return entity
 
 

@@ -16,8 +16,43 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ using epic::dodge::sampledDirection;
+ using epic::dodge::tap;
+ static_assert(sampledDirection(0,0,tap("key.back")).backward);
+ static_assert(!sampledDirection(1,0,tap("key.back")).backward);
+ static_assert(!sampledDirection(0,0,tap("key.back")|tap("key.forward")).backward);
+ static_assert(sampledDirection(0,0,tap("key.back")|tap("key.left")).offset==45);
+ static_assert(sampledDirection(0,0,tap("key.right")).side==-1);
+ static_assert(!sampledDirection(0,0,0).backward);
+ static_assert(!epic::dodge::evades(1,.7333)&&epic::dodge::evades(2,.7333));
+ static_assert(epic::dodge::evades(14,.7333)&&!epic::dodge::evades(15,.7333));
+ static_assert(epic::dodge::sampleTime(2,.7333)==0.&&epic::dodge::sampleTime(3,.7333)>.049);
+ {
+  epic::movement::Stride stride;
+  assert(stride.tick(10.,-5.,false)==1.f);
+  assert(stride.tick(10.25,-5.,true)==1.f&&stride.speed==.4f);
+  assert(std::abs(stride.tick(10.5,-5.,false)-.64f*1.16f)<1.e-6f);
+  for(int i=1;i<=40;++i)stride.tick(10.5,-5.+.3*i,false);
+  assert(std::abs(stride.tick(10.5,7.3,false)-1.16f)<1.e-6f);
+  assert(std::abs(stride.tick(10.5,7.3,false)-.6f*1.16f)<1.e-6f);
+  assert(stride.tick(100.,0.,false)==1.f&&stride.speed==0.f);
+  assert(stride.tick(NAN,0.,false)==1.f&&!stride.initialized);
+  stride.tick(0.,0.,false);
+  for(int i=1;i<=40;++i)stride.tick(i*.03,i*.04,false);
+  assert(std::abs(stride.speed-.2f)<1.e-6f);
+ }
  {
   using namespace epic::impact;
+  constexpr auto stab=epic::impact::select("epicfight:iron_longsword","biped/skill/sharp_stab");
+  static_assert(stab.particle==Kind::blunt&&!stab.bluntSound);
+  constexpr auto shovel=epic::impact::select("minecraft:iron_shovel","biped/combat/axe_auto1");
+  static_assert(shovel.particle==Kind::blade&&shovel.bluntSound);
+  static_assert(epic::impact::select("epicfight:glove","biped/combat/fist_airslash").particle==Kind::blade);
+  static_assert(epic::impact::select("","biped/combat/fist_airslash").particle==Kind::blunt);
+  static_assert(epic::impact::select("epicfight:glove","biped/skill/relentless_combo").particle==Kind::blunt);
+  static_assert(epic::impact::select("epicfight:glove","biped/combat/fist_auto2").particle==Kind::blunt);
+  static_assert(epic::impact::select("epicfight:iron_dagger","biped/skill/eviscerate_second").particle==Kind::eviscerate);
+  static_assert(epic::impact::select("minecraft:diamond_sword","biped/skill/revelation_normal").bluntSound);
   Cue hit{Kind::blade,{{-2.,1.,4.},{.3,1.,.3}},90.,7,2,5,100};
   auto point=hit.origin([]{return .5;});
   assert(point.x==-2.&&point.y==1.5&&point.z==4.&&hit.feet().y==0.);

@@ -10,16 +10,18 @@ static Playback playback; // previewMutex
 // A short tap may arrive entirely between two host ticks. Keep the
 // down edge even if the next MoveInputComponent is already neutral.
 static std::atomic<bool> interrupted{};
-static std::array<std::atomic<std::uint64_t>,4> motionKeys{};
+static std::array<std::atomic<unsigned char>,256> motionKeys{};
+static std::atomic<unsigned> taps{};
 static void readMovement(::IOptionRegistry const& options){
  auto remap=options.getCurrentKeyboardRemapping();
- std::array<std::uint64_t,4> keys{};
+ std::array<unsigned char,256> keys{};
  unsigned found=0;
  if(remap)for(auto const& mapping:*remap->mKeymappings){
   std::string_view action=*mapping.mAction;
-  if(action!="key.forward"&&action!="key.back"&&action!="key.left"&&action!="key.right"&&action!="key.jump")continue;
+  auto mask=action=="key.jump"?16u:epic::dodge::tap(action);
+  if(!mask)continue;
   ++found;
-  for(auto k:*mapping.mKeys)if(k>0&&k<256)keys[k/64]|=std::uint64_t{1}<<(k%64);
+  for(auto k:*mapping.mKeys)if(k>0&&k<256)keys[k]|=static_cast<unsigned char>(mask);
  }
  for(unsigned i=0;i<keys.size();++i)motionKeys[i]=keys[i];
  static unsigned last=~0u;
@@ -27,13 +29,16 @@ static void readMovement(::IOptionRegistry const& options){
 }
 static int hover(){return sector(dx.load(),dy.load());}
 static void reset(){
- opened=0;held=false;request=-1;interrupted=false;
+ opened=0;held=false;request=-1;interrupted=false;taps=0;
 }
 static void finish(int slot){
  if(opened.exchange(0))request=valid(slot)?slots[slot].load():-1;
 }
 static bool input(int code,bool down){
- if(!available||!enabled||!poses||!inputActive)return false;
+ if(!enabled||!poses||!inputActive)return false;
+ unsigned motion=down&&code>0&&code<256?motionKeys[code].load():0;
+ if(motion&&battle)taps.fetch_or(motion);
+ if(!available)return false;
  if(code&&code==bindings[13].key){
   if(held.exchange(down)==down)return true;
   if(down){
@@ -47,7 +52,7 @@ static bool input(int code,bool down){
   }
   return true;
  }
- if(down&&code>0&&code<256&&(motionKeys[code/64].load()&(std::uint64_t{1}<<(code%64)))){
+ if(motion){
   interrupted=true;
   if(opened)finish(-1);
   return false;

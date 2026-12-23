@@ -37,13 +37,11 @@ static void play(LocalPlayer& player){
   auto const& cue=frame.cues[i];
   if(!cue.current(owner,dim,gen,now))continue;
   bool blunt=cue.kind==Kind::blunt,finish=cue.kind==Kind::eviscerate;
-  auto sound=finish?"epicfight.sword.eviscerate":blunt?"epicfight.sword.blunt":"epicfight.sword.blade";
+  auto sound=finish?"epicfight.sword.eviscerate":cue.bluntSound?"epicfight.sword.blunt":"epicfight.sword.blade";
   try{
-   {
-    auto engine=level.getSoundPlayer();
-    auto handle=engine->play(sound,vec(cue.feet()),1.f,1.f,std::nullopt);
-    logger().info("EPIC_LOCAL_AUDIO {} handle={} playing={} positional=true",sound,handle,engine->isPlayingSound(handle));
-   }
+   auto engine=level.getSoundPlayer();
+   auto handle=engine->play(sound,vec(cue.feet()),1.f,1.f,std::nullopt);
+   logger().info("EPIC_LOCAL_AUDIO {} handle={} playing={} positional=true",sound,handle,engine->isPlayingSound(handle));
   }catch(...){logger().warn("Impact sound unavailable");}
   auto at=vec(cue.origin(unit));
   auto& vars=*player.mMolangVariables;

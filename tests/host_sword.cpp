@@ -323,6 +323,17 @@ int main(){
  assert(arsenal::armor("minecraft:netherite_chestplate")==25);
  assert(arsenal::modifiedSpeed(2.4,40)==2.4);
  assert(std::abs(arsenal::modifiedSpeed(2.4,100)-2.)<1e-5);
+ // PlayerPatch.getModifiedAttackSpeed at 100 weight (full diamond).
+ for(auto [item,expected]:std::initializer_list<std::pair<std::string_view,double>>{
+     {"minecraft:diamond_sword",1.4},{"epicfight:bokken",1.4},{"epicfight:iron_dagger",2.0},
+     {"epicfight:iron_tachi",1.1},{"epicfight:iron_spear",1.1},{"epicfight:iron_longsword",1.1},
+     {"epicfight:uchigatana",1.7},{"epicfight:glove",3.2},{"minecraft:trident",1.025},
+     {"epicfight:wooden_greatsword",1.0625},{"epicfight:stone_greatsword",1.025},
+     {"epicfight:iron_greatsword",.9875},{"epicfight:diamond_greatsword",.95},
+     {"epicfight:netherite_greatsword",.9125},{"minecraft:stone_axe",.8},
+     {"minecraft:iron_pickaxe",1.1},{"minecraft:diamond_shovel",.95},{"minecraft:iron_hoe",2.45}}){
+  assert(std::abs(arsenal::equippedSpeed(item,{.weight=100})-expected)<1e-5);
+ }
  for(auto item:{"","minecraft:air","epicfight:glove"}){
   assert(arsenal::combatOnly(item)==(std::string_view(item)=="epicfight:glove"));
   auto dash=arsenal::select(item,{},0,true);
