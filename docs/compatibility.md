@@ -480,3 +480,11 @@ The client drew 16 main trails in each view. All 16 rear trails reported 11 body
 The Java tachi opener's trail follows a cubic spline between samples. At 459 ms the distance between that curve and the weapon tip in the original animation is 0.283 blocks. Beta 94 counted this as a grip error and shifted the curve toward the tip.
 
 The client now compares the rendered grip to an independent armature path sampled at 240 Hz in animation time. An offline replay of 13 first-person timestamps from beta 94 measured up to 0.014 blocks between this path and direct evaluation of the supplied animation. Building the complete tachi trail averaged 0.098 ms over 200 iterations in an optimized local test. This measures the native calculation only. In-game visual comparison remains open.
+
+## Beta 96 · Ranged attacks
+
+Firing follows projectile creation on the local host. Bow, crossbow and trident releases keep their starting pitch for 3, 7 and 12 ticks respectively. Changing slots cancels the pose.
+
+In two scripted Creative runs, one per camera, the host cancelled a bow draw, fired a bow, loaded and fired a crossbow and threw a trident. Each pass logged two bow draws, one reload, one charged crossbow aim and one release for each weapon. The test used item methods directly. It checks animation selection, leaving physical input and first-person rendering open.
+
+Both passes also registered six damaging hits against a husk across the three tachi cuts and their Rushing Tempo follow-ups. At 459 ms into the opener, the first-person difference between the rendered weapon and its sampled path measured 0.020 blocks. Other samples reached 0.077 in first person and 0.116 in third person. These figures cover the opening cut only.

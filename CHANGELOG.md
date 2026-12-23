@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.96 · Ranged attacks
+
+- Hold a loaded crossbow at the ready. Cancelling a draw or finishing a reload no longer plays the shot.
+- Let bow, crossbow and trident follow-throughs finish after release.
+
 ## 0.1.0-beta.95 · Fast cuts
 
 - Preserve the curved slash on fast swings when the player's grip moves between trail samples.

@@ -16,6 +16,31 @@
 using namespace epic::weapons;
 int main(){
  {
+  RangedPose pose;
+  using F=Family;
+  auto event=[&](F held,bool use=false,bool charged=false,F projectile=F::unknown,int slot=1,unsigned pitch=0){
+   return pose.advance(held,slot,use,charged,projectile,pitch);
+  };
+  assert(event(F::CROSSBOW,true)=="RELOAD");
+  assert(event(F::CROSSBOW).empty());
+  assert(event(F::CROSSBOW,true)=="RELOAD");
+  for(int n=0;n<40;++n)assert(event(F::CROSSBOW,false,true)=="AIM");
+  assert(event(F::CROSSBOW).empty());
+  assert(event(F::BOW,true)=="AIM");
+  assert(event(F::BOW).empty());
+  for(auto family:{F::BOW,F::CROSSBOW,F::TRIDENT}){
+   int duration=family==F::BOW?3:family==F::CROSSBOW?7:12;
+   assert(event(family,false,false,family,1,2)=="SHOT");
+   for(int n=1;n<duration;++n)assert(event(family)=="SHOT"&&pose.variant==2);
+   assert(event(family).empty());
+  }
+  assert(event(F::FIST,false,false,F::TRIDENT)=="SHOT");
+  assert(event(F::FIST)=="SHOT");
+  assert(event(F::FIST,false,false,F::unknown,2).empty());
+  assert(event(F::CROSSBOW,false,false,F::CROSSBOW)=="SHOT");
+  assert(event(F::SWORD).empty());
+ }
+ {
   using namespace epic::skills;
   using namespace epic::meteor;
   using F=epic::weapons::Family;

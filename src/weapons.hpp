@@ -10,6 +10,33 @@ namespace epic::weapons {
 // and Animations.java, pinned upstream 5c7f6e796a9ee239ffc59b812e15368a1038c34c.
 // Clip paths are identifiers only; no animation assets redistributed.
 enum class Family { unknown, AXE, HOE, PICKAXE, SHOVEL, SWORD, SPEAR, GREATSWORD, UCHIGATANA, TACHI, LONGSWORD, DAGGER, FIST, BOW, CROSSBOW, TRIDENT, SHIELD };
+// A crossbow stays aimed while charged. Releasing an unfinished pull
+// is a cancellation. Only a spawned projectile begins the shot clip.
+struct RangedPose {
+ Family firing=Family::unknown;
+ int slot=-1;
+ unsigned remaining{},variant{};
+ std::string_view advance(Family held,int selected,bool usingItem,bool charged,
+                          Family projectile,unsigned pitch){
+  if(projectile!=Family::unknown&&
+     (held==projectile||(held==Family::FIST&&projectile==Family::TRIDENT))){
+   firing=projectile;slot=selected;variant=pitch;
+   // Java clips are 0.15, 0.3333 and 0.5833 s, rounded up at 20 Hz.
+   remaining=firing==Family::BOW?3:firing==Family::CROSSBOW?7:12;
+  }
+  if(remaining&&slot==selected&&(held==firing||(held==Family::FIST&&firing==Family::TRIDENT))){
+   --remaining;
+   return "SHOT";
+  }
+  *this={};
+  variant=pitch;
+  if(held==Family::CROSSBOW){
+   if(charged)return "AIM";
+   if(usingItem)return "RELOAD";
+  }else if(usingItem&&(held==Family::BOW||held==Family::TRIDENT))return "AIM";
+  return {};
+ }
+};
 enum class Style { ONE_HAND, TWO_HAND, MOUNT, SHEATH, OCHS, COMMON };
 struct Combo {Family family;Style style;std::array<std::string_view,4> basic;std::size_t count;std::string_view dash,air,mount;};
 inline constexpr std::array<Combo,29> combos{{

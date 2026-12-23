@@ -115,6 +115,7 @@
 #include "mc/world/actor/ActorCategory.h"
 #include "mc/world/actor/ActorType.h"
 #include "mc/world/actor/projectile/ThrownTrident.h"
+#include "mc/world/level/Spawner.h"
 #include "mc/network/MinecraftPackets.h"
 #include "mc/network/packet/AnimateEntityPacket.h"
 #include "first_person.hpp"
@@ -201,7 +202,16 @@ static epic::preview::Identity localIdentity{};
 static epic::movement::Locomotion locomotion;
 static std::string activeMotion;
 static epic::movement::PoseStart poseStart;
-static bool wasAiming=false;
+static epic::weapons::RangedPose rangedPose;
+struct ShotEvent {
+ std::uint64_t actor{};
+ unsigned gen{};
+ int slot{};
+ std::int64_t time{};
+ epic::weapons::Family weapon{};
+};
+static std::mutex shotMutex;
+static ShotEvent shotEvent;
 static bool strikeLayer=false;
 static unsigned armLayer=0;
 static epic::guard::State guardState;
@@ -1018,7 +1028,7 @@ static void changeSetting(void* option,int value){
  guardState.stance={};guardState.reaction=0;
  attackHint={};skillRequest={};interceptAttack=false;claimedMouse=false;
  if(!battle){stance.cancel();suppressSprint=false;}
- wheel::playback={};wheel::reset();generation.fetch_add(1);hostSlots={};dash={};dodge={};mover={};captureJump=false;guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";wasAiming=false;localAudio=0;previewClock.clear();renderMailbox.clear();
+ wheel::playback={};wheel::reset();generation.fetch_add(1);hostSlots={};dash={};dodge={};mover={};captureJump=false;guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";rangedPose={};localAudio=0;previewClock.clear();renderMailbox.clear();
 }
 static void saveSettings(void*){
  try{
@@ -2714,6 +2724,24 @@ static std::string_view gripFor(gear::Family f){
  default:return {};
  }
 }
+LL_TYPE_INSTANCE_HOOK(ProjectileShot,ll::memory::HookPriority::Normal,Spawner,&Spawner::$spawnProjectile,Actor*,
+ ::BlockSource& region,::ActorDefinitionIdentifier const& definition,::Actor* actor,::Vec3 const& position,::Vec3 const& direction){
+ auto* result=origin(region,definition,actor,position,direction);
+ if(!enabled||!battle||!poses||!result||!actor||!actor->isPlayer()||actor->isClientSide()||!actor->hasRuntimeID())return result;
+ auto& player=static_cast<::Player&>(*actor);
+ using F=gear::Family;
+ auto weapon=gear::classify(player.getCarriedItem().getTypeName());
+ if(result->isType(::ActorType::Trident))weapon=F::TRIDENT;
+ else{
+  bool rocket=weapon==F::CROSSBOW&&result->isType(::ActorType::FireworksRocket);
+  bool arrow=(weapon==F::BOW||weapon==F::CROSSBOW)&&result->isType(::ActorType::Arrow);
+  if(!rocket&&!arrow)return result;
+ }
+ // Collapse multishot projectiles emitted during a single update.
+ std::lock_guard lock(shotMutex);
+ shotEvent={static_cast<std::uint64_t>(actor->getRuntimeID().rawID),generation.load(),player.getSelectedItemSlot(),nowMillis(),weapon};
+ return result;
+}
 static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::Style style,bool moving){
  using F=gear::Family;
  auto track=[&](std::string_view event,unsigned variant=0){
@@ -2722,6 +2750,23 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
  };
  auto living=[&](std::string_view event,std::string_view base){return gear::living(family,style,event,base);};
  auto const& held=player.getCarriedItem();
+ auto projectile=F::unknown;
+ int selected=player.getSelectedItemSlot();
+ {
+  std::lock_guard lock(shotMutex);
+  if(shotEvent.actor==player.getRuntimeID().rawID){
+   if(shotEvent.gen==generation.load()&&shotEvent.slot==selected&&nowMillis()-shotEvent.time<=100)
+    projectile=shotEvent.weapon;
+   shotEvent={};
+  }
+ }
+ auto pitch=player.getRotation().x;
+ auto event=rangedPose.advance(family,selected,player.getItemUseDuration()>0,
+    family==F::CROSSBOW&&held.mChargedItem!=nullptr,projectile,pitch<-30?1:pitch>30?2:0);
+ if(event=="SHOT"){
+  if(auto* m=gear::motion(rangedPose.firing,gear::Style::COMMON,event);m&&rangedPose.variant<m->count)
+   return std::string(m->variants[rangedPose.variant]);
+ }
  if(player.isBlocking()){
   if(family==F::SHIELD)return "biped/living/shield_mainhand";
   if(player.getOffhandSlot().getTypeName()=="minecraft:shield")return "biped/living/shield_offhand";
@@ -2753,12 +2798,7 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   return moving?"biped/living/hold_map_twohand_move":"biped/living/hold_map_twohand";
  if(everyday&&nowMillis()<digUntil&&!epic::arsenal::combatOnly(held.getTypeName()))
   return moving?"layer.dig.walk":"layer.dig.idle";
- if(family==F::BOW||family==F::CROSSBOW||family==F::TRIDENT){
-  auto aiming=player.getItemUseDuration()>0;
-  auto shot=wasAiming&&!aiming;wasAiming=aiming;
-  auto pitch=player.getRotation().x;
-  if(aiming||shot)return track(shot?"SHOT":family==F::CROSSBOW?"RELOAD":"AIM",pitch<-30?1:pitch>30?2:0);
- }else wasAiming=false;
+ if(!event.empty())return track(event,rangedPose.variant);
  if(!player.isOnGround())return player.getPosDelta().y>.01f?living("JUMP","jump"):living("FALL","fall");
  if(player.isSneaking())return moving?living("SNEAK","sneak"):living("KNEEL","kneel");
  if(!moving)return living("IDLE","idle");
@@ -3807,6 +3847,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
       !guardState.interrupted()&&!attacking&&!starting&&!finishing&&!stance.ready&&!katana.remaining&&
       !whirl.holding&&rollClip.empty()&&!dodge.active()&&!mover.state.busy()&&!hitTicks;
     auto emote=wheel::playback.advance(canEmote,choice);
+    if(!movementEnabled||starting||attacking||finishing||!rollClip.empty()||guarding||stance.ready||katana.remaining)
+     rangedPose={};
     if(starting||!rollClip.empty()||guarding)stance.ready=0;
     if(starting||!rollClip.empty()||stance.ready||katana.remaining)activeMotion={};
     else if(!attacking&&!finishing){
@@ -4622,7 +4664,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
 class Mod{
  bool fallInstalled=false,protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
  bool startMine=false,continueMine=false,finishMine=false;
- bool chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
+ bool shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
  bool armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false;
  bool hostSwingInstalled=false;
@@ -4716,7 +4758,7 @@ class Mod{
      logger().info("Epic Fight: original biped clips bound; experimental automatic stock-rig basic attack rendering available unless disabled");
    }catch(std::exception const& e){logger().warn("Epic Fight: local armature cache rejected: {}",e.what());}
  }
- void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;worldWeapons=false;poseStart={};hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};dodge={};clearInnate();guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion={};wasAiming=false;localAudio=0;worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
+ void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;worldWeapons=false;poseStart={};hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};dodge={};clearInnate();guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion={};rangedPose={};localAudio=0;worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
  static inline int moduleAnchor=0;
  void loadAssets(){
    // Resolve alongside this DLL, never from the process working directory.
@@ -4748,10 +4790,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.95 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.96 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -4781,6 +4823,8 @@ public:
         logger().info("EPIC_CHEST hook={}",chestInstalled);
         bookDropInstalled=SkillDrop::hook(true)==0;
         if(!bookDropInstalled)logger().warn("Skill book loot hook unavailable");
+        shotInstalled=ProjectileShot::hook(true)==0;
+        logger().info("EPIC_PROJECTILE hook={}",shotInstalled);
         pickupInstalled=TridentPickup::hook(true)==0;
         if(!pickupInstalled)logger().warn("Trident pickup callback unavailable");
         if(HostTargetAttack::hook(true)==0){hostAttackInstalled=true;damageInstalled=DashDamage::hook(true)==0;
@@ -4854,6 +4898,7 @@ public:
    if(hostAttackInstalled){if(HostTargetAttack::unhook(true))hostAttackInstalled=false;else ok=false;}
    if(chestInstalled){if(SkillChest::unhook(true))chestInstalled=false;else ok=false;}
    if(bookDropInstalled){if(SkillDrop::unhook(true))bookDropInstalled=false;else ok=false;}
+   if(shotInstalled){if(ProjectileShot::unhook(true))shotInstalled=false;else ok=false;}
    if(pickupInstalled){if(TridentPickup::unhook(true))pickupInstalled=false;else ok=false;}
    if(hostTickInstalled){if(HostPlayerTick::unhook(true))hostTickInstalled=false;else ok=false;}
    if(skeletalInstalled){if(SkeletalPose::unhook(true))skeletalInstalled=false;else ok=false;}
