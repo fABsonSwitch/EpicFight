@@ -354,3 +354,11 @@ The sword replay spawned an armored baby husk, smaller than the standing target 
 In a scheduled Survival test, Sweeping Edge spent the full 24 charge on a diamond sword and killed a pig on tick six. The host tracked one orb. Its return on tick 23 added eight charge and removed the orb. The client rejected the ambient sound identifier. The follow-up basic hit left the second pig alive, so a normal kill still needs a separate check.
 
 Against an adult husk, the second swing closed the gap from 2.664 to 2.457 blocks on contact tick four. It missed. The measured travel was one physics interval behind the converted track, even after counting the first stationary interval. The final host and client distances agreed.
+
+## Beta 78 · Endurance and contact timing
+
+In EF Range, a scheduled Survival combo hit an adult husk on ticks one, four and four at 1.265× speed. The second swing missed on tick three, closed from 2.454 to 1.965 blocks on tick four and hit once. Host and client each traveled 0.992 blocks. The weapon collider stayed unchanged.
+
+Two pigs started at six health. Sweeping Edge killed the first, emitted smoke and returned eight charge after 23 ticks. The normal sword kill earned 8.05 attack charge without creating another orb. The corrected ambient event returned a sound handle. Audible playback still needs checking.
+
+A husk hit two ticks into Sweeping Edge caused six ticks of stagger with Endurance on cooldown. The same hit after cooldown spent 5.7 of 19 stamina and left 5.2 shield. A later hit left 4.7. Both dealt health damage without stagger. The countdown was visible and removing the passive restored the health cap to 20. Physical input, reaction poses and the visual flash still need checking.

@@ -12,15 +12,15 @@ namespace epic::skills {
 using std::string_view;
 enum class Slot { dodge,guard,passive1,passive2,passive3,mover,count };
 inline constexpr std::array passives{Slot::passive1,Slot::passive2,Slot::passive3};
-enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance,adaptive_skin,catharsis,emergency_escape,death_harvest };
+enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance,adaptive_skin,catharsis,emergency_escape,death_harvest,endurance };
 constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<=Slot::passive3;}
 constexpr unsigned number(Slot slot){return 1+unsigned(slot)-unsigned(Slot::passive1);}
 constexpr unsigned bit(Id id){return 1u<<unsigned(id);}
 struct Bonuses{
  unsigned mask{};
  constexpr bool has(Id id)const{return mask&bit(id);}
- constexpr double maximum()const{return 15.+2*has(Id::swordmaster)+6*has(Id::berserker)+3*has(Id::stamina_pillager)+2*has(Id::hypervitality);}
- constexpr float health()const{return 4.f*(has(Id::hypervitality)+has(Id::forbidden_strength))+3*has(Id::vengeance)+6*has(Id::adaptive_skin);}
+ constexpr double maximum()const{return 15.+2*has(Id::swordmaster)+6*has(Id::berserker)+3*has(Id::stamina_pillager)+2*has(Id::hypervitality)+4*has(Id::endurance);}
+ constexpr float health()const{return 4.f*(has(Id::hypervitality)+has(Id::forbidden_strength))+3*has(Id::vengeance)+6*has(Id::adaptive_skin)+2*has(Id::endurance);}
  constexpr float attribute()const{return (has(Id::stamina_pillager)?1.1f:1.f)*(has(Id::forbidden_strength)?1.05f:1.f)*(has(Id::adrenaline_fiend)?1.075f:1.f)*(has(Id::vengeance)?1.075f:1.f)*(has(Id::catharsis)?1.1f:1.f)*(has(Id::death_harvest)?1.15f:1.f);}
  constexpr double regen()const{return 1.+.2*has(Id::swordmaster)+.4*has(Id::technician)+.15*has(Id::catharsis)+.3*has(Id::emergency_escape);}
  constexpr double onKill(double current)const{
@@ -94,6 +94,30 @@ struct AdaptiveSkin{
   auto prior=stacks;
   type=incoming;age=0;stacks=1;
   return prior?Cue::decrease:Cue::increase;
+ }
+};
+struct Endurance{
+ unsigned remaining{},duration{};
+ float shield{};
+ bool equipped{};
+ void tick(Bonuses traits){
+  if(!traits.has(Id::endurance)){*this={};return;}
+  if(!equipped){remaining=240;equipped=true;return;}
+  if(remaining)--remaining;
+  if(duration&&!--duration)shield=0;
+ }
+ bool trigger(bool winding,double& stamina,bool creative){
+  if(!equipped||!winding||remaining||duration||!std::isfinite(stamina))return false;
+  double cost=std::max(1.5,.3*stamina);
+  if(!creative&&stamina<cost)return false;
+  if(!creative)stamina-=cost;
+  shield=float(cost);duration=160;remaining=240;
+  return true;
+ }
+ float absorb(float impact){
+  float prior=shield;
+  shield=std::max(0.f,shield-impact);
+  return prior;
  }
 };
 struct Escape{
@@ -184,7 +208,8 @@ inline constexpr std::array entries{
  Entry{Id::adaptive_skin,Slot::passive1,"adaptive_skin","Adaptive Skin","epicfight:skillbook_adaptive_skin","Repeated hits of the same type deal 15% less damage per layer, up to 45%. Adds 6 health."},
  Entry{Id::catharsis,Slot::passive1,"catharsis","Catharsis","epicfight:skillbook_catharsis","Evade an incoming hit to charge your weapon skill. Adds 10% attack damage and 15% stamina regeneration."},
  Entry{Id::emergency_escape,Slot::passive1,"emergency_escape","Emergency Escape","epicfight:skillbook_emergency_escape","Dodge during attacks with fists, swords, daggers or uchigatana. Dodge without enough stamina once every 5 seconds. Adds 30% stamina regeneration."},
- Entry{Id::death_harvest,Slot::passive1,"death_harvest","Death Harvest","epicfight:skillbook_death_harvest","Kills with a weapon skill release an orb that charges the weapon you hold when it returns. Adds 15% attack damage."}
+ Entry{Id::death_harvest,Slot::passive1,"death_harvest","Death Harvest","epicfight:skillbook_death_harvest","Kills with a weapon skill release an orb that charges the weapon you hold when it returns. Adds 15% attack damage."},
+ Entry{Id::endurance,Slot::passive1,"endurance","Endurance","epicfight:skillbook_endurance","When struck during windup, spend 30% of your stamina (at least 1.5) on a stagger shield. Adds 2 health and 4 stamina."}
 };
 inline constexpr auto cooldown=6000ull;
 constexpr Entry const* lookup(Id id){
@@ -264,8 +289,8 @@ constexpr Id drop(string_view actor,float chance,float pick){
  if(!(chance>=0&&chance<.025f&&pick>=0&&pick<1.f))return Id::none;
  if(actor.starts_with("minecraft:"))actor.remove_prefix(10);else return Id::none;
  if(actor=="creeper")return pick>=.5f?Id::impact_guard:Id::hypervitality;
- if(actor=="enderman")return pick>=5.f/6?Id::impact_guard:pick>=4.f/6?Id::parrying:pick<1.f/6?Id::hypervitality:pick<2.f/6?Id::forbidden_strength:pick>=.5f?Id::emergency_escape:Id::none;
- if(actor=="piglin_brute")return pick>=.75f?Id::impact_guard:pick>=.25f&&pick<.5f?Id::parrying:pick<.25f?Id::hypervitality:Id::none;
+ if(actor=="enderman")return pick>=5.f/6?Id::impact_guard:pick>=4.f/6?Id::parrying:pick<1.f/6?Id::hypervitality:pick<2.f/6?Id::forbidden_strength:pick>=.5f?Id::emergency_escape:Id::endurance;
+ if(actor=="piglin_brute")return pick>=.75f?Id::impact_guard:pick>=.25f&&pick<.5f?Id::parrying:pick<.25f?Id::hypervitality:Id::endurance;
  if(actor=="evocation_illager"||actor=="evoker")return pick<.5f?Id::parrying:Id::impact_guard;
  if(actor=="witch")return pick>=.5f?Id::berserker:Id::forbidden_strength;
  if(actor=="spider"||actor=="cave_spider")return pick<1.f/3?Id::roll:pick<2.f/3?Id::step:Id::guard;
@@ -273,7 +298,7 @@ constexpr Id drop(string_view actor,float chance,float pick){
   auto v=pick*5.5f;
   bool bones=actor=="skeleton"||actor=="stray";
   if(v<1)return bones?Id::swordmaster:Id::berserker;
-  return v<2?(bones?Id::technician:Id::stamina_pillager):v<3?Id::roll:v<4?Id::step:v<5?Id::guard:bones?Id::emergency_escape:Id::none;
+  return v<2?(bones?Id::technician:Id::stamina_pillager):v<3?Id::roll:v<4?Id::step:v<5?Id::guard:bones?Id::emergency_escape:Id::endurance;
  }
  if(actor=="wither_skeleton"||actor=="vindicator"||actor=="pillager"||actor=="piglin"||actor=="zombie_pigman"){
   auto v=pick*(actor=="wither_skeleton"?5.75f:5.f);

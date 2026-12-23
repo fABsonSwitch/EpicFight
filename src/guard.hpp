@@ -18,13 +18,14 @@ enum class Source {melee,projectile,explosion,magic};
 struct State {
  double stamina=15.;
  double maximum=15.,regen=1.;
- unsigned hits{},sinceHit=41,sinceSpend=30,broken{},reaction{};
+ unsigned stagger{},hits{},sinceHit=41,sinceSpend=30,broken{},reaction{};
  std::string_view stance{};
  Id skill=Id::guard;
  unsigned sincePress=17,parryTick=8,motionIndex{};
  double penalty{};
  bool parried{};
- bool blocking()const{return !stance.empty()&&!broken;}
+ bool interrupted()const{return broken||stagger;}
+ bool blocking()const{return !stance.empty()&&!interrupted();}
  void tick(std::string_view held,Id selected=Id::guard){
   if(selected!=skill){
    skill=selected;stance={};reaction=hits=motionIndex=0;penalty=0.;parried=false;
@@ -35,6 +36,7 @@ struct State {
   if(held.empty())parryTick=8;
   if(!held.empty()&&stance.empty()&&skill==Id::parrying&&sincePress>16)sincePress=parryTick=0;
   if(broken)--broken;
+  if(stagger){--stagger;held={};}
   if(reaction)--reaction;
   if(sinceHit<41)++sinceHit;
   if(sinceHit>40){hits=0;penalty=0.;}

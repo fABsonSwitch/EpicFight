@@ -710,7 +710,11 @@ int main(){
     assert(!state.sweepingEdge(item));
     sounds+=state.startsSwingSound();
     auto c=state.tick(attacker,item.weapon,at);
-    if(skill)assert(bool(c)==(i>=6&&i<=8));
+    if(skill){
+     assert(bool(c)==(i>=6&&i<=8));
+     assert(state.winding(attacker,item.weapon)==(i<5));
+     assert(!state.winding(attacker,"minecraft:air"));
+    }
     if(!c)continue;
     assert(c->limit==targets);
     targetedsword::ThrustHit prior;

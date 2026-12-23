@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0-beta.78 · Endurance
+
+- Added Endurance, its skill book drops and a timer on the battle HUD.
+- Melee hits from supported undead can interrupt an attack before it lands. Emergency Escape can break out of stagger.
+- Advanced the start of forward movement on ground attacks to account for the host physics update.
+- Corrected the sound event for Death Harvest.
+
 ## 0.1.0-beta.77 · Death Harvest
 
 - Added Death Harvest and its returning charge to the passive slots.

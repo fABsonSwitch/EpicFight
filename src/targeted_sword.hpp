@@ -105,6 +105,15 @@ public:
   if(tracking_&&pending_&&age_==0)return clip_;
   return {};
  }
+ bool winding(preview::Identity actor,std::string_view weapon)const{
+  if(!tracking_||actor!=req_.attacker||weapon!=req_.weapon)return false;
+  double at=clockAt(age_);
+  auto points=starts(clip_);
+  if(points.empty())return at+1.e-8<arsenal::phases[clip_].preDelay;
+  for(unsigned i=0;i<points.size();++i)
+   if(at+1.e-8<ends(clip_)[i])return at+1.e-8<points[i];
+  return false;
+ }
  bool recovering(preview::Identity actor,std::string_view weapon)const{
   return tracking_&&actor==req_.attacker&&weapon==req_.weapon&&
    clockAt(age_)+1e-8<arsenal::phases[clip_].recovery;

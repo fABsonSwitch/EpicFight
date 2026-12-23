@@ -17,6 +17,37 @@ using namespace epic::weapons;
 int main(){
  {
   using namespace epic::skills;
+  static_assert(drop("minecraft:zombie",.02f,.97f)==Id::endurance);
+  static_assert(drop("minecraft:piglin_brute",.02f,.55f)==Id::endurance);
+  static_assert(drop("minecraft:enderman",.02f,.4f)==Id::endurance);
+  constexpr Bonuses kit{bit(Id::endurance)};
+  static_assert(kit.health()==2&&kit.maximum()==19);
+  Endurance shield;
+  double stamina=19;
+  for(int i=0;i<240;++i)shield.tick(kit);
+  assert(!shield.trigger(true,stamina,false));
+  shield.tick(kit);
+  assert(!shield.trigger(false,stamina,false)&&stamina==19);
+  assert(shield.trigger(true,stamina,false)&&std::abs(stamina-13.3)<1.e-5);
+  assert(shield.duration==160&&shield.remaining==240);
+  assert(std::abs(shield.absorb(.5f)-5.7f)<1.e-5&&std::abs(shield.shield-5.2f)<1.e-5);
+  for(int i=0;i<160;++i)shield.tick(kit);
+  assert(shield.shield==0&&shield.remaining==80);
+  for(int i=0;i<80;++i)shield.tick(kit);
+  stamina=1.4;
+  assert(!shield.trigger(true,stamina,false));
+  stamina=2;
+  assert(shield.trigger(true,stamina,false)&&stamina==.5);
+  assert(shield.absorb(3)==1.5f&&shield.shield==0);
+  shield.tick({});
+  assert(!shield.equipped&&!shield.duration&&!shield.remaining);
+  epic::guard::State guard;
+  guard.stagger=3;
+  for(int i=0;i<3;++i){guard.tick("sword");assert(!guard.blocking());}
+  guard.tick("sword");assert(guard.blocking());
+ }
+ {
+  using namespace epic::skills;
   using Orb=epic::innate::HarvestOrb;
   constexpr Bonuses harvester{bit(Id::death_harvest)};
   static_assert(harvester.attribute()==1.15f);
