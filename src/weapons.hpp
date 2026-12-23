@@ -215,6 +215,7 @@ inline std::string living(Family family,Style style,std::string_view event,std::
  auto path=m&&m->count?m->variants[0]:std::string_view{};
  constexpr std::string_view hold="biped/living/hold_";
  if(path.empty())return "biped/living/"+std::string(base);
+ if(event=="SNEAK"&&path=="biped/living/walk_uchigatana")return "layer.uchigatana.sneak";
  if(event=="IDLE"||!path.starts_with(hold))return std::string(path);
  return "layer."+std::string(path.substr(hold.size()))+"."+std::string(base);
 }

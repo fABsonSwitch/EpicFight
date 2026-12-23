@@ -126,11 +126,14 @@ def equip_player(player, entries):
     # Pre-animation is local to the client entity. Keep the additional
     # texture pass out of the map, spectator, menu and remote player paths.
     scripts.append("v.ef_slot = -1;")
-    scripts.append("v.ef_local = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator && !(v.is_paperdoll ?? 0);")
+    scripts.append("v.ef_local = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_in_ui && !q.is_spectator && !(v.is_paperdoll ?? 0);")
     scripts.append("v.ef_select = v.ef_local && v.is_first_person;")
+    # In build mode the stock player animates both shoulders. Draw the
+    # cuffs on those same arm tracks, outside the item renderer.
+    wear = "(v.ef_local || (!v.is_first_person && !q.is_spectator))"
     for i, (item, (texture, family)) in enumerate(entries):
         desc["textures"]["ef_weapon_"+str(i)] = texture
-        select = "v.ef_local" if family == "glove" else "v.ef_select"
+        select = wear if family == "glove" else "v.ef_select"
         scripts.append(f"v.ef_slot = {select} && v.ef_slot < 0 && q.is_item_name_any('slot.weapon.mainhand',0,'{item}') ? {i} : v.ef_slot;")
     scripts.append("v.ef_off = -1;")
     for i, item, family in paired(entries):
@@ -138,8 +141,14 @@ def equip_player(player, entries):
         if family == "glove":
             # GloveCapability.canHoldInOffhandAlone allows a single left glove.
             glove_index = i
-            main = "v.ef_local"
-        scripts.append(f"v.ef_off = ({main}) && v.ef_off < 0 && q.is_item_name_any('slot.weapon.offhand',0,'{item}') ? {i} : v.ef_off;")
+            main = wear
+        equipped = f"q.is_item_name_any('slot.weapon.offhand',0,'{item}')"
+        if family == "glove":
+            equipped = f"({equipped} || q.get_equipped_item_name('off_hand') == 'glove')"
+        scripts.append(f"v.ef_off = ({main}) && v.ef_off < 0 && {equipped} ? {i} : v.ef_off;")
+    # Pair an empty left hand visually. Never cover a real offhand item.
+    scripts.append(f"v.ef_off = v.ef_slot == {glove_index} && v.ef_off < 0 && "
+                   f"q.get_equipped_item_name('off_hand') == '' ? {glove_index} : v.ef_off;")
     scripts.append(f"v.ef_worn_glove = v.ef_slot == {glove_index} || v.ef_off == {glove_index};")
     desc["textures"]["ef_sheath"] = "textures/items/epicfight/uchigatana_sheath"
     desc["render_controllers"].append({SHEATH: (

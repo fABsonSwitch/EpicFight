@@ -156,6 +156,7 @@
 #include "emote.hpp"
 #include <fstream>
 namespace epic_native {
+namespace jointplay { static std::atomic<bool> ready{}; }
 static auto& logger(){return ll::mod::NativeMod::current()->getLogger();}
 static std::atomic<bool> hostCombat{true},autoPerspective{};
 static std::atomic<bool> battle{true}, poses{true}, gait{true}, arms{true}, everyday{true};
@@ -1893,7 +1894,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    std::lock_guard lock(previewMutex);
    if(localIdentity!=epic::preview::Identity{id,dim}){dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};wheel::playback={};}
    localIdentity={id,dim};
-   if(!enabled.load()||g!=generation.load()||!swordPoses||!previewClock.active()){renderMailbox.clear();return;}
+   if(!battle||!enabled.load()||g!=generation.load()||!swordPoses||!previewClock.active()){renderMailbox.clear();return;}
    auto currentWorld=worldProbe?worldPose(*this):std::nullopt;
    auto oldWorld=previousWorldIdentity==epic::preview::Identity{id,dim}?previousWorldPose:std::nullopt;
    previousWorldPose=currentWorld;previousWorldIdentity={id,dim};
@@ -2061,8 +2062,16 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
  auto draw=[&]{origin(context,actor,item,json,flags,asIs,mainHand);};
  // With visible arms the item must inherit the equipped hand transform.
  // A second screen-space sword arc would detach the grip during attacks.
- if(resourcePlayback&&arms&&battle)return draw();
- if(!enabled||!poses||!mainHand||(!firstDepth&&!(static_cast<unsigned>(flags)&1u))||
+ if(!battle||!enabled||!poses)return draw();
+ if(resourcePlayback&&arms){
+  // Vanilla tools have no pack attachable. Only the jointed combat
+  // camera draws its own tool, directly on the wrist.
+  if(firstDepth&&mainHand&&activeWorld()&&actor.isLocalPlayer()&&!actor.isInvisible()&&
+     !static_cast<Player&>(actor).isSpectator()&&
+     !static_cast<Player&>(actor).isSleeping()&&jointplay::ready&&epic::firstperson::tool(item.getTypeName()))return;
+  return draw();
+ }
+ if(!mainHand||(!firstDepth&&!(static_cast<unsigned>(flags)&1u))||
     !actor.hasRuntimeID()||!melee(item.getTypeName()))return draw();
  auto now=std::chrono::steady_clock::now();
  static thread_local epic::render::Frame frame;
@@ -2107,7 +2116,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
  if(sword&&poses&&resourcePlayback&&result&&*mSwingingHand==::HandSlot::Mainhand){
   mSwingingHand->reset();mSwingTime=0;mAttackAnim=0.f;mOAttackAnim=0.f;
  }
- if(!activeWorld()||!result||!enabled.load(std::memory_order_acquire)||source!=::ActorSwingSource::Attack||hand!=::HandSlot::Mainhand)return result;
+ if(!battle||!activeWorld()||!result||!enabled.load(std::memory_order_acquire)||source!=::ActorSwingSource::Attack||hand!=::HandSlot::Mainhand)return result;
  try{
    if(!isAlive()||!hasRuntimeID()||isSleeping()||!previewMovementEligible(*this)){
     std::lock_guard lock(previewMutex);previewClock.clear();renderMailbox.clear();
@@ -2746,7 +2755,10 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
   link.actor=player.getRuntimeID().rawID;
  }
  bool jointed=timed&&!view&&jointplay::ready;
- if(jointed)jointplay::start(player.getRuntimeID().rawID,name,blend,strike?phase->blend:0.);
+ if(jointed){
+  bool dodge=path.starts_with("biped/skill/roll_")||path.starts_with("biped/skill/step_");
+  jointplay::start(player.getRuntimeID().rawID,name,blend,strike?phase->blend:dodge?epic::dodge::link:0.);
+ }
  payload.mBlendOutTime=jointed?0.f:timed?epic::movement::curveDuration:blend;
  player.sendNetworkPacket(*packet);
  if(!view&&timed){
@@ -3893,7 +3905,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     // recovery. Only deliberate movement should cancel the remaining pose.
     bool tail=slot&&movementEnabled&&activeMotion.empty()&&slot->state.showFollowThrough(false,guarding);
     locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,isSprinting(),false,
-                    attacking||wasRecovering,tail,walkRequested.load());
+                    attacking||wasRecovering,tail,walkRequested.load(),isSneaking(),dodge.active());
     bool finishing=tail&&!locomotion.moving();
     // Release both controllers explicitly. Never leave a held frame
     // visible on unequip, disabled poses or an interrupted airborne cut.
@@ -4461,7 +4473,7 @@ LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeleta
 // geometry consumer. A geometry call must return the exact vector owned
 // by this actor's animation component. Never write a copied/attachable map.
 static void applyCombatPose(::Actor* actor,BoneMap& dest,std::vector<::BoneOrientation>* only=nullptr){
- if(!poses.load()||!actor||!enabled.load(std::memory_order_acquire)||!actor->hasRuntimeID()||!actor->isAlive())return;
+ if(!battle||!poses.load()||!actor||!enabled.load(std::memory_order_acquire)||!actor->hasRuntimeID()||!actor->isAlive())return;
  try{
    epic::preview::Identity id{static_cast<std::uint64_t>(actor->getRuntimeID().rawID),static_cast<int>(actor->getDimensionId())};
    static thread_local epic::render::Frame frame;
@@ -4870,7 +4882,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.115 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.119 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

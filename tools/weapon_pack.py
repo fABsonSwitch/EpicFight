@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 115]
+VERSION = [0, 1, 119]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -157,7 +157,7 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
     if player:
         from player_rig import geometry, controllers, adapt_player
         from armor_rig import armor_assets
-        for name, data in armor_assets().items():
+        for name, data in armor_assets(slim).items():
             archive.writestr(RP+name, encode(data))
         from viewmodel import index_items, add_mesh, add_pass
         with zipfile.ZipFile(visuals or jar) as source:
@@ -179,7 +179,25 @@ def grip_animations(jar, joints=False):
             "loop": True, "animation_length": 1, "bones": {"rightitem": {"scale": [1, 1, 1]}}}
     result["animation.epicfight.grip.reset"] = {"animation_length": .05,
         "bones": {"rightitem": {"scale": [1, 1, 1]}}}
-    for family, poses in held_poses(jar).items():
+    profiles = held_poses(jar)
+    if joints and jar:
+        # Undo the Java display scale only while building. Bedrock swings
+        # a one-handed sprite about the slot, regardless of combat class.
+        with zipfile.ZipFile(jar) as source:
+            for family in HANDLES:
+                if family == "glove":
+                    continue
+                scale = HANDHELD["scale"]
+                if family != "sword":
+                    model = json.loads(source.read("assets/epicfight/models/item/"+family+".json"))
+                    scale = model.get("base", model)["display"]["thirdperson_righthand"]["scale"]
+                for view in ("world", "view"):
+                    angles, offset = profiles["sword"][view]
+                    result[f"animation.epicfight.held.{family}.build_{view}"] = {
+                        "loop": True, "bones": {"epicfight_grip": {
+                            "rotation": angles, "position": offset,
+                            "scale": [round(a/b, 6) for a, b in zip(HANDHELD["scale"], scale)]}}}
+    for family, poses in profiles.items():
         for view, (angles, offset) in poses.items():
             result["animation.epicfight.held."+family+"."+view] = {
                 "loop": True, "bones": {"epicfight_grip": {"rotation": angles, "position": offset}}}
@@ -280,7 +298,8 @@ def held_poses(jar):
 OWNER = "q.is_owner_identifier_any('minecraft:player')"
 HELD_ATTACHABLE = "!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
-GLOVE_ATTACHABLE = "!(c.owning_entity->v.ef_worn_glove ?? 0)"
+GLOVE_ATTACHABLE = "c.is_first_person && !(c.owning_entity->v.ef_local ?? 0)"
+GLOVE_BINDING = "c.item_slot == 'off_hand' ? 'leftarm' : 'rightarm'"
 
 
 def png_chunks(png):
@@ -524,8 +543,12 @@ def held_models(archive, items, jar, handles, jointed=False):
                                   "binding": BINDING, "cubes": columns}]})
     if jointed:
         models.append(trident_model())
+    # The stock offhand item socket can be at the neck (map pose).
+    # Wear each glove on the arm in stock views. The combat rig has
+    # its own forearm meshes and must keep the Java item-space pivot.
+    exported = held_geometry(models, jointed)
     archive.writestr(RP+"models/entity/epicfight.held.geo.json",
-                     encode({"format_version": "1.16.0", "minecraft:geometry": models}))
+                     encode({"format_version": "1.16.0", "minecraft:geometry": exported}))
 
     def attach(key, identifier, texture, family):
         desc = {"identifier": identifier, "item": {identifier: OWNER},
@@ -539,15 +562,41 @@ def held_models(archive, items, jar, handles, jointed=False):
             desc["render_controllers"] = [{"controller.render.item_default": visible}]
         desc["animations"] = {view: "animation.epicfight.held."+family+"."+view
                               for view in ("world", "view")}
-        desc["scripts"] = {"animate": [{"view": "c.is_first_person"}, {"world": "!c.is_first_person"}]}
+        if jointed and family == "glove":
+            del desc["animations"]
+        elif jointed and family != "trident":
+            combat = "(c.owning_entity->v.ef_local ?? 0)"
+            rules = []
+            for view, camera in (("view", "c.is_first_person"), ("world", "!c.is_first_person")):
+                desc["animations"]["build_"+view] = f"animation.epicfight.held.{family}.build_{view}"
+                rules.extend([{view: f"{camera} && {combat}"}, {"build_"+view: f"{camera} && !{combat}"}])
+            desc["scripts"] = {"animate": rules}
+        else:
+            desc["scripts"] = {"animate": [{"view": "c.is_first_person"}, {"world": "!c.is_first_person"}]}
         archive.writestr(RP+"attachables/epicfight."+key+".json",
                          encode({"format_version": "1.10.0", "minecraft:attachable": {"description": desc}}))
 
     for key in items:
         attach(key, "epicfight:"+key, "epicfight/"+key, key.split("_")[-1])
     from viewmodel import vanilla_items
-    for key, texture in vanilla_items(TIERS, jointed):
+    # Bedrock owns the tool sprite and mining pose in build mode.
+    # The combat camera already carries its own mesh for every tier.
+    for key, texture in vanilla_items(TIERS, False):
         attach(key, "minecraft:"+key, texture, "sword")
     if jointed:
         attach("trident", "minecraft:trident", "trident", "trident")
     return models
+
+
+def held_geometry(models, jointed, *, restore=False):
+    if not jointed:
+        return models
+    from copy import deepcopy
+    result = list(models)
+    index, = (i for i,m in enumerate(models) if m["description"]["identifier"] == "geometry.epicfight.glove")
+    result[index] = deepcopy(models[index])
+    grip, = result[index]["bones"]
+    grip["binding"] = BINDING if restore else GLOVE_BINDING
+    cube, = grip["cubes"]
+    cube["origin"][1] = (24 if restore else 16) - cube["size"][1]/2
+    return result

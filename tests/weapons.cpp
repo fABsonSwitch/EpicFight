@@ -804,6 +804,16 @@ int main(){
  assert(!clock.initial(cat));assert(clock.swing(id,sword,cat));
  epic::movement::Locomotion locomotion;
  using Move=epic::movement::Clip;
+ {
+  epic::movement::Locomotion sneak;
+  sneak.tick(id,0,0,true,false,false);
+  assert(sneak.tick(id,.001,0,true,false,false)==Move::idle);
+  assert(sneak.tick(id,.009,0,true,false,false,false,false,true,true)==Move::walk);
+  sneak.tick(id,.2,0,true,false,false,true,false,false,false,true);
+  assert(sneak.tick(id,.35,0,true,false,false)==Move::idle&&!sneak.moving());
+  assert(sneak.tick(id,.45,0,true,false,false,false,false,true)==Move::walk);
+  assert(epic::weapons::living(epic::weapons::Family::UCHIGATANA,epic::weapons::Style::TWO_HAND,"SNEAK","sneak")=="layer.uchigatana.sneak");
+ }
  auto move=[&](double x,bool sprint=false,bool attack=false,bool eligible=true){
   return locomotion.tick(id,x,0,eligible,sprint,attack);
  };
@@ -834,6 +844,10 @@ int main(){
  assert(clock.initial(cat));assert(!clock.swing(id,sword,cat));
  assert(clock.recovering(id));assert(!clock.recovering({0,0}));
  auto identity=epic::pose::Matrix{};
+ for(auto name:{"minecraft:diamond_pickaxe","minecraft:copper_axe","minecraft:iron_shovel","minecraft:wooden_hoe"})
+  assert(epic::firstperson::tool(name));
+ for(auto name:{"minecraft:stone_sword","minecraft:bow","epicfight:glove","other:diamond_axe","minecraft:air"})
+  assert(!epic::firstperson::tool(name));
  auto grip=epic::firstperson::blade(identity);assert(grip&&grip->grip.z==-.13&&grip->tip.z==-.95);
  assert(epic::firstperson::project(identity,0,.6)->x==0);
  assert(epic::firstperson::project(identity,.6,.6)->yaw==0);

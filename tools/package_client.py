@@ -306,13 +306,15 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             if any(abs(a-b) > 150 for u,v in zip(values, values[1:]) for a,b in zip(u,v)):
                 raise ValueError("Discontinuous airborne rotation in " + key)
     if joints:
-        from player_rig import ground_pose, bridge_knees, align_combo, camera_run
+        from player_rig import ground_pose, ground_roll, bridge_knees, align_combo, camera_run
         from viewmodel import ground_attack
         for idle, *strikes in sorted(chains):
             align_combo(animations[idle]["bones"], [(animations[k]["bones"], recovery[k]) for k in strikes])
         for key, clip in animations.items():
             ground = ground_attack if key in links else ground_pose
             ground(key, clip["bones"])
+            if key.startswith("animation.epicfight.skill.roll_"):
+                ground_roll(clip["bones"])
             bridge_knees(clip["bones"])
         with zipfile.ZipFile(jar) as source:
             run = json.loads(source.read("assets/epicfight/animmodels/animations/biped/living/pov/run_greatsword.json"))
@@ -344,7 +346,12 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             upper = animations["animation.epicfight.living.hold_"+stance]
             base = animations["animation.epicfight." + (event if event in ("walk","run") else "living."+event)]
             path = "assets/epicfight/animmodels/animations/biped/living/data/hold_"+stance+".json"
-            sides = stance_sides(json.loads(source.read(path))["masks"], event)
+            if name == "layer.uchigatana.sneak":
+                upper = animations["animation.epicfight.living.walk_uchigatana"]
+                data = json.loads(source.read(path.replace("hold_", "walk_")))["multilayer"]["composite"]
+            else:
+                data = json.loads(source.read(path))
+            sides = stance_sides(data["masks"], event)
             animations["animation.epicfight."+name] = mix_stance(base, upper, sides=sides)
     dig = animations["animation.epicfight.living.dig_mainhand"]
     for state, key in (("idle", "living.idle"), ("walk", "walk")):
@@ -399,12 +406,16 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
     for key, clip in animations.items():
         # Let the current skin and look controller own the head. The
         # rotation track on the parent torso still follows the source.
-        if key not in ("animation.epicfight.emote.frustrated", "animation.epicfight.emote.slit_throat"):
+        authored = joints and (key.startswith("animation.epicfight.skill.roll_") or
+                               key.endswith((".kneel", ".sneak")))
+        if not authored and key not in ("animation.epicfight.emote.frustrated", "animation.epicfight.emote.slit_throat"):
             clip["bones"].pop("head", None)
         clip["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
     if joints:
-        for clip in animations.values():
-            clip["blend_weight"] = "!(v.is_first_person ?? 0) || (v.epicfight_rig ?? 0)"
+        for key, clip in animations.items():
+            clip["blend_weight"] = "(!(v.is_first_person ?? 0) || (v.epicfight_rig ?? 0))"
+            if ".emote." not in key:
+                clip["blend_weight"] += " && (v.ef_local ?? 0)"
         for clip in views.values():
             clip["blend_weight"] += " && !(v.epicfight_rig ?? 0)"
     for kind, length, directions in (("roll", .6333, ("forward", "backward")),
@@ -432,7 +443,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             if joints and kind == "roll":
                 # The Java eye clip stays upright. Keep its rotations out
                 # of the world skeleton, including equipment passes.
-                body["blend_weight"] = "!(v.is_first_person ?? 0)"
+                body["blend_weight"] = "!(v.is_first_person ?? 0) && (v.ef_local ?? 0)"
             elif joints:
                 from player_rig import camera_channels
                 if eye["bones"] is not body["bones"]:
@@ -547,8 +558,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 115], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 115],
+                "uuid": UUID, "version": [0, 1, 119], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 119],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -686,10 +697,10 @@ def sword_audio(jar, archive):
 def check_player_scope(archive, player=None, slim=False, art=None):
     """Keep the combat pack out of the rest of the entity stack."""
     from armor_rig import armor_assets
-    armor = armor_assets() if player else {}
+    armor = armor_assets(slim) if player else {}
     from viewmodel import vanilla_items
     vanilla = {"minecraft:"+key: "textures/items/"+texture
-               for key, texture in vanilla_items(TIERS, bool(player))}
+               for key, texture in vanilla_items(TIERS, False)}
     families = set(HANDLES)
     if player:
         vanilla["minecraft:trident"] = "textures/entity/trident"
@@ -708,8 +719,9 @@ def check_player_scope(archive, player=None, slim=False, art=None):
         if player and relative in {"entity/player.entity.json", "models/entity/epicfight.player.geo.json"}:
             from player_rig import geometry, adapt_player
             from viewmodel import index_items, add_mesh
-            from weapon_pack import weapon_items, held_poses
+            from weapon_pack import weapon_items, held_poses, held_geometry
             models = json.loads(archive.read(PACK+"models/entity/epicfight.held.geo.json"))["minecraft:geometry"]
+            models = held_geometry(models, True, restore=True)
             expected = (adapt_player(player, index_items(weapon_items(), TIERS)) if folder == "entity"
                         else add_mesh(geometry(slim), models, held_poses(art), art))
             if json.loads(archive.read(file)) != expected:
@@ -719,7 +731,10 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             models = json.loads(archive.read(file))["minecraft:geometry"]
             if {m["description"]["identifier"] for m in models} != {"geometry.epicfight."+k for k in families}:
                 raise ValueError("Unexpected held geometry")
-            if any(len(m["bones"]) != 1 or m["bones"][0].get("binding") != BINDING for m in models):
+            from weapon_pack import GLOVE_BINDING
+            if any(len(m["bones"]) != 1 or m["bones"][0].get("binding") != (
+                    GLOVE_BINDING if player and m["description"]["identifier"] == "geometry.epicfight.glove"
+                    else BINDING) for m in models):
                 raise ValueError("Unbound weapon")
             for m in models:
                 grip = m["bones"][0]
@@ -807,8 +822,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
             check_player_scope(z, player, slim, visuals or jar)
-            from viewmodel import TOOLS
-            tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
+            tool_count = 1 if player else 0  # trident
             if (prefix+"resources/aim.txt" in z.namelist()) != bool(player):
                 raise ValueError("Unexpected pitch data for this profile")
             audio_count = 35
