@@ -10,10 +10,10 @@
 
 namespace epic::skills {
 using std::string_view;
-enum class Slot { dodge,guard,passive1,passive2,passive3,count };
+enum class Slot { dodge,guard,passive1,passive2,passive3,mover,count };
 inline constexpr std::array passives{Slot::passive1,Slot::passive2,Slot::passive3};
-enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard };
-constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<Slot::count;}
+enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap };
+constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<=Slot::passive3;}
 constexpr unsigned number(Slot slot){return 1+unsigned(slot)-unsigned(Slot::passive1);}
 constexpr unsigned bit(Id id){return 1u<<unsigned(id);}
 struct Bonuses{
@@ -49,7 +49,9 @@ inline constexpr std::array entries{
  Entry{Id::stamina_pillager,Slot::passive1,"stamina_pillager","Stamina Pillager","epicfight:skillbook_stamina_pillager","Kills restore 30% of missing stamina, up to 2. Adds 3 stamina and 10% attack damage."},
  Entry{Id::technician,Slot::passive1,"technician","Technician","epicfight:skillbook_technician","Dodging an incoming hit refunds the dodge cost. Adds 40% stamina regeneration."},
  Entry{Id::parrying,Slot::guard,"parrying","Parrying","epicfight:skillbook_parrying","Time a sword, longsword, tachi or uchigatana guard to parry a hit in the first 8 ticks."},
- Entry{Id::impact_guard,Slot::guard,"impact_guard","Impact Guard","epicfight:skillbook_impact_guard","Guard with a greatsword, longsword, tachi or two-handed spear to reduce the cost of blocking and absorb most projectile damage."}
+ Entry{Id::impact_guard,Slot::guard,"impact_guard","Impact Guard","epicfight:skillbook_impact_guard","Guard with a greatsword, longsword, tachi or two-handed spear to reduce the cost of blocking and absorb most projectile damage."},
+ Entry{Id::phantom_ascent,Slot::mover,"phantom_ascent","Phantom Ascent","epicfight:skillbook_phantom_ascent","Jump again in midair. Movement keys steer the extra jump. Prevents light fall damage."},
+ Entry{Id::demolition_leap,Slot::mover,"demolition_leap","Demolition Leap","epicfight:skillbook_demolition_leap","Hold the mover key to charge. Look up for height or forward for distance. Release to leap. Halves damage on landing."}
 };
 inline constexpr auto cooldown=6000ull;
 constexpr Entry const* lookup(Id id){

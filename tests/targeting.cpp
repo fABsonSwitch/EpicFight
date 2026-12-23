@@ -214,6 +214,12 @@ int main(){
  std::istringstream v8("4 37 39 6 2 0 5 0 164 1 3 0");
  assert(readKeys(v8,8,innate,known)&&innate[9]==1);
  std::array<int,11> expanded{};expanded[10]=75;
+ std::array<int,12> controls{};controls[11]=32;
+ std::istringstream legacyTen("4 37 39 6 2 0 5 0 164 1 75 3 0");
+ assert(readKeys(legacyTen,10,controls,known)&&controls[11]==32);
+ int saved=-1;legacyTen>>saved;assert(saved==3);
+ std::istringstream now("4 37 39 6 2 0 5 0 164 1 75 71 3 0");
+ assert(readKeys(now,11,controls,known)&&controls[11]==71);
  std::istringstream legacyNine("4 37 39 6 2 0 5 0 164 1 3 0");
  assert(readKeys(legacyNine,9,expanded,known)&&expanded[10]==75);
  int bar=-1;legacyNine>>bar;assert(bar==3);

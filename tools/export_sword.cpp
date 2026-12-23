@@ -128,6 +128,8 @@ int main(int argc,char** argv){
  // needs a body and an eye-space track.
  for(auto const& phase:arsenal::phases)if(phase.clip.starts_with("biped/skill/"))names.insert(phase.clip);
  names.insert("biped/skill/steel_whirlwind_charging");
+ for(auto path:{"biped/skill/phantom_ascent_forward","biped/skill/phantom_ascent_backward",
+                "biped/skill/demolition_leap_charge","biped/skill/demolition_leap"})names.insert(path);
  for(auto path:{"biped/skill/step_forward","biped/skill/step_backward",
                 "biped/skill/step_left","biped/skill/step_right",
                 "biped/skill/pov/step_forward","biped/skill/pov/step_backward"})names.insert(path);
@@ -175,7 +177,8 @@ int main(int argc,char** argv){
   bool melee=phase!=arsenal::phases.end();
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
   bool recall=path.starts_with("biped/skill/everlasting_allegiance_");
-  if(recall||melee||
+  bool mover=path.starts_with("biped/skill/phantom_ascent_")||path.starts_with("biped/skill/demolition_leap");
+  if(recall||mover||melee||
      path.ends_with("uchigatana_scrap")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.find("/step_")!=path.npos||path.ends_with("_hit")||path.find("_hit_active")!=path.npos||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
@@ -183,7 +186,7 @@ int main(int argc,char** argv){
   // A second fade through the bind pose cuts short the follow-through.
   bool reaction=path=="biped/interact/blade_rush_hit"||path=="biped/combat/hit_short"||
                 path=="biped/combat/hit_long"||path=="biped/combat/knockdown";
-  bool preserve=moving||melee||reaction||recall;
+  bool preserve=mover||moving||melee||reaction||recall;
   int frames=std::max(1,int(std::round(60*duration)));
   std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<" "<<(melee?phase->blend:recall?(path.ends_with("_call")?.1:.05):0.)<<" "<<(melee?phase->recovery:recall?(path.ends_with("_call")?.55:.8):0.)<<"\n";
   rig::Sample sample;adapter::Result previous{};

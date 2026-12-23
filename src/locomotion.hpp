@@ -12,6 +12,7 @@ inline float attackTransition(double link,double rate){
 // StaticAnimation and MovementAnimation default to .15 s in Forge 20.15.2.
 // Use the explicit constructor values where a particular clip overrides it.
 constexpr float transitionSeconds(std::string_view path){
+ if(path.starts_with("biped/skill/phantom_ascent_")||path.ends_with("demolition_leap"))return .05f;
  if(path.starts_with("biped/combat/bow_shot_"))return .05f;
  if(path.starts_with("biped/combat/javelin_throw_"))return .08f;
  if(path.ends_with("/jump")||path.ends_with(".jump"))return .083f;

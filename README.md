@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.72**
+**Combat test · 0.1.0-beta.73**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -83,6 +83,8 @@ With a **Greatsword**, hold the skill to charge **Steel Whirlwind**. Release for
 Press **K** to view your skills. In Survival, look for skill books from zombies, skeletons and spiders. Hold a book and press **K** or use it to learn and equip its skill. Learning consumes one book. Switching back to a previously learned skill has a five-minute cooldown.
 
 You can equip three different passive skills. Choose a slot when you read the book. Swordmaster speeds up sword, longsword, tachi and uchigatana attacks. Berserker increases attack speed and damage as you lose health. Stamina Pillager restores stamina on kills. Technician refunds a successful dodge.
+
+Choose one **Mover** skill in Creative. With Phantom Ascent, jump again in midair and use your movement keys to steer. With Demolition Leap, tap Space for an ordinary jump or hold it to charge. Look up for height or toward the horizon for distance. Release to launch. You can rebind Mover in ModMenuBE. Both skill books are available through commands. Fall protection is unreliable in this build. Try these skills in Creative first.
 
 Press **Left Alt** on the ground to dodge in the direction of movement. Without movement input you dodge forward. Roll uses four stamina and Step uses three before weight adjustments. Step preserves the combo counter. Both share stamina with Guard.
 

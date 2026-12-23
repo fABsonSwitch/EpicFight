@@ -316,3 +316,11 @@ Two full restarts retained Step and Swordmaster in Passive 2. A private input te
 With a tachi equipped, a timed test used five-point damage events from a husk. The first trial skipped damage because of a low health reading. After healing, both health readings showed 20 and agreed with the HUD. Technician refunded the Step cost on tick 4. An early parry cost 0.05 stamina, a late block cost 0.30 and the second parry cost 0.05. The two active longsword reactions were requested for both views with 50 ms links. Impact Guard let one point of projectile damage through, visible as half a heart, and blocked the next melee hit.
 
 These checks used scheduled inputs and damage sources. Real arrows, guard knockback, environmental sources, controller timing, sound and observer playback remain open. The first-person tachi guard occupied much of the right half of the screen.
+
+## Beta 73 · Movement skills
+
+In Survival a scheduled jump initially stopped after 0.42 blocks. The client left the ground before the host repeated its ground check. Applying the accepted jump on both sides produced a 0.42 launch and a second 0.60 impulse at 1.249 blocks. Phantom Ascent reached 3.617 blocks above the platform. A separate Space tap with Demolition Leap selected produced a 0.42 jump on both sides.
+
+With the camera pitched up 61 degrees, releasing a charge early launched on tick 13. Two payments left 13.8 of 15 stamina. Both sides received 1.24095 upward and 0.19663 forward. The highest sampled position was 8.662 blocks above the platform. The landings still cost one and five health respectively. The expected values for those incoming hits were zero and 2.5. The earlier player damage hook saw the fall, but health changed later. Intercepting Actor::hurt did not catch that path.
+
+The charge and second jump used timed input in a private build. Full charge, lateral poses, audio, particle appearance, block fractures and real key holds still need live checks.

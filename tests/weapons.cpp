@@ -3,6 +3,7 @@
 #include "skills.hpp"
 #include "armor_damage.hpp"
 #include "dodge.hpp"
+#include "mover.hpp"
 #include "innate.hpp"
 #include "arsenal.hpp"
 #include "targeted_sword.hpp"
@@ -13,6 +14,47 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ {
+  using namespace epic::mover;
+  using namespace epic::skills;
+  static_assert(!passive(Slot::mover));
+  Loadout l;
+  l.read(learned(*lookup(Id::phantom_ascent)));
+  l.read(Loadout::choice(*lookup(Id::phantom_ascent),0));
+  assert(l.equipped(Slot::mover)==Id::phantom_ascent&&l.bonuses().mask==0);
+  assert(!l.allowed(Id::demolition_leap,1,true,Id::none,Slot::passive1));
+  State m;
+  epic::guard::State stamina;
+  auto skill=Id::phantom_ascent;
+  auto tick=[&](Input in={},bool ground=false){
+   return m.tick(skill,in,ground,true,-70,0,.1,stamina,false);
+  };
+  assert(!tick({.jump=true},true).launch&&!tick({.jump=true}).launch);
+  tick();
+  auto extra=tick({.jump=true,.forward=-1});
+  assert(extra.launch&&extra.velocity.z==-.15f&&extra.velocity.y==.7f&&extra.velocity.addHorizontal);
+  for(int i=0;i<15;++i)tick();
+  assert(!tick({.jump=true}).launch&&m.land(2.49f)==0&&m.land(2.f)==2.f);
+  tick({},true);
+  assert(tick({.jump=true,.left=1}).velocity.x==.15f&&m.land(2.5f)==2.5f);
+  skill=Id::demolition_leap;
+  tick({true,true,true},true);
+  assert(tick({false,false,true},true).jump);
+  for(int i=0;i<4;++i)tick({i==0,true,true},true);
+  assert(m.holding);
+  for(int i=0;i<12;++i)assert(!tick({},true).launch);
+  auto early=tick({},true);
+  assert(early.launch&&early.amount==10&&early.velocity.y==1.25f);
+  assert(std::abs(stamina.stamina-13.8)<.0001&&m.land(8)==4);
+  m={};
+  for(int i=0;i<=40;++i)tick({i==0,true},true);
+  assert(m.amount==40&&tick({},true).velocity.y==2.f);
+  auto north=leap(40,0,180);
+  assert(std::abs(north.x)<1e-6&&north.z< -1.92f&&north.y>.70f);
+  m={};
+  for(int i=0;i<=81;++i)assert(!tick({i==0,true},true).launch);
+  assert(!m.holding&&m.land(4)==4);
+ }
  {
   using namespace epic::skills;
   Loadout l;

@@ -1,0 +1,92 @@
+#pragma once
+#include "dodge.hpp"
+#include "innate.hpp"
+#include <numbers>
+
+namespace epic::mover {
+using skills::Id;
+struct Impulse{
+ float x{},y{},z{};
+ bool addHorizontal{};
+};
+inline Impulse vector(double yaw,double forward,double up,bool additive){
+ auto angle=yaw*(std::numbers::pi/180.);
+ return {float(-std::sin(angle)*forward),float(up),float(std::cos(angle)*forward),additive};
+}
+inline Impulse leap(unsigned amount,double pitch,double yaw){
+ auto angle=std::clamp(70.+pitch,0.,70.);
+ auto power=.05*(std::floor(7.466800212860107*std::log2(1.+std::min(amount,40u)))+angle/70.);
+ auto radians=angle*(std::numbers::pi/180.);
+ return vector(yaw,power*std::sin(radians),power*std::cos(radians),false);
+}
+struct Input{
+ bool press{},held{},shared{},jump{};
+ int forward{},left{};
+};
+struct Event{
+ std::string_view clip;
+ Impulse velocity;
+ bool launch{},jump{};
+ unsigned amount{};
+};
+struct State{
+ Id equipped{},protection{};
+ innate::Gesture key{};
+ unsigned charge{},amount{},lock{},animation{},cooldown{};
+ bool holding{},released{},spent{},wasJumping{},airborne{};
+ bool busy()const{return holding||lock;}
+ float land(float damage){
+  auto skill=protection;
+  protection=Id::none;
+  if(skill==Id::phantom_ascent&&damage<2.5f)return 0;
+  return skill==Id::demolition_leap?damage*.5f:damage;
+ }
+ Event tick(Id skill,Input in,bool ground,bool allowed,double pitch,double yaw,double boost,
+            guard::State& stamina,bool creative){
+  if(skill!=equipped){*this={};equipped=skill;}
+  if(lock)--lock;
+  if(animation)--animation;
+  if(cooldown)--cooldown;
+  if(ground){
+   spent=false;
+   if(airborne)protection=Id::none;
+   airborne=false;
+  }else airborne=true;
+  bool jump=in.jump&&!wasJumping;
+  wasJumping=in.jump;
+  if(!allowed||lock){
+   holding=false;key={};
+   return {};
+  }
+  if(skill==Id::phantom_ascent){
+   if(!ground&&jump&&!spent&&!cooldown){
+    auto d=dodge::direction(in.forward,in.left);
+    auto push=(in.forward||in.left)?(d.backward?-.15:.15):0.;
+    spent=true;cooldown=4;lock=10;animation=14;protection=skill;
+    return {d.backward?"biped/skill/phantom_ascent_backward":"biped/skill/phantom_ascent_forward",
+            vector(yaw+d.offset,push,.6+boost,true),true};
+   }
+   return {};
+  }
+  if(skill!=Id::demolition_leap||!ground){key={};holding=false;return {};}
+  if(!holding){
+   auto action=in.shared?key.update(in.press,in.held):in.press?innate::Action::skill:innate::Action::none;
+   if(action==innate::Action::attack)return {{},{},false,true};
+   if(action!=innate::Action::skill||(!creative&&stamina.stamina<.6))return {};
+   charge=amount=0;holding=true;released=!in.held;
+   return {"biped/skill/demolition_leap_charge",{}};
+  }
+  // PlayerPatch caps the integer tick count at 40. The expiry check
+  // in Skill.updateContainer uses the uncapped floating-point clock.
+  if(++charge>80){holding=false;return {};}
+  if(std::min(40u,charge)%5==0&&amount<40&&(creative||stamina.stamina>=.6)){
+   if(!creative){stamina.stamina-=.6;stamina.sinceSpend=0;}
+   amount+=5;
+  }
+  if(!in.held)released=true;
+  if(!released||charge<=12)return {};
+  holding=false;lock=8;animation=20;protection=skill;
+  return {"biped/skill/demolition_leap",leap(amount,pitch,yaw),true,false,amount};
+ }
+};
+}

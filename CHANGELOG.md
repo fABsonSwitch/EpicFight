@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.73 · Movement skills
+
+- Added the Mover slot, Phantom Ascent and Demolition Leap. Choose one from Skills in Creative.
+- Added a Mover binding in ModMenuBE. Space shares jump and charge by default.
+
 ## 0.1.0-beta.72 · Advanced guards
 
 - Added Parrying and Impact Guard books, five parry motions and sounds for blocking, guard breaks, Swordmaster and Technician.
