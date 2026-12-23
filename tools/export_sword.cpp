@@ -36,14 +36,19 @@ int main(int argc,char** argv){
  for(size_t i=0;i<count;++i)bones[i].parent=parents[i];
  auto profile=stockpreview::makeCompatible(bones,source);if(!profile)return 5;
  for(size_t i=0;i<count;++i)if(bones[i].name!=profile->bones[i].name)return 6;
- // Vanilla humanoid mobs have rigid limbs, even with a jointed player.
- // Solve each transform in model space for the six independent pivots.
+ // The zombie and skeleton rigs attach BOTH thighs to body. Keep the
+ // six child pivots fixed. projectRigidArms produces rotations only,
+ // so applying it to a rest position would orbit the limb about zero.
  auto mobBones=bones;
  auto mobProfile=*profile;
+ int body=-1;
  for(size_t i=1;i<count;++i){
   auto name=mobBones[i].name;
-  mobBones[i].parent=mobProfile.bones[i].parent=0;
-  if(name!="body"&&name!="head"&&name!="rightarm"&&name!="leftarm"&&name!="rightleg"&&name!="leftleg")
+  if(name=="body")body=int(i);
+  if(name=="rightleg"||name=="leftleg"){
+   if(body<0)return 15;
+   mobBones[i].parent=mobProfile.bones[i].parent=body;
+  }else if(name!="body"&&name!="waist"&&name!="head"&&name!="rightarm"&&name!="leftarm")
    mobProfile.bones[i].source=-1;
  }
  if(joints){
@@ -113,7 +118,8 @@ int main(int argc,char** argv){
                 "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
- names.insert("biped/interact/blade_rush_hit");
+ for(auto p:{"biped/interact/blade_rush_hit","biped/combat/hit_short","biped/combat/hit_long","biped/combat/knockdown"})
+  names.insert(p);
  names.insert("biped/living/uchigatana_scrap");
  names.insert("biped/living/liechtenauer_ready");
  // Keep views into the static registry. Each registered melee skill
@@ -167,7 +173,9 @@ int main(int argc,char** argv){
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
   // Attacks hand their actual endpoint to the next controller.
   // A second fade through the bind pose cuts short the follow-through.
-  bool preserve=moving||melee||path=="biped/interact/blade_rush_hit";
+  bool reaction=path=="biped/interact/blade_rush_hit"||path=="biped/combat/hit_short"||
+                path=="biped/combat/hit_long"||path=="biped/combat/knockdown";
+  bool preserve=moving||melee||reaction;
   int frames=std::max(1,int(std::round(60*duration)));
   std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<" "<<(melee?phase->blend:0.)<<" "<<(melee?phase->recovery:0.)<<"\n";
   rig::Sample sample;adapter::Result previous{};
@@ -176,7 +184,7 @@ int main(int argc,char** argv){
    auto t=frame*duration/frames;
    adapter::Result pose{};
    if(!rig::evaluate(source,*bound,float(t),sample)){std::cerr<<"Sample "<<path<<" "<<t;return 9;}
-   if(path=="biped/interact/blade_rush_hit"){
+   if(reaction){
     if(!stockpreview::projectRigidArms(*arms,source,sample)||
        !adapter::evaluate(mobProfile,mobBones,{sample.skin.data(),source.joints.size()},pose))return 15;
     if(!frame)previous.write=pose.write;
@@ -186,12 +194,11 @@ int main(int argc,char** argv){
      auto a=pose.rotation[i];
      auto const& name=mobBones[i].name;
      std::cout<<frame<<" "<<name<<" "<<a[0]<<" "<<a[1]<<" "<<a[2]<<"\n";
-     double x=name.starts_with("right")?1.:name.starts_with("left")?-1.:0.;
-     bool leg=name.ends_with("leg");
-     pose::Vec pivot{x*(leg?1.9:5.)/16.,(leg?12.:x?22.:24.)/16.,0};
-     auto offset=(pose::transformPoint(sample.skin[mobProfile.bones[i].source],pivot)-pivot)*16.;
-     if(!collision::finite(offset))return 15;
-     std::cout<<"offset "<<frame<<" "<<name<<" "<<-offset.x<<" "<<offset.y<<" "<<offset.z<<"\n";
+     if(name=="waist"){
+      auto y=(sample.model.front().m[7]-source.joints.front().bind.m[7])*16.;
+      if(!std::isfinite(y))return 15;
+      std::cout<<"offset "<<frame<<" waist 0 "<<y<<" 0\n";
+     }
     }
     continue;
    }
@@ -260,7 +267,7 @@ int main(int argc,char** argv){
    adapter::maintainContinuity(pose,previous,n,profile->radiansPerUnit);
    keys.push_back(pose);previous=pose;
   }
-  if(path=="biped/interact/blade_rush_hit")continue;
+  if(reaction)continue;
   auto rest=previous;rest.rotation={};
   adapter::maintainContinuity(rest,previous,n,profile->radiansPerUnit);
   for(int frame=0;frame<=frames;++frame){

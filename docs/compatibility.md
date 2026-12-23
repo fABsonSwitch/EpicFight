@@ -194,6 +194,14 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 66 · Mob reactions
+
+On the integrated host a diamond sword hit an unarmored husk for 6.888 damage. Impact 1.6 produced an eight-tick short stagger in two trials. Sweeping Edge registered 2.56 impact, 17 ticks of long stagger and 13.8208 damage. The first export displaced the limbs during recoil. The corrected pack keeps the limb pivots attached to the body and translates only the waist. A repeat hit showed the head tilted back with both arms and legs attached.
+
+A brief Survival check produced no confirmed attack attempt inside the stagger window. Hostile attack suppression and the exact recovery frame still need measurement. Only the husk was checked visually. The rigid pose follows the [Bedrock zombie](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/models/entity/zombie.geo.json) and [skeleton](https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/models/entity/skeleton.geo.json) parent chains.
+
+Blade Rush landed three cuts on tick 9, then caught and finished the husk on tick 10 of the execution. Both daggers were visible during the grab, though the arms still covered much of the lower screen. The execution still needs a visual comparison with the revised victim rig.
+
 ## Beta 65 · Body hits and Blade Rush
 
 Forge tests root colliders with the translation removed from an empty root pose. Applying the torso pose instead had tilted the box away from the first Blade Rush cut. With the corrected basis, all three cuts intersected a 0.6-block-wide target at 4.5 blocks on four headings in the rig test. In the Battojutsu sprint test, the last hit moved from 10.75 to 10 blocks, with the next sample at 10.25 missing.

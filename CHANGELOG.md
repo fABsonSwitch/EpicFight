@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.66 · Mob reactions
+
+- Added short and long hit reactions for zombies, husks, drowned, skeletons and strays. Weapon impact, armor and recent hits affect recovery.
+- Blade Rush can attempt a grab during a heavy stagger.
+- Paired daggers now use the same first-person camera distance as paired swords.
+
 ## 0.1.0-beta.65 · Blade Rush finisher
 
 - Body hitboxes follow the player’s facing through spins and lunges. This fixes the opening Blade Rush miss and corrects the reach of sprinting Battojutsu.

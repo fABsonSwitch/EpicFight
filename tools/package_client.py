@@ -132,16 +132,30 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         rotation = data["bones"].setdefault(bone, {"rotation": {}})["rotation"]
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
-    victim = "animation.epicfight.interact.blade_rush_hit"
-    reaction = animations.pop(victim)
-    if (set(reaction["bones"]) != {"body", "head", "leftarm", "rightarm", "leftleg", "rightleg"}
-            or reaction["loop"] or reaction["animation_length"] != 1.4):
-        raise ValueError("Missing Blade Rush reaction")
-    for bone in reaction["bones"].values():
-        if set(bone) != {"position", "rotation"} or any(
-                len(keys) != 85 or not all(math.isfinite(v) for vec in keys.values() for v in vec)
-                for keys in bone.values()):
-            raise ValueError("Incomplete Blade Rush reaction")
+    reactions = {}
+    for path, length in (("interact.blade_rush_hit", 1.4), ("combat.hit_short", .05),
+                         ("combat.hit_long", .75), ("combat.knockdown", 2.3333)):
+        victim = "animation.epicfight." + path
+        reaction = animations.pop(victim)
+        if (set(reaction["bones"]) != {"waist", "body", "head", "leftarm", "rightarm", "leftleg", "rightleg"}
+                or reaction["loop"] or reaction["animation_length"] != length):
+            raise ValueError("Missing reaction " + path)
+        reaction.pop("anim_time_update", None)
+        for joint, bone in reaction["bones"].items():
+            channels = {"position", "rotation"} if joint == "waist" else {"rotation"}
+            if set(bone) != channels or any(
+                    len(keys) != round(60*length)+1 or not all(math.isfinite(v) for vec in keys.values() for v in vec)
+                    for keys in bone.values()):
+                raise ValueError("Incomplete reaction " + path)
+            # HitAnimation's link reaches the first pose at 50 ms,
+            # then reaches the last 33 ms later. The host ends the hold.
+            if path == "combat.hit_short":
+                for axis, keys in bone.items():
+                    bone[axis] = {"0.0": keys["0.0"], "0.05": keys["0.0"],
+                                  "0.083": keys["0.05"], "2.5": keys["0.05"]}
+        if path == "combat.hit_short":
+            reaction["animation_length"] = 2.5
+        reactions[victim] = reaction
     attacks = 87
     if len(animations) != attacks + 90 or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
@@ -277,7 +291,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         walking, bones=dict(walking["bones"], **{k:{ch:list(keys.values())[-1] for ch,keys in channels.items()}
                                               for k,channels in upper.items()}))
     animations.update(views)
-    animations[victim] = reaction
+    animations.update(reactions)
     # BattojutsuSkill supplies -0.65 to ActionAnimation.setLinkAnimation.
     # Preserve the link, but start it at the draw pose in both cameras.
     for move in ("battojutsu", "battojutsu_dash"):
@@ -334,7 +348,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         # the entire wrist hierarchy together in the local view only.
         animations["animation.epicfight.view_basis"] = {
             "loop": True, "animation_length": 1, "bones": {
-                "root": {"position": [0, -.8, "v.ef_greatsword ? -2 : (v.ef_dagger ? 0 : (v.ef_off >= 0 ? 9 : 2.5))"],
+                "root": {"position": [0, -.8, "v.ef_greatsword ? -2 : (v.ef_off >= 0 ? 9 : (v.ef_dagger ? 0 : 2.5))"],
                          "rotation": [0, 180, 0]},
                 "body": {"rotation": ["q.target_x_rotation", "q.target_y_rotation", 0]}}}
     for name in (() if joints else ("arms", "gauntlet")):
@@ -346,8 +360,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 65], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 65],
+                "uuid": UUID, "version": [0, 1, 66], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 66],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

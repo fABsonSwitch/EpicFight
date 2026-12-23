@@ -91,6 +91,7 @@
 #include "mc/network/MinecraftPackets.h"
 #include "mc/network/packet/AnimateEntityPacket.h"
 #include "first_person.hpp"
+#include "stun.hpp"
 #include "locomotion.hpp"
 #include "guard.hpp"
 #include "dodge.hpp"
@@ -473,6 +474,45 @@ static bool eligibleWeapon(Player const& p){
 static bool hostEligible(Player const& p){return activeWorld()&&!p.isClientSide()&&eligibleWeapon(p);}
 static ::ActorHurtResult noHostHit(){
  ::ActorHurtResult result{};result.mType=::ActorHurtResult::Type::NotHurt;return result;
+}
+// Server AI and attack callbacks are synchronous with the integrated
+// host. Store runtime IDs on that thread only. Never keep an Actor pointer.
+struct MobReactions {
+ unsigned epoch{};
+ epic::preview::Identity owner{};
+ std::unordered_map<std::uint64_t,epic::stun::State> victims;
+ void tick(epic::preview::Identity player,unsigned gen){
+  if(epoch!=gen||owner!=player||!battle){
+   victims.clear();epoch=gen;owner=player;
+  }
+  for(auto& entry:victims)entry.second.tick();
+  std::erase_if(victims,[](auto const& entry){
+   auto const& state=entry.second;
+   return !state.remaining&&!state.falling&&state.reduction>=state.baseline();
+  });
+ }
+ bool held(std::uint64_t id,bool heavyOnly=false)const{
+  auto it=victims.find(id);
+  return it!=victims.end()&&it->second.remaining&&(!heavyOnly||it->second.heavy);
+ }
+ bool blocked(::Mob const& mob)const{
+  return !victims.empty()&&enabled&&battle&&hostSwordEnabled&&activeWorld()&&epoch==generation&&
+         !mob.isClientSide()&&!mob.isPlayer()&&mob.hasRuntimeID()&&owner.dimension==int(mob.getDimensionId())&&
+         held(std::uint64_t(mob.getRuntimeID().rawID));
+ }
+};
+static thread_local MobReactions reactions;
+LL_TYPE_INSTANCE_HOOK(StunMovement,ll::memory::HookPriority::Normal,Mob,&Mob::isAbleToMove,bool){
+ if(reactions.blocked(*this))return false;
+ return origin();
+}
+LL_TYPE_INSTANCE_HOOK(StunAttack,ll::memory::HookPriority::Normal,Mob,&Mob::$attack,::ActorHurtResult,
+ ::Actor& target,::SharedTypes::Legacy::ActorDamageCause const& cause){
+ if(reactions.blocked(*this)){
+  logger().info("EPIC_STUN_BLOCK id={}",getRuntimeID().rawID);
+  return noHostHit();
+ }
+ return origin(target,cause);
 }
 static constexpr char modId[]="EpicFightLeviLamina";
 static ModMenuApi const* menuApi(){
@@ -1733,19 +1773,57 @@ static std::string animationName(std::string_view path){
  std::string name(path);std::replace(name.begin(),name.end(),'/','.');
  return "animation.epicfight."+name;
 }
-static void playCaptured(ServerPlayer& player,::Actor& victim){
+static void playReaction(ServerPlayer& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0){
  if(!resourcePlayback||!poses)return;
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
  if(!packet||packet->getId()!=::MinecraftPacketIds::TriggerAnimation)return;
  auto& payload=static_cast<::AnimateEntityPacket&>(*packet);
  payload.mRuntimeIds->assign(1,victim.getRuntimeID());
- *payload.mAnimation=animationName("biped/interact/blade_rush_hit");
+ *payload.mAnimation=animationName(path);
  *payload.mNextState="default";
- *payload.mController="controller.animation.epicfight.captured";
- *payload.mStopExpression="query.any_animation_finished";
+ *payload.mController="controller.animation.epicfight.reaction";
+ *payload.mStopExpression=ticks?"query.anim_time >= "+std::to_string(.05f*ticks):"query.any_animation_finished";
  payload.mStopExpressionVersion=::MolangVersion::Latest;
- payload.mBlendOutTime=.1f;
+ payload.mBlendOutTime=link;
  player.sendNetworkPacket(*packet);
+}
+static bool reactToHit(ServerPlayer& player,::Actor& victim,epic::stun::Strike strike){
+ using namespace epic::stun;
+ auto name=std::string_view(victim.getTypeName());
+ if(name.starts_with("minecraft:"))name.remove_prefix(10);
+ if(!epic::rush::biped(name)||name=="creeper"||victim.isPlayer()||!victim.hasRuntimeID()||
+    victim.getVehicle()||!victim.isAlive()||!victim.hasCategory(ActorCategory::Mob))return false;
+ auto id=std::uint64_t(victim.getRuntimeID().rawID);
+ float armor=0;
+ double weight=.6*(name=="skeleton"||name=="stray"?1.99:1.95)*37.037;
+ for(int i=0;i<4;++i){
+  auto const& item=victim.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName();
+  armor+=armorValue(item);weight+=epic::arsenal::armor(item);
+ }
+ auto [it,fresh]=reactions.victims.try_emplace(id);
+ auto& state=it->second;
+ state.equip(armor);
+ if(fresh)state.reduction=state.baseline();
+ auto resist=victim.getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
+ auto resistance=resist.mPtr?std::clamp(float(resist.mPtr->mCurrentValue),0.f,1.f):0.f;
+ auto result=state.apply(strike,resistance);
+ logger().info("EPIC_STUN target={} impact={} kind={} duration={} ticks={} armor={} reduction={}",
+               id,strike.impact,unsigned(result.kind),result.time,result.ticks(),armor,state.reduction);
+ if(result.kind==Kind::none)return true;
+ auto delta=victim.getFeetPos()-player.getFeetPos();
+ auto dist=std::hypot(delta.x,delta.z);
+ auto force=float(result.push*(1.f-resistance)*40./weight);
+ auto& v=*victim.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+ v=dist>.01f?::Vec3(delta.x/dist*force,0.f,delta.z/dist*force) : ::Vec3(0.f,0.f,0.f);
+ if(dist>.01f){
+  float yaw=float(std::atan2(delta.x,-delta.z)*180./std::numbers::pi);
+  victim.setYHeadRot(yaw);
+  static_cast<::Mob&>(victim).setYBodyRotation(yaw);
+ }
+ bool shortHit=result.kind==Kind::shortHit;
+ auto path=shortHit?"biped/combat/hit_short":result.kind==Kind::longHit?"biped/combat/hit_long":"biped/combat/knockdown";
+ playReaction(player,victim,path,shortHit?.05f:.08f,shortHit?state.remaining:0);
+ return true;
 }
 static void playTrack(ServerPlayer& player,std::string_view path,bool action=false,double rate=1.,bool view=false,bool quick=false){
  if(!resourcePlayback||(!poses&&path!="release"&&path!="arms_off"&&path!="grip.reset"))return;
@@ -1938,6 +2016,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(!single||!isAlive()||isSpectator())eviscerate={};
     bool dualDagger=!single&&gear::classify(held)==gear::Family::DAGGER&&isAlive()&&!isSpectator();
     if(!dualDagger){bladeCharge={};rushNotice=0;}
+    reactions.tick(id,gen);
     instability.advance();
     if(rushNotice)--rushNotice;
     auto cast=skillRequest;
@@ -1957,7 +2036,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      rushNotice=rushWarning?40:0;
      auto cut=bladeCharge.next;
      if(!rushWarning&&!slot)slot=hostSlot(id,true);
-     bool grab=!rushWarning&&instability.ready(target)&&epic::rush::biped(mob->getTypeName());
+     bool grab=!rushWarning&&(instability.ready(target)||reactions.held(target,true))&&epic::rush::biped(mob->getTypeName());
      bool accepted=!rushWarning&&slot&&slot->state.bladeRush({id,target,held,*p,false,false,loadout(*this)},cut,goal->feet,grab);
      if(accepted){
       route={target,goal->feet,grab?epic::rush::approach:epic::rush::cuts[cut]};
@@ -2354,7 +2433,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     float yaw=float(std::atan2(-delta.x,delta.z)*180./std::numbers::pi);
     victim->setYHeadRot(yaw);
     if(victim->hasCategory(ActorCategory::Mob))static_cast<::Mob*>(victim)->setYBodyRotation(yaw);
-    playCaptured(*this,*victim);
+    reactions.victims[contact->target].remaining=30;
+    playReaction(*this,*victim,"biped/interact/blade_rush_hit",.1f);
    }
    logger().info("EPIC_RUSH_GRAB target={} caught={}",contact->target,caught);
    return;
@@ -2423,6 +2503,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    auto hp=preciseHealth(*target);
    bool stab=contact->clip==epic::arsenal::stab;
    bool hold=drawing||stab||punching||hooking||piercing||epic::arsenal::rushing(contact->clip);
+   auto const& strikingItem=strikeHand==StrikeHand::main?getCarriedItem():getOffhandSlot();
+   int knockback=strikeHand!=StrikeHand::empty&&strikingItem.isEnchanted()?
+     ::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,strikingItem):0;
+   auto impact=epic::stun::impact(strikeHand==StrikeHand::empty?std::string_view{}:std::string_view(strikingItem.getTypeName()),
+                                   getOffhandSlot().getTypeName()=="minecraft:shield",knockback);
    auto cooldown=target->mInvulnerableTime;
    bool chained=executing||((spinning||punching||dancing||piercing||finisher)&&thrust.matches(victimId,target->mLastHurtTimestamp,cooldown));
    auto result=[&]{
@@ -2444,8 +2529,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
    // EntityEvents converts HOLD to a short stun without knockback.
    // LivingEntityPatch.applyStun also clears the victim's previous velocity.
-   if(hold&&static_cast<bool>(result)&&after&&remaining>0.&&remaining<hp)
-    *after->mBuiltInComponents->mStateVectorComponent->mPosDelta=::Vec3(0.f,0.f,0.f);
+   if(!executing&&static_cast<bool>(result)&&after&&remaining>0.&&remaining<hp){
+    auto applied=reactToHit(*this,*after,epic::stun::strike(contact->clip,impact));
+    if(!applied&&hold)*after->mBuiltInComponents->mStateVectorComponent->mPosDelta=::Vec3(0.f,0.f,0.f);
+   }
    if(epic::arsenal::bladeRush(contact->clip)&&static_cast<bool>(result)&&after&&remaining>0.&&hp>remaining){
     std::lock_guard lock(previewMutex);
     if(id==localIdentity&&gen==generation.load()){
@@ -3093,7 +3180,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.65 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.66 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

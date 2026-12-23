@@ -1,9 +1,43 @@
 #include "host_sword.hpp"
 #include "world_sword.hpp"
 #include "targeted_sword.hpp"
+#include "stun.hpp"
 #include <cassert>
 using namespace epic;
 int main(){
+ {
+  using namespace stun;
+  auto near=[](float a,float b){return std::abs(a-b)<1.e-5f;};
+  assert(near(impact("minecraft:iron_sword",false),1.4f));
+  assert(near(impact("minecraft:iron_sword",false,2),1.4f*1.24f));
+  assert(near(impact("epicfight:iron_spear",true),2.8f));
+  assert(near(impact("epicfight:iron_spear",false),2.1f));
+  assert(near(impact("epicfight:stone_dagger",false),1.1f));
+  assert(near(impact("minecraft:wooden_hoe",false),.1f));
+  assert(near(armorValue("minecraft:netherite_leggings"),4.5f));
+  State victim;
+  auto hit=victim.apply(strike(0,1.4f));
+  assert(hit.kind==Kind::shortHit&&hit.ticks()==8&&near(hit.push,.39f));
+  assert(near(victim.reduction,.8f));
+  victim.tick();
+  assert(victim.remaining==7&&near(victim.reduction,.754f));
+  assert(victim.apply(strike(0,1.4f)).kind==Kind::shortHit);
+  assert(victim.apply(strike(0,1.4f)).kind==Kind::none);
+  auto heavy=victim.apply(strike(arsenal::edge,1.4f));
+  assert(heavy.heavy()&&heavy.ticks()==17&&near(heavy.push,.112f));
+  for(int i=0;i<17;++i)victim.tick();
+  assert(!victim.remaining);
+  auto hold=victim.apply(strike(arsenal::spire,2.1f));
+  assert(!hold.heavy()&&!hold.push&&hold.ticks()==22);
+  for(int i=0;i<60;++i)victim.tick();
+  assert(!victim.remaining&&victim.reduction==0.f);
+  victim.equip(7.5f);
+  for(int i=0;i<50;++i)victim.tick();
+  assert(near(victim.reduction,.5f));
+  assert(victim.apply(strike(0,1.4f),0,true).kind==Kind::none);
+  assert(victim.apply(strike(0,1.4f),0,false,1.5f).kind==Kind::none);
+  assert(State{}.apply(strike(0,6)).kind==Kind::longHit);
+ }
  assert(targetedsword::spentImpulse(0,1.675,0,.914));
  assert(targetedsword::spentImpulse(-.3,.4,-.15,.2));
  assert(!targetedsword::spentImpulse(0,1.,.2,.5));
