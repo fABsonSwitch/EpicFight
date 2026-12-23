@@ -36,7 +36,10 @@ struct State {
   if(!held.empty()&&stance.empty()&&skill==Id::parrying&&sincePress>16)sincePress=parryTick=0;
   if(broken)--broken;
   if(reaction)--reaction;
-  if(sinceHit<41)++sinceHit;
+  // Forge GuardSkill.holdTick keeps PENALTY_RESTORE_COUNTER current while guarding.
+  // The 40-tick release window must not elapse during a continuously held guard.
+  if(!held.empty()&&!broken)sinceHit=0;
+  else if(sinceHit<41)++sinceHit;
   if(sinceHit>40){hits=0;penalty=0.;}
   if(sinceSpend<30)++sinceSpend;
   stamina=std::min(maximum,stamina);
