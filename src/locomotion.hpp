@@ -26,6 +26,13 @@ constexpr float transitionSeconds(std::string_view path){
     path.find("dig.")!=path.npos||path.ends_with("dig_mainhand"))return .1f;
  return .15f;
 }
+// These finite body poses have explicit host transitions. A render frame
+// can cross the last source key before the next 20 Hz update arrives.
+constexpr bool hostEndpoint(std::string_view path){
+ return path.starts_with("biped/skill/roll_")||path.starts_with("biped/skill/step_")||
+        path.starts_with("biped/combat/bow_shot_")||path.starts_with("biped/combat/crossbow_shot_")||
+        path.starts_with("biped/combat/javelin_throw_");
+}
 // Bedrock stores the fade length on the state being left. All dynamic
 // combat states use the same curve, sampled at the incoming clip's rate.
 // This remaps only the blend weight. Clip time and server time are untouched.

@@ -367,6 +367,17 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
                     camera_channels(body, eye, body["bones"])
                 eye["blend_weight"] += " && !(v.epicfight_rig ?? 0)"
             views["animation.epicfight.view."+path] = eye
+    if joints:
+        # The host changes these poses at tick boundaries. A finite clip
+        # would otherwise return to bind pose on the last partial tick.
+        endpoints = ("skill.roll_", "skill.step_", "combat.bow_shot_",
+                     "combat.crossbow_shot_", "combat.javelin_throw_")
+        held = [clip for key, clip in animations.items()
+                if key.removeprefix("animation.epicfight.").startswith(endpoints)]
+        if len(held) != 18 or any(clip["loop"] for clip in held):
+            raise ValueError("Unexpected host-controlled endpoints")
+        for clip in held:
+            clip["loop"] = "hold_on_last_frame"
     # Mover clips have no dedicated POV asset in the Forge armature.
     for name in ("demolition_leap", "demolition_leap_charge", "phantom_ascent_forward", "phantom_ascent_backward"):
         body = animations["animation.epicfight.skill."+name]
@@ -447,8 +458,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 98], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 98],
+                "uuid": UUID, "version": [0, 1, 99], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 99],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

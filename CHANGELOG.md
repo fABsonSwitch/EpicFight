@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.99 · Finishing poses
+
+- Keep the articulated player in the final roll, step and ranged release pose until the next action or stance takes over.
+
 ## 0.1.0-beta.98 · Dodge transitions
 
 - Keep the weapon and arms on a continuous turn when dodging from a combat stance.

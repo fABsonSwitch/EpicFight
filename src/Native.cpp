@@ -2679,7 +2679,8 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
   traceStart=nowMillis();
  }
  if(path=="biped/skill/demolition_leap_charge")*payload.mStopExpression="0.0";
- else if(strike)*payload.mStopExpression="v.epicfight_speed = "+std::to_string(rate)+"; return 0.0;";
+ else if(strike||(!view&&jointplay::ready&&epic::movement::hostEndpoint(path)))
+  *payload.mStopExpression="v.epicfight_speed = "+std::to_string(rate)+"; return 0.0;";
  else if(action)*payload.mStopExpression="v.epicfight_speed = "+std::to_string(rate)+"; return query.any_animation_finished;";
  else if(path=="release"||path=="grip.reset"||path=="arms_off"||(path=="biped/living/jump"||path.ends_with(".jump"))||
          path.find("_shot_")!=path.npos||path.find("_throw_")!=path.npos||path.ends_with("_reload"))
@@ -3850,7 +3851,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(!movementEnabled||starting||attacking||finishing||!rollClip.empty()||guarding||stance.ready||katana.remaining)
      rangedPose={};
     if(starting||!rollClip.empty()||guarding)stance.ready=0;
-    if(starting||!rollClip.empty()||stance.ready||katana.remaining)activeMotion={};
+    if(!rollClip.empty())activeMotion="refresh";
+    else if(starting||stance.ready||katana.remaining)activeMotion={};
     else if(!attacking&&!finishing){
      auto name=guarding?guardState.clip():movementEnabled?livingTrack(*this,family,style,locomotion.moving()):std::string{};
      if(whirl.holding&&movementEnabled)name=locomotion.moving()?"skill.steel_whirlwind_charging.walk":"skill.steel_whirlwind_charging";
@@ -4790,7 +4792,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.98 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.99 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

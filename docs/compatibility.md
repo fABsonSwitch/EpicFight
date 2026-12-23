@@ -496,3 +496,11 @@ A backward roll from the tachi stance produced a 158-degree upper-arm change in 
 The articulated player samples the first-person roll and step tracks on the same timeline as the body. Lateral steps share the body pose, as in the supplied Forge archive. Each Step holds its opening frame for the first 100 ms of the 450 ms action. Both packages passed timeline checks for the two rolls and four steps.
 
 Two scripted Creative runs recorded a three-hit tachi chain, a single cut, two rolls and three Step directions per camera. The backward arm reversal did not recur. On returning from the single cut, the first-person hand pass and the visible rear-camera pass both kept the item joint stationary. An additional world pass during first person occasionally returned to neutral for one frame. Rolls still reset the legs at 634 ms, just before the host changes clips.
+
+## Beta 99 · Finishing poses
+
+The articulated player holds the last key of six dodges and twelve bow, crossbow and trident releases until the host sends the next pose. The original key times, damage windows, movement and action locks stay unchanged. The stock rig keeps its existing fade.
+
+In EF Range the last roll sample stopped at 633.3 ms in both camera passes. The largest measured joint change between consecutive frames during the forward and backward rolls fell from 108 and 108 degrees to 19 and 26 degrees in the rear view. The hand pass recorded 15 and 13 degrees. Playback returned to walking and standing. These figures describe two runs at roughly 120 frames per second.
+
+A separate world pass during first-person play still reported isolated neutral frames in the tachi stance. The third input of one timed first-person chain did not register. Both observations remain under investigation.

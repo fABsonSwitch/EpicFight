@@ -593,6 +593,7 @@ int main(){
   assert(state.stamina==15.&&!state.hits&&!state.blocking());
  }
  using epic::movement::transitionSeconds;
+ using epic::movement::hostEndpoint;
  using epic::movement::attackTransition;
  using epic::innate::attackTime;
  assert(attackTime(2,1.,.1,false)==0.);
@@ -608,6 +609,10 @@ int main(){
  static_assert(transitionSeconds("biped/skill/guard_longsword_hit_active1")==.05f);
  static_assert(transitionSeconds("biped/living/jump")==.083f);
  static_assert(transitionSeconds("biped/skill/roll_forward")==.1f);
+ static_assert(hostEndpoint("biped/skill/roll_backward")&&hostEndpoint("biped/skill/step_right"));
+ static_assert(hostEndpoint("biped/combat/bow_shot_mid")&&hostEndpoint("biped/combat/crossbow_shot_up"));
+ static_assert(hostEndpoint("biped/combat/javelin_throw_down")&&!hostEndpoint("biped/combat/crossbow_reload"));
+ static_assert(!hostEndpoint("biped/skill/guard_sword")&&!hostEndpoint("release"));
  static_assert(transitionSeconds("biped/skill/guard_greatsword_hit")==.05f);
  static_assert(transitionSeconds("biped/skill/guard_greatsword")==.25f);
  static_assert(transitionSeconds("biped/living/eat_mainhand")==.35f);
