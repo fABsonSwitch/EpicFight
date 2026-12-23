@@ -3,6 +3,7 @@
 #include "arsenal.hpp"
 #include "preview.hpp"
 #include "innate.hpp"
+#include <atomic>
 namespace epic::targetedsword {
 // A native replay bypass belongs to exactly one attacker/target pair
 // and one synchronous EntityAttack invocation. Other reentrant requests
@@ -40,7 +41,7 @@ struct ThrustHit {
   return victim&&victim==target&&timestamp==lastHit&&ticks>0&&ticks<=10;
  }
 };
-struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};weapons::Family family{weapons::Family::SWORD};double speed{1};unsigned phase{},limit{1};};
+struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};weapons::Family family{weapons::Family::SWORD};double speed{1};unsigned phase{},limit{1};preview::Identity attacker{};};
 class State{
  Request req_;
  unsigned next_{},clip_{},age_{};
@@ -62,7 +63,14 @@ class State{
  std::optional<Intent> reserved_;
  bool tracking_{},pending_{},issued_{},second_{};
  std::uint64_t serial_{},stabVictim_{};
- void invalidate(){stabVictim_=0;reserved_.reset();if(++serial_==0)++serial_;issued_=false;}
+ // Keep action tickets unique across players, replacement states and phase changes.
+ static inline std::atomic<std::uint64_t> nextSerial_{0};
+ static std::uint64_t ticket(){
+  auto id=nextSerial_.fetch_add(1,std::memory_order_relaxed)+1;
+  if(!id)id=nextSerial_.fetch_add(1,std::memory_order_relaxed)+1;
+  return id;
+ }
+ void invalidate(){stabVictim_=0;reserved_.reset();serial_=ticket();issued_=false;}
 public:
  std::optional<unsigned> startingClip()const{
   if(tracking_&&pending_&&age_==0)return clip_;
@@ -118,7 +126,7 @@ public:
  bool pending()const{return pending_;}
  void clear(){invalidate();req_={};next_=clip_=age_=chargeTicks_=spinPhase_=0;tracking_=pending_=false;}
  bool stabHit(Contact const& c,std::uint64_t victim){
-  if(!tracking_||pending_||issued_||c.serial!=serial_||c.interval!=age_||c.clip!=arsenal::stab||
+  if(!tracking_||pending_||issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.clip!=arsenal::stab||
      clip_!=arsenal::stab||stabVictim_||!victim||victim==req_.attacker.actor)return false;
   stabVictim_=victim;return true;
  }
@@ -227,7 +235,7 @@ public:
   auto b=worldsword::interpolate(old,now,(hi-from)/(to-from));
   if(!a||!b){clear();return {};}
   issued_=true;
-  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),sampleSpeed,second_?1u:spinPhase_,arsenal::targets(req_.weapon,req_.kit.off,clip_)};
+  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),sampleSpeed,second_?1u:spinPhase_,arsenal::targets(req_.weapon,req_.kit.off,clip_),req_.attacker};
  }
  // A contact from an earlier tick, cancelled request, or already consumed
  // interval cannot be replayed. The last contact interval remains valid
@@ -236,7 +244,7 @@ public:
  // Only this action's previous hit may shorten a native hurt cooldown.
  bool claim(Contact const& c,std::uint64_t victim,ThrustHit& previous){
   previous={};
-  if(!tracking_||!issued_||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||
+  if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||
      c.phase!=(second_?1u:spinPhase_)||c.phase>=3||c.clip!=clip_||!victim||victim==req_.attacker.actor)return false;
   auto limit=arsenal::targets(req_.weapon,req_.kit.off,clip_);
   if(limit<2||limit>struck_[0].size()||limit!=c.limit)return false;
@@ -251,11 +259,11 @@ public:
   return false;
  }
  void record(Contact const& c,std::uint64_t victim,std::uint64_t timestamp){
-  if(!chargeTicks_||c.serial!=serial_||c.phase>=3||c.interval!=age_||c.clip!=arsenal::spin)return;
+  if(!chargeTicks_||c.attacker!=req_.attacker||c.serial!=serial_||c.phase>=3||c.interval!=age_||c.clip!=arsenal::spin)return;
   for(auto& hit:struck_[c.phase])if(hit.victim==victim)hit.timestamp=timestamp;
  }
  bool consume(Contact const& c){
-  if(!tracking_||!issued_||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
+  if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
   if(chargeTicks_||clip_==arsenal::edge)return false;
   if(arsenal::phases[clip_].clip=="biped/combat/dagger_dual_auto4"&&!second_){
    second_=true;invalidate();
