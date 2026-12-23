@@ -131,6 +131,28 @@ using SweepingEdge=Charge<24>;
 using Guillotine=Charge<24>;
 using WrathfulLightning=Charge<50>;
 using Tsunami=Charge<50>;
+using Allegiance=Charge<40>;
+// ThrownTridentPatch.tickEnd holds for ten ticks and then accelerates
+// toward the owner's current eye point. The return never overshoots.
+struct Recall {
+ std::uint64_t projectile{};
+ unsigned age{};
+ bool returning{};
+ float pitch{};
+ static constexpr double speed(unsigned tick){
+  double n=tick>10?tick-10:0;
+  return std::min(10.,.0005*n*n+.05*n);
+ }
+ bool start(float angle){
+  if(!projectile||returning||!std::isfinite(angle))return false;
+  returning=true;pitch=angle;age=0;return true;
+ }
+ double advance(double distance){
+  if(!returning||!std::isfinite(distance)||distance<0.)return 0.;
+  pitch=std::remainder(pitch+60.f,360.f);
+  return std::min(speed(++age),distance);
+ }
+};
 enum class TridentSkill { none, tsunami, lightning, allegiance };
 constexpr TridentSkill tridentSkill(int riptide,int channeling,int loyalty){
  return riptide>0?TridentSkill::tsunami:channeling>0?TridentSkill::lightning:

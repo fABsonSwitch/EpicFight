@@ -62,6 +62,10 @@ Forge starts the player at one strike. ItemCapabilityReloadListener reads the we
 
 A trident has three grounded strikes. Its dash, airborne and mounted attacks use the spear animations. The base attack speed is 1.1 and an unmodified player deals 9 damage before armor. Impaling adds 2.5 per level against aquatic mobs. With Channeling, the innate skill spends 50 charge on a thrust and up to three lightning strikes. The lightning event is independent of blade contact. A storm can start only when weather cycling is enabled.
 
+Riptide spends 50 charge on Tsunami. In the rain or water, aim up or down to direct the longer attack. The active contact window ends at 0.65 seconds on the reinforced pass and 1.0 second on the dry pass.
+
+With Loyalty, build 40 charge and use the innate skill while the trident is still flying out. Everlasting Allegiance spins the trident in place for ten ticks before it accelerates back toward you. The returning weapon can hit mobs beside its path.
+
 Full dual-hand and multi-hit collision, special skill stances, lock-on, detailed 3D weapon models, held-item offsets, ranged transitions and the complete Java impact and armor systems are unfinished. The resource pack builds closed weapon meshes from the item art. The Java third-person display scale sets the dimensions. Each blade pivots at a measured handle pixel. Collision uses the source socket and collider, independently of how the item appears in the camera. Stone recipes use cobblestone. Bedrock pack order affects first-person visibility.
 
 [Java weapon presets](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/world/capabilities/item/WeaponCapabilityPresets.java) · [Weight calculation](https://github.com/Antikythera-Studios/epicfight/blob/5c7f6e796a9ee239ffc59b812e15368a1038c34c/src/main/java/yesman/epicfight/world/capabilities/entitypatch/player/PlayerPatch.java) · [Host phases](../src/arsenal.hpp)

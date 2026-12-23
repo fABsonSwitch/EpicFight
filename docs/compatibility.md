@@ -290,3 +290,9 @@ The first dry pass crossed the platform edge. These measurements come from the l
 The reinforced pass needs a final position check. The client reported playback for both level-lane sound events. Audibility and splash visibility remain open. The first-person trident pointed down the lane during a thrust. The hand was below the frame. The third combo input arrived too late to verify the finisher.
 
 Both packs passed 93 attack timing and 186 motion checks each. The rig tests cover 118 combinations, including both Tsunami sweeps and their full travel curves.
+
+## Beta 69 · Loyalty
+
+A Creative test in EF Range used timed host inputs to throw a Loyalty III trident and request Everlasting Allegiance five ticks later. The returning projectile hit an off-center husk once for 11.07456 damage after armor. The in-game damage indicator showed 5.5 hearts. The first run missed the catch event. The revised build received the same projectile's pickup callback after 32 ticks and sent the body and first-person catch clips with a 50 ms transition.
+
+Three simulated host swings spaced 17 and 14 ticks apart selected all three trident attacks in order at speed 0.991. These checks cover the integrated host. Physical input, Survival inventory and charge, the first-person grip, and exact spin and sound playback still need comparison.

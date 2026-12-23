@@ -15,7 +15,8 @@ struct Frame {
  unsigned stacks{};
  bool rush{},lightning{},tidal{};
  unsigned warning{};
- bool skill()const{return tidal||lightning||rush||batto||spire||flurry||dance||heart||tempo||sword||axe||sharp||longsword||greatsword||dagger;}
+ bool allegiance{};
+ bool skill()const{return allegiance||tidal||lightning||rush||batto||spire||flurry||dance||heart||tempo||sword||axe||sharp||longsword||greatsword||dagger;}
  bool bar()const{return std::isfinite(stamina)&&stamina>=0&&stamina<15.f;}
  float fill()const{return std::clamp(stamina/15.f,0.f,1.f);}
  float progress()const{

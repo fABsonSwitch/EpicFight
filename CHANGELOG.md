@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.69 · Loyalty
+
+- Added Everlasting Allegiance for Loyalty tridents. Use the innate skill while the trident is in flight to call it back through nearby enemies.
+- Added the call and catch motions in both camera views.
+
 ## 0.1.0-beta.68 · Riptide
 
 - Added Tsunami for Riptide tridents. Rain and water unlock a longer pass that follows your aim.

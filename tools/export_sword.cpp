@@ -120,6 +120,8 @@ int main(int argc,char** argv){
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
  for(auto p:{"biped/interact/blade_rush_hit","biped/combat/hit_short","biped/combat/hit_long","biped/combat/knockdown"})
   names.insert(p);
+ names.insert("biped/skill/everlasting_allegiance_call");
+ names.insert("biped/skill/everlasting_allegiance_catch");
  names.insert("biped/living/uchigatana_scrap");
  names.insert("biped/living/liechtenauer_ready");
  // Keep views into the static registry. Each registered melee skill
@@ -167,7 +169,8 @@ int main(int argc,char** argv){
   auto phase=std::find_if(arsenal::phases.begin(),arsenal::phases.end(),[&](auto& p){return p.clip==path;});
   bool melee=phase!=arsenal::phases.end();
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
-  if(melee||
+  bool recall=path.starts_with("biped/skill/everlasting_allegiance_");
+  if(recall||melee||
      path.ends_with("uchigatana_scrap")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
@@ -175,9 +178,9 @@ int main(int argc,char** argv){
   // A second fade through the bind pose cuts short the follow-through.
   bool reaction=path=="biped/interact/blade_rush_hit"||path=="biped/combat/hit_short"||
                 path=="biped/combat/hit_long"||path=="biped/combat/knockdown";
-  bool preserve=moving||melee||reaction;
+  bool preserve=moving||melee||reaction||recall;
   int frames=std::max(1,int(std::round(60*duration)));
-  std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<" "<<(melee?phase->blend:0.)<<" "<<(melee?phase->recovery:0.)<<"\n";
+  std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<" "<<(melee?phase->blend:recall?(path.ends_with("_call")?.1:.05):0.)<<" "<<(melee?phase->recovery:recall?(path.ends_with("_call")?.55:.8):0.)<<"\n";
   rig::Sample sample;adapter::Result previous{};
   std::vector<adapter::Result> keys;
   for(int frame=0;frame<=frames;++frame){
@@ -233,7 +236,7 @@ int main(int argc,char** argv){
     auto w=preserve?1.:render::blendWeight(t,duration);
     std::cout<<"offset "<<frame<<" "<<bones[s.index].name<<" "<<-offset.x*w<<" "<<offset.y*w<<" "<<offset.z*w<<"\n";
    }
-   if(melee){
+   if(melee||recall){
     for(auto joint:{toolIndex,offIndex}){
      auto socket=sample.model[joint];
      // Some clips hide the offhand item by scaling its joint to zero.
