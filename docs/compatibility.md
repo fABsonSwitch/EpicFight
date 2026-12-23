@@ -194,6 +194,14 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 67 · Trident
+
+In two trials with four husks, Wrathful Lightning hit three for eight damage each. The skill icon appeared and the bolts were visible. With the front target removed, lightning still hit the other three without melee contact. An affected husk tried to attack in Survival 1.8 seconds later. The host blocked that attack. Movement suppression remains unconfirmed.
+
+The first two melee strikes landed at speed 0.991 on ticks 9 and 7. Each took 8.856 health from an unarmored husk. The third input missed the combo window. The trident clipped into the top-left corner in first person. The thrust also interrupted the closest target’s knockdown. Both issues remain open in this build.
+
+The packaged skill icon matches Forge 20.15.2. Registry comparisons cover 91 clips and 182 motion tracks on each rig. The audio engine reported thunder playback on one trial. Audibility is still unverified.
+
 ## Beta 66 · Mob reactions
 
 On the integrated host a diamond sword hit an unarmored husk for 6.888 damage. Impact 1.6 produced an eight-tick short stagger in two trials. Sweeping Edge registered 2.56 impact, 17 ticks of long stagger and 13.8208 damage. The first export displaced the limbs during recoil. The corrected pack keeps the limb pivots attached to the body and translates only the waist. A repeat hit showed the head tilted back with both arms and legs attached.

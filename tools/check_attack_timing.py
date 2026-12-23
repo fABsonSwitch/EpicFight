@@ -98,7 +98,7 @@ def main():
     source = "\n".join((ROOT / "src" / file).read_text(encoding="utf8")
                        for file in ("arsenal.hpp", "sword_reference.hpp"))
     rows = re.findall(r'SwordPhase\{"biped/(\w+/\w+)",([^}]+)\}', source)
-    if len(rows) != 87 or len(dict(rows)) != len(rows):
+    if len(rows) != 91 or len(dict(rows)) != len(rows):
         raise ValueError("Check the native attack inventory before comparing timings")
     expected = {}
     with zipfile.ZipFile(args.jar) as jar:

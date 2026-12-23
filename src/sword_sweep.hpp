@@ -37,7 +37,7 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  using F=weapons::Family;
  switch(family){
  case F::GREATSWORD:half={.5,.8,1};offset.z=-1;break;
- case F::SPEAR:half={.6,.6,1};offset.z=-1;break;
+ case F::TRIDENT:case F::SPEAR:half={.6,.6,1};offset.z=-1;break;
  case F::DAGGER:half.z=.6;offset.z=-.1;break;
  case F::FIST:half.z=.4;offset.z=0;break;
  case F::LONGSWORD:half.z=.8;offset.z=-.75;break;

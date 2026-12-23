@@ -44,6 +44,14 @@
 #include "mc/server/ServerPlayer.h"
 #include "mc/world/actor/ActorHurtResult.h"
 #include "mc/world/actor/ActorDamageSource.h"
+#include "mc/world/actor/ActorDamageByActorSource.h"
+#include "mc/world/actor/HurtParameters.h"
+#include "mc/world/level/storage/GameRules.h"
+#include "mc/world/level/storage/GameRuleId.h"
+#include "mc/world/level/Weather.h"
+#include "mc/util/Random.h"
+#include "mc/network/packet/AddActorPacket.h"
+#include "mc/network/packet/RemoveActorPacket.h"
 #include "mc/world/level/ShapeType.h"
 #include "mc/world/level/Level.h"
 #include "mc/world/item/registry/ItemRegistryRef.h"
@@ -171,7 +179,7 @@ static bool guardView=false;
 static std::int64_t nowMillis();
 static std::string_view activeGrip;
 static std::atomic<unsigned> localAudio{};
-static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate","epicfight.sword.sharp","epicfight.sword.sheath"};
+static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate","epicfight.sword.sharp","epicfight.sword.sheath","item.trident.thunder"};
 struct AttackMotion{
  epic::preview::Identity id{};
  std::string weapon;
@@ -212,7 +220,7 @@ struct SkillRequest {
  std::int64_t time{};
  bool dagger{};
  std::uint64_t aimed{};
- bool greatsword{},sword{},axe{},sharp{},tempo{},heart{},flurry{},dance{},spire{},batto{},rush{};
+ bool greatsword{},sword{},axe{},sharp{},tempo{},heart{},flurry{},dance{},spire{},batto{},rush{},lightning{};
 };
 static SkillRequest skillRequest;
 struct AttackHint {
@@ -225,6 +233,13 @@ static epic::innate::Eviscerate eviscerate;
 static epic::innate::Whirlwind whirl;
 static epic::innate::SweepingEdge edgeCharge;
 static epic::innate::Guillotine axeCharge;
+static epic::innate::WrathfulLightning lightningCharge;
+static bool channeling(::ItemStack const& item){
+ if(item.getTypeName()!="minecraft:trident"||!item.isEnchanted())return false;
+ using Type=::Enchant::Type;
+ auto lv=[&](Type t){return ::EnchantUtils::getEnchantLevel(t,item);};
+ return epic::innate::tridentSkill(lv(Type::Riptide),lv(Type::Channeling),lv(Type::Loyalty))==epic::innate::TridentSkill::lightning;
+}
 static epic::innate::SharpStab sharpCharge;
 static epic::innate::Relentless gloveCharge;
 static epic::innate::DancingEdge danceCharge;
@@ -240,7 +255,7 @@ static thread_local float extraDamage{};
 static std::atomic<bool> shareAttack{},suppressSprint{};
 static thread_local float measuredDamage{};
 static void clearInnate(){
- strikeLayer=false;whirl={};edgeCharge={};axeCharge={};sharpCharge={};bladeCharge={};instability={};rushWarning=rushNotice=0;tempoCharge={};heartCharge={};spireCharge={};katana={};gloveCharge={};danceCharge={};chargeMovement=1.f;
+ strikeLayer=false;whirl={};edgeCharge={};axeCharge={};lightningCharge={};sharpCharge={};bladeCharge={};instability={};rushWarning=rushNotice=0;tempoCharge={};heartCharge={};spireCharge={};katana={};gloveCharge={};danceCharge={};chargeMovement=1.f;
  attackHint={};skillRequest={};stance={};eviscerate={};shareAttack=false;suppressSprint=false;
 }
 static bool rollAllowed(Player const& p){
@@ -251,7 +266,7 @@ enum class StrikeHand {main,off,empty};
 static thread_local StrikeHand strikeHand=StrikeHand::main;
 static thread_local float attackScale=1.f;
 static thread_local int negationPercent{};
-static thread_local bool armorApplied{};
+static thread_local bool armorApplied{},lightningDamage{};
 static thread_local Mob const* dashAttacker{};
 static thread_local Actor const* dashTarget{};
 static float preciseHealth(Actor const& actor){
@@ -276,7 +291,11 @@ LL_TYPE_INSTANCE_HOOK(DashDamage,ll::memory::HookPriority::Normal,Mob,&Mob::calc
   using Type=::Enchant::Type;
   auto level=[&](Type type){return ::EnchantUtils::getEnchantLevel(type,stack);};
   int sharp=level(Type::Sharpness),smite=level(Type::Smite),bane=level(Type::BaneOfArthropods);
-  if(sharp>0||smite>0||bane>0){
+  int impaling=stack.getTypeName()=="minecraft:trident"?level(Type::Impaling):0;
+  if(impaling>0){
+   adjusted.mApplyCarriedItemEnchantBonus=false;
+   enchantment=epic::armor::impalingBonus(target.getTypeName(),impaling);
+  }else if(sharp>0||smite>0||bane>0){
    adjusted.mApplyCarriedItemEnchantBonus=false;
    auto name=target.getTypeName();
    enchantment=epic::armor::enchantedBonus(sharp,smite,bane,
@@ -323,7 +342,8 @@ LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::get
  ::ActorDamageSource const& source,float amount){
  auto native=origin(source,amount);
  if(this!=dashTarget||!dashAttacker||armorApplied||!(amount<0.f)||!(native<0.f)||!std::isfinite(native)||
-    source.mCause!=::SharedTypes::Legacy::ActorDamageCause::EntityAttack||!source.isEntitySource()||
+    source.mCause!=(lightningDamage?::SharedTypes::Legacy::ActorDamageCause::Lightning:
+                                    ::SharedTypes::Legacy::ActorDamageCause::EntityAttack)||!source.isEntitySource()||
     getLevel().fetchEntity(source.getEntityUniqueID(),false)!=dashAttacker)return native;
  epic::armor::Defense armor;
  for(int i=0;i<4;++i)
@@ -343,7 +363,8 @@ LL_TYPE_INSTANCE_HOOK(MeleeProtection,ll::memory::HookPriority::Normal,Mob,&Mob:
  ::ActorDamageSource const& source,float amount){
  auto native=origin(source,amount);
  if(this!=dashTarget||!dashAttacker||!armorApplied||!(amount<0.f)||!std::isfinite(amount)||
-    source.mCause!=::SharedTypes::Legacy::ActorDamageCause::EntityAttack||!source.isEntitySource()||
+    source.mCause!=(lightningDamage?::SharedTypes::Legacy::ActorDamageCause::Lightning:
+                                    ::SharedTypes::Legacy::ActorDamageCause::EntityAttack)||!source.isEntitySource()||
     getLevel().fetchEntity(source.getEntityUniqueID(),false)!=dashAttacker)return native;
  int protection=0;
  for(int i=0;i<4;++i){
@@ -468,6 +489,7 @@ static bool previewMovementEligible(Player const& p){
 static bool eligibleWeapon(Player const& p){
  if(!p.isAlive()||!p.hasRuntimeID()||p.isSleeping()||p.isBlocking()||!previewMovementEligible(p))return false;
  auto const& item=p.getCarriedItem().getTypeName();
+ if(item=="minecraft:trident"&&p.getItemUseDuration()>0)return false;
  if(!melee(item)&&!(everyday&&(item.empty()||item=="minecraft:air")))return false;
  return !p.getVehicle()||gear::combo(gear::classify(item),gear::Style::MOUNT);
 }
@@ -503,7 +525,15 @@ struct MobReactions {
 };
 static thread_local MobReactions reactions;
 LL_TYPE_INSTANCE_HOOK(StunMovement,ll::memory::HookPriority::Normal,Mob,&Mob::isAbleToMove,bool){
- if(reactions.blocked(*this))return false;
+ if(reactions.blocked(*this)){
+  auto id=std::uint64_t(getRuntimeID().rawID);
+  auto& state=reactions.victims.at(id);
+  if(!state.moveBlocked){
+   logger().info("EPIC_STUN_MOVE id={} remaining={}",id,state.remaining);
+   state.moveBlocked=true;
+  }
+  return false;
+ }
  return origin();
 }
 LL_TYPE_INSTANCE_HOOK(StunAttack,ll::memory::HookPriority::Normal,Mob,&Mob::$attack,::ActorHurtResult,
@@ -626,6 +656,7 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
            frame.heart?::Core::PathView("textures/epicfight/hud/heartpiercer"):
            frame.tempo?::Core::PathView("textures/epicfight/hud/rushing_tempo"):
            frame.sharp?::Core::PathView("textures/epicfight/hud/sharp_stab"):
+           frame.lightning?::Core::PathView("textures/epicfight/hud/wrathful_lighting"):
            frame.axe?::Core::PathView("textures/epicfight/hud/the_guillotine"):
            frame.sword?::Core::PathView("textures/epicfight/hud/sweeping_edge"):
            frame.greatsword?::Core::PathView("textures/epicfight/hud/steel_whirlwind"):frame.dagger?::Core::PathView("textures/epicfight/hud/eviscerate") : ::Core::PathView("textures/epicfight/hud/liechtenauer");
@@ -1183,11 +1214,12 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool glove=player.getCarriedItem().getTypeName()=="epicfight:glove"&&eligibleWeapon(player)&&!player.getVehicle();
  bool dance=epic::arsenal::dualSword(player.getCarriedItem().getTypeName(),gear::classify(player.getOffhandSlot().getTypeName()))&&
             eligibleWeapon(player)&&!player.getVehicle();
- shareAttack=(glove||dance||longsword||single||greatsword||sword||axe||tachi||spear||batto||rush)&&shared&&mouseEvents;
+ bool lightning=channeling(player.getCarriedItem())&&eligibleWeapon(player)&&!player.getVehicle();
+ shareAttack=(lightning||glove||dance||longsword||single||greatsword||sword||axe||tachi||spear||batto||rush)&&shared&&mouseEvents;
  bool pressed=bindings[9].press();
  using Action=epic::innate::Action;
  Action intent=Action::none;
- if((!glove&&!dance&&!longsword&&!single&&!greatsword&&!sword&&!axe&&!tachi&&!spear&&!batto&&!rush)||guardHeld)state.gesture={};
+ if((!lightning&&!glove&&!dance&&!longsword&&!single&&!greatsword&&!sword&&!axe&&!tachi&&!spear&&!batto&&!rush)||guardHeld)state.gesture={};
  else if(!shared){state.gesture={};if(pressed)intent=Action::skill;}
  else if(shareAttack)intent=state.gesture.update(pressed,bindings[9].down());
  // Custom controls have no vanilla GameMode::attack packet. Preserve
@@ -1200,10 +1232,10 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  };
  if(intent==Action::skill){
   bool sharp=longsword&&gear::classify(player.getOffhandSlot().getTypeName())==gear::Family::SHIELD;
-  auto aimed=(rush||single||sword||axe||sharp||tachi||spear||batto||glove||dance)?aimedMob():0;
+  auto aimed=(lightning||rush||single||sword||axe||sharp||tachi||spear||batto||glove||dance)?aimedMob():0;
   std::lock_guard lock(previewMutex);
   if(rush&&!aimed&&targetEnabled)aimed=state.id;
-  if(owner==localIdentity)skillRequest={owner,gen,nowMillis(),single,aimed,greatsword,sword,axe,sharp,tachi,heart,glove,dance,spear&&!heart,batto,rush};
+  if(owner==localIdentity)skillRequest={owner,gen,nowMillis(),single,aimed,greatsword,sword,axe,sharp,tachi,heart,glove,dance,spear&&!heart,batto,rush,lightning};
  }
  if((bindings[5].press()||intent==Action::attack)&&eligibleWeapon(player)&&!guardHeld){
   auto target=aimedMob();
@@ -1397,7 +1429,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
   try{
    auto engine=getLevel().getSoundPlayer();
    for(unsigned i=0;i<swordAudio.size();++i)if(audio&(1u<<i)){
-    auto handle=engine->play(swordAudio[i],getPosition(),1.f,1.f,std::nullopt);
+    auto handle=engine->play(swordAudio[i],getPosition(),i==8?5.f:1.f,1.f,std::nullopt);
     logger().info("EPIC_LOCAL_AUDIO {} handle={} playing={}",swordAudio[i],handle,engine->isPlayingSound(handle));
    }
   }catch(...){logger().warn("Client audio unavailable");}
@@ -1825,6 +1857,108 @@ static bool reactToHit(ServerPlayer& player,::Actor& victim,epic::stun::Strike s
  playReaction(player,victim,path,shortHit?.05f:.08f,shortHit?state.remaining:0);
  return true;
 }
+// The bolt is visual only. The host applies one scoped damage source
+// per chosen actor, never an area strike or a fire-producing server bolt.
+struct BoltVisual {
+ ::ActorUniqueID uid;
+ unsigned remaining{};
+};
+static thread_local std::array<BoltVisual,3> flashes{};
+static thread_local unsigned flashEpoch{};
+static void retireBolts(ServerPlayer& player,unsigned epoch){
+ if(flashEpoch!=epoch){flashes={};flashEpoch=epoch;}
+ for(auto& bolt:flashes)if(bolt.remaining&&!--bolt.remaining){
+  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::RemoveActor);
+  if(!packet)continue;
+  *static_cast<::RemoveActorPacket&>(*packet).mEntityId=bolt.uid;
+  player.sendNetworkPacket(*packet);
+ }
+}
+static void flash(ServerPlayer& player,::Vec3 at,unsigned index){
+ auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::AddActor);
+ if(!packet||index>=flashes.size())return;
+ auto& bolt=static_cast<::AddActorPacket&>(*packet);
+ auto uid=player.getLevel().getNewUniqueID();
+ *bolt.mEntityId=uid;
+ *bolt.mRuntimeId=player.getLevel().getNextRuntimeID();
+ *bolt.mActorType="minecraft:lightning_bolt";
+ *bolt.mPos=::Vec3(std::floor(at.x)+.5f,std::floor(at.y),std::floor(at.z)+.5f);
+ *bolt.mVelocity=::Vec3(0,0,0);
+ *bolt.mRot=::Vec2(0,0);
+ bolt.mYHeadRotation=0.f;bolt.mYBodyRotation=0.f;
+ player.sendNetworkPacket(*packet);
+ flashes[index]={uid,12};
+}
+static void summonThunder(ServerPlayer& player,std::uint64_t selected){
+ if(!channeling(player.getCarriedItem()))return;
+ auto& level=player.getLevel();
+ auto& dimension=player.getDimension();
+ auto area=actorBounds(player);if(!area)return;
+ auto extent=area->half+epic::collision::Vec{10,4,10};
+ auto vec=[](auto p){return ::Vec3(float(p.x),float(p.y),float(p.z));};
+ ::AABB bounds(vec(area->center-extent),vec(area->center+extent));
+ auto actors=dimension.getBlockSourceFromMainChunkSource().fetchEntities(&player,bounds,true,false);
+ std::vector<std::uint64_t> ids;
+ for(auto a:actors)if(a&&a->hasRuntimeID()&&!a->isPlayer()&&a->hasCategory(::ActorCategory::Mob))
+  ids.push_back(static_cast<std::uint64_t>(a->getRuntimeID().rawID));
+ auto origin=player.getFeetPos();
+ auto check=[&](std::uint64_t id)->::Actor*{
+  auto* a=level.getRuntimeEntity(::ActorRuntimeID{id},false);
+  if(!a||!a->isAlive()||a->isPlayer()||!a->hasCategory(::ActorCategory::Mob)||a->getDimensionId()!=player.getDimensionId()||
+     a->getOwnerId()==player.getOrCreateUniqueID()||!player.canAttack(*a)||
+     !player.canSee(a->getHeadPos(),::ShapeType::Collision))return nullptr;
+  return a;
+ };
+ epic::innate::ThunderTargets list;
+ for(auto id:ids)if(auto* a=check(id)){
+  auto d=a->getFeetPos()-origin;
+  list.add(id,d.x*d.x+d.y*d.y+d.z*d.z,id==selected,*a->mTargetId==player.getOrCreateUniqueID(),
+           a->hasCategory(::ActorCategory::Monster));
+ }
+ using Cause=::SharedTypes::Legacy::ActorDamageCause;
+ ::ActorDamageByActorSource source(player,Cause::Lightning);
+ unsigned count=0;
+ for(unsigned i=0;i<list.size;++i){
+  auto id=list.entries[i].id;
+  auto* a=check(id);if(!a)continue;
+  auto at=a->getFeetPos();
+  auto hp=preciseHealth(*a);
+  {
+   struct Scope {
+    ::Mob const* attacker=dashAttacker;
+    ::Actor const* victim=dashTarget;
+    int bypass=negationPercent;
+    bool applied=armorApplied,bolt=lightningDamage;
+    float damage=measuredDamage;
+    ~Scope(){dashAttacker=attacker;dashTarget=victim;negationPercent=bypass;
+             armorApplied=applied;lightningDamage=bolt;measuredDamage=damage;}
+   } scope;
+   dashAttacker=&player;dashTarget=a;negationPercent=100;armorApplied=false;lightningDamage=true;
+   ::HurtParameters hit{};
+   hit.mIgnition=false;hit.mKnockback=false;hit.mExtraKnockbackPower=0.f;
+   a->hurt(source,8.f,hit);
+  }
+  auto* live=level.getRuntimeEntity(::ActorRuntimeID{id},false);
+  auto after=live?preciseHealth(*live):0.f;
+  if(live&&live->isAlive()){
+   if(after<hp)reactToHit(player,*live,{epic::stun::Kind::knockdown,epic::stun::impact("minecraft:trident",false)});
+   live->onLightningHit();
+  }
+  flash(player,at,count++);
+  logger().info("EPIC_THUNDER target={} rank={} before={} after={}",id,list.entries[i].rank,hp,after);
+ }
+ if(count){
+  playSwordSound(player,"item.trident.thunder");
+  auto& weather=dimension.mWeather;
+  auto& random=level.getRandom();
+  ::GameRuleId cycle{};
+  cycle.mValue=int(::GameRules::GameRulesIndex::DoWeatherCycle);
+  if(weather&&level.getGameRules().getBool(cycle,false)&&weather->mLightningLevel<1.f&&random.nextFloat()<.08f){
+   auto time=12000+random.nextInt(168001);
+   level.updateWeather(1.f,time,1.f,time);
+  }
+ }
+}
 static void playTrack(ServerPlayer& player,std::string_view path,bool action=false,double rate=1.,bool view=false,bool quick=false){
  if(!resourcePlayback||(!poses&&path!="release"&&path!="arms_off"&&path!="grip.reset"))return;
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
@@ -1999,7 +2133,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   epic::rush::Route route;
   std::optional<epic::targetedsword::Contact> contact;
   std::optional<unsigned> starting;
-  bool bladeSound=false,whoosh=false,sharpSound=false,sheathSound=false,quick=false,sheathing=false,holdingDash=false,wasRecovering=false;
+  bool localEffects=false,thunder=false,bladeSound=false,whoosh=false,sharpSound=false,sheathSound=false,quick=false,sheathing=false,holdingDash=false,wasRecovering=false;
   std::string_view rollClip;
   bool enterStance=false,stopSprint=false;
   double rate=1.;
@@ -2016,13 +2150,14 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(!single||!isAlive()||isSpectator())eviscerate={};
     bool dualDagger=!single&&gear::classify(held)==gear::Family::DAGGER&&isAlive()&&!isSpectator();
     if(!dualDagger){bladeCharge={};rushNotice=0;}
+    localEffects=true;
     reactions.tick(id,gen);
     instability.advance();
     if(rushNotice)--rushNotice;
     auto cast=skillRequest;
     bool heavy=gear::classify(held)==gear::Family::GREATSWORD;
     if(!heavy||!isAlive()||isSpectator())whirl={};
-    if(cast.dagger||cast.greatsword||cast.sword||cast.axe||cast.sharp||cast.tempo||cast.heart||cast.flurry||cast.dance||cast.spire||cast.batto||cast.rush)skillRequest={};
+    if(cast.dagger||cast.greatsword||cast.sword||cast.axe||cast.sharp||cast.tempo||cast.heart||cast.flurry||cast.dance||cast.spire||cast.batto||cast.rush||cast.lightning)skillRequest={};
     if(cast.rush&&dualDagger&&cast.id==id&&cast.generation==gen&&nowMillis()-cast.time<=150&&
        p&&swordPoses&&inputActive&&isOnGround()&&!getVehicle()&&!guardHeld&&!guardState.broken&&
        !dodge.active()&&!dodge.request.id.actor&&bladeCharge.ready(isCreative())){
@@ -2080,6 +2215,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     activate(family==gear::Family::SPEAR&&!heart,cast.spire,spireCharge,&State::graspingSpire,"Grasping Spire");
     activate(heart,cast.heart,heartCharge,&State::heartpiercer,"Heartpiercer");
     activate(sharp,cast.sharp,sharpCharge,&State::sharpStab,"Sharp Stab");
+    activate(channeling(getCarriedItem()),cast.lightning,lightningCharge,&State::wrathfulLightning,"Wrathful Lightning");
     activate(family==gear::Family::AXE,cast.axe,axeCharge,&State::guillotine,"The Guillotine");
     activate(epic::arsenal::singleSword(held,off),cast.sword,edgeCharge,&State::sweepingEdge,"Sweeping Edge");
     bool canSpin=heavy&&p&&swordPoses&&inputActive&&isOnGround()&&!getVehicle()&&!guardHeld&&
@@ -2170,6 +2306,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     holdingDash=id==localIdentity&&dash.locked();
     wasRecovering=slot->state.recovering(id,weapon);
     contact=slot->state.tick(id,weapon,*p);
+    thunder=id==localIdentity&&slot->state.summonsThunder();
     if(contact&&contact->clip==epic::reference::dash&&id==localIdentity&&dash.id.actor){
      auto delta=p->feet-dash.start;
      logger().info("EPIC_DASH interval={} distance={}",contact->interval,std::hypot(delta.x,delta.z));
@@ -2298,6 +2435,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      hudFrame.dagger=true;hudFrame.charge=float(eviscerate.charge);
      hudFrame.executable=p&&isOnGround()&&!getVehicle()&&!guardHeld&&!guardState.broken&&!attacking&&!starting&&eviscerate.ready(isCreative());
     }
+    if(channeling(getCarriedItem())){
+     hudFrame.lightning=true;hudFrame.charge=float(lightningCharge.charge);
+     hudFrame.executable=p&&isOnGround()&&!getVehicle()&&!guardHeld&&!guardState.broken&&!attacking&&!starting&&lightningCharge.ready(isCreative());
+    }
     if(family==gear::Family::AXE){
      hudFrame.axe=true;hudFrame.charge=float(axeCharge.charge);
      hudFrame.executable=p&&isOnGround()&&!getVehicle()&&!guardHeld&&!guardState.broken&&!attacking&&!starting&&axeCharge.ready(isCreative());
@@ -2387,6 +2528,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }catch(...){logger().warn("Sword animation dispatch failed");}
    }else if(!transition.empty())playTrack(*this,transition);
   }
+  if(localEffects)retireBolts(*this,gen);
+  if(thunder&&battle&&gen==generation)summonThunder(*this,selectedTarget.load());
   if(!contact)return;
   bool executing=contact->clip==epic::arsenal::execute;
   bool grabbing=contact->clip==epic::arsenal::grab;
@@ -2434,6 +2577,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     victim->setYHeadRot(yaw);
     if(victim->hasCategory(ActorCategory::Mob))static_cast<::Mob*>(victim)->setYBodyRotation(yaw);
     reactions.victims[contact->target].remaining=30;
+    reactions.victims[contact->target].moveBlocked=false;
     playReaction(*this,*victim,"biped/interact/blade_rush_hit",.1f);
    }
    logger().info("EPIC_RUSH_GRAB target={} caught={}",contact->target,caught);
@@ -2596,6 +2740,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     std::lock_guard lock(previewMutex);
     if(hp>remaining&&id==localIdentity&&gen==generation.load()&&battle)
      tempoCharge.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));
+   }
+   if(static_cast<bool>(result)&&contact->family==gear::Family::TRIDENT&&hp>remaining&&
+      contact->clip!=epic::arsenal::thunder&&channeling(getCarriedItem())){
+    std::lock_guard lock(previewMutex);
+    if(id==localIdentity&&gen==generation.load()&&battle)
+     lightningCharge.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));
    }
    if(static_cast<bool>(result)&&contact->family==gear::Family::AXE&&hp>0&&contact->clip!=epic::arsenal::guillotine){
     std::lock_guard lock(previewMutex);
@@ -3060,6 +3210,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
 class Mod{
  bool protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
  bool startMine=false,continueMine=false,finishMine=false;
+ bool stunMovementInstalled=false,stunAttackInstalled=false;
  bool armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false;
  bool hostSwingInstalled=false;
@@ -3180,10 +3331,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.66 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.67 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(guardAvailable||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(stunMovementInstalled||stunAttackInstalled||guardAvailable||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -3228,6 +3379,9 @@ public:
        else logger().warn("Epic Fight: optional skeletal capture hook unavailable; controller capture remains enabled");
       }
       if(hostSwordEnabled){
+       stunMovementInstalled=StunMovement::hook(true)==0;
+       stunAttackInstalled=StunAttack::hook(true)==0;
+       logger().info("EPIC_STUN_HOOK move={} attack={}",stunMovementInstalled,stunAttackInstalled);
        startMine=StartMine::hook(true)==0;
        continueMine=ContinueMine::hook(true)==0;
        finishMine=FinishMine::hook(true)==0;
@@ -3251,6 +3405,8 @@ public:
    enabled=false;mobCapture=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=removeInput();selectedTarget=0;highlightTarget=0;guardHeld=false;
    if(highlightHook){if(FocusHighlight::unhook(true))highlightHook=false;else ok=false;}
    if(guardAvailable){if(GuardDamage::unhook(true))guardAvailable=false;else ok=false;}
+   if(stunAttackInstalled){if(StunAttack::unhook(true))stunAttackInstalled=false;else ok=false;}
+   if(stunMovementInstalled){if(StunMovement::unhook(true))stunMovementInstalled=false;else ok=false;}
    if(startMine){if(StartMine::unhook(true))startMine=false;else ok=false;}
    if(continueMine){if(ContinueMine::unhook(true))continueMine=false;else ok=false;}
    if(finishMine){if(FinishMine::unhook(true))finishMine=false;else ok=false;}

@@ -79,7 +79,7 @@ struct State {
  float armor{},reduction{};
  bool falling{};
  unsigned remaining{};
- bool heavy{};
+ bool heavy{},moveBlocked{};
  float baseline()const{return armor/(armor+7.5f);}
  void equip(float value){
   value=std::max(0.f,value);
@@ -114,7 +114,7 @@ struct State {
   falling=true;
   if(out.kind!=Kind::none){
    reduction=std::min(1.f,reduction+std::max((1.f-reduction)*.8f,.5f));
-   remaining=out.ticks();heavy=out.heavy();
+   remaining=out.ticks();heavy=out.heavy();moveBlocked=false;
   }
   return out;
  }

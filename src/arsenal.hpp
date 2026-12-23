@@ -70,6 +70,10 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/combat/uchigatana_sheath_airslash",0.1,0.1,0.1,0.16,0.3,0.6167,2.0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_auto",0.05,0.0,0.0,0.1,0.65,0.8333,0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_dash",0.05,0.05,0.2,0.35,0.65,0.85,0},
+ reference::SwordPhase{"biped/combat/trident_auto1",.3,.05,.05,.16,.45,.9,0},
+ reference::SwordPhase{"biped/combat/trident_auto2",.05,.25,.25,.36,.55,.9,0},
+ reference::SwordPhase{"biped/combat/trident_auto3",.2,.3,.3,.46,.9,.9,0},
+ reference::SwordPhase{"biped/skill/wrathful_lighting",.15,0,.3,.36,1,1.3333,0},
  reference::SwordPhase{"biped/skill/blade_rush_try",.1,0,.4,.4,.45,.36,0},
  reference::SwordPhase{"biped/skill/blade_rush_execute",0,0,.5,.5,1.5,1.5167,0},
  reference::SwordPhase{"biped/skill/blade_rush_failed",0,0,0,0,.85,1.05,0},
@@ -98,6 +102,7 @@ inline constexpr unsigned tempo=sharp-3,heart=tempo-1,dance=heart-1,flurry=dance
 inline constexpr unsigned spire=flurry-2,spireFinish=spire+1;
 inline constexpr unsigned batto=spire-2,battoDash=batto+1;
 inline constexpr unsigned blade=batto-3,grab=blade-3,execute=grab+1,miss=grab+2;
+inline constexpr unsigned thunder=grab-1;
 inline constexpr bool grapple(unsigned clip){return clip>=grab&&clip<=miss;}
 inline constexpr bool bladeRush(unsigned clip){return clip>=blade&&clip<blade+3;}
 inline constexpr bool draw(unsigned clip){return clip==batto||clip==battoDash;}
@@ -124,8 +129,9 @@ inline unsigned targets(std::string_view name,Family off,unsigned clip){
  if(clip==dance||clip==spire)return 3;
  if(rushing(clip))return 5;
  if(clip==edge)return 3;
- if(clip==guillotine||clip==stab||clip==cut)return 1;
+ if(clip==thunder||clip==guillotine||clip==stab||clip==cut)return 1;
  switch(weapons::classify(name)){
+ case Family::TRIDENT:return 4;
  case Family::GREATSWORD:return 5;
  case Family::LONGSWORD:case Family::TACHI:return 3;
  case Family::SPEAR:return off==Family::SHIELD?2:4;
@@ -137,7 +143,7 @@ inline unsigned targets(std::string_view name,Family off,unsigned clip){
 }
 inline bool combatOnly(std::string_view item){
  auto f=weapons::classify(item);
- return f==Family::SWORD||f==Family::SPEAR||f==Family::GREATSWORD||f==Family::LONGSWORD||
+ return f==Family::TRIDENT||f==Family::SWORD||f==Family::SPEAR||f==Family::GREATSWORD||f==Family::LONGSWORD||
   f==Family::DAGGER||f==Family::UCHIGATANA||f==Family::TACHI||item=="epicfight:glove";
 }
 inline double armor(std::string_view name){
@@ -174,6 +180,7 @@ inline double modifiedSpeed(double speed,double weight,double penalty=100){
 inline double baseSpeed(Family family,std::string_view id){
  switch(family){
  case Family::SPEAR:case Family::LONGSWORD:case Family::TACHI:case Family::PICKAXE:return 1.2;
+ case Family::TRIDENT:return 1.1;
  case Family::DAGGER:return 2.4;
  case Family::UCHIGATANA:return 2.;
  case Family::GREATSWORD:return id.starts_with("epicfight:netherite_")?.95:id.starts_with("epicfight:diamond_")?1.:id.starts_with("epicfight:iron_")?1.05:id.starts_with("epicfight:stone_")?1.1:1.15;

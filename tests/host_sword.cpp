@@ -304,7 +304,43 @@ int main(){
    assert(move&&move->speed==1.25&&move->next==(step+1)%3);
   }
  }
- for(auto name:{"","minecraft:air","epicfight:iron_dagger","epicfight:wooden_tachi","epicfight:iron_longsword",
+ {
+  auto near=[](double a,double b){return std::abs(a-b)<1.e-5;};
+  constexpr auto id="minecraft:trident";
+  using namespace epic::innate;
+  static_assert(tridentSkill(1,1,1)==TridentSkill::tsunami);
+  static_assert(tridentSkill(0,1,3)==TridentSkill::lightning);
+  static_assert(tridentSkill(0,0,2)==TridentSkill::allegiance);
+  static_assert(tridentSkill(0,0,0)==TridentSkill::none);
+  ThunderTargets list;
+  list.add(1,100.1,true,true,true);list.add(2,1,false,false,false);assert(!list.size);
+  for(auto v:{3,4,5,6})list.add(v,100,false,false,true);
+  list.add(4,10,false,false,true);list.add(7,16,false,true,true);list.add(8,81,true,false,false);
+  assert(list.size==3&&list.entries[0].id==8&&list.entries[1].id==7&&list.entries[2].id==3);
+  auto cast=air;cast.weapon=id;state.clear();
+  assert(state.wrathfulLightning(cast)&&!state.wrathfulLightning(cast));
+  unsigned hits=0,bolts=0;
+  for(int i=1;i<=40;++i){
+   auto c=state.tick(attacker,id,at);
+   if(c&&state.consume(*c)){assert(c->limit==1);++hits;}
+   if(state.summonsThunder()){assert(i==10);++bolts;}
+  }
+  assert(hits==1&&bolts==1);
+  state.clear();assert(state.wrathfulLightning(cast));
+  state.tick(attacker,"minecraft:iron_sword",at);assert(!state.summonsThunder());
+  using F=weapons::Family;
+  assert(arsenal::combatOnly(id)&&arsenal::targets(id,F::SHIELD,0)==4);
+  assert(near(stun::impact(id,false),1.8f));
+  for(unsigned i=0;i<3;++i){
+   auto hit=arsenal::select(id,{F::SHIELD},i,false);
+   assert(hit&&hit->next==(i+1)%3&&near(hit->speed,.991));
+   assert(arsenal::phases[hit->clip].clip=="biped/combat/trident_auto"+std::to_string(i+1));
+  }
+  assert(arsenal::phases[arsenal::select(id,{},1,true)->clip].clip=="biped/combat/spear_dash");
+  assert(arsenal::phases[arsenal::select(id,{.air=true},1,false)->clip].clip=="biped/combat/spear_onehand_airslash");
+  assert(arsenal::phases[arsenal::select(id,{.mounted=true},1,false)->clip].clip=="biped/combat/spear_mount_attack");
+ }
+ for(auto name:{"","minecraft:air","minecraft:trident","epicfight:iron_dagger","epicfight:wooden_tachi","epicfight:iron_longsword",
                 "epicfight:diamond_spear","epicfight:netherite_greatsword","epicfight:uchigatana",
                 "epicfight:bokken","epicfight:glove","minecraft:iron_axe","minecraft:iron_hoe"}){
   for(int event=0;event<3;++event){
