@@ -26,6 +26,9 @@ struct State {
  bool parried{};
  bool interrupted()const{return broken||stagger;}
  bool blocking()const{return !stance.empty()&&!interrupted();}
+ // Forge GuardSkill resets PENALTY on DEAL_DAMAGE_EVENT_DAMAGE.
+ // Do not reset stamina, recovery, or the active parry window.
+ void dealtDamage(){hits=0;penalty=0.;}
  void tick(std::string_view held,Id selected=Id::guard){
   if(selected!=skill){
    skill=selected;stance={};reaction=hits=motionIndex=0;penalty=0.;parried=false;
@@ -38,7 +41,10 @@ struct State {
   if(broken)--broken;
   if(stagger){--stagger;held={};}
   if(reaction)--reaction;
-  if(sinceHit<41)++sinceHit;
+  // Forge GuardSkill.holdTick keeps PENALTY_RESTORE_COUNTER current while guarding.
+  // The 40-tick release window must not elapse during a continuously held guard.
+  if(!held.empty()&&!broken)sinceHit=0;
+  else if(sinceHit<41)++sinceHit;
   if(sinceHit>40){hits=0;penalty=0.;}
   if(sinceSpend<30)++sinceSpend;
   stamina=std::min(maximum,stamina);
