@@ -75,9 +75,9 @@ template<int Cost> struct Charge {
 };
 // Skill.setConsumption grants at most one stack on a damage event.
 // Charge above the threshold is discarded, including when the stack fills.
-struct RushingTempo {
- static constexpr double capacity=25,damage=1.7;
- static constexpr unsigned maximum=3;
+template<unsigned Limit> struct StackedCharge {
+ static constexpr double capacity=25;
+ static constexpr unsigned maximum=Limit;
  double charge{};
  unsigned stacks{};
  void credit(double lost){
@@ -87,6 +87,11 @@ struct RushingTempo {
  }
  bool ready(bool creative)const{return creative||stacks;}
  void spend(bool creative){if(!creative&&stacks)--stacks;}
+};
+struct RushingTempo:StackedCharge<3> {static constexpr double damage=1.7;};
+struct BladeRush:StackedCharge<4> {
+ unsigned next{};
+ void advance(bool creative){spend(creative);next=(next+1)%3;}
 };
 struct Relentless:Charge<20> {
  static constexpr double damage=.6;

@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.63**
+**Combat test · 0.1.0-beta.64**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -73,6 +73,8 @@ With a **Spear** in both hands, hold attack for **Grasping Spire**. Land the ope
 Equip a **Spear** and an offhand **shield** for **Heartpiercer**. Hold attack for three quick thrusts. In Survival, build 40 charge with basic hits first.
 
 With a single **Dagger**, the same control triggers **Eviscerate**. Build 25 charge through basic hits in Survival. The stab leads into a slash if the target survives and stays in reach.
+
+With **two daggers**, aim at a living target less than ten blocks away and use **Blade Rush**. The first cut veers right, the second goes straight through and the third exits left. Each costs 25 charge in Survival. You can store four uses. The execution is still in development.
 
 With a **Greatsword**, hold the skill to charge **Steel Whirlwind**. Release for three sweeping cuts. The charge bar fills in 1.5 seconds and the skill releases automatically after 3 seconds. In Survival, build 60 charge through basic hits first. Creative skips the damage requirement for weapon skills.
 

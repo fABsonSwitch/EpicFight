@@ -335,6 +335,34 @@ int main(){
   assert(arsenal::targets("epicfight:iron_tachi",F::unknown,0)==3);
   {
    static_assert(weapons::style(F::LONGSWORD,F::SHIELD,{.ochs=true})==weapons::Style::ONE_HAND);
+   innate::BladeRush blade;
+   assert(blade.ready(true)&&!blade.ready(false));
+   for(int i=0;i<5;++i)blade.credit(25.);
+   assert(blade.stacks==4&&!blade.next);
+   auto pair=air;pair.weapon="epicfight:iron_dagger";pair.kit.off=F::DAGGER;
+   auto target=pair.pose.feet+collision::Vec{0,0,5};
+   state.clear();
+   assert(!state.bladeRush(pair,0,target));
+   pair.target=100;pair.sweepOnly=false;
+   assert(!state.bladeRush(pair,0,pair.pose.feet+collision::Vec{0,0,10}));
+   assert(!state.bladeRush(pair,3,target));
+   for(unsigned i=0;i<3;++i){
+    assert(blade.next==i&&state.bladeRush(pair,i,target));
+    blade.advance(false);
+    assert(state.rate()==1.&&state.startingClip()==arsenal::blade+i);
+    unsigned hits=0;
+    for(unsigned tick=1;tick<=(i==2?14u:15u);++tick){
+     assert(!state.bladeRush(pair,i,target));
+     if(auto c=state.tick(attacker,pair.weapon,at)){
+      ++hits;
+      assert(c->interval==(i==2?7:6)&&c->limit==1&&c->target==100);
+      assert(state.consume(*c)&&!state.consume(*c));
+     }
+    }
+    assert(hits==1&&state.recovering(attacker,pair.weapon)&&state.bladeReady(attacker,pair.weapon));
+   }
+   assert(!blade.next&&blade.stacks==1);
+   state.clear();
    innate::RushingTempo tempo;
    assert(!tempo.ready(false)&&tempo.ready(true));
    tempo.credit(24.);tempo.credit(10.);assert(tempo.stacks==1&&tempo.charge==0.);

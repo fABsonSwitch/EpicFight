@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.64 · Blade Rush
+
+- Added three targeted cuts for paired daggers, a four-use meter and warnings for a missing or distant target.
+- The first cut missed a stationary husk in testing. The execution is still in development.
+
 ## 0.1.0-beta.63 · Scabbard and gloves
 
 - Added the uchigatana scabbard to the jointed player model.

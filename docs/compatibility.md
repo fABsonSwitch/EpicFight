@@ -194,6 +194,12 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 64 · Blade Rush
+
+A world function equipped paired iron daggers and returned the player and an unarmored adult husk to their starting positions 4.5 blocks apart between casts. On the local host, the cuts advanced 9.08, 10.21 and 9.63 blocks. The second and third hit on tick 9, reducing health from 20 to 16.0576 and then 12.1152. The opener missed twice. An attempt facing away with no selected target was rejected.
+
+The skill icon appeared in first person. The daggers were out of view in a sample during the second cut. The test used Creative with a separate skill key. It did not cover Survival charge, the shared attack control or repeated casts on a moving target.
+
 ## Beta 63 · Scabbard and gloves
 
 In EF Range, the jointed slim model showed the scabbard on the left in rear view, with the blade and scabbard on separate wrists in the front view of Battojutsu. Neither was visible in a first-person sample near the quick draw. The sheathed hilt sits near the head in front view. Its angle still needs a matched Java comparison.

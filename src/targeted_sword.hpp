@@ -3,6 +3,7 @@
 #include "arsenal.hpp"
 #include "preview.hpp"
 #include "innate.hpp"
+#include "blade_rush.hpp"
 #include <atomic>
 namespace epic::targetedsword {
 // A native replay bypass belongs to exactly one attacker/target pair
@@ -191,6 +192,16 @@ public:
   invalidate();age_=contactPhase_=chargeTicks_=0;pending_=true;second_=false;
   return true;
  }
+ bool bladeReady(preview::Identity id,std::string_view weapon)const{
+  if(!recovering(id,weapon))return true;
+  return arsenal::bladeRush(clip_)&&clockAt(age_)+1e-8>=rush::cuts[clip_-arsenal::blade].chain;
+ }
+ bool bladeRush(Request req,unsigned cut,collision::Vec dest){
+  if(cut>=rush::cuts.size()||!req.target||weapons::classify(req.weapon)!=weapons::Family::DAGGER||
+     req.kit.off!=weapons::Family::DAGGER||!rush::inRange(req.pose.feet,dest)||
+     !bladeReady(req.attacker,req.weapon))return false;
+  return beginSkill(std::move(req),arsenal::blade+cut);
+ }
  bool battojutsu(Request req){
   auto clip=req.sprint?arsenal::battoDash:arsenal::batto;
   return weapons::classify(req.weapon)==weapons::Family::UCHIGATANA&&beginSkill(std::move(req),clip);
@@ -231,10 +242,10 @@ public:
 private:
  bool beginSkill(Request req,unsigned skill){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
-     !worldsword::modelToWorld(req.pose)||recovering(req.attacker,req.weapon))return false;
+     !worldsword::modelToWorld(req.pose)||(!arsenal::bladeRush(skill)&&recovering(req.attacker,req.weapon)))return false;
   auto speed=arsenal::modifiedSpeed(arsenal::baseSpeed(weapons::classify(req.weapon),req.weapon),req.kit.weight);
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
-  speed_=arsenal::draw(skill)?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
+  speed_=(arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
   clip_=skill;tracking_=pending_=true;second_=false;
   return true;
  }
@@ -298,7 +309,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){
    // The swing has already selected its clip, speed and style. The paired
