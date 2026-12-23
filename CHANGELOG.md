@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.104 · Bare-handed stance
+
+- Keep bare fists on the articulated arm rig from idle through the jab and recovery when Everyday movement is enabled.
+
 ## 0.1.0-beta.102 · Follow-up damage
 
 - Apply each confirmed hit at full strength before armor and resistance. Rapid cuts no longer lose damage to the preceding strike's hurt timer.

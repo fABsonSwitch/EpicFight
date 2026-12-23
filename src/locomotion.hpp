@@ -45,6 +45,12 @@ constexpr float elapsedAfterSample(float elapsed,float sample,float after){
  // A completed curve resets the state timer to zero.
  return after>=sample?elapsed+(after-sample):after;
 }
+// The animated hand rig must be active before the first jab. Switching
+// cameras on contact also snaps the arm back during the recovery link.
+constexpr bool fistView(bool jointed,bool movingPose,std::string_view offhand,bool playing){
+ if(offhand=="epicfight:glove"||playing)return true;
+ return jointed&&movingPose&&(offhand.empty()||offhand=="minecraft:air");
+}
 enum class Clip:unsigned {idle=0,walk=1,run=2,release=3};
 struct PoseStart {
  preview::Identity owner{};

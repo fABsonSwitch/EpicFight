@@ -57,6 +57,32 @@ def distance(point, cube):
     return math.hypot(*(max(-x, x-size, 0) for x, size in zip(relative, cube["size"])))
 
 
+def check_gloves(animations, rig):
+    # With no relative channel, containment in forearm space holds for
+    # every elbow angle and does not depend on the held-item transform.
+    for side, name in (("right", "efblade_glove"), ("left", "efoff_glove")):
+        parent = side+"forearm"
+        sleeve = side+"lowersleeve"
+        if any(rig[n]["parent"].lower() != parent for n in (name, sleeve)):
+            raise ValueError(f"{side} glove or sleeve detached from the forearm")
+        if any(b.lower() in (name, sleeve) for a in animations.values() for b in a["bones"]):
+            raise ValueError(f"{side} glove or sleeve moves independently")
+        glove, = rig[name]["cubes"]
+        chain = transform(rig, {}, name, None, True, stop=parent)
+        # Check the whole cross-section at the fingertips and at the
+        # middle of the fist, with the outer skin layer enabled.
+        for part in (parent, sleeve):
+            cube = rig[part]["cubes"][0]
+            pad = cube.get("inflate", 0)
+            w, _, d = cube["size"]
+            for x in (-pad, w+pad):
+                for y in (-pad, 2):
+                    for z in (-pad, d+pad):
+                        point = move(cube["origin"], (x, y, z))
+                        if distance(apply(point, chain, inverse=True), glove) > 1.e-6:
+                            raise ValueError(f"{part} protrudes from glove")
+
+
 def check(animations, rig, first):
     steps = contacts = 0
     clearance = math.inf
@@ -117,6 +143,7 @@ def main(path):
         if list(map(float, values)) != [x, -y-h, z, x+w, -y, z+d]:
             raise ValueError(f"Trail surface disagrees with {name}")
     clips = {k.removeprefix("animation.epicfight."): a for k, a in animations.items()}
+    check_gloves(clips, rig)
     for first in (False, True):
         check(clips, rig, first)
 

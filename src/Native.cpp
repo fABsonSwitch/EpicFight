@@ -3667,10 +3667,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     bool showArms=battle&&poses&&arms&&melee(item)&&isAlive()&&!isSleeping()&&!isSpectator()&&!isInvisible();
     bool body=battle&&poses&&arms&&isAlive()&&!isSleeping()&&!isSpectator()&&!isInvisible()&&
       (itemName.empty()||itemName=="minecraft:air")&&!isSwimming()&&!isGliding()&&!getVehicle();
-    bool punching=body&&everyday&&(getOffhandSlot().getTypeName()=="epicfight:glove"||
-      (slot&&slot->state.playing()));
-    unsigned view=punching?4u:showArms?(family==gear::Family::FIST?3u:1u):body?2u:0u;
-    if(view!=armLayer){armLayer=view;armTransition=punching?"unarmed_guard":view==3?"gauntlet":showArms?"arms":body?"unarmed_body":"arms_off";}
+    bool fists=body&&everyday&&epic::movement::fistView(jointplay::ready,movementEnabled,
+      getOffhandSlot().getTypeName(),slot&&slot->state.playing());
+    unsigned view=fists?4u:showArms?(family==gear::Family::FIST?3u:1u):body?2u:0u;
+    if(view!=armLayer){armLayer=view;armTransition=fists?"unarmed_guard":view==3?"gauntlet":showArms?"arms":body?"unarmed_body":"arms_off";}
     bool attacking=holdingDash||(slot&&slot->state.recovering(id,item));
     auto request=dodge.request;
     dodge.request={};
@@ -4798,7 +4798,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.102 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.104 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

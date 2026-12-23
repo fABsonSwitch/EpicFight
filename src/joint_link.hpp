@@ -3,6 +3,12 @@
 
 namespace epic::jointlink {
 using Data=std::array<float,9>;
+// A newly visible hand pass can miss the outgoing idle animation.
+// Only the ordinary standing idle is shared here. Never borrow an aim,
+// dodge, sprint or weapon-specific camera transform from the world pass.
+constexpr bool shareIdle(std::string_view prior,bool samePlayer,double lead){
+ return samePlayer&&lead>0.&&prior=="animation.epicfight.living.idle";
+}
 // BoneOrientation stores the translation, Euler angles (degrees) and
 // scale. Blend orientations in rotation space, including equivalent
 // Euler branches and full rotations at the end of a combo.

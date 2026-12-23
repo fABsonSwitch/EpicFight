@@ -593,6 +593,11 @@ int main(){
   assert(state.stamina==15.&&!state.hits&&!state.blocking());
  }
  using epic::movement::transitionSeconds;
+ using epic::movement::fistView;
+ static_assert(fistView(true,true,"",false)&&fistView(true,true,"",true));
+ static_assert(fistView(true,true,"minecraft:air",false)&&fistView(true,true,"epicfight:glove",false));
+ static_assert(!fistView(true,true,"minecraft:filled_map",false)&&!fistView(true,true,"minecraft:shield",false));
+ static_assert(!fistView(true,false,"",false)&&!fistView(false,true,"",false)&&fistView(false,true,"",true));
  using epic::movement::hostEndpoint;
  using epic::movement::attackTransition;
  using epic::innate::attackTime;

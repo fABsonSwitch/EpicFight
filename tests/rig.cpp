@@ -15,6 +15,11 @@ bool near(double a,double b){return std::abs(a-b)<1e-5;}
 int main(int argc,char** argv){
  {
   using namespace epic::trail;
+  using jointlink::shareIdle;
+  static_assert(shareIdle("animation.epicfight.living.idle",true,.08));
+  static_assert(!shareIdle("animation.epicfight.living.idle",false,.08));
+  static_assert(!shareIdle("animation.epicfight.living.idle",true,0.));
+  static_assert(!shareIdle("animation.epicfight.living.run_greatsword",true,.08));
   // The tachi opener and its idle pose use opposite Euler branches.
   jointlink::Data end{0,1,0,190,180,180,1,1,1},rest{0,3,0,10,0,0,1,1,1};
   jointlink::Arc arc;

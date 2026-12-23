@@ -17,9 +17,12 @@ static void loadAim(std::filesystem::path const& file){
  if(!hasAim)logger().warn("Missing pitch samples, using discrete aim poses");
 }
 static double duration{},lead{};
+static bool fromIdle{};
 static void start(std::uint64_t id,std::string_view name,double seconds,double hold){
  std::lock_guard guard(lock);
- world=generation.load();
+ auto gen=generation.load();
+ fromIdle=epic::jointlink::shareIdle(clip,world==gen&&owner==id,hold);
+ world=gen;
  owner=id;
  clip=name;
  auto it=aim.clips.find(clip);
@@ -73,15 +76,23 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
     }
    }
    if(!articulated||next.ids.size()<13)continue;
-   next.hierarchy=id;next.gen=world;next.last.resize(bones.size());next.sequence=serial;
+   next.hierarchy=id;next.gen=world;next.last.resize(bones.size());next.sequence=serial-1;
    track=std::move(next);
   }
   if(track.sequence!=serial){
    track.sequence=serial;
    track.started=now;
    track.arcs.assign(bones.size(),{});
-   if(now-track.updated<250&&duration>0)track.start=track.last;
-   else track.start.clear();
+   track.start.clear();
+   if(track.updated&&now-track.updated<250&&duration>0)track.start=track.last;
+   else if(firstDepth&&fromIdle&&clock<lead){
+    auto const& body=players[0];
+    if(body.gen==world&&body.updated&&now-body.updated<250&&body.names==track.names){
+     // The world pass may already have started its blend this frame.
+     if(body.sequence==serial)track.start=body.start;
+     else if(body.sequence+1==serial)track.start=body.last;
+    }
+   }
   }
   // A strike's authored lead tracks the clip's own speed. Locomotion
   // can loop before its blend finishes, so use elapsed time there.

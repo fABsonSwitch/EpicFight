@@ -526,3 +526,13 @@ Forge AttackAnimation saves the victim's invulnerability timer, sets it to zero 
 In EF Range, a scripted iron tachi chain against a resistant husk registered three cuts at 1.3776 health each and three Rushing Tempo hits at 2.36096 in each view. All twelve trails rendered. A preceding run without a focus target in the rear view missed the second and third follow-ups. That difference still needs a controlled comparison.
 
 Both cameras also selected the expected sprint clips for paired iron daggers, paired iron swords, paired gloves, spear with shield and longsword with shield. The test drove sprint and velocity directly. It verifies motion selection only.
+
+## Beta 104 · Bare-handed stance
+
+Empty hands now keep the same first-person arm rig through the start and end of a punch as an equipped glove. This applies to the articulated pack in battle mode with Everyday movement enabled. The stock pack keeps its original idle view. An offhand map or shield does not select the bare-handed stance at rest.
+
+On the first entry into the hand view there can be no previous pose to blend from. Attacks starting from ordinary idle can use the matching idle sample from the same player and world if it is less than 250 ms old. The two passes keep independent histories for the rest of the animation.
+
+A scripted Creative comparison recorded both upper arms and both forearms across three punches, bare and gloved, in both views. During the first 80 ms of the opener after switching cameras, the largest first-person angle difference fell from 83.3 to 0.54 degrees. Samples through 400 ms of animation time differed by up to 1.75 degrees across the three moves, using interpolated rotations at matching clip times.
+
+The package check verifies that each glove covers the fingertips and middle of the fist including the outer sleeve, and that neither moves independently of its forearm. These checks compare two Bedrock loadouts. Visual alignment against Java remains open.
