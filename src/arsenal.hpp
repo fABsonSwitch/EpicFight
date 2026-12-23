@@ -70,6 +70,8 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/combat/uchigatana_sheath_airslash",0.1,0.1,0.1,0.16,0.3,0.6167,2.0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_auto",0.05,0.0,0.0,0.1,0.65,0.8333,0},
  reference::SwordPhase{"biped/combat/uchigatana_sheath_dash",0.05,0.05,0.2,0.35,0.65,0.85,0},
+ reference::SwordPhase{"biped/skill/battojutsu",.15,0,.75,.8,1.2,1.5,0},
+ reference::SwordPhase{"biped/skill/battojutsu_dash",.15,.43,.7,.8,1.4,1.5,0},
  reference::SwordPhase{"biped/skill/grasping_spire_first",.1,.25,.3,.4,.8,1.25,1.2},
  reference::SwordPhase{"biped/skill/grasping_spire_second",.1,0,.5,.6,.95,1.35,1.2},
  reference::SwordPhase{"biped/skill/relentless_combo",.05,.016,.016,.066,1.1,1.1667,4.},
@@ -88,6 +90,8 @@ inline constexpr std::array phases{
 inline constexpr unsigned spin=static_cast<unsigned>(phases.size()-1),cut=spin-1,stab=cut-1,edge=stab-1,guillotine=edge-1,sharp=guillotine-1;
 inline constexpr unsigned tempo=sharp-3,heart=tempo-1,dance=heart-1,flurry=dance-1;
 inline constexpr unsigned spire=flurry-2,spireFinish=spire+1;
+inline constexpr unsigned batto=spire-2,battoDash=batto+1;
+inline constexpr bool draw(unsigned clip){return clip==batto||clip==battoDash;}
 constexpr bool rushing(unsigned clip){return clip>=tempo&&clip<sharp;}
 constexpr std::optional<unsigned> followUp(std::string_view path){
  if(path=="biped/combat/tachi_auto1")return tempo;
@@ -104,7 +108,9 @@ inline bool singleSword(std::string_view name,Family off){
 // The player's base value is one. ItemCapabilityReloadListener applies
 // max_strikes as ADDITION. Sweeping Edge adds one further strike.
 inline unsigned targets(std::string_view name,Family off,unsigned clip){
- if(clip==spireFinish)return 8;
+ if(clip<phases.size()&&phases[clip].clip.starts_with("biped/combat/uchigatana_sheath_"))
+  return phases[clip].clip.ends_with("_airslash")?4:5;
+ if(draw(clip)||clip==spireFinish)return 8;
  if(clip==dance||clip==spire)return 3;
  if(rushing(clip))return 5;
  if(clip==edge)return 3;
@@ -168,12 +174,12 @@ inline double baseSpeed(Family family,std::string_view id){
  default:return 1.6;
  }
 }
-struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{},ochs{};};
+struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{},ochs{},sheathed{};};
 struct Move {unsigned clip{},next{};double speed{1};};
 inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned next,bool sprint){
  auto family=weapons::classify(item);
  if(family==Family::LONGSWORD&&kit.ochs)sprint=false;
- auto combo=weapons::combo(family,weapons::style(family,kit.off,{.ochs=kit.ochs}));
+ auto combo=weapons::combo(family,weapons::style(family,kit.off,{.sheathed=kit.sheathed,.ochs=kit.ochs}));
  if(!combo||!combo->count)return {};
  auto path=kit.air?combo->air:sprint?combo->dash:combo->basic[next%combo->count];
  if(kit.mounted){

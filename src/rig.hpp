@@ -72,7 +72,7 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
  bool melee=clip.name.starts_with("biped/combat/") &&
   (clip.name.find("_auto")!=std::string::npos||clip.name.ends_with("_dash"));
  bool roll=clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
- out.separateTravel=out.coord.empty()&&(melee||roll);
+ out.separateTravel=out.coord.empty()&&(melee||roll||clip.name.starts_with("biped/skill/battojutsu"));
  return out;
 }
 // Basic source pose: parent * local bind * animation transform. Output

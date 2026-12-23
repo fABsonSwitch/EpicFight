@@ -68,18 +68,27 @@ class State{
  unsigned chargeTicks_{},contactPhase_{};
  std::array<std::array<ThrustHit,8>,innate::Relentless::start.size()> struck_{};
  double clockAt(unsigned tick)const{
-  return innate::attackTime(tick,speed_,arsenal::phases[clip_].blend,chargeTicks_!=0);
+  return offset()+innate::attackTime(tick,speed_,arsenal::phases[clip_].blend,chargeTicks_!=0);
  }
  unsigned timeout()const{
   // PlayerPatch only counts ticks in which a basic attack is legal.
   // BasicAttack expires the combo after 16 such ticks.
   if(chargeTicks_)return 60+preview::comboTimeoutTicks;
-  return unsigned(std::ceil((arsenal::phases[clip_].blend+arsenal::phases[clip_].recovery)*20/speed_-1e-8))+preview::comboTimeoutTicks;
+  return unsigned(std::ceil((arsenal::phases[clip_].blend+arsenal::phases[clip_].recovery-offset())*20/speed_-1e-8))+preview::comboTimeoutTicks;
  }
  // ControlEngine.reserveKey retains one attack for up to eight ticks.
  // Keep only the latest intent. Never retain an actor pointer.
  struct Intent{std::uint64_t target;unsigned at;};
  std::optional<Intent> reserved_;
+ // The authored dash crosses 5.73 blocks in the 0.70-0.75 interval.
+ // Admit that displacement only along the current dash and near contact.
+ bool drawStep(worldsword::ActorPose now)const{
+  if(clip_!=arsenal::battoDash||clockAt(age_)<.7-1e-8||clockAt(age_)>.8+1e-8)return false;
+  auto delta=now.feet-req_.pose.feet;
+  auto yaw=req_.pose.yawDegrees*std::numbers::pi/180.;
+  auto along=delta.z*std::cos(yaw)-delta.x*std::sin(yaw);
+  return along>0&&along<=5.9&&std::abs(delta.y)<1.1&&std::abs(delta.x*std::cos(yaw)+delta.z*std::sin(yaw))<.5;
+ }
  bool tracking_{},pending_{},issued_{},second_{};
  std::uint64_t serial_{},stabVictim_{};
  // Keep action tickets unique across players, replacement states and phase changes.
@@ -110,7 +119,12 @@ public:
   auto& phase=arsenal::phases[clip_];
   return arsenal::followUp(phase.clip).has_value()&&clockAt(age_)+1e-8>=phase.contact;
  }
- bool tempoSound()const{return tracking_&&arsenal::rushing(clip_);}
+ double offset()const{return arsenal::draw(clip_)&&req_.kit.sheathed?innate::Battojutsu::skip:0.;}
+ bool sharpSound()const{return tracking_&&(arsenal::rushing(clip_)||arsenal::draw(clip_)||
+    arsenal::phases[clip_].clip.starts_with("biped/combat/uchigatana_sheath_"));}
+ bool sheathSound()const{
+  return pending_&&arsenal::draw(clip_)&&!offset()&&clockAt(age_)<.05-1e-8&&clockAt(age_+1)>=.05-1e-8;
+ }
  bool reserve(preview::Identity actor,std::string_view weapon,std::uint64_t target){
   if(!age_||!basicLocked(actor,weapon)||target==actor.actor)return false;
   reserved_=Intent{target,age_};return true;
@@ -177,6 +191,10 @@ public:
   invalidate();age_=contactPhase_=chargeTicks_=0;pending_=true;second_=false;
   return true;
  }
+ bool battojutsu(Request req){
+  auto clip=req.sprint?arsenal::battoDash:arsenal::batto;
+  return weapons::classify(req.weapon)==weapons::Family::UCHIGATANA&&beginSkill(std::move(req),clip);
+ }
  bool graspingSpire(Request req){
   return weapons::classify(req.weapon)==weapons::Family::SPEAR&&req.kit.off!=weapons::Family::SHIELD&&
     beginSkill(std::move(req),arsenal::spire);
@@ -216,7 +234,7 @@ private:
      !worldsword::modelToWorld(req.pose)||recovering(req.attacker,req.weapon))return false;
   auto speed=arsenal::modifiedSpeed(arsenal::baseSpeed(weapons::classify(req.weapon),req.weapon),req.kit.weight);
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
-  speed_=std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
+  speed_=arsenal::draw(skill)?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
   clip_=skill;tracking_=pending_=true;second_=false;
   return true;
  }
@@ -280,7 +298,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){
    // The swing has already selected its clip, speed and style. The paired
@@ -293,7 +311,7 @@ public:
   // same mainhand. Finish the old recovery before resetting the index.
   if(tracking_){
    auto family=weapons::classify(req.weapon);
-   auto style=[&](arsenal::Loadout kit){return weapons::style(family,kit.off,{.ochs=kit.ochs});};
+   auto style=[&](arsenal::Loadout kit){return weapons::style(family,kit.off,{.sheathed=kit.sheathed,.ochs=kit.ochs});};
    if(style(req_.kit)!=style(req.kit)||req_.kit.mounted!=req.kit.mounted)next_=0;
   }
   auto move=arsenal::select(req.weapon,req.kit,next_,req.sprint);
@@ -308,7 +326,8 @@ public:
  std::optional<Contact> tick(preview::Identity id,std::string_view weapon,worldsword::ActorPose now){
   if(!tracking_)return {};
   issued_=false;
-  if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1)){clear();return {};}
+  if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1,drawStep(now))){clear();return {};}
+  auto longStep=drawStep(now);
   auto old=req_.pose;req_.pose=now;
   if(age_>timeout()&&!playing()){clear();return {};}
   auto from=clockAt(age_);++age_;
@@ -335,8 +354,8 @@ public:
   auto lo=std::max(from,phase.preDelay),hi=std::min(to,phase.contact);
   if(!linking&&(!multiPhase(clip_)||contactPhase_+1==ends(clip_).size())&&to>=phase.contact-1e-8&&(phase.clip!="biped/combat/dagger_dual_auto4"||second_))pending_=false;
   if(hi-lo<=1e-8)return {};
-  auto a=worldsword::interpolate(old,now,(lo-from)/(to-from));
-  auto b=worldsword::interpolate(old,now,(hi-from)/(to-from));
+  auto a=worldsword::interpolate(old,now,(lo-from)/(to-from),longStep);
+  auto b=worldsword::interpolate(old,now,(hi-from)/(to-from),longStep);
   if(!a||!b){clear();return {};}
   issued_=true;
   return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,weapons::classify(req_.weapon),sampleSpeed,second_?1u:contactPhase_,arsenal::targets(req_.weapon,req_.kit.off,clip_),req_.attacker};
@@ -368,7 +387,7 @@ public:
  }
  bool consume(Contact const& c){
   if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
-  if(multiPhase(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||clip_==arsenal::edge||clip_==arsenal::sharp||arsenal::rushing(clip_))return false;
+  if(multiPhase(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||clip_==arsenal::edge||clip_==arsenal::sharp||arsenal::rushing(clip_))return false;
   if(arsenal::phases[clip_].clip=="biped/combat/dagger_dual_auto4"&&!second_){
    second_=true;invalidate();
   }else{pending_=false;issued_=false;}
@@ -378,7 +397,7 @@ public:
 inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,rig::Sample& scratch,sweep::Samples& boxes){
  if(c.clip>=arsenal::phases.size()||c.to<=c.from)return false;
  auto world=[&](float t)->std::optional<pose::Matrix>{
-  auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.));
+  auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.),c.clip==arsenal::battoDash);
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
  auto phase=arsenal::phases[c.clip];
@@ -410,10 +429,13 @@ inline double dashScale(worldsword::ActorPose actor,collision::Box target,double
 }
 // Only supply the part of this step that normal player movement has
 // not already delivered. Never drag an actor back to an earlier position.
-inline double forwardStep(double planned,double previous,double actual,bool finalTick,bool thrust=false,bool spin=false){
+inline double forwardStep(double planned,double previous,double actual,bool finalTick,bool thrust=false,bool spin=false,bool drawDash=false){
  if(finalTick||!std::isfinite(planned)||!std::isfinite(previous)||!std::isfinite(actual))return 0.;
  // Limit late compensation on a missed motion sample. Never bank
  // travel against a wall or apply a correction on the release tick.
+ // Use raw coordinates for the uchigatana. Never reapply a distance
+ // that was consumed by a wall on an earlier tick.
+ if(drawDash)return std::clamp(planned-previous,0.,5.9);
  double remaining=planned-actual;
  double allowance=std::max(0.,planned-previous)+.14;
  // Both reference clips move 1.674514 blocks during the first 50 ms.

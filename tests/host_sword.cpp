@@ -352,7 +352,7 @@ int main(){
      state.tick(attacker,tachi.weapon,at);
     }
     assert(state.rushingTempo(tachi));
-    assert(state.startingClip()==arsenal::tempo+i&&state.tempoSound()&&state.rate()==.75);
+    assert(state.startingClip()==arsenal::tempo+i&&state.sharpSound()&&state.rate()==.75);
     tempo.spend(false);
     unsigned touched=0,sounds=0;
     for(unsigned tick=1;tick<=8;++tick){
@@ -395,6 +395,41 @@ int main(){
      }
     }
     assert(sounds==(glove?8u:3u)&&hits==(glove?8u:9u)&&!state.recovering(attacker,req.weapon));
+   }
+   innate::Battojutsu draw;
+   for(int i=0;i<99;++i)assert(!draw.tick(false,false));
+   assert(!draw.tick(false,true)&&!draw.sheathed());
+   assert(draw.tick(false,false)&&draw.sheathed()&&draw.remaining==10);
+   assert(!draw.tick(false,false)&&draw.sheathed());
+   assert(!draw.tick(true,false)&&!draw.sheathed()&&!draw.remaining);
+   auto katana=air;katana.weapon="epicfight:uchigatana";
+   for(bool sprint:{false,true})for(bool ready:{false,true}){
+    katana.kit.sheathed=ready;katana.sprint=sprint;
+    katana.kit.weight=80;
+    auto basic=arsenal::select(katana.weapon,katana.kit,0,sprint);
+    assert(basic&&arsenal::phases[basic->clip].clip.starts_with("biped/combat/uchigatana_sheath_")==ready);
+    assert(arsenal::targets(katana.weapon,F::unknown,basic->clip)==(ready?5u:2u));
+    state.clear();assert(state.battojutsu(katana));
+    assert(state.rate()==1.&&state.sharpSound()&&state.startingClip()==(sprint?arsenal::battoDash:arsenal::batto));
+    unsigned contact=0,swing=0,sheath=0;
+    auto here=at;
+    for(int tick=1;tick<=32;++tick){
+     swing+=state.startsSwingSound();sheath+=state.sheathSound();
+     if(sprint&&tick==(ready?5:18)){
+      auto yaw=here.yawDegrees*std::numbers::pi/180.;
+      here.feet.z+=5.73*std::cos(yaw);here.feet.x-=5.73*std::sin(yaw);
+     }
+     auto c=state.tick(attacker,katana.weapon,here);
+     assert(state.recovering(attacker,katana.weapon)==(tick<(sprint?31:27)-(ready?13:0)));
+     if(!c)continue;
+     if(!contact)assert(tick==(sprint?18:19)-(ready?13:0));
+     ++contact;assert(c->limit==8&&!state.consume(*c));
+     for(unsigned i=0;i<9;++i){
+      targetedsword::ThrustHit old;
+      assert(state.claim(*c,120+i,old)==(contact==1&&i<8));
+     }
+    }
+    assert(contact==(sprint?2u:1u)&&swing==1&&sheath==unsigned(!ready));
    }
    auto spear=air;state.clear();spear.weapon="epicfight:iron_spear";
    for(unsigned landed:{0u,1u,3u}){

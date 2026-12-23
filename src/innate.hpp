@@ -97,6 +97,20 @@ struct DancingEdge:Charge<30> {
  static constexpr std::array<double,3> start{.25,.4,.6};
  static constexpr std::array<double,3> end{.4,.5,.7};
 };
+struct Battojutsu:Charge<30> {
+ static constexpr double skip=.65;
+ static constexpr unsigned delay=100,animation=10;
+ unsigned idle{},remaining{};
+ bool sheathed()const{return idle==delay;}
+ void resetPassive(){idle=remaining=0;}
+ bool tick(bool action,bool paused){
+  if(action){resetPassive();return false;}
+  if(remaining)--remaining;
+  if(paused||sheathed()||++idle!=delay)return false;
+  remaining=animation;
+  return true;
+ }
+};
 struct Spire:Charge<40> {
  static constexpr double follow=.75,damage=1.25;
 };

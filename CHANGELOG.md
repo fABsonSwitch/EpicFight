@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.62 · Battojutsu
+
+- Added Battojutsu and its sprinting dash for the uchigatana.
+- The uchigatana returns to its sheath after five seconds of free movement. The next basic attack changes and Battojutsu starts 0.65 seconds further into the draw.
+- Restored the sharp slash sound for Rushing Tempo.
+
 ## 0.1.0-beta.61 · Grasping Spire
 
 - Land a two-handed spear thrust to pull targets in for a second strike.

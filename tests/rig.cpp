@@ -123,6 +123,8 @@ int main(int argc,char** argv){
       for(auto const& box:boxes.view())assert(collision::valid(box));
      }
     }
+    if(phase.clip.starts_with("biped/skill/battojutsu")&&combo.family==weapons::Family::UCHIGATANA&&
+       combo.style==weapons::Style::TWO_HAND)innate=true;
     if(phase.clip.starts_with("biped/skill/grasping_spire_")&&combo.family==weapons::Family::SPEAR&&
        combo.style==weapons::Style::TWO_HAND)innate=true;
     bool tempo=phase.clip.starts_with("biped/skill/rushing_tempo");
@@ -161,11 +163,11 @@ int main(int argc,char** argv){
     assert(!targetedsword::overlaps(boxes,{{0,100,0},{.3,.9,.3}}));
     // Scan a standing target a quarter block at a time along the
     // attacker's facing. Report gaps and compare all four headings.
-    unsigned baseline=0;
+    std::uint64_t baseline=0;
     for(int angle:{0,90,180,-90}){
      auto radians=angle*std::numbers::pi/180.;
      collision::Vec forward{-std::sin(radians),0,std::cos(radians)};
-     unsigned mask=0;
+     std::uint64_t mask=0;
      for(double t=phase.preDelay;t<phase.contact-1e-7;t+=.05){
       double end=std::min(t+.05,phase.contact);
       auto world=[&](float at){
@@ -173,17 +175,24 @@ int main(int argc,char** argv){
        return worldsword::modelToWorld({forward*distance,double(angle)});
       };
       assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,t,end,1.,extra,world,sample,boxes,combo.family));
-      for(unsigned i=2;i<=28;++i){
+      for(unsigned i=2;i<=48;++i){
        auto center=forward*(i*.25)+collision::Vec{0,.9,0};
-       if(targetedsword::overlaps(boxes,{center,{.3,.9,.3}}))mask|=1u<<i;
+       if(targetedsword::overlaps(boxes,{center,{.3,.9,.3}}))mask|=std::uint64_t{1}<<i;
       }
      }
      if(!angle)baseline=mask;
      assert(mask==baseline);
     }
-    assert(baseline!=0 && !(baseline&(1u<<28)));
+    assert(baseline!=0);
+    if(phase.clip=="biped/skill/battojutsu_dash"){
+     auto distance=rig::attackTravel(*b,*bound,.8f).value();
+     assert(near(distance,7.820061));
+     // The last rotated box reaches the 10.75-block target, including
+     // its 0.30 half-width. Check the full path and the next five misses.
+     assert(baseline==(std::uint64_t{1}<<44)-4);
+    }else assert(!(baseline>>28));
     std::cout<<"Grid "<<phase.clip<<" "<<int(combo.family)<<" ";
-    for(unsigned i=2;i<=28;++i)std::cout<<((baseline>>i)&1u);
+    for(unsigned i=2;i<=48;++i)std::cout<<((baseline>>i)&1u);
     std::cout<<std::endl;
     covered=true;++variants;
    }

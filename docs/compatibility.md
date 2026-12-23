@@ -194,6 +194,12 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 62 · Battojutsu
+
+In EF Range, Creative, the normal draw hit a stationary husk at 1.85 blocks on tick 19. The sheathed draw hit on tick 6. Both took a fresh husk from 20 to 6.112 health. After another five seconds the sheathed basic cut finished the second husk on tick 2. The client requested the two draw tracks with a 150 ms link. The sound engine reported active sharp and sheath events on repeat trials. First-person hands and blade were out of frame during the sampled wind-up.
+
+The rig test checks 106 weapon and attack combinations across 81 registered attacks. On the sprinting variant the root advances 7.82 blocks. The sweep intersected a 0.6-block-wide target at 10.75 blocks and missed at 11 on all four headings. The sprint result uses the authored track. Live dash motion, obstacle handling, particles, the scabbard model, audible mix and Survival charge still need checks.
+
 ## Beta 61 · Grasping Spire and left-hand damage
 
 In EF Range, Creative, an iron spear without a shield hit a stationary husk at 2.35 blocks on tick 9. Grasping Spire pulled one target at the transition and hit again on tick 13 of the second animation. The husk went from 20 to 14.096 to 6.716 health.
