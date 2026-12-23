@@ -3651,6 +3651,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
    auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
    if(result&&remaining<hp){
+    {
+     std::lock_guard lock(previewMutex);
+     if(id==localIdentity&&gen==generation.load()&&battle)guardState.dealtDamage();
+    }
     if(bones)fractures.hit(victimId);
     if(revenge.mark==victimId)revenge.age=0;
    }
