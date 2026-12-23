@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.102 · Follow-up damage
+
+- Apply each confirmed hit at full strength before armor and resistance. Rapid cuts no longer lose damage to the preceding strike's hurt timer.
+
 ## 0.1.0-beta.101 · Trail depth
 
 - Hide the part of a slash that passes behind the focused creature while keeping the near side visible.

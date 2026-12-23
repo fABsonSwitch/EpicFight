@@ -26,6 +26,22 @@ public:
   used_=true;return ReplayDecision::allow;
  }
 };
+// Forge AttackAnimation saves the victim's timer, clears it for one
+// accepted contact, then restores the saved value even when it was zero.
+// Resolve again after damage because the attack may have removed the mob.
+template<class Actor,class Resolve,class Attack>
+auto attackContact(Actor& victim,Resolve resolve,Attack attack){
+ struct Restore {
+  Actor* original;
+  int ticks;
+  Resolve& find;
+  ~Restore(){
+   if(auto* live=find();live==original)live->mInvulnerableTime=ticks;
+  }
+ } guard{&victim,victim.mInvulnerableTime,resolve};
+ victim.mInvulnerableTime=0;
+ return attack();
+}
 // A zero target is valid only for an accepted host swing.
 struct Request{
  preview::Identity attacker{};
@@ -35,8 +51,7 @@ struct Request{
  bool sweepOnly{},sprint{};
  arsenal::Loadout kit{};
 };
-// Only the surviving victim of this specific thrust may take the
-// immediate cut. A later hit by another actor invalidates this exception.
+// Diagnostic history for consecutive phases on a surviving target.
 struct ThrustHit {
  std::uint64_t victim{},timestamp{};
  bool matches(std::uint64_t target,std::uint64_t lastHit,int ticks)const{
@@ -440,7 +455,7 @@ public:
  // interval cannot be replayed. The last contact interval remains valid
  // even though pending_ has become false at its end.
  // A swing can touch several distinct mobs over multiple server ticks.
- // Only this action's previous hit may shorten a native hurt cooldown.
+ // Record the last successful phase separately from the per-phase hit limit.
  bool claim(Contact const& c,std::uint64_t victim,ThrustHit& previous){
   previous={};
   if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||

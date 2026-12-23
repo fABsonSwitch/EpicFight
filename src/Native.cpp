@@ -4074,7 +4074,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      ::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,strikingItem):0;
    auto impact=epic::stun::impact(strikeHand==StrikeHand::empty?std::string_view{}:std::string_view(strikingItem.getTypeName()),
                                    getOffhandSlot().getTypeName()=="minecraft:shield",knockback);
-   auto cooldown=target->mInvulnerableTime;
+   int cooldown=target->mInvulnerableTime;
    bool chained=executing||((spinning||punching||dancing||piercing||finisher)&&thrust.matches(victimId,target->mLastHurtTimestamp,cooldown));
    auto result=[&]{
     // Forge PlayerPatch.attack clears fall distance for the strike so
@@ -4082,14 +4082,13 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     auto fall=getFallDistance();
     auto restore=[&]{
      if(fall>0.f)setFallDistance(fall);
-     if(chained)if(auto* live=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false))
-      live->mInvulnerableTime=std::max(cooldown,live->mInvulnerableTime);
     };
     struct Restore { decltype(restore)& fn; ~Restore(){fn();} } guard{restore};
     if(fall>0.f)setFallDistance(0.f);
-    if(chained)target->mInvulnerableTime=0;
     InnateContact innate(!counter&&contact->clip!=epic::arsenal::slam&&epic::arsenal::phases[contact->clip].clip.starts_with("biped/skill/")?target:nullptr);
-    return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
+    return epic::targetedsword::attackContact(*target,
+     [&]{return getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);},
+     [&]{return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
    }();
    if(!executing&&static_cast<bool>(result))try{playSwordSound(*this,finisher?"epicfight.sword.eviscerate":blunt?"epicfight.sword.blunt":"epicfight.sword.blade");}catch(...){}
    auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
@@ -4218,8 +4217,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      }
     }
    }
-   logger().info("EPIC_HOST_SWORD_CONTACT clip={} tick={} nativeAttackAccepted={} hpBefore={} hpAfter={}",
-     contact->clip,contact->interval,static_cast<bool>(result),hp,after?remaining:-1);
+   logger().info("EPIC_HOST_SWORD_CONTACT clip={} tick={} nativeAttackAccepted={} hpBefore={} hpAfter={} hurtTicks={} restoredTicks={}",
+     contact->clip,contact->interval,static_cast<bool>(result),hp,after?remaining:-1,cooldown,after?int(after->mInvulnerableTime):-1);
   };
   if(executing){applyContact(contact->target);return;}
   auto targetId=contact->target;
@@ -4799,7 +4798,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.101 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.102 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

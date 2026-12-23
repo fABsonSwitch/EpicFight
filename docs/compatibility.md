@@ -518,3 +518,11 @@ Both tachi runs registered all three cuts and one single strike. Each camera pro
 The local trail renderer uses up to 64 animated cuboids from the current target, including its armor. It preserves world depth while mapping the target to the hand or world lens. The target guide can be hidden. The geometry must come from the same world, target and camera interval. A test with both lenses keeps the near triangle and removes the one behind the target.
 
 In EF Range the iron tachi and Rushing Tempo drew six trails in each view and registered twelve hits on two husks. Five or six target parts were available when each trail started. A temporary area counter recorded partial clipping on eleven attacks. The second Tempo strike dealt different damage between passes despite the same armor calculation. Terrain, bystanders and remote trails remain open.
+
+## Beta 102 · Follow-up damage
+
+Forge AttackAnimation saves the victim's invulnerability timer, sets it to zero for the attack and restores the saved value. Bedrock now applies this to each validated host contact. The replay guard and per-phase victim limits still prevent repeated damage from the same strike. Tests cover accepted and rejected attacks, five initial timer values, removal and replacement of the target.
+
+In EF Range, a scripted iron tachi chain against a resistant husk registered three cuts at 1.3776 health each and three Rushing Tempo hits at 2.36096 in each view. All twelve trails rendered. A preceding run without a focus target in the rear view missed the second and third follow-ups. That difference still needs a controlled comparison.
+
+Both cameras also selected the expected sprint clips for paired iron daggers, paired iron swords, paired gloves, spear with shield and longsword with shield. The test drove sprint and velocity directly. It verifies motion selection only.
