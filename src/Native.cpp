@@ -195,6 +195,9 @@ static thread_local epic::skills::Bonuses hostTraits{};
 static thread_local std::uint64_t traitOwner{};
 static thread_local unsigned killCredits{};
 static thread_local epic::skills::Vitality vitality;
+static thread_local epic::skills::Bonebreaker fractures;
+static thread_local epic::skills::Vengeance revenge;
+static thread_local epic::skills::Adrenaline adrenaline;
 static epic::skills::Bonuses traitsOf(Actor const& actor){
  return traitOwner&&actor.hasRuntimeID()&&std::uint64_t(actor.getRuntimeID().rawID)==traitOwner?hostTraits:epic::skills::Bonuses{};
 }
@@ -203,7 +206,7 @@ static bool guardView=false;
 static std::int64_t nowMillis();
 static std::string_view activeGrip;
 static std::atomic<unsigned> localAudio{};
-static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate","epicfight.sword.sharp","epicfight.sword.sheath","item.trident.thunder","item.trident.riptide_3","item.trident.return","epicfight.sword.rod","epicfight.sword.swordmaster","epicfight.sword.technician","epicfight.sword.neutralize","epicfight.sword.tumble","epicfight.sword.rocket_jump","epicfight.sword.entity_move","epicfight.sword.hypervitality","epicfight.sword.forbidden_strength"};
+static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate","epicfight.sword.sharp","epicfight.sword.sheath","item.trident.thunder","item.trident.riptide_3","item.trident.return","epicfight.sword.rod","epicfight.sword.swordmaster","epicfight.sword.technician","epicfight.sword.neutralize","epicfight.sword.tumble","epicfight.sword.rocket_jump","epicfight.sword.entity_move","epicfight.sword.hypervitality","epicfight.sword.forbidden_strength","epicfight.sword.adrenaline","epicfight.sword.vengeance"};
 struct AttackMotion{
  epic::preview::Identity id{};
  std::string weapon;
@@ -678,7 +681,7 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  if(!(size.x>=120&&size.y>=48))return;
  ::UIRenderContext& ui=event.uiRenderContext();
  drawOutline(ui,size.x,size.y);
- if(!frame.bar()&&!frame.skill())return;
+ if(!frame.bar()&&!frame.skill()&&!frame.leaping&&!frame.passive())return;
  ::HashedString material("ui_textured_and_glcolor");
  ::mce::Color white(1.f,1.f,1.f,1.f);
  if(frame.bar()){
@@ -695,24 +698,44 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
    ui.flushImages(::mce::Color(1.f,fraction,.25f,1.f),1.f,material);
   }
  }
- if(!frame.skill())return;
- if(frame.charging){
+ if(frame.passive()){
+  float x=size.x-70.f,y=size.y-42.f;
+  auto icon=[&](::Core::PathView path,unsigned value){
+   auto tex=ui.getTexture(::ResourceLocation{path},false);
+   auto* data=tex.mClientTexture.get();
+   if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes)return;
+   ui.drawImage(*data->mClientTexture,{x,y},{22.f,22.f},{0.f,0.f},{1.f,1.f},false);
+   ui.flushImages(white,1.f,material);
+   if(value){
+    ui.drawDebugText(::RectangleArea{x+6,x+25,y+15,y+26},std::to_string(value),white,1.f,
+      ::ui::TextAlignment::Center,::TextMeasureData{1.f,0.f,true,false,false,::ui::TextAlignment::Center},
+      ::CaretMeasureData{-1,false});
+    ui.flushText(0.f,std::nullopt);
+   }
+   x-=26.f;
+  };
+  if(frame.boneStacks)icon(::Core::PathView("textures/epicfight/hud/bonebreaker"),frame.boneStacks);
+  if(frame.marked||frame.vengeance)icon(::Core::PathView("textures/epicfight/hud/vengeance"),(frame.vengeance+19)/20);
+  if(frame.hyperCooldown)icon(::Core::PathView("textures/epicfight/hud/hypervitality"),(frame.hyperCooldown+19)/20);
+ }
+ if(frame.charging||frame.leaping){
   auto tex=ui.getTexture(::ResourceLocation{::Core::PathView("textures/particle/epicfight_battle")},false);
   auto* atlas=tex.mClientTexture.get();
   if(atlas&&atlas->mIsMissingTexture!=::IsMissingTexture::Yes){
-   float amount=std::min(1.f,frame.held/30.f);
+   float amount=std::min(1.f,frame.leaping?frame.leapAmount/40.f:frame.held/30.f);
    for(bool filled:{false,true}){
     float width=filled?amount:1.f;
     if(width>0)ui.drawImage(*atlas->mClientTexture,{size.x/2-59.f,size.y-58.f},{118.f*width,4.f},
                    {2.f/255.f,(filled?47.f:38.f)/255.f},{237.f*width/255.f,9.f/255.f},false);
    }
    ui.flushImages(white,1.f,material);
-   ui.drawDebugText(::RectangleArea{size.x/2-70.f,size.x/2+70.f,size.y-70.f,size.y-59.f},"Steel Whirlwind",white,1.f,
+   ui.drawDebugText(::RectangleArea{size.x/2-70.f,size.x/2+70.f,size.y-70.f,size.y-59.f},frame.leaping?"Demolition Leap":"Steel Whirlwind",white,1.f,
      ::ui::TextAlignment::Center,::TextMeasureData{1.f,0.f,true,false,false,::ui::TextAlignment::Center},
      ::CaretMeasureData{-1,false});
    ui.flushText(0.f,std::nullopt);
   }
  }
+ if(!frame.skill())return;
  if(frame.rush&&frame.warning){
   ui.drawDebugText(::RectangleArea{size.x/2-90.f,size.x/2+90.f,size.y-70.f,size.y-59.f},
     frame.warning==1?"No targeted entity":"Target too far away",white,1.f,
@@ -2418,7 +2441,6 @@ LL_TYPE_INSTANCE_HOOK(MoverFall,ll::memory::HookPriority::Normal,Player,&Player:
   if(localIdentity==epic::preview::Identity{std::uint64_t(getRuntimeID().rawID),int(getDimensionId())})
    protection=mover.state.protection;
  }
- if(protection==Id::demolition_leap)multiplier*=.5f;
  if(protection==Id::phantom_ascent){
   auto boost=getEffect(8u);
   auto loss=std::ceil((distance-3.f-(boost?1+boost->mAmplifier:0))*multiplier);
@@ -2434,6 +2456,14 @@ LL_TYPE_INSTANCE_HOOK(MoverFall,ll::memory::HookPriority::Normal,Player,&Player:
 LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Player::$_hurt,::ActorHurtResult,
  ::ActorDamageSource const& source,float damage,::HurtParameters const& params){
  using Cause=::SharedTypes::Legacy::ActorDamageCause;
+ if(source.mCause==Cause::Fall&&enabled&&hostSwordEnabled&&activeWorld()&&damage>0&&hasRuntimeID()){
+  std::lock_guard lock(previewMutex);
+  if(localIdentity==epic::preview::Identity{std::uint64_t(getRuntimeID().rawID),int(getDimensionId())}){
+   auto loss=mover.state.protectedDamage(damage);
+   if(loss!=damage)logger().info("EPIC_MOVER side={} damage={} final={}",isClientSide()?"client":"host",damage,loss);
+   damage=loss;
+  }
+ }
  if(enabled&&hostSwordEnabled&&battle&&activeWorld()&&!isClientSide()&&damage>0&&hasRuntimeID()&&
     (source.mCause==Cause::EntityAttack||source.mCause==Cause::Projectile)&&rollAllowed(*this)){
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
@@ -2487,7 +2517,14 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
    }
   }
  }
- return origin(source,damage,params);
+ auto result=origin(source,damage,params);
+ if(result&&enabled&&hostSwordEnabled&&!isClientSide()&&activeWorld()&&source.isEntitySource()&&
+    traitsOf(*this).has(epic::skills::Id::vengeance)){
+  auto* attacker=getLevel().fetchEntity(source.getEntityUniqueID(),false);
+  if(attacker&&attacker!=this&&attacker->hasRuntimeID()&&attacker->hasCategory(ActorCategory::Mob))
+   revenge.hurt(std::uint64_t(attacker->getRuntimeID().rawID));
+ }
+ return result;
 }
 namespace skillmenu {
 using namespace epic::skills;
@@ -2516,8 +2553,12 @@ static void maxHealth(Player& player,float amount){
  logger().info("EPIC_SKILL health bonus={} max={}",amount,player.getMaxHealth());
 }
 static void refresh(Player& player,Loadout const& state){
- if(!player.hasRuntimeID()||traitOwner!=std::uint64_t(player.getRuntimeID().rawID))vitality={};
+ bool reset=!player.hasRuntimeID()||traitOwner!=std::uint64_t(player.getRuntimeID().rawID);
  hostTraits=state.bonuses();
+ if(reset||!hostTraits.has(Id::hypervitality))vitality={};
+ if(reset||!hostTraits.has(Id::bonebreaker))fractures={};
+ if(reset||!hostTraits.has(Id::vengeance))revenge={};
+ if(reset||!hostTraits.has(Id::adrenaline_fiend))adrenaline={};
  maxHealth(player,hostTraits.health());
  traitOwner=player.hasRuntimeID()?std::uint64_t(player.getRuntimeID().rawID):0;
  killCredits=0;
@@ -2616,7 +2657,9 @@ static void tick(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
  static thread_local epic::preview::Identity last{};
  static thread_local unsigned previous{};
  static thread_local bool creative{};
- if(id!=last||gen!=previous||traitOwner!=id.actor||creative!=player.isCreative()){
+ if(id!=last||gen!=previous||!player.isAlive())traitOwner=0;
+ if(!player.isAlive())return;
+ if(traitOwner!=id.actor||creative!=player.isCreative()){
   refresh(player,read(player));last=id;previous=gen;creative=player.isCreative();
   logger().info("EPIC_SKILL load dodge={} guard={} passives={} maximum={} regen={}",int(learnedDodge.load()),int(learnedGuard.load()),hostTraits.mask,hostTraits.maximum(),hostTraits.regen());
  }
@@ -2652,7 +2695,15 @@ LL_TYPE_INSTANCE_HOOK(SkillDrop,ll::memory::HookPriority::Normal,Mob,&Mob::$die,
  if(enabled&&hostSwordEnabled&&activeWorld()&&!isClientSide()&&!isPlayer()&&cause.isEntitySource()){
   auto& level=getLevel();
   auto* killer=level.fetchEntity(cause.getEntityUniqueID(),false);
-  if(killer&&killer->isPlayer()&&traitsOf(*killer).has(epic::skills::Id::stamina_pillager))++killCredits;
+  if(killer&&killer->isPlayer()){
+   using enum epic::skills::Id;
+   auto traits=traitsOf(*killer);
+   if(traits.has(stamina_pillager)||traits.has(adrenaline_fiend))++killCredits;
+   if(traits.has(vengeance)&&hasRuntimeID()&&revenge.killed(std::uint64_t(getRuntimeID().rawID))){
+    localAudio.fetch_or(1u<<21);
+    logger().info("EPIC_SKILL vengeance ticks={}",revenge.remaining);
+   }
+  }
   ::GameRuleId loot{};
   loot.mValue=int(::GameRules::GameRulesIndex::DoMobLoot);
   if(killer&&killer->isPlayer()&&level.getGameRules().getBool(loot,false)){
@@ -2747,7 +2798,17 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      (!current||!current->state.recovering(id,getCarriedItem().getTypeName()))&&ready(loyaltyCharge);
    }
   }
-  if(recallLocal)skillmenu::tick(*this,id,gen);
+  if(recallLocal){
+   skillmenu::tick(*this,id,gen);
+   adrenaline.tick();
+   revenge.tick();
+   auto present=[&](std::uint64_t target){
+    auto* entity=getLevel().getRuntimeEntity(::ActorRuntimeID{target},false);
+    return entity&&entity->isAlive()&&entity->getDimensionId()==getDimensionId();
+   };
+   if(revenge.mark&&!present(revenge.mark))revenge.mark=0;
+   if(fractures.target&&!present(fractures.target))fractures.target=fractures.stacks=0;
+  }
   auto recall=recallLocal?updateLoyalty(*this,id,gen,canRecall):LoyaltyEvent{};
   {
    std::lock_guard lock(previewMutex);
@@ -2758,6 +2819,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     guardState.regen=hostTraits.regen();
     guardState.stamina=std::min(guardState.stamina,guardState.maximum);
     for(unsigned count=std::exchange(killCredits,0u);count;--count){
+     if(adrenaline.kill(hostTraits,guardState.stamina,guardState.sinceSpend)){
+      localAudio.fetch_or(1u<<20);
+      logger().info("EPIC_SKILL adrenaline ticks={}",adrenaline.remaining);
+     }
+     if(!hostTraits.has(epic::skills::Id::stamina_pillager))continue;
      auto restored=hostTraits.onKill(guardState.stamina);
      guardState.stamina+=restored;
      logger().info("EPIC_SKILL stamina_pillager restored={} stamina={}",restored,guardState.stamina);
@@ -2892,6 +2958,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     quick=slot->state.offset()!=0.;
     if(starting)rate=slot->state.rate();
     if(id==localIdentity&&starting){
+     if(!adrenaline.remaining)guardState.sinceSpend=0;
      logger().info("EPIC_ATTACK {} weight={} speed={}",epic::arsenal::phases[*starting].clip,loadout(*this).weight,slot->state.rate());
      dash={};
      if(!dodge.locksActions())dodge.motion={};
@@ -3130,6 +3197,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      hudFrame.charging=whirl.holding;hudFrame.held=whirl.held;
      hudFrame.executable=p&&isOnGround()&&!getVehicle()&&!guardHeld&&!guardState.broken&&!attacking&&!starting&&ready(whirl);
     }
+    hudFrame.boneStacks=fractures.stacks;
+    hudFrame.marked=revenge.mark!=0;
+    hudFrame.vengeance=revenge.remaining;
+    hudFrame.hyperCooldown=vitality.remaining;
+    hudFrame.leaping=flight.holding;
+    hudFrame.leapAmount=flight.amount;
     hudGeneration=gen;hudTime=now;
     bool guarding=poses&&(guardState.blocking()||guardState.broken);
     if(guardView&&(!guarding||!arms)){
@@ -3348,6 +3421,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    // Apply it only inside this victim's validated replay and armor scope.
    if(executing){negationPercent=100;extraDamage=2147483647.f;}
    bool blunt=contact->family==gear::Family::FIST||getCarriedItem().getTypeName()=="minecraft:wooden_sword";
+   auto traits=traitsOf(*this);
+   bool bones=traits.has(epic::skills::Id::bonebreaker);
+   if(bones)fractures.begin(contact->serial,contact->phase);
+   float scale=(bones?fractures.scale(victimId):1.f)*
+               (traits.has(epic::skills::Id::vengeance)?revenge.scale(victimId):1.f);
+   if(!executing){attackScale*=scale;extraDamage*=scale;}
    auto hp=preciseHealth(*target);
    bool stab=contact->clip==epic::arsenal::stab;
    bool hold=drawing||stab||punching||hooking||piercing||epic::arsenal::rushing(contact->clip);
@@ -3375,6 +3454,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(!executing&&static_cast<bool>(result))try{playSwordSound(*this,finisher?"epicfight.sword.eviscerate":blunt?"epicfight.sword.blunt":"epicfight.sword.blade");}catch(...){}
    auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
    auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
+   if(result&&remaining<hp){
+    if(bones)fractures.hit(victimId);
+    if(revenge.mark==victimId)revenge.age=0;
+   }
    // EntityEvents converts HOLD to a short stun without knockback.
    // LivingEntityPatch.applyStun also clears the victim's previous velocity.
    if(!groundedVictim&&!executing&&static_cast<bool>(result)&&after&&remaining>0.&&remaining<hp){
@@ -4047,7 +4130,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.74 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.75 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

@@ -36,9 +36,10 @@ struct State{
  unsigned charge{},amount{},lock{},animation{},cooldown{};
  bool holding{},released{},spent{},wasJumping{},airborne{};
  bool busy()const{return holding||lock;}
- float land(float damage){
+ // Bedrock can evaluate the same landing twice. Keep protection until
+ // the grounded tick and scale the rounded loss, not the fall distance.
+ float protectedDamage(float damage)const{
   auto skill=protection;
-  protection=Id::none;
   if(skill==Id::phantom_ascent&&damage<2.5f)return 0;
   return skill==Id::demolition_leap?damage*.5f:damage;
  }

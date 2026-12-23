@@ -12,7 +12,7 @@ namespace epic::skills {
 using std::string_view;
 enum class Slot { dodge,guard,passive1,passive2,passive3,mover,count };
 inline constexpr std::array passives{Slot::passive1,Slot::passive2,Slot::passive3};
-enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength };
+enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance };
 constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<=Slot::passive3;}
 constexpr unsigned number(Slot slot){return 1+unsigned(slot)-unsigned(Slot::passive1);}
 constexpr unsigned bit(Id id){return 1u<<unsigned(id);}
@@ -20,8 +20,8 @@ struct Bonuses{
  unsigned mask{};
  constexpr bool has(Id id)const{return mask&bit(id);}
  constexpr double maximum()const{return 15.+2*has(Id::swordmaster)+6*has(Id::berserker)+3*has(Id::stamina_pillager)+2*has(Id::hypervitality);}
- constexpr float health()const{return 4.f*(has(Id::hypervitality)+has(Id::forbidden_strength));}
- constexpr float attribute()const{return (has(Id::stamina_pillager)?1.1f:1.f)*(has(Id::forbidden_strength)?1.05f:1.f);}
+ constexpr float health()const{return 4.f*(has(Id::hypervitality)+has(Id::forbidden_strength))+3*has(Id::vengeance);}
+ constexpr float attribute()const{return (has(Id::stamina_pillager)?1.1f:1.f)*(has(Id::forbidden_strength)?1.05f:1.f)*(has(Id::adrenaline_fiend)?1.075f:1.f)*(has(Id::vengeance)?1.075f:1.f);}
  constexpr double regen()const{return 1.+.2*has(Id::swordmaster)+.4*has(Id::technician);}
  constexpr double onKill(double current)const{
   return has(Id::stamina_pillager)?std::clamp((maximum()-current)*.3,0.,2.):0.;
@@ -33,6 +33,8 @@ struct Bonuses{
  float damage(float hp,float max)const{return 1.f+.3f*missing(hp,max);}
  double speed(weapons::Family family,double base,float hp,float max)const{
   using enum weapons::Family;
+  if(has(Id::adrenaline_fiend))base*=1.1;
+  if(has(Id::bonebreaker))base*=1.15;
   if(has(Id::swordmaster)&&(family==SWORD||family==UCHIGATANA||family==LONGSWORD||family==TACHI))base*=1.3;
   return has(Id::berserker)?std::min(5.,base*(1.+.5*missing(hp,max))):base;
  }
@@ -70,6 +72,53 @@ struct Vitality{
   active=sustain;
  }
 };
+struct Adrenaline{
+ unsigned remaining{};
+ void tick(){if(remaining)--remaining;}
+ bool kill(Bonuses traits,double current,unsigned& elapsed){
+  int divisor=int(30.f*float(traits.regen()));
+  if(!traits.has(Id::adrenaline_fiend)||current>=traits.maximum()||divisor<=0||int(elapsed)>=900/divisor)return false;
+  remaining=elapsed=30;
+  return true;
+ }
+};
+// AttackPhaseEndEvent changes Bonebreaker targets only when the old
+// target is absent from the entire set of successful hits in this phase.
+struct Bonebreaker{
+ std::uint64_t target{},serial{},first{},prior{};
+ unsigned stacks{},phase{},priorStacks{};
+ bool seen{};
+ void begin(std::uint64_t attack,unsigned part){
+  if(serial==attack&&part==phase)return;
+  serial=attack;phase=part;first=0;seen=false;
+  prior=target;priorStacks=stacks;
+ }
+ float scale(std::uint64_t victim)const{return prior&&victim==prior?1.f+.1f*priorStacks:1.f;}
+ void hit(std::uint64_t victim){
+  if(!first)first=victim;
+  if(victim==prior){seen=true;target=victim;stacks=std::min(8u,priorStacks+1);}
+  else if(!seen){target=first;stacks=1;}
+ }
+};
+struct Vengeance{
+ std::uint64_t mark{};
+ unsigned age{},remaining{};
+ void hurt(std::uint64_t enemy){
+  if(enemy&&(!mark||enemy==mark||age>=80)){mark=enemy;age=0;}
+ }
+ void tick(){
+  if(mark&&++age>=160)mark=0;
+  if(remaining)--remaining;
+ }
+ float scale(std::uint64_t victim)const{
+  if(mark&&victim==mark)return 1.3f;
+  return 1.f+.3f*remaining/200.f;
+ }
+ bool killed(std::uint64_t victim){
+  if(!mark||mark!=victim||remaining)return false;
+  mark=0;remaining=200;return true;
+ }
+};
 struct Entry{
  Id id;
  Slot slot;
@@ -88,7 +137,10 @@ inline constexpr std::array entries{
  Entry{Id::phantom_ascent,Slot::mover,"phantom_ascent","Phantom Ascent","epicfight:skillbook_phantom_ascent","Jump again in midair. Movement keys steer the extra jump. Prevents light fall damage."},
  Entry{Id::demolition_leap,Slot::mover,"demolition_leap","Demolition Leap","epicfight:skillbook_demolition_leap","Hold the mover key to charge. Look up for height or forward for distance. Release to leap. Halves damage on landing."},
  Entry{Id::hypervitality,Slot::passive1,"hypervitality","Hypervitality","epicfight:skillbook_hypervitality","Spend stamina to use an uncharged weapon skill. Costs 10% of the skill's charge requirement. Adds 4 health and 2 stamina."},
- Entry{Id::forbidden_strength,Slot::passive1,"forbidden_strength","Forbidden Strength","epicfight:skillbook_forbidden_strength","When stamina runs out, spend health to cover the difference. Adds 4 health and 5% attack damage."}
+ Entry{Id::forbidden_strength,Slot::passive1,"forbidden_strength","Forbidden Strength","epicfight:skillbook_forbidden_strength","When stamina runs out, spend health to cover the difference. Adds 4 health and 5% attack damage."},
+ Entry{Id::adrenaline_fiend,Slot::passive1,"adrenaline_fiend","Adrenaline Fiend","epicfight:skillbook_adrenaline_fiend","A kill ends your stamina regeneration delay. Adds 10% attack speed and 7.5% attack damage."},
+ Entry{Id::bonebreaker,Slot::passive1,"bonebreaker","Bonebreaker","epicfight:skillbook_bonebreaker","Repeated hits against one enemy add 10% damage per stack, up to eight. Adds 15% attack speed."},
+ Entry{Id::vengeance,Slot::passive1,"vengeance","Vengeance","epicfight:skillbook_vengeance","Deal 30% more damage against the enemy that hurt you. Kill the marked enemy for a fading ten-second bonus. Adds 3 health and 7.5% attack damage."}
 };
 inline constexpr auto cooldown=6000ull;
 constexpr Entry const* lookup(Id id){

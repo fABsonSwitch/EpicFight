@@ -332,3 +332,11 @@ A temporary chest in the test world loaded each of the ten structure tables once
 Two equipped passives raised the health maximum to 28 and the stamina maximum to 17. With seven charge on a diamond sword, a scheduled Sweeping Edge consumed one stamina and 1.4 health through Hypervitality and Forbidden Strength. Health fell from 17 to 15.6 and the seven charge remained. A retry with 58 of 96 cooldown ticks remaining spent nothing. After cooldown a key press activated Sweeping Edge again and left 14.6 stamina.
 
 Phantom Ascent took zero damage in the short jump test. The same Demolition Leap from beta 73 took three points. Bedrock rounded the half multiplier up before applying damage. An exact half would be 2.5.
+
+## Beta 75 · Passives and landing damage
+
+The same Survival jump in the jointed build showed the Demolition Leap charge bar. Both simulations launched with 10 charge at 1.24095 blocks per tick vertically. The two landing evaluations each passed 2.5 to the damage handler. Health went from 20 to 17.5 once. Phantom Ascent again prevented damage on the shorter landing.
+
+With Bonebreaker, Vengeance and Adrenaline Fiend equipped, the test scheduled one incoming melee attack and three diamond sword attacks against a husk. Attack speed was 1.265 times the base rate. The first hit dealt 10.5162 before armor and left the target at 9.6521 health. The second played but recorded no contact. The third applied one Bonebreaker stack for 11.5678 before armor and killed the husk. The Vengeance icon showed eight seconds during the 200 tick countdown. Adrenaline Fiend triggered for 30 ticks. Stamina went from five to 15 in under 40 ticks. The client requested both sounds. Audibility remains unverified.
+
+A separate replay with the same rig reached a centered standing target two blocks away on the second swing at both normal and boosted speeds. The actual gap during that swing still needs measurement.

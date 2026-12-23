@@ -17,6 +17,45 @@ using namespace epic::weapons;
 int main(){
  {
   using namespace epic::skills;
+  constexpr Bonuses trio{bit(Id::bonebreaker)|bit(Id::vengeance)|bit(Id::adrenaline_fiend)};
+  static_assert(trio.health()==3&&trio.attribute()==1.075f*1.075f);
+  assert(std::abs(trio.speed(Family::SWORD,2.,20,23)-2.53)<1e-6);
+  Bonebreaker b;
+  b.begin(1,0);
+  b.hit(11);b.hit(12);
+  assert(b.target==11&&b.stacks==1&&b.scale(11)==1.f);
+  b.begin(1,1);
+  b.hit(12);
+  assert(b.scale(11)==1.1f&&b.scale(12)==1.f);
+  b.hit(11);b.hit(13);
+  assert(b.stacks==2&&b.target==11);
+  for(unsigned i=2;i<12;++i){b.begin(i,0);b.hit(11);}
+  b.begin(12,0);
+  assert(b.stacks==8&&b.scale(11)==1.8f);
+  b.hit(13);b.hit(12);
+  assert(b.target==13&&b.stacks==1);
+  Vengeance r;
+  r.hurt(11);
+  for(unsigned i=0;i<79;++i)r.tick();
+  r.hurt(12);
+  assert(r.mark==11&&r.scale(12)==1.f&&r.scale(11)==1.3f);
+  r.tick();r.hurt(12);
+  assert(r.mark==12&&!r.killed(11)&&r.killed(12));
+  for(unsigned i=0;i<100;++i)r.tick();
+  assert(r.scale(11)==1.15f);
+  r.hurt(13);
+  assert(!r.killed(13)&&r.remaining==100);
+  for(unsigned i=0;i<160;++i)r.tick();
+  assert(!r.mark&&r.scale(11)==1.f);
+  Adrenaline a;
+  unsigned delay=5;
+  assert(!a.kill(trio,15,delay)&&!a.kill({},10,delay));
+  assert(a.kill(trio,10,delay)&&delay==30&&!a.kill(trio,10,delay));
+  for(unsigned i=0;i<30;++i)a.tick();
+  assert(!a.remaining);
+ }
+ {
+  using namespace epic::skills;
   constexpr Bonuses both{bit(Id::hypervitality)|bit(Id::forbidden_strength)};
   static_assert(both.health()==8&&both.maximum()==17&&both.attribute()==1.05f);
   static_assert(drop("minecraft:witch",.02f,.2f)==Id::forbidden_strength);
@@ -90,9 +129,10 @@ int main(){
   auto extra=tick({.jump=true,.forward=-1});
   assert(extra.launch&&extra.velocity.z==-.15f&&extra.velocity.y==.7f&&extra.velocity.addHorizontal);
   for(int i=0;i<15;++i)tick();
-  assert(!tick({.jump=true}).launch&&m.land(2.49f)==0&&m.land(2.f)==2.f);
+  assert(!tick({.jump=true}).launch&&m.protectedDamage(2.49f)==0&&m.protectedDamage(2.f)==0);
   tick({},true);
-  assert(tick({.jump=true,.left=1}).velocity.x==.15f&&m.land(2.5f)==2.5f);
+  assert(m.protectedDamage(2.f)==2.f);
+  assert(tick({.jump=true,.left=1}).velocity.x==.15f&&m.protectedDamage(2.5f)==2.5f);
   skill=Id::demolition_leap;
   tick({true,true,true},true);
   assert(tick({false,false,true},true).jump);
@@ -101,7 +141,7 @@ int main(){
   for(int i=0;i<12;++i)assert(!tick({},true).launch);
   auto early=tick({},true);
   assert(early.launch&&early.amount==10&&early.velocity.y==1.25f);
-  assert(std::abs(stamina.stamina-13.8)<.0001&&m.land(8)==4);
+  assert(std::abs(stamina.stamina-13.8)<.0001&&m.protectedDamage(5)==2.5f&&m.protectedDamage(5)==2.5f);
   m={};
   for(int i=0;i<=40;++i)tick({i==0,true},true);
   assert(m.amount==40&&tick({},true).velocity.y==2.f);
@@ -109,7 +149,7 @@ int main(){
   assert(std::abs(north.x)<1e-6&&north.z< -1.92f&&north.y>.70f);
   m={};
   for(int i=0;i<=81;++i)assert(!tick({i==0,true},true).launch);
-  assert(!m.holding&&m.land(4)==4);
+  assert(!m.holding&&m.protectedDamage(4)==4);
  }
  {
   using namespace epic::skills;

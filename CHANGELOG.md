@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.75 · Combat passives
+
+- Added Bonebreaker, Vengeance and Adrenaline Fiend to Skills in Creative.
+- Added a charge bar for Demolition Leap and counters for Bonebreaker, Vengeance and Hypervitality.
+
 ## 0.1.0-beta.74 · Skill book loot
 
 - Added Hypervitality and Forbidden Strength to the passive slots, with two ways to pay for skills.

@@ -382,8 +382,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 74], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 74],
+                "uuid": UUID, "version": [0, 1, 75], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 75],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -450,14 +450,16 @@ def health_effect(sheet, foreground):
     return name, effect
 
 
-HUD_SKILLS = ("everlasting_allegiance", "tsunami", "wrathful_lighting", "liechtenauer", "eviscerate", "steel_whirlwind", "sweeping_edge", "the_guillotine", "sharp_stab", "rushing_tempo", "heartpiercer", "blade_rush", "battojutsu", "grasping_spire", "relentless_combo", "dancing_edge")
+PASSIVE_ICONS = ("bonebreaker", "vengeance", "hypervitality")
+HUD_SKILLS = PASSIVE_ICONS + ("everlasting_allegiance", "tsunami", "wrathful_lighting", "liechtenauer", "eviscerate", "steel_whirlwind", "sweeping_edge", "the_guillotine", "sharp_stab", "rushing_tempo", "heartpiercer", "blade_rush", "battojutsu", "grasping_spire", "relentless_combo", "dancing_edge")
 
 
 def add_targets(jar, archive):
     with zipfile.ZipFile(jar) as source:
         atlas = source.read("assets/epicfight/textures/gui/battle_icons.png")
         for name in HUD_SKILLS:
-            skill = source.read(f"assets/epicfight/textures/gui/skills/weapon_innate/{name}.png")
+            category = "passive" if name in PASSIVE_ICONS else "weapon_innate"
+            skill = source.read(f"assets/epicfight/textures/gui/skills/{category}/{name}.png")
             if skill[16:24] != (32).to_bytes(4, "big")*2:
                 raise ValueError("Unexpected skill icon for "+name)
             archive.writestr(PACK+f"textures/epicfight/hud/{name}.png", skill)
@@ -493,7 +495,7 @@ def add_targets(jar, archive):
 
 
 def sword_audio(jar, archive):
-    events = {"hypervitality": "skill.hypervitality", "forbidden_strength": "skill.forbidden_strength", "tumble": "skill.tumble", "rocket_jump": "skill.rocket_jump", "entity_move": "sfx.entity_move", "swordmaster": "skill.swordmaster", "technician": "skill.technician", "neutralize": "sfx.neutralize_mobs", "rod": "entity.weapon.whoosh_rod", "sheath": "entity.weapon.sword_in", "swing": "entity.weapon.whoosh", "sharp": "entity.weapon.whoosh_sharp", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll", "clash": "entity.hit.clash", "eviscerate": "entity.hit.eviscerate"}
+    events = {"adrenaline": "skill.adrenaline", "vengeance": "skill.vengeance", "hypervitality": "skill.hypervitality", "forbidden_strength": "skill.forbidden_strength", "tumble": "skill.tumble", "rocket_jump": "skill.rocket_jump", "entity_move": "sfx.entity_move", "swordmaster": "skill.swordmaster", "technician": "skill.technician", "neutralize": "sfx.neutralize_mobs", "rod": "entity.weapon.whoosh_rod", "sheath": "entity.weapon.sword_in", "swing": "entity.weapon.whoosh", "sharp": "entity.weapon.whoosh_sharp", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll", "clash": "entity.hit.clash", "eviscerate": "entity.hit.eviscerate"}
     definitions = {}
     with zipfile.ZipFile(jar) as source:
         sounds = json.loads(source.read("assets/epicfight/sounds.json"))
@@ -509,7 +511,7 @@ def sword_audio(jar, archive):
                 asset = "sounds/epicfight/" + path
                 archive.writestr(PACK + asset + ".ogg", data)
                 files.append(asset)
-            if len(files) != (1 if name in {"hypervitality", "forbidden_strength", "rocket_jump", "entity_move", "tumble", "swordmaster", "technician", "neutralize", "rod", "sheath", "swing", "sharp", "roll", "clash", "eviscerate"} else 3):
+            if len(files) != (1 if name in {"adrenaline", "vengeance", "hypervitality", "forbidden_strength", "rocket_jump", "entity_move", "tumble", "swordmaster", "technician", "neutralize", "rod", "sheath", "swing", "sharp", "roll", "clash", "eviscerate"} else 3):
                 raise ValueError("Unexpected audio variants for " + name)
             definitions["epicfight.skill.roll" if name == "roll" else "epicfight.sword." + name] = {"category": "player", "sounds": files}
     archive.writestr(PACK + "sounds/sound_definitions.json", json.dumps({
@@ -619,7 +621,7 @@ def package(jar, player=None, slim=False, visuals=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
-            expected_count = (208 if player else 205) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
+            expected_count = (213 if player else 210) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}
