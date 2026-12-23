@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.107 · Trails in groups
+
+- Let nearby mobs hide the parts of a weapon trail that pass behind them. Only the targeted mob gets the red outline.
+
 ## 0.1.0-beta.106 · Glancing hits
 
 - Match the way Epic Fight tests a blade against the target's sides and corners. Flat contact with no overlap no longer scores a hit.

@@ -4627,8 +4627,10 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  if(geometryDepth==1&&enabled){
   auto id=geometryTarget();
   auto* actor=(*mRenderParams).mActor;
-  if(id&&actor&&actor->hasRuntimeID()&&actor->getRuntimeID().rawID==id)
-   captureOutline(actor->getRuntimeID().rawID,sourceGeo,bones);
+  if(actor&&actor->hasRuntimeID()){
+   auto key=aim::Id(actor->getRuntimeID().rawID);
+   if((id&&key==id)||depthActor(key))captureOutline(key,sourceGeo,bones);
+  }
  }
  if(geometryDepth!=1||controllerDepth||!enabled.load()||!geometryPath.load())return bones;
  try{
@@ -4798,7 +4800,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.106 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.107 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

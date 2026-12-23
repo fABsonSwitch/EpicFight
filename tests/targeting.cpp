@@ -26,6 +26,16 @@ int main(){
  {
   using namespace epic::outline;
   Camera camera{{0,0,10},{0,0,1},{-1,0,0},{0,1,0},1,1};
+  Nearby nearby;
+  auto actor=[&](std::uint64_t id,double z){
+   auto c=camera;c.relativeFeet.z=z;
+   nearby.offer(id,c);
+  };
+  actor(1,9);actor(2,-3);actor(0,1);actor(3,NAN);
+  assert(!nearby.entries[0].id);
+  actor(6,6);actor(5,4);actor(3,4);actor(5,2);actor(7,7);actor(8,1);
+  assert(nearby.entries[0].id==8&&nearby.entries[1].id==3);
+  assert(nearby.entries[2].id==5&&nearby.entries[3].id==6);
   Corners box{};
   for(int i=0;i<8;++i)box[i]={(i&1)?8.:-8.,(i&2)?24.:8.,(i&4)?16.:0.};
   Polygon poly{};
@@ -46,6 +56,25 @@ int main(){
     shade.subtract(face,result);
     assert(result.size()==(depth<9.?1:0));
    }
+   // This blade passes in front of the target but behind an untargeted
+   // body. Both camera lenses must clip only the covered section.
+   auto other=nearby.entries[1].camera;
+   other.relativeFeet.x=-.5;
+   assert(other.eyeSpace(box,eye,lens,lens));
+   epic::trail::Shadow blocker;
+   assert(blocker.create(eye));
+   epic::trail::Triangle stroke{};
+   stroke[0].p={-.3/lens,.5,7};stroke[1].p={.3/lens,.5,7};stroke[2].p={.3/lens,.8,7};
+   std::vector<epic::trail::Triangle> front,pieces;
+   shade.subtract(stroke,front);
+   assert(front.size()==1);
+   blocker.subtract(front.front(),pieces);
+   assert(!pieces.empty());
+   for(auto const& triangle:pieces)for(auto const& vertex:triangle)
+    assert(vertex.p.x<=1e-8);
+   for(auto& vertex:stroke)vertex.p.z=2;
+   pieces.clear();blocker.subtract(stroke,pieces);
+   assert(pieces.size()==1);
   }
   camera.scale=renderScale("minecraft:wither_skeleton",1.,.863998,2.412003);
   assert(std::abs(camera.scale-1.2)<1e-5&&camera.project(box,poly));

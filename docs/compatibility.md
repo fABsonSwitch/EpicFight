@@ -558,3 +558,11 @@ Forge 20.15.2 uses three face normals from each box in `OBBCollider.isCollide`. 
 `AttackAnimation.hurtCollidingEntities` clips the pose interval to the active part of a strike. `MultiCollider` interpolates the actor between the previous and current tick over the entire sample sequence. A single `Collider` uses the current actor. Host tests cover all three Rushing Tempo follow-ups with a moving player. Rig tests compare moving and fixed samples on the same clip.
 
 In a scripted Creative run in EF Range, four adult husks (0.6 × 1.9 blocks) each took six hits from an iron tachi. Each chain alternated three normal attacks with the three Rushing Tempo follow-ups. The run included first and third person with the crosshair above the target and again with the target highlighted. Lock-on was off throughout. All 24 strikes reduced health exactly once. The renderer logged 12 trails per view. This run does not explain the two misses against a target of unknown size in beta 102 or establish visual agreement with the Java client.
+
+## Beta 107 · Trails in groups
+
+The focused actor keeps its own silhouette. During a swing, the renderer also considers up to four nearby visible non-player mobs within nine blocks of the camera. Each contributes up to 16 animated cuboids. These limits bound the cost of clipping and can leave some areas uncovered in a dense group or on a complex model.
+
+The targeting test checks both camera lenses with a blade in front of the target and partially behind a second body. It checks the same blade in front of both bodies, distance ordering, repeated IDs and out-of-range actors.
+
+In EF Range, two scripted iron tachi chains each faced a central husk and two flanking husks. The host applied 28 health reductions over 12 strikes with no repeated target in a strike. Each central target took six hits and each flanking target took four. Both views submitted six trails. A diagnostic measured projected triangle area immediately before and after clipping against the flanking models. Three third-person swings and two first-person swings crossed the 1% threshold, including Rushing Tempo in both views. This measures geometry before the final screen crop. It does not measure pixel agreement with Java.

@@ -17,7 +17,7 @@ struct View {
  double yaw{};
  Vec cameraPos;
 };
-static void targetDepth(View const&,std::vector<Shadow>&);
+static std::size_t targetDepth(View const&,std::vector<Shadow>&);
 static std::mutex mutex;
 static View camera;
 static std::shared_ptr<Action const> current;
@@ -228,7 +228,7 @@ static void render(::MinecraftUIRenderContext& ui,float width,float height){
   if(shadow.create(box))shadows.push_back(shadow);
  }
  auto ownShadows=shadows.size();
- targetDepth(view,shadows);
+ auto nearbyShadows=targetDepth(view,shadows);
  auto draw=[&](Frame& frame,Motion const& motion,double age){
   for(size_t i=0;i<motion.size();++i){
    auto const& strip=motion[i];
@@ -285,8 +285,8 @@ static void render(::MinecraftUIRenderContext& ui,float width,float height){
    static std::int64_t reported{};
    if(&frame==&live&&reported!=action->start){
     reported=action->start;
-    logger().info("EPIC_TRAIL first={} vertices={} time={} clipClock={} elapsedMs={} body={} boxes={} wristGap={} targetBoxes={}",
-      view.first,vertices.size(),seconds,sampled,now-action->start,ownShadows,boxes.size(),gap,shadows.size()-ownShadows);
+    logger().info("EPIC_TRAIL first={} vertices={} time={} clipClock={} elapsedMs={} body={} boxes={} wristGap={} targetBoxes={} nearbyBoxes={}",
+      view.first,vertices.size(),seconds,sampled,now-action->start,ownShadows,boxes.size(),gap,shadows.size()-ownShadows-nearbyShadows,nearbyShadows);
    }
   }
  };
