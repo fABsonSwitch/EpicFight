@@ -110,13 +110,15 @@ int main(int argc,char** argv){
      innate=true;
      assert(bound->coord.size()==4);
     }
+    bool tempo=phase.clip.starts_with("biped/skill/rushing_tempo");
+    if(tempo&&combo.family==weapons::Family::TACHI&&combo.style==weapons::Style::TWO_HAND)innate=true;
     bool edge=phase.clip=="biped/skill/sweeping_edge";
     if(edge&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)innate=true;
     bool spinning=phase.clip=="biped/skill/steel_whirlwind";
     if(spinning&&combo.family==weapons::Family::GREATSWORD)innate=true;
     if(!innate&&std::find(combo.basic.begin(),combo.basic.end(),phase.clip)==combo.basic.end()&&
        combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
-    int extra=combo.family==weapons::Family::UCHIGATANA?2:edge?1:0;
+    int extra=tempo||combo.family==weapons::Family::UCHIGATANA?2:edge?1:0;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));
     assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(spinning?8u:3u+extra));
     if(spinning){

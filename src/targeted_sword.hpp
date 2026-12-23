@@ -80,8 +80,20 @@ public:
   return tracking_&&actor==req_.attacker&&weapon==req_.weapon&&
    clockAt(age_)+1e-8<arsenal::phases[clip_].recovery;
  }
+ // Rushing Tempo replaces only CAN_BASIC_ATTACK. Locomotion still
+ // uses the original recovery value.
+ bool basicLocked(preview::Identity actor,std::string_view weapon)const{
+  if(!recovering(actor,weapon))return false;
+  return !arsenal::rushing(clip_)||clockAt(age_)+1e-8<.25;
+ }
+ bool canTempo(preview::Identity actor,std::string_view weapon)const{
+  if(!tracking_||actor!=req_.attacker||weapon!=req_.weapon||!playing())return false;
+  auto& phase=arsenal::phases[clip_];
+  return arsenal::followUp(phase.clip).has_value()&&clockAt(age_)+1e-8>=phase.contact;
+ }
+ bool tempoSound()const{return tracking_&&arsenal::rushing(clip_);}
  bool reserve(preview::Identity actor,std::string_view weapon,std::uint64_t target){
-  if(!age_||!recovering(actor,weapon)||target==actor.actor)return false;
+  if(!age_||!basicLocked(actor,weapon)||target==actor.actor)return false;
   reserved_=Intent{target,age_};return true;
  }
  bool hasReservation()const{return reserved_.has_value();}
@@ -91,7 +103,7 @@ public:
      !worldsword::interpolate(req_.pose,now,1)){
    reserved_.reset();return false;
   }
-  if(recovering(actor,weapon))return false;
+  if(basicLocked(actor,weapon))return false;
   auto target=reserved_->target;reserved_.reset();
   return begin({actor,target,std::string(weapon),now,target==0,sprint,kit});
  }
@@ -134,6 +146,18 @@ public:
   return stabVictim_&&!recovering(req_.attacker,req_.weapon)?stabVictim_:0;
  }
  void cancelFollow(){stabVictim_=0;}
+ bool rushingTempo(Request req){
+  if(!canTempo(req.attacker,req.weapon)||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
+     !worldsword::modelToWorld(req.pose))return false;
+  auto next=arsenal::followUp(arsenal::phases[clip_].clip);
+  if(!next)return false;
+  // RESET_PLAYER_COMBO_COUNTER is false. Retain next_ across this cut.
+  auto speed=arsenal::modifiedSpeed(arsenal::baseSpeed(weapons::Family::TACHI,req.weapon),req.kit.weight);
+  speed_=std::clamp(std::round(1000.*speed/arsenal::phases[*next].basisAttackSpeed)/1000.,.1,4.);
+  clip_=*next;struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
+  invalidate();age_=spinPhase_=chargeTicks_=0;pending_=true;second_=false;
+  return true;
+ }
  bool sharpStab(Request req){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
      weapons::classify(req.weapon)!=weapons::Family::LONGSWORD||req.kit.off!=weapons::Family::SHIELD||
@@ -193,7 +217,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||chargeTicks_)))return false;
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||chargeTicks_)))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){
    // The swing has already selected its clip, speed and style. The paired
@@ -201,7 +225,7 @@ public:
    // equipment or motion snapshot with a later observation.
    req_.target=req.target;req_.sweepOnly=false;return true;
   }
-  if(recovering(req.attacker,req.weapon))return false;
+  if(basicLocked(req.attacker,req.weapon))return false;
   // Changing stance can select a different combo array for the
   // same mainhand. Finish the old recovery before resetting the index.
   if(tracking_){
@@ -282,7 +306,7 @@ public:
  }
  bool consume(Contact const& c){
   if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
-  if(chargeTicks_||clip_==arsenal::edge||clip_==arsenal::sharp)return false;
+  if(chargeTicks_||clip_==arsenal::edge||clip_==arsenal::sharp||arsenal::rushing(clip_))return false;
   if(arsenal::phases[clip_].clip=="biped/combat/dagger_dual_auto4"&&!second_){
    second_=true;invalidate();
   }else{pending_=false;issued_=false;}
@@ -301,7 +325,7 @@ inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip
   phase.preDelay=innate::Whirlwind::start[c.phase];phase.contact=innate::Whirlwind::end[c.phase];
  }
  if(phase.clip=="biped/combat/dagger_dual_auto4"&&c.from>=.2-1e-8){phase.preDelay=.2;phase.contact=.3;}
- return sweep::collect(r,clip,tool,phase,c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA?2:c.clip==arsenal::edge?1:0,world,scratch,boxes,c.family);
+ return sweep::collect(r,clip,tool,phase,c.from,c.to,c.speed,c.family==weapons::Family::UCHIGATANA||arsenal::rushing(c.clip)?2:c.clip==arsenal::edge?1:0,world,scratch,boxes,c.family);
 }
 inline bool overlaps(sweep::Samples const& boxes,collision::Box target){
  if(!collision::finite(target.center)||!collision::validHalf(target.half))return false;

@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.57**
+**Combat test · 0.1.0-beta.58**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -59,6 +59,8 @@ With a single vanilla **Sword**, tap left mouse for a basic swing or hold it for
 With a **Longsword**, tap left mouse for a basic attack or hold it for **Liechtenauer**. Hold again to end the stance. In Survival, land basic hits to build 40 charge. The stance changes the attack chain and prevents sprinting for up to 12 seconds.
 
 Equip a **shield** in your off hand to switch the longsword skill to **Sharp Stab**. Hold attack to lunge. In Survival, build 30 charge first. Changing styles resets the charge.
+
+With a **Tachi**, tap attack, then use **Rushing Tempo** after the blade passes through the target. Each basic cut has its own follow-up. Use the skill before the swing ends. The skill costs 25 charge per use and stores up to three uses. For precise timing, assign **Weapon innate skill** to a separate key.
 
 With a single **Dagger**, the same control triggers **Eviscerate**. Build 25 charge through basic hits in Survival. The stab leads into a slash if the target survives and stays in reach.
 

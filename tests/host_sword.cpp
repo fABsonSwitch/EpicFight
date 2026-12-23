@@ -335,6 +335,45 @@ int main(){
   assert(arsenal::targets("epicfight:iron_tachi",F::unknown,0)==3);
   {
    static_assert(weapons::style(F::LONGSWORD,F::SHIELD,{.ochs=true})==weapons::Style::ONE_HAND);
+   innate::RushingTempo tempo;
+   assert(!tempo.ready(false)&&tempo.ready(true));
+   tempo.credit(24.);tempo.credit(10.);assert(tempo.stacks==1&&tempo.charge==0.);
+   tempo.credit(80.);assert(tempo.stacks==2);
+   tempo.credit(25.);tempo.credit(25.);assert(tempo.stacks==3);
+   tempo.spend(true);assert(tempo.stacks==3);
+   auto tachi=air;state.clear();
+   tachi.weapon="epicfight:iron_tachi";
+   assert(!state.rushingTempo(tachi));
+   for(unsigned i=0;i<3;++i){
+    assert(state.begin(tachi));
+    assert(arsenal::followUp(arsenal::phases[*state.startingClip()].clip)==arsenal::tempo+i);
+    for(unsigned tick=0;tick<(i?9u:10u);++tick){
+     assert(!state.rushingTempo(tachi));
+     state.tick(attacker,tachi.weapon,at);
+    }
+    assert(state.rushingTempo(tachi));
+    assert(state.startingClip()==arsenal::tempo+i&&state.tempoSound()&&state.rate()==.75);
+    tempo.spend(false);
+    unsigned touched=0,sounds=0;
+    for(unsigned tick=1;tick<=8;++tick){
+     assert(!state.begin(tachi)&&!state.rushingTempo(tachi));
+     sounds+=state.startsSwingSound();
+     auto c=state.tick(attacker,tachi.weapon,at);
+     assert(bool(c)==(tick>=(i==2?7:6)));
+     if(!c)continue;
+     targetedsword::ThrustHit prior;
+     assert(c->limit==5&&!state.consume(*c));
+     for(unsigned j=1;j<=6;++j)touched+=state.claim(*c,j+120,prior);
+    }
+    assert(touched==5&&sounds==1);
+    assert(state.recovering(attacker,tachi.weapon)&&!state.basicLocked(attacker,tachi.weapon));
+   }
+   assert(!tempo.ready(false));
+   state.clear();assert(state.begin(tachi));
+   for(int i=0;i<27;++i)state.tick(attacker,tachi.weapon,at);
+   assert(!state.rushingTempo(tachi));
+  }
+  {
    innate::SharpStab charge;
    charge.credit(29.9);assert(charge.ready(true)&&!charge.ready(false));
    charge.credit(8);assert(charge.ready(false)&&charge.charge==30.);

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.58 · Rushing Tempo
+
+- Follow a tachi swing with Rushing Tempo. Each of the three basic cuts leads into a different strike.
+- Store up to three uses in Survival. The next basic swing continues the combo after the follow-up connects or misses.
+
 ## 0.1.0-beta.57 · Sharp Stab
 
 - A longsword paired with a shield gains Sharp Stab. The skill uses its own attack timing, charge meter and HUD icon.

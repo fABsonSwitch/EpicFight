@@ -104,11 +104,10 @@ int main(int argc,char** argv){
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
  names.insert("biped/living/liechtenauer_ready");
- names.insert("biped/skill/the_guillotine");
- names.insert("biped/skill/sharp_stab");
- names.insert("biped/skill/sweeping_edge");
- names.insert("biped/skill/steel_whirlwind");names.insert("biped/skill/steel_whirlwind_charging");
- names.insert("biped/skill/eviscerate_first");names.insert("biped/skill/eviscerate_second");
+ // Keep views into the static registry. Each registered melee skill
+ // needs a body and an eye-space track.
+ for(auto const& phase:arsenal::phases)if(phase.clip.starts_with("biped/skill/"))names.insert(phase.clip);
+ names.insert("biped/skill/steel_whirlwind_charging");
  for(auto path:{"biped/skill/roll_forward","biped/skill/roll_backward",
                 "biped/skill/pov/roll_forward","biped/skill/pov/roll_backward"})names.insert(path);
  for(auto hit:{"biped/skill/guard_sword_hit","biped/skill/guard_dualsword_hit",
@@ -147,12 +146,13 @@ int main(int argc,char** argv){
   auto bound=rig::bind(source,*clip);if(!bound)return 8;
   double duration=0;
   for(auto const& track:bound->tracks)for(auto const& key:track)duration=std::max(duration,key.time);
-  bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
-  if(path=="biped/skill/sharp_stab"||path=="biped/skill/the_guillotine"||path=="biped/skill/sweeping_edge"||path=="biped/skill/steel_whirlwind"||path.starts_with("biped/skill/eviscerate_")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
-  duration=std::max(.05,duration);
-  for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
   auto phase=std::find_if(arsenal::phases.begin(),arsenal::phases.end(),[&](auto& p){return p.clip==path;});
   bool melee=phase!=arsenal::phases.end();
+  bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
+  if(melee||
+     path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.ends_with("_hit")||path.starts_with("biped/skill/guard_break"))moving=false;
+  duration=std::max(.05,duration);
+  for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
   // Attacks hand their actual endpoint to the next controller.
   // A second fade through the bind pose cuts short the follow-through.
   bool preserve=moving||melee;

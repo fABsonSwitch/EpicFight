@@ -73,6 +73,21 @@ template<int Cost> struct Charge {
  }
  bool ready(bool creative)const{return creative||charge>=capacity;}
 };
+// Skill.setConsumption grants at most one stack on a damage event.
+// Charge above the threshold is discarded, including when the stack fills.
+struct RushingTempo {
+ static constexpr double capacity=25,damage=1.7;
+ static constexpr unsigned maximum=3;
+ double charge{};
+ unsigned stacks{};
+ void credit(double lost){
+  if(stacks>=maximum||!std::isfinite(lost)||lost<=0.)return;
+  charge+=lost;
+  if(charge>=capacity){charge=0;++stacks;}
+ }
+ bool ready(bool creative)const{return creative||stacks;}
+ void spend(bool creative){if(!creative&&stacks)--stacks;}
+};
 struct SharpStab:Charge<30> {
  static constexpr double damage=.4;
 };

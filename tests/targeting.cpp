@@ -44,6 +44,9 @@ int main(){
  {
   using namespace epic::hud;
   Frame frame{15,20,0,true,false,false};
+  Frame tempo{};tempo.tempo=true;tempo.charge=12.5f;
+  assert(tempo.skill()&&tempo.value()==50);
+  tempo.stacks=3;assert(tempo.value()==100);
   Frame sharp{};sharp.sharp=true;sharp.charge=15;
   assert(sharp.skill()&&sharp.value()==50);
   assert(!frame.bar()&&frame.value()==50&&frame.progress()==.5f);
