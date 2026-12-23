@@ -78,8 +78,10 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
   auto proj=cam.getProjectionMatrix();
   auto delta=actor->getInterpolatedPosition(ctx->mFrameAlpha)-*impl->mCameraPosition;
   auto vec=[](auto const& v)->ol::Vec{return {v.x,v.y,v.z};};
+  auto const& bounds=actor->getAABB();
+  auto scale=ol::renderScale(actor->getTypeName(),actor->mScale,bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y);
   ol::Camera camera{vec(delta),vec(*cam.mForward),vec(*cam.mRight),vec(*cam.mUp),
-   std::abs(proj[0][0]),std::abs(proj[1][1]),actor->getInterpolatedBodyRot(ctx->mFrameAlpha),actor->mScale};
+   std::abs(proj[0][0]),std::abs(proj[1][1]),actor->getInterpolatedBodyRot(ctx->mFrameAlpha),scale};
   auto& f=outlineFrame;
   std::unique_lock lock(f.mutex,std::try_to_lock);
   if(lock){

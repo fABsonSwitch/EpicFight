@@ -5,16 +5,23 @@
 
 namespace epic::stun {
 using std::string_view;
-enum class Kind { none, shortHit, longHit, hold, knockdown };
+// Reaction clips depend on the humanoid skeleton, independently of
+// which victims can be grabbed by Blade Rush.
+inline constexpr bool humanoid(string_view id){
+ if(id.starts_with("minecraft:"))id.remove_prefix(10);
+ return id=="zombie"||id=="husk"||id=="drowned"||id=="skeleton"||
+        id=="stray"||id=="wither_skeleton";
+}
+enum class Kind { none, shortHit, longHit, hold, knockdown, neutralize };
 struct Strike {Kind kind;float impact;};
 struct Reaction {
  Kind kind{};
  float time{},push{};
- bool heavy()const{return kind==Kind::longHit||kind==Kind::knockdown;}
+ bool heavy()const{return kind==Kind::longHit||kind==Kind::knockdown||kind==Kind::neutralize;}
  unsigned ticks()const{
   if(kind==Kind::none)return 0;
   // HitAnimation adds the variable transition to its two 50 ms poses.
-  float duration=kind==Kind::shortHit?time+.1f:kind==Kind::longHit?.83f:2.4133f;
+  float duration=kind==Kind::shortHit?time+.1f:kind==Kind::longHit?.83f:kind==Kind::neutralize?2.05f:2.4133f;
   return unsigned(std::ceil(duration*20.f-1.e-5f));
  }
 };
@@ -62,6 +69,7 @@ inline float impact(string_view item,bool shield,int knockback=0){
 }
 inline Strike strike(unsigned clip,float base){
  using namespace arsenal;
+ if(revelation(clip))return {Kind::neutralize,.5f};
  if(clip==edge)return {Kind::longHit,base*1.6f};
  if(tsunami(clip))return {Kind::knockdown,base};
  if(clip==guillotine)return {Kind::longHit,base*2};
@@ -105,7 +113,8 @@ struct State {
   resistance=std::clamp(resistance,0.f,1.f);
   float strength=hit.impact;
   if(!std::isfinite(strength)||strength<0)return {};
-  if(hit.kind==Kind::hold)out={Kind::shortHit,strength*.25f,0.f};
+  if(hit.kind==Kind::neutralize)out={Kind::neutralize,0.f,0.f};
+  else if(hit.kind==Kind::hold)out={Kind::shortHit,strength*.25f,0.f};
   else if(hit.kind==Kind::knockdown&&!immune)out={Kind::knockdown,2.f,std::min(strength*.05f,5.f)};
   else if(!immune&&shield<=strength){
    if(hit.kind==Kind::longHit)out={Kind::longHit,.83f,std::min(strength*.05f,5.f)};

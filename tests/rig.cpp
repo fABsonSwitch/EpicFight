@@ -1,4 +1,5 @@
 #include "first_person.hpp"
+#include "undead.hpp"
 #include "targeted_sword.hpp"
 #include "weapon_preview.hpp"
 #include "rig.hpp"
@@ -95,6 +96,62 @@ int main(int argc,char** argv){
   auto audit=weapons::audit([&](std::string_view path){return catalog.find(path).has_value();});
   std::cout<<audit.missing<<" missing runtime weapon references of "<<audit.references<<std::endl;
   assert(!audit.missing);
+  assert(!undead::canStart({0,0,1.81},1.62));
+  assert(!undead::canStart({0,1.7,0},1.62));
+  assert(undead::canStart({0,0,1.7},1.62));
+  using undead::select;
+  using undead::Pattern;
+  assert(select("minecraft:skeleton","minecraft:bow").pattern==Pattern::native);
+  assert(select("minecraft:drowned","minecraft:trident").pattern==Pattern::native);
+  assert(select("minecraft:stray","minecraft:iron_sword").pattern==Pattern::bones);
+  assert(select("minecraft:husk","minecraft:iron_hoe").pattern==Pattern::tool);
+  assert(select("minecraft:drowned","minecraft:iron_pickaxe").pattern==Pattern::tool);
+  for(auto style:{select("minecraft:husk",""),select("minecraft:zombie","minecraft:iron_sword"),
+                  select("minecraft:drowned","minecraft:iron_shovel"),select("minecraft:husk","minecraft:iron_axe"),
+                  select("minecraft:skeleton","minecraft:stone_sword"),select("minecraft:wither_skeleton","minecraft:stone_sword")}){
+   assert(!style.phases().empty());
+   assert(!undead::canStart({0,0,style.range()},1.62,style.range()));
+   for(double range:{1.,1.5,style.range()-.01,4.}){
+   undead::Series series;
+   series.equip(style);
+   for(auto phase:style.phases()){
+    auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==phase.clip;});
+    assert(clip!=lib.clips.end());
+    auto pose=rig::bind(*b,*clip);assert(pose&&pose->separateTravel);
+    rig::Sample scratch;sweep::Samples boxes;
+    collision::Box target{{0,.9,range},{.3,.9,.3}};
+    auto distance=rig::attackTravel(*b,*pose,float(phase.recovery));
+    assert(distance&&*distance>0);
+    series.begin({{},0},targetedsword::dashScale({{},0},target,.6,*distance));
+    assert(series.phase().clip==phase.clip);
+    unsigned hits=0,swings=0;
+    while(series.attacking()){
+     swings+=series.swing();
+     auto at=series.at(series.age+1);
+     auto z=rig::attackTravel(*b,*pose,float(at)).value()*series.scale;
+     if(series.sample(*b,*pose,tool-b->joints.begin(),{{0,0,z},0},target,scratch,boxes)){
+      // A final fractional tick ends after contact. Only the
+      // intersection of this tick and the strike window is swept.
+      ++hits;
+      auto previous=series.at(series.age-1);
+      assert(at>phase.preDelay&&previous<phase.contact);
+      assert(std::min(at,phase.contact)>std::max(previous,phase.preDelay));
+      assert(boxes.count==(phase.clip=="zombie/attack3"?1:3));
+      if(style.pattern==Pattern::bones){
+       auto expected=collision::swordHalf.z*(style.wither?1.2:1.);
+       assert(std::abs(boxes.boxes[0].half.z-expected)<.001);
+      }
+     }
+    }
+    std::cout<<"Undead "<<phase.clip<<" range="<<range<<" hits="<<hits<<std::endl;
+    assert(swings==1&&hits==(range<2.));
+   }
+   assert(!series.next);
+   series.begin({{},0},1);
+   series.equip({});
+   assert(!series.attacking()&&!series.next);
+   }
+  }
   unsigned checked=0,variants=0,grapples=0;
   for(auto phase:arsenal::phases){
    auto name=weapons::asset(phase.clip);
@@ -135,6 +192,10 @@ int main(int argc,char** argv){
      assert(step&&collision::finite(*step));
      auto rotated=rush::location(bound->coord,window,{},{-5,0,0},t);
      assert(rotated&&near(rotated->x,-prev->z)&&near(rotated->z,prev->x));
+    }else if(name=="biped/skill/greatsword_slam"){
+     auto route=meteor::aim(weapons::Family::TACHI,false,90,{0,12,0},{});
+     auto at=route.displacement(bound->coord,t);
+     assert(at&&collision::finite(*at)&&at->y<=.001&&std::abs(at->z)<1e-6);
     }else assert(rig::attackTravel(*b,*bound,t));
    }
    if(name=="biped/combat/tachi_auto1"){
@@ -229,6 +290,16 @@ int main(int argc,char** argv){
      }
     }
     if(tempo&&combo.family==weapons::Family::TACHI&&combo.style==weapons::Style::TWO_HAND)innate=true;
+    if(phase.clip=="biped/skill/greatsword_slam"&&meteor::supported(combo.family)){
+     innate=true;
+     auto plan=meteor::aim(combo.family,false,75,{0,10,0},{0,0,3});
+     auto begin=plan.displacement(bound->coord,0),end=plan.displacement(bound->coord,.2);
+     assert(begin&&end&&std::abs(begin->y)<1e-5&&end->y<-10&&end->z>3);
+    }
+    bool counter=phase.clip=="biped/skill/revelation_normal";
+    bool heavyCounter=phase.clip=="biped/skill/revelation_twohand";
+    if((counter&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)||
+       (heavyCounter&&combo.family==weapons::Family::GREATSWORD))innate=true;
     bool edge=phase.clip=="biped/skill/sweeping_edge";
     if(edge&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)innate=true;
     bool spinning=phase.clip=="biped/skill/steel_whirlwind";
@@ -237,7 +308,7 @@ int main(int argc,char** argv){
        combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
     int extra=tempo||combo.family==weapons::Family::UCHIGATANA?2:edge?1:0;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));
-    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*((rushCombo||tidal)?2u:spinning?8u:3u+extra));
+    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(heavyCounter?1u:(rushCombo||tidal)?2u:spinning?8u:3u+extra));
     if(spinning){
      assert(sweep::socket(phase.clip,0.)=="Root"&&bound->coord.size()==8);
      auto turn=rig::attackTravel(*b,*bound,1.f).value();
@@ -261,7 +332,8 @@ int main(int argc,char** argv){
      for(double t=phase.preDelay;t<phase.contact-1e-7;t+=.05){
       double end=std::min(t+.05,phase.contact);
       auto world=[&](float at){
-       double distance=rushCombo?0.:rig::attackTravel(*b,*bound,at).value();
+       // The vertical slam is already on the floor during contact.
+       double distance=(rushCombo||name=="biped/skill/greatsword_slam")?0.:rig::attackTravel(*b,*bound,at).value();
        return worldsword::modelToWorld({forward*distance,double(angle)});
       };
       assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,t,end,1.,extra,world,sample,boxes,combo.family));

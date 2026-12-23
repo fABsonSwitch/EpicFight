@@ -1,5 +1,37 @@
 # Changes
 
+## 0.1.0-beta.84 · Attack controls and target outline
+
+- Added a primary Attack binding alongside the optional extra key. Share a key with Weapon innate skill to tap for a swing or hold for a skill.
+- Corrected the height and width of the wither skeleton outline.
+
+## 0.1.0-beta.83 · Wither skeleton combat
+
+- Applied the wither skeleton's larger model to all three sword sweeps.
+- Wither skeletons can now stagger the player and react to melee hits. Blade Rush execution eligibility is unchanged.
+
+## 0.1.0-beta.82 · Armed undead
+
+- Zombies, husks and drowned alternate two swings with a sword or tool on land.
+- Sword-carrying skeletons, strays and wither skeletons have a separate three-cut sequence and chase animation.
+- Switching weapon families interrupts a pending attack.
+
+## 0.1.0-beta.81 · Unarmed zombies
+
+- Adult zombies and husks now chase the local host, punch with each hand and follow up with a headbutt in battle mode.
+- Each strike checks the moving fist or head before dealing damage. Stepping out of reach can make it miss.
+
+## 0.1.0-beta.80 · Meteor Slam
+
+- Added Meteor Slam to the Identity slot for greatswords, longswords, spears and tachis.
+- Added distance-based descent speed, a landing shockwave and stamina payment for falls.
+
+## 0.1.0-beta.79 · Revelation
+
+- Added the Identity slot and Revelation book to Skills.
+- Added the kick and two-handed counters, their separate hitboxes and a guard-break reaction for supported undead.
+- Resolved book textures through the item models so the Identity book uses its original artwork.
+
 ## 0.1.0-beta.78 · Endurance
 
 - Added Endurance, its skill book drops and a timer on the battle HUD.

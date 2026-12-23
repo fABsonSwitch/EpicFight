@@ -161,20 +161,46 @@ struct Snap {
  }
 };
 
+// The only intentional duplicate is tap Attack / hold Weapon skill.
+inline constexpr std::size_t skillKey=9,attackKey=12;
+inline constexpr bool pair(std::size_t a,std::size_t b){
+ return (a==attackKey&&b==skillKey)||(a==skillKey&&b==attackKey);
+}
+template<std::size_t N>
+bool conflict(std::array<int,N> const& keys,std::size_t slot,int code){
+ if(!code)return false;
+ for(std::size_t i=0;i<slot;++i)if(keys[i]==code&&!pair(i,slot))return true;
+ return false;
+}
+template<std::size_t N>
+void rebind(std::array<int,N>& keys,std::size_t slot,int code){
+ if(slot>=N||code==keys[slot])return;
+ int old=keys[slot];
+ keys[slot]=code;
+ if(!code)return;
+ // Moving away from a shared key leaves its other action intact.
+ // Displaced actions cannot inherit that occupied key.
+ for(std::size_t i=0;i<N;++i)if(i!=slot&&pair(i,slot)&&keys[i]==old)old=0;
+ for(std::size_t i=0;i<N;++i)
+  if(i!=slot&&keys[i]==code&&!pair(i,slot))keys[i]=old;
+}
+inline bool ownsMouseAttack(bool eligible,bool weapon,bool tile,bool shared,bool primaryMouse){
+ return shared||(!primaryMouse&&eligible&&(weapon||!tile));
+}
 // Versions 4 and 5 end after the first six bindings. Version 5 appends
 // the health display mode, so never interpret that field as a key.
 template<std::size_t N, class Valid>
 bool readKeys(std::istream& in,int version,std::array<int,N>& keys,Valid known){
  static_assert(N>=6);
- auto used=version<6?std::size_t{6}:version==6?std::min(N,std::size_t{8}):version==7?std::min(N,std::size_t{9}):version<10?std::min(N,std::size_t{10}):version==10?std::min(N,std::size_t{11}):N;
+ auto used=version<6?std::size_t{6}:version==6?std::min(N,std::size_t{8}):version==7?std::min(N,std::size_t{9}):version<10?std::min(N,std::size_t{10}):version==10?std::min(N,std::size_t{11}):version==11?std::min(N,std::size_t{12}):N;
  auto result=keys;
  for(std::size_t i=0;i<used;++i){
   int code;
-  if(!(in>>code)||code<0||(code&&(!known(code)||std::find(result.begin(),result.begin()+i,code)!=result.begin()+i)))return false;
+  if(!(in>>code)||code<0||(code&&(!known(code)||conflict(result,i,code))))return false;
   result[i]=code;
  }
  for(std::size_t i=used;i<N;++i)
-  if(std::find(result.begin(),result.begin()+i,result[i])!=result.begin()+i)result[i]=0;
+  if(conflict(result,i,result[i]))result[i]=0;
  keys=result;
  return true;
 }

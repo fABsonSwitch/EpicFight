@@ -17,6 +17,41 @@ using namespace epic::weapons;
 int main(){
  {
   using namespace epic::skills;
+  using namespace epic::meteor;
+  using F=epic::weapons::Family;
+  assert(!aim(F::SWORD,false,80,{0,12,0},{}));
+  assert(!aim(F::TACHI,false,80,{0,6,0},{}));
+  assert(!aim(F::SPEAR,false,39,{0,9,0},{}));
+  assert(!aim(F::GREATSWORD,true,90,{0,9,0},{}));
+  auto plan=aim(F::LONGSWORD,false,40,{0,7,0},{});
+  assert(plan&&plan.rate==1&&std::abs(plan.radius(3)-std::log(21.))<.0001);
+  assert(shock(3,0)==6&&shock(3,3)==3&&shock(3,4)==0);
+  Landing landing;
+  double pool=5;
+  landing.start(pool);
+  assert(landing.absorb(8,pool,false)==3&&pool==5);
+  assert(landing.absorb(8,pool,true)==3&&pool==0);
+  assert(landing.absorb(8,pool,true)==3&&pool==0);
+  Revelation counter;
+  static_assert(Revelation::threshold("minecraft:husk")==10);
+  static_assert(Revelation::threshold("minecraft:wither_skeleton")==20);
+  static_assert(Revelation::threshold("minecraft:player")==30);
+  using D=Revelation::Defense;
+  counter.tick(7);
+  assert(!counter.defend(8,"minecraft:husk",D::dodge));
+  assert(counter.defend(7,"minecraft:husk",D::parry)&&counter.stacks==6);
+  counter.tick(3);
+  assert(!counter.stacks&&counter.defend(3,"minecraft:zombie",D::dodge));
+  assert(counter.stacks==8&&!counter.active);
+  assert(counter.defend(3,"minecraft:zombie",D::block)&&counter.active==20&&counter.stacks==0);
+  counter.tick(0);
+  assert(counter.active==19);
+  for(int i=0;i<19;++i)counter.tick(0);
+  assert(!counter.active);
+  Loadout state;
+  state.read("epicfight.learned.revelation");
+  state.read("epicfight.equipped.revelation.1");
+  assert(state.equipped(Slot::identity)==Id::revelation);
   static_assert(drop("minecraft:zombie",.02f,.97f)==Id::endurance);
   static_assert(drop("minecraft:piglin_brute",.02f,.55f)==Id::endurance);
   static_assert(drop("minecraft:enderman",.02f,.4f)==Id::endurance);
@@ -507,6 +542,19 @@ int main(){
      g.tick({},Id::parrying);g.tick(swordGuard,Id::parrying);
      assert(g.intercept(1.)&&g.parried&&g.clip()=="biped/skill/guard_sword_hit_active2");
     }
+   }
+   // Holding guard without another incoming hit cannot clear its accumulated penalty.
+   for(auto skill:{Id::guard,Id::parrying,Id::impact_guard}){
+    epic::guard::State held;
+    auto blade=pose(Family::LONGSWORD,Family::FIST);
+    for(int i=0;i<9;++i)held.tick(blade,skill);
+    assert(held.intercept(1.,Family::LONGSWORD));
+    auto penalty=held.penalty;assert(penalty>0.);
+    for(int i=0;i<80;++i)held.tick(blade,skill);
+    assert(held.penalty==penalty&&held.hits==1);
+    for(int i=0;i<40;++i)held.tick({},skill);
+    assert(held.penalty==penalty);
+    held.tick({},skill);assert(held.penalty==0.&&held.hits==0);
    }
    // A confirmed outgoing strike clears the accumulated block cost, but
    // cannot refund stamina or shorten guard recovery.

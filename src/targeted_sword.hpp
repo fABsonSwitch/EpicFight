@@ -4,6 +4,7 @@
 #include "preview.hpp"
 #include "innate.hpp"
 #include "blade_rush.hpp"
+#include "meteor.hpp"
 #include <atomic>
 namespace epic::targetedsword {
 // A native replay bypass belongs to exactly one attacker/target pair
@@ -69,6 +70,7 @@ class State{
  unsigned chargeTicks_{},contactPhase_{};
  std::array<std::array<ThrustHit,14>,innate::Relentless::start.size()> struck_{};
  double clockAt(unsigned tick)const{
+  if(clip_==arsenal::slam)return meteor::time(tick,speed_);
   return offset()+innate::attackTime(tick,speed_,arsenal::phases[clip_].blend,chargeTicks_!=0);
  }
  unsigned timeout()const{
@@ -171,7 +173,17 @@ public:
  bool bladeSound()const{
   return tracking_&&clip_==arsenal::execute&&(age_==2||age_==6);
  }
+ bool meteorSlam(meteor::Plan const& plan){
+  if(!plan||!startingClip()||!req_.kit.air||!meteor::supported(weapons::classify(req_.weapon))||
+     !arsenal::phases[clip_].clip.ends_with("_airslash"))return false;
+  clip_=arsenal::slam;speed_=plan.rate;next_=0;
+  return true;
+ }
+ bool fracturesGround()const{
+  return tracking_&&clip_==arsenal::slam&&age_&&clockAt(age_-1)+1.e-8<.25&&clockAt(age_)+1.e-8>=.25;
+ }
  bool startsSwingSound()const{
+  if(clip_==arsenal::slam)return false;
   if(arsenal::grapple(clip_))return false;
   if(!tracking_||!pending_)return false;
   if(multiPhase(clip_)){
@@ -263,11 +275,18 @@ private:
      !worldsword::modelToWorld(req.pose)||(skill!=arsenal::grab&&!arsenal::bladeRush(skill)&&recovering(req.attacker,req.weapon)))return false;
   auto speed=arsenal::equippedSpeed(req.weapon,req.kit);
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
-  speed_=(arsenal::tsunami(skill)||skill==arsenal::thunder||arsenal::grapple(skill)||arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
+  speed_=(arsenal::revelation(skill)||arsenal::tsunami(skill)||skill==arsenal::thunder||arsenal::grapple(skill)||arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
   clip_=skill;tracking_=pending_=true;second_=false;
   return true;
  }
 public:
+ bool revelation(Request req){
+  if(!req.target)return false;
+  using enum weapons::Family;
+  auto f=weapons::classify(req.weapon);
+  bool heavy=f==GREATSWORD||f==LONGSWORD||f==TACHI;
+  return beginSkill(std::move(req),heavy?arsenal::counterHeavy:arsenal::counter);
+ }
  bool sharpStab(Request req){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
      weapons::classify(req.weapon)!=weapons::Family::LONGSWORD||req.kit.off!=weapons::Family::SHIELD||
@@ -340,7 +359,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||arsenal::tsunami(clip_)||clip_==arsenal::thunder||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::grapple(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
+  if(stabVictim_||(tracking_&&!age_&&(arsenal::revelation(clip_)||clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||arsenal::tsunami(clip_)||clip_==arsenal::thunder||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::grapple(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){
    // The swing has already selected its clip, speed and style. The paired
@@ -368,8 +387,8 @@ public:
  std::optional<Contact> tick(preview::Identity id,std::string_view weapon,worldsword::ActorPose now){
   if(!tracking_)return {};
   issued_=false;
-  if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1,drawStep(now))){clear();return {};}
-  auto longStep=drawStep(now);
+  if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1,drawStep(now)||clip_==arsenal::slam)){clear();return {};}
+  auto longStep=drawStep(now)||clip_==arsenal::slam;
   auto old=req_.pose;req_.pose=now;
   if(age_>timeout()&&!playing()){clear();return {};}
   auto from=clockAt(age_);++age_;
@@ -454,7 +473,7 @@ public:
 inline bool sample(Contact const& c,rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,rig::Sample& scratch,sweep::Samples& boxes){
  if(c.clip>=arsenal::phases.size()||c.to<=c.from)return false;
  auto world=[&](float t)->std::optional<pose::Matrix>{
-  auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.),c.clip==arsenal::battoDash);
+  auto p=worldsword::interpolate(c.before,c.after,std::clamp((static_cast<double>(t)-c.from)/(c.to-c.from),0.,1.),c.clip==arsenal::battoDash||c.clip==arsenal::slam);
   return p?worldsword::modelToWorld(*p):std::nullopt;
  };
  auto phase=arsenal::phases[c.clip];
@@ -490,7 +509,7 @@ inline double dashScale(worldsword::ActorPose actor,collision::Box target,double
 // when it falls entirely inside a stationary blend. Scripted routes,
 // grapples and skills have their own launch and end conditions.
 constexpr unsigned initialMovementAge(unsigned clip,double rate){
- if(clip>=arsenal::tidal||rate<=0.)return 0;
+ if((clip>=arsenal::tidal&&!arsenal::revelation(clip))||rate<=0.)return 0;
  return rate*.05<=arsenal::phases[clip].blend+1e-8?1:0;
 }
 // Only supply the part of this step that normal player movement has

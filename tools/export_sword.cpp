@@ -118,7 +118,10 @@ int main(int argc,char** argv){
                 "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
- for(auto p:{"biped/interact/blade_rush_hit","biped/combat/hit_short","biped/combat/hit_long","biped/combat/knockdown"})
+ for(auto p:{"undead/idle","undead/walk","biped/combat/mob_onehand1","biped/combat/mob_onehand2",
+             "wither_skeleton/idle","wither_skeleton/walk","wither_skeleton/chase",
+             "wither_skeleton/sword_attack1","wither_skeleton/sword_attack2","wither_skeleton/sword_attack3",
+             "zombie/idle","zombie/walk","zombie/chase","zombie/attack1","zombie/attack2","zombie/attack3","biped/interact/neutralized","biped/interact/blade_rush_hit","biped/combat/hit_short","biped/combat/hit_long","biped/combat/knockdown"})
   names.insert(p);
  names.insert("biped/skill/everlasting_allegiance_call");
  names.insert("biped/skill/everlasting_allegiance_catch");
@@ -168,7 +171,9 @@ int main(int argc,char** argv){
  for(auto const& layer:layers)std::cout<<"layer "<<layer<<"\n";
  for(auto path:names){
   if(path.empty())continue;
-  auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==weapons::asset(path);});
+  auto sourceName=path=="biped/interact/neutralized"?"biped/skill/guard_break1":
+                  path=="undead/idle"?"biped/living/idle":path=="undead/walk"?"biped/living/walk":path;
+  auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==weapons::asset(sourceName);});
   if(clip==lib.clips.end()){std::cerr<<"Missing "<<path<<"\n";return 7;}
   auto bound=rig::bind(source,*clip);if(!bound)return 8;
   double duration=0;
@@ -178,13 +183,14 @@ int main(int argc,char** argv){
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
   bool recall=path.starts_with("biped/skill/everlasting_allegiance_");
   bool mover=path.starts_with("biped/skill/phantom_ascent_")||path.starts_with("biped/skill/demolition_leap");
-  if(recall||mover||melee||
+  if(recall||mover||melee||path.starts_with("zombie/attack")||path.starts_with("wither_skeleton/sword_attack")||path=="biped/interact/neutralized"||
      path.ends_with("uchigatana_scrap")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.find("/step_")!=path.npos||path.ends_with("_hit")||path.find("_hit_active")!=path.npos||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
   // Attacks hand their actual endpoint to the next controller.
   // A second fade through the bind pose cuts short the follow-through.
-  bool reaction=path=="biped/interact/blade_rush_hit"||path=="biped/combat/hit_short"||
+  bool reaction=path.starts_with("undead/")||path.starts_with("wither_skeleton/")||
+                path.starts_with("biped/combat/mob_")||path.starts_with("zombie/")||path=="biped/interact/neutralized"||path=="biped/interact/blade_rush_hit"||path=="biped/combat/hit_short"||
                 path=="biped/combat/hit_long"||path=="biped/combat/knockdown";
   bool preserve=mover||moving||melee||reaction||recall;
   int frames=std::max(1,int(std::round(60*duration)));

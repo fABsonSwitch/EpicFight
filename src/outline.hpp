@@ -2,12 +2,22 @@
 #include "collision.hpp"
 #include <bitset>
 #include <numbers>
+#include <string_view>
 
 namespace epic::outline {
 using collision::Vec;
 using Corners=std::array<Vec,8>;
 struct Point {double x{},y{};};
 using Polygon=std::array<Point,8>;
+// The client reports actor scale 1 for wither skeletons. Their scaled
+// bounds reflect the definition's 0.72 x 2.01 box. Use that ratio once,
+// and only when both dimensions agree (e.g. no crouch or pose change).
+inline double renderScale(std::string_view type,double current,double width,double height){
+ if(type!="minecraft:wither_skeleton")return current;
+ auto x=width/.72,y=height/2.01;
+ if(!(x>0&&y>0&&std::isfinite(y)&&std::abs(x-y)<.002))return current;
+ return y;
+}
 struct Camera {
  Vec relativeFeet,forward,right,up;
  double scaleX{},scaleY{},yaw{},scale{1};

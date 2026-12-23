@@ -362,3 +362,35 @@ In EF Range, a scheduled Survival combo hit an adult husk on ticks one, four and
 Two pigs started at six health. Sweeping Edge killed the first, emitted smoke and returned eight charge after 23 ticks. The normal sword kill earned 8.05 attack charge without creating another orb. The corrected ambient event returned a sound handle. Audible playback still needs checking.
 
 A husk hit two ticks into Sweeping Edge caused six ticks of stagger with Endurance on cooldown. The same hit after cooldown spent 5.7 of 19 stamina and left 5.2 shield. A later hit left 4.7. Both dealt health damage without stagger. The countdown was visible and removing the passive restored the health cap to 20. Physical input, reaction poses and the visual flash still need checking.
+
+## Beta 80 · Identity skills
+
+Two scheduled Survival runs in EF Range used temporary skill selections and timed guard, damage and attack requests. At 1.55 blocks, aiming level at a husk picked it each tick but failed Java's camera-to-feet focus check. Neither set of four blocks produced a counter. At 25 degrees down, both sets advanced through three, six and nine stacks before opening a 20-tick window. The sword counter hit on tick three, the iron tachi on tick four. Both husks went from 20 to 18.08 health, with 41 ticks of neutralization. The first target bent into view during the reaction.
+
+At 80 degrees down, an aerial tachi attack picked a point 14.012 blocks away. Meteor Slam started at 0.707× speed and landed on the platform. Both host evaluations of the same fall returned zero damage. Stamina went from 15 to six once and health stayed at 20. The 3.556-block shockwave hit a husk and applied knockdown. At 39 degrees, the tachi used its normal longsword air slash instead.
+
+Live coverage does not yet include physical counter inputs, parries, target switches mid-window, uneven terrain, the moving ground effect or an exhausted landing.
+
+## Beta 81 · Unarmed husks
+
+In Survival on the integrated host, two adult husks approached from six blocks away. Both started strikes at 1.70, 1.75 and 1.79 blocks. The host registered right fist, left fist and head contacts on ticks 11, 11 and 13 for each husk. Six contacts produced six damage events, each from 20 to 15.5 HP with six ticks of stagger. The test restored health between strikes. An earlier armed husk stayed on its native melee schedule.
+
+The client showed the unarmed approach. Exact pose alignment at impact still needs a frame comparison. Offline sweeps against a stationary player hit once at 1, 1.5 and 1.79 blocks for each attack and missed at four. The hit test uses the Java joints. The rendered mob uses Bedrock's rigid limbs.
+
+## Beta 82 · Armed undead
+
+Two adults approached from six blocks away in separate Survival tests. Health was restored between contacts. The iron-sword husk started at 1.93, 1.82 and 1.92 blocks and alternated cuts 1, 2, 1. Each took 13.5 HP on ticks 13, 12 and 13 respectively. The client showed the raised sword and turned torso. The stone-sword wither skeleton began at 1.86, 1.87 and 1.95 blocks and landed cuts 1, 2, 3 on ticks 10, 10 and 11. Each took 12.5 HP. Its red outline fell below its head during the approach. Only the husk triggered the player stagger handler.
+
+The offline suite checks 48 range cases across empty hands, swords, axes, shovels and skeleton cuts. It checks the part of each simulation tick within the Java contact window and rejects hits at four blocks. These tests still used a unit scale for skeletons. WitherSkeletonPatch applies 1.2 to its model matrix.
+
+## Beta 83 · Wither skeletons
+
+WitherSkeletonPatch scales the three axes of the model matrix by 1.2 before MultiCollider transforms the sword. The 60 offline undead range cases now include both skeleton sizes. A Survival wither skeleton approached from six blocks away. Three swings at 1.86, 1.51 and 1.75 blocks each landed on tick 10 for 12.5 HP. All three registered 1.2 impact and eight ticks of player stagger. The test restored health after each hit.
+
+The stationary Creative comparison at four blocks showed the outline starting roughly 64 pixels below the top of the skull at 1080p. The client reported scale 1 and a box measuring 0.864 × 2.412 blocks. Both dimensions are 1.2 times the [base Bedrock dimensions](https://github.com/Mojang/bedrock-samples/blob/main/behavior_pack/entities/wither_skeleton.json).
+
+## Beta 84 · Attack binding and outline
+
+In a temporary Creative profile, Attack and Weapon innate skill shared J. With an iron sword facing a stationary wither skeleton at 1.7 blocks, a left click produced no attack request. One J tap produced one request, one sword contact on tick 1, 20 to 14 HP and eight ticks of stagger. The client showed the hit and the target leaning away. The original settings were restored after testing. Offline tests cover the hold threshold, config migration through version 12, duplicate assignment and tool mining. Sustained keyboard input and menu save and reload remain open.
+
+At four blocks, the red outline now reaches the top of the skull and follows the legs. The visible head and the outline both start near row 343 at 1080p. There is still an oversized shoulder contour, and the held sword extends outside the line.

@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.78**
+**Combat test · 0.1.0-beta.84**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -88,6 +88,10 @@ In Creative, try **Bonebreaker** against a tough enemy. Each successive hit deal
 
 **Adaptive Skin** builds up to three layers of resistance against the same damage type. **Catharsis** charges your held weapon skill when you evade a hit. **Emergency Escape** lets you dodge mid-attack with fists, swords, daggers and uchigatana. Its five-second cooldown applies when you use the emergency charge.
 
+**Meteor Slam** shares the Identity slot with Revelation. Equip a greatsword, spear, tachi or longsword. While airborne, aim at least 40 degrees down toward a block more than six blocks away and attack. Save stamina for the landing. Any fall damage your stamina cannot absorb costs health.
+
+**Revelation** occupies the Identity slot. Defend against the enemy you are targeting. Blocks give three stacks, parries give six and dodges give eight. A zombie takes ten stacks. Changing targets clears unfinished stacks. When the icon lights up, release Guard and use your weapon skill within one second to counter. The book is available in Creative.
+
 **Endurance** turns 30% of your current stamina into a stagger shield when an enemy hits you during an attack windup. It costs at least 1.5 stamina. Zombies, husks, drowned, piglin brutes and endermen can drop the book.
 
 **Death Harvest** releases an orb when a weapon skill kills an enemy. The weapon you hold when it returns gets the charge. Look for the book on wither skeletons, evokers and the Wither.
@@ -100,7 +104,9 @@ Press **Left Alt** on the ground to dodge in the direction of movement. Without 
 
 **Mouse 4** switches between combat and vanilla input in a local world. The host melee setting must be enabled. Turn on **Switch perspective** to enter third person for combat and first person for vanilla. This option starts off.
 
-Under **Controls**, choose keys for lock, left, right, free shift, guard, dodge, Skills, weapon innate skill, combat mode, an extra attack and a settings shortcut. The two shortcuts for extra attack and settings start unbound. Assigning a key that another EpicFight control uses swaps the two. A targeting action bound to middle mouse takes priority over Creative Pick Block while targeting is active. Rebind that action to keep Pick Block available.
+Under **Controls**, set **Attack** and **Weapon innate skill** to the same key to tap for a basic attack or hold for a skill. Both start on Mouse 1. To use different keys, change either action. **Extra attack key** is an optional shortcut for basic attacks. Tools can still mine with Mouse 1. The mod leaves normal controls active outside battle mode.
+
+You can also change lock, left, right, free shift, guard, dodge, Skills, Mover, combat mode and the settings shortcut. Other duplicate assignments swap keys. If a shared key is still in use, the displaced action becomes unbound. A targeting action bound to middle mouse takes priority over Creative Pick Block while targeting is active.
 
 | Setting | Effect |
 | --- | --- |
@@ -109,6 +115,10 @@ Under **Controls**, choose keys for lock, left, right, free shift, guard, dodge,
 | Weapon movement | Uses weapon stances, walking, running, jumping and falling. Turn this off to keep another pack's movement. |
 | Everyday movement | Enables empty-hand combat and the Java idle, walk, run, jump, fall, water, flight, climbing and item-use poses with empty hands or ordinary items. |
 | First-person arms | Enables the separate arm animation during melee attacks and a test body view with empty hands. |
+
+In battle mode, watch for unarmed zombies and husks to lead with their right fist, swing with the left and then headbutt. They need to close to within 1.8 blocks to start each strike. This pattern applies to adult mobs on land fighting the local host.
+
+Zombies, husks and drowned carrying a sword, axe, shovel, hoe or pickaxe use a two-swing pattern on land. Watch for a third cut from skeletons, strays and wither skeletons carrying a sword. Both patterns start within two blocks. Bow and trident attacks still use Bedrock behavior.
 
 ## Troubleshooting
 

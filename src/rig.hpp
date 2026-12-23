@@ -74,11 +74,11 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
   auto t=source::decodeTrack(track,resolver);if(!t||!out.tracks[i].empty())return {};out.tracks[i]=std::move(*t);
  }
  bool melee=clip.name.starts_with("biped/combat/") &&
-  (clip.name.find("_auto")!=std::string::npos||clip.name.ends_with("_dash"));
+  (clip.name.find("_auto")!=std::string::npos||clip.name.ends_with("_dash")||clip.name.starts_with("biped/combat/mob_"));
  bool quick=clip.name.starts_with("biped/skill/step_")||clip.name.starts_with("biped/skill/pov/step_");
  bool roll=quick||clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
  out.tidal=clip.name.starts_with("biped/skill/tsunami");
- out.separateTravel=out.coord.empty()&&(out.tidal||melee||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
+ out.separateTravel=out.coord.empty()&&(out.tidal||melee||clip.name.starts_with("zombie/attack")||clip.name.starts_with("wither_skeleton/sword_attack")||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
  return out;
 }
 // Basic source pose: parent * local bind * animation transform. Output

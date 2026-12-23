@@ -16,6 +16,14 @@ int main(){
   assert(camera.project(box,poly));
   assert(std::abs(poly[0].x-.525)<1e-6&&std::abs(poly[0].y-.45)<1e-6);
   assert(poly[4].x>poly[0].x&&poly[1].x<.5);
+  camera.scale=renderScale("minecraft:wither_skeleton",1.,.863998,2.412003);
+  assert(std::abs(camera.scale-1.2)<1e-5&&camera.project(box,poly));
+  assert(std::abs(poly[0].x-.53)<1e-6&&std::abs(poly[0].y-.44)<1e-6);
+  assert(std::abs(poly[2].y-.5)<1e-6);
+  assert(renderScale("minecraft:wither_skeleton",1.2,.864,2.412)>1.19999&&renderScale("minecraft:wither_skeleton",1.2,.864,2.412)<1.20001);
+  assert(renderScale("minecraft:wither_skeleton",1.,.864,1.)==1.);
+  assert(renderScale("minecraft:husk",.5,.864,2.412)==.5);
+  camera.scale=1;
   camera.yaw=180;
   assert(camera.project(box,poly)&&poly[0].x<.5&&poly[4].x>poly[0].x);
   camera.relativeFeet.z=-1;
@@ -108,6 +116,10 @@ int main(){
  // The zoom threshold is based on feet, independent of camera distance.
  assert(retainsFocus({0,0,0},{0,1.6,-4},{0,0,1},{0,0,2}));
  assert(!retainsFocus({0,0,0},{0,1.6,0},{0,0,1},{0,0,2}));
+ // A ray through a nearby husk's head can acquire it, then lose
+ // focus in the camera-to-feet cone check during the very same tick.
+ assert(!retainsFocus({},{0,1.62,0},{0,0,-1},{0,0,-1.55}));
+ assert(retainsFocus({},{0,1.62,0},{0,-.42261826,-.90630779},{0,0,-1.55}));
  assert(retainsFocus({0,0,0},{0,0,0},{0,0,1},{.6,0,.8}));
  assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{1.8,0,2.4})); // 2.4/3 rounds below 0.8
  int probes=0;
@@ -213,6 +225,30 @@ int main(){
  assert(v7>>mode&&mode==3);
  std::istringstream v8("4 37 39 6 2 0 5 0 164 1 3 0");
  assert(readKeys(v8,8,innate,known)&&innate[9]==1);
+ std::array<int,13> custom{4,37,39,6,2,0,5,0,164,1,75,32,1};
+ std::istringstream legacy11("4 37 39 6 2 0 5 0 164 1 75 32 2 1");
+ assert(readKeys(legacy11,11,custom,known)&&custom[attackKey]==1&&custom[skillKey]==1);
+ assert(legacy11>>mode&&mode==2);
+ std::istringstream shared("4 37 39 6 2 0 5 0 164 71 75 32 71 3 0");
+ assert(readKeys(shared,12,custom,known)&&custom[attackKey]==71&&custom[skillKey]==71);
+ auto intact=custom;
+ std::istringstream duplicate("4 37 39 6 2 0 5 0 164 71 75 32 75 3 0");
+ assert(!readKeys(duplicate,12,custom,known)&&custom==intact);
+ rebind(custom,attackKey,75);
+ assert(custom[10]==0&&custom[skillKey]==71&&custom[attackKey]==75);
+ rebind(custom,attackKey,71);
+ rebind(custom,1,71);
+ assert(custom[attackKey]==37&&custom[skillKey]==37&&custom[1]==71);
+ rebind(custom,skillKey,0);
+ assert(custom[attackKey]==37&&custom[skillKey]==0);
+ rebind(custom,attackKey,0);
+ assert(!custom[attackKey]);
+ assert(ownsMouseAttack(true,true,true,false,false));
+ assert(ownsMouseAttack(true,false,false,false,false));
+ assert(!ownsMouseAttack(true,false,true,false,false));
+ assert(!ownsMouseAttack(false,true,false,false,false));
+ assert(!ownsMouseAttack(true,true,true,false,true));
+ assert(ownsMouseAttack(true,true,true,true,true));
  std::array<int,11> expanded{};expanded[10]=75;
  std::array<int,12> controls{};controls[11]=32;
  std::istringstream legacyTen("4 37 39 6 2 0 5 0 164 1 75 3 0");
