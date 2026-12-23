@@ -95,6 +95,21 @@ int main(){
  assert(state.begin(request(3)));
  assert(!state.tick(attacker,"minecraft:iron_sword",{{100,0,0},0}));
  assert(!state.pending());
+ // Independent states can issue the same target, clip and interval.
+ // Neither a different attacker nor a new slot for the same identity may
+ // consume an outstanding contact from another action.
+ targetedsword::State aState,bState,cState;
+ assert(aState.begin(request()));
+ preview::Identity secondAttacker{123,0};
+ assert(bState.begin({secondAttacker,1,"minecraft:iron_sword",at}));
+ assert(cState.begin(request()));
+ auto aContact=aState.tick(attacker,"minecraft:iron_sword",at);
+ auto bContact=bState.tick(secondAttacker,"minecraft:iron_sword",at);
+ auto cContact=cState.tick(attacker,"minecraft:iron_sword",at);
+ assert(aContact&&bContact&&cContact);
+ assert(!bState.consume(*aContact));assert(!cState.consume(*aContact));
+ assert(!aState.consume(*bContact));assert(!aState.consume(*cContact));
+ assert(aState.consume(*aContact)&&bState.consume(*bContact)&&cState.consume(*cContact));
  // Idle slots must become reusable even while their players stay connected.
  // A consumed strike still owns its recovery window and next combo index.
  targetedsword::Slots<2> slots;

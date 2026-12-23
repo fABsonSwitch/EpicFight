@@ -2,6 +2,7 @@
 #include "world_sword.hpp"
 #include "preview.hpp"
 #include <chrono>
+#include <atomic>
 namespace epic::targetedsword {
 // A native replay bypass belongs to exactly one attacker/target pair
 // and one synchronous EntityAttack invocation. Other reentrant requests
@@ -32,13 +33,22 @@ struct Request{
  std::string weapon;
  worldsword::ActorPose pose;
 };
-struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};};
+struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};preview::Identity attacker{};};
 class State{
  Request req_;
  unsigned next_{},clip_{},age_{};
  bool tracking_{},pending_{},issued_{};
  std::uint64_t serial_{};
- void invalidate(){if(++serial_==0)++serial_;issued_=false;}
+ // Action tickets are process-wide, not per slot: two players can begin
+ // identical target/clip/interval tuples concurrently, and a player can
+ // reacquire a different slot after an unlock. Never accept a foreign ticket.
+ static inline std::atomic<std::uint64_t> nextSerial_{0};
+ static std::uint64_t ticket(){
+  auto id=nextSerial_.fetch_add(1,std::memory_order_relaxed)+1;
+  if(!id)id=nextSerial_.fetch_add(1,std::memory_order_relaxed)+1;
+  return id;
+ }
+ void invalidate(){serial_=0;issued_=false;}
 public:
  bool pending()const{return pending_;}
  bool tracking()const{return tracking_;}
@@ -48,7 +58,7 @@ public:
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>preview::comboTimeoutTicks))clear();
   if(tracking_&&static_cast<double>(age_)/20.+1e-8<reference::sword[clip_].recovery)return false;
   req_=std::move(req);clip_=next_;next_=(next_+1)%static_cast<unsigned>(reference::sword.size());
-  invalidate();age_=0;tracking_=pending_=true;return true;
+  invalidate();serial_=ticket();age_=0;tracking_=pending_=true;return true;
  }
  // Call once per server player tick. Consume each interval even when the
  // adapter fails; never catch up or reuse a rejected contact.
@@ -68,13 +78,13 @@ public:
   auto b=worldsword::interpolate(old,now,(hi-from)/(to-from));
   if(!a||!b){clear();return {};}
   issued_=true;
-  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_};
+  return Contact{req_.target,clip_,lo,hi,*a,*b,serial_,age_,req_.attacker};
  }
  // A contact from an earlier tick, cancelled request, or already consumed
  // interval cannot be replayed. The last contact interval remains valid
  // even though pending_ has become false at its end.
  bool consume(Contact const& c){
-  if(!tracking_||!issued_||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
+  if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
   pending_=false;issued_=false;return true;
  }
 };
@@ -95,7 +105,7 @@ public:
    if(slot.identity.actor&&(!slot.state.tracking()||
       now-slot.last>std::chrono::seconds(5)||
       (slot.identity.actor==id.actor&&slot.identity.dimension!=id.dimension))){
-    // Preserve the monotonically increasing serial on reuse.
+    // Cancel the old ticket before making the slot available again.
     slot.state.clear();slot.identity={};slot.last={};
    }
    if(slot.identity==id)match=&slot;
