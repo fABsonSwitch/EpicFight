@@ -2,6 +2,7 @@
 #include "dodge.hpp"
 #include "innate.hpp"
 #include <numbers>
+#include <type_traits>
 
 namespace epic::mover {
 using skills::Id;
@@ -41,8 +42,8 @@ struct State{
   if(skill==Id::phantom_ascent&&damage<2.5f)return 0;
   return skill==Id::demolition_leap?damage*.5f:damage;
  }
- Event tick(Id skill,Input in,bool ground,bool allowed,double pitch,double yaw,double boost,
-            guard::State& stamina,bool creative){
+ template<class Pay=std::nullptr_t> Event tick(Id skill,Input in,bool ground,bool allowed,double pitch,double yaw,double boost,
+            guard::State& stamina,bool creative,skills::Bonuses traits={},double hp=0.,Pay pay=nullptr){
   if(skill!=equipped){*this={};equipped=skill;}
   if(lock)--lock;
   if(animation)--animation;
@@ -72,16 +73,18 @@ struct State{
   if(!holding){
    auto action=in.shared?key.update(in.press,in.held):in.press?innate::Action::skill:innate::Action::none;
    if(action==innate::Action::attack)return {{},{},false,true};
-   if(action!=innate::Action::skill||(!creative&&stamina.stamina<.6))return {};
+   if(action!=innate::Action::skill||(!creative&&!skills::price(.6,stamina.stamina,hp,traits).allowed))return {};
    charge=amount=0;holding=true;released=!in.held;
    return {"biped/skill/demolition_leap_charge",{}};
   }
   // PlayerPatch caps the integer tick count at 40. The expiry check
   // in Skill.updateContainer uses the uncapped floating-point clock.
   if(++charge>80){holding=false;return {};}
-  if(std::min(40u,charge)%5==0&&amount<40&&(creative||stamina.stamina>=.6)){
-   if(!creative){stamina.stamina-=.6;stamina.sinceSpend=0;}
-   amount+=5;
+  if(std::min(40u,charge)%5==0&&amount<40){
+   if(creative)amount+=5;
+   else if constexpr(std::is_same_v<Pay,std::nullptr_t>){
+    if(stamina.stamina>=.6){stamina.stamina-=.6;stamina.sinceSpend=0;amount+=5;}
+   }else if(pay(skills::price(.6,stamina.stamina,hp,traits)))amount+=5;
   }
   if(!in.held)released=true;
   if(!released||charge<=12)return {};

@@ -12,14 +12,16 @@ namespace epic::skills {
 using std::string_view;
 enum class Slot { dodge,guard,passive1,passive2,passive3,mover,count };
 inline constexpr std::array passives{Slot::passive1,Slot::passive2,Slot::passive3};
-enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap };
+enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength };
 constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<=Slot::passive3;}
 constexpr unsigned number(Slot slot){return 1+unsigned(slot)-unsigned(Slot::passive1);}
 constexpr unsigned bit(Id id){return 1u<<unsigned(id);}
 struct Bonuses{
  unsigned mask{};
  constexpr bool has(Id id)const{return mask&bit(id);}
- constexpr double maximum()const{return 15.+2*has(Id::swordmaster)+6*has(Id::berserker)+3*has(Id::stamina_pillager);}
+ constexpr double maximum()const{return 15.+2*has(Id::swordmaster)+6*has(Id::berserker)+3*has(Id::stamina_pillager)+2*has(Id::hypervitality);}
+ constexpr float health()const{return 4.f*(has(Id::hypervitality)+has(Id::forbidden_strength));}
+ constexpr float attribute()const{return (has(Id::stamina_pillager)?1.1f:1.f)*(has(Id::forbidden_strength)?1.05f:1.f);}
  constexpr double regen()const{return 1.+.2*has(Id::swordmaster)+.4*has(Id::technician);}
  constexpr double onKill(double current)const{
   return has(Id::stamina_pillager)?std::clamp((maximum()-current)*.3,0.,2.):0.;
@@ -33,6 +35,39 @@ struct Bonuses{
   using enum weapons::Family;
   if(has(Id::swordmaster)&&(family==SWORD||family==UCHIGATANA||family==LONGSWORD||family==TACHI))base*=1.3;
   return has(Id::berserker)?std::min(5.,base*(1.+.5*missing(hp,max))):base;
+ }
+};
+// Forbidden Strength spends only the shortfall. The Java HEALTH
+// predicate requires strictly more health than the requested cost.
+struct Cost{
+ double stamina{},health{};
+ bool allowed{};
+};
+inline Cost price(double amount,double stamina,double health,Bonuses traits){
+ if(!(amount>0)||!(stamina>=0)||!std::isfinite(amount)||!std::isfinite(stamina))return {};
+ if(amount<=stamina)return {amount,0,true};
+ auto gap=amount-stamina;
+ if(traits.has(Id::forbidden_strength)&&health>gap&&std::isfinite(health))
+  return {stamina,gap,true};
+ return {};
+}
+struct Vitality{
+ unsigned remaining{};
+ bool active{},equipped{};
+ void tick(Bonuses traits,bool sustained){
+  if(!traits.has(Id::hypervitality)){*this={};return;}
+  if(!equipped){remaining=120;equipped=true;return;}
+  if(active&&sustained)return;
+  active=false;
+  if(remaining)--remaining;
+ }
+ Cost offer(double capacity,double stamina,double hp,Bonuses traits)const{
+  if(!equipped||remaining||active||!traits.has(Id::hypervitality))return {};
+  return price(.1*capacity,stamina,hp,traits);
+ }
+ void used(double capacity,bool sustain){
+  remaining=unsigned(std::lround(capacity*4.));
+  active=sustain;
  }
 };
 struct Entry{
@@ -51,7 +86,9 @@ inline constexpr std::array entries{
  Entry{Id::parrying,Slot::guard,"parrying","Parrying","epicfight:skillbook_parrying","Time a sword, longsword, tachi or uchigatana guard to parry a hit in the first 8 ticks."},
  Entry{Id::impact_guard,Slot::guard,"impact_guard","Impact Guard","epicfight:skillbook_impact_guard","Guard with a greatsword, longsword, tachi or two-handed spear to reduce the cost of blocking and absorb most projectile damage."},
  Entry{Id::phantom_ascent,Slot::mover,"phantom_ascent","Phantom Ascent","epicfight:skillbook_phantom_ascent","Jump again in midair. Movement keys steer the extra jump. Prevents light fall damage."},
- Entry{Id::demolition_leap,Slot::mover,"demolition_leap","Demolition Leap","epicfight:skillbook_demolition_leap","Hold the mover key to charge. Look up for height or forward for distance. Release to leap. Halves damage on landing."}
+ Entry{Id::demolition_leap,Slot::mover,"demolition_leap","Demolition Leap","epicfight:skillbook_demolition_leap","Hold the mover key to charge. Look up for height or forward for distance. Release to leap. Halves damage on landing."},
+ Entry{Id::hypervitality,Slot::passive1,"hypervitality","Hypervitality","epicfight:skillbook_hypervitality","Spend stamina to use an uncharged weapon skill. Costs 10% of the skill's charge requirement. Adds 4 health and 2 stamina."},
+ Entry{Id::forbidden_strength,Slot::passive1,"forbidden_strength","Forbidden Strength","epicfight:skillbook_forbidden_strength","When stamina runs out, spend health to cover the difference. Adds 4 health and 5% attack damage."}
 };
 inline constexpr auto cooldown=6000ull;
 constexpr Entry const* lookup(Id id){
@@ -124,11 +161,11 @@ struct Loadout{
 constexpr Id drop(string_view actor,float chance,float pick){
  if(!(chance>=0&&chance<.025f&&pick>=0&&pick<1.f))return Id::none;
  if(actor.starts_with("minecraft:"))actor.remove_prefix(10);else return Id::none;
- if(actor=="creeper")return pick>=.5f?Id::impact_guard:Id::none;
- if(actor=="enderman")return pick>=5.f/6?Id::impact_guard:pick>=4.f/6?Id::parrying:Id::none;
- if(actor=="piglin_brute")return pick>=.75f?Id::impact_guard:pick>=.25f&&pick<.5f?Id::parrying:Id::none;
+ if(actor=="creeper")return pick>=.5f?Id::impact_guard:Id::hypervitality;
+ if(actor=="enderman")return pick>=5.f/6?Id::impact_guard:pick>=4.f/6?Id::parrying:pick<1.f/6?Id::hypervitality:pick<2.f/6?Id::forbidden_strength:Id::none;
+ if(actor=="piglin_brute")return pick>=.75f?Id::impact_guard:pick>=.25f&&pick<.5f?Id::parrying:pick<.25f?Id::hypervitality:Id::none;
  if(actor=="evocation_illager"||actor=="evoker")return pick<.5f?Id::parrying:Id::impact_guard;
- if(actor=="witch"&&pick>=.5f)return Id::berserker;
+ if(actor=="witch")return pick>=.5f?Id::berserker:Id::forbidden_strength;
  if(actor=="spider"||actor=="cave_spider")return pick<1.f/3?Id::roll:pick<2.f/3?Id::step:Id::guard;
  if(actor=="zombie"||actor=="husk"||actor=="drowned"||actor=="skeleton"||actor=="stray"){
   auto v=pick*5.5f;
@@ -140,7 +177,7 @@ constexpr Id drop(string_view actor,float chance,float pick){
   auto v=pick*(actor=="wither_skeleton"?5.75f:5.f);
   if(v<1){
    if(actor=="wither_skeleton"||actor=="piglin")return Id::swordmaster;
-   return actor=="zombie_pigman"?Id::berserker:Id::none;
+   return actor=="zombie_pigman"?Id::berserker:Id::hypervitality;
   }
   return v<2?(actor=="vindicator"?Id::berserker:Id::stamina_pillager):v<3?Id::guard:v<4?Id::step:v<5?Id::roll:Id::none;
  }

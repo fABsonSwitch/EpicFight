@@ -324,3 +324,11 @@ In Survival a scheduled jump initially stopped after 0.42 blocks. The client lef
 With the camera pitched up 61 degrees, releasing a charge early launched on tick 13. Two payments left 13.8 of 15 stamina. Both sides received 1.24095 upward and 0.19663 forward. The highest sampled position was 8.662 blocks above the platform. The landings still cost one and five health respectively. The expected values for those incoming hits were zero and 2.5. The earlier player damage hook saw the fall, but health changed later. Intercepting Actor::hurt did not catch that path.
 
 The charge and second jump used timed input in a private build. Full charge, lateral poses, audio, particle appearance, block fractures and real key holds still need live checks.
+
+## Beta 74 · Chests and passive skills
+
+A temporary chest in the test world loaded each of the ten structure tables once. All ten reached the loot hook. The desert pyramid roll added one EpicFight item. The other nine added none. The final inventories still contained other items, including loot from a second mod. This checks the native fill path. It does not measure long-run probabilities or verify first opening in a generated structure.
+
+Two equipped passives raised the health maximum to 28 and the stamina maximum to 17. With seven charge on a diamond sword, a scheduled Sweeping Edge consumed one stamina and 1.4 health through Hypervitality and Forbidden Strength. Health fell from 17 to 15.6 and the seven charge remained. A retry with 58 of 96 cooldown ticks remaining spent nothing. After cooldown a key press activated Sweeping Edge again and left 14.6 stamina.
+
+Phantom Ascent took zero damage in the short jump test. The same Demolition Leap from beta 73 took three points. Bedrock rounded the half multiplier up before applying damage. An exact half would be 2.5.

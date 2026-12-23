@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.74 · Skill book loot
+
+- Added Hypervitality and Forbidden Strength to the passive slots, with two ways to pay for skills.
+- Added independent rolls for skill books in ten structure chest tables and an uchigatana roll in desert pyramids and jungle temples.
+
 ## 0.1.0-beta.73 · Movement skills
 
 - Added the Mover slot, Phantom Ascent and Demolition Leap. Choose one from Skills in Creative.

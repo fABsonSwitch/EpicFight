@@ -4,6 +4,7 @@
 #include "armor_damage.hpp"
 #include "dodge.hpp"
 #include "mover.hpp"
+#include "skill_loot.hpp"
 #include "innate.hpp"
 #include "arsenal.hpp"
 #include "targeted_sword.hpp"
@@ -14,6 +15,61 @@
 #include <cassert>
 using namespace epic::weapons;
 int main(){
+ {
+  using namespace epic::skills;
+  constexpr Bonuses both{bit(Id::hypervitality)|bit(Id::forbidden_strength)};
+  static_assert(both.health()==8&&both.maximum()==17&&both.attribute()==1.05f);
+  static_assert(drop("minecraft:witch",.02f,.2f)==Id::forbidden_strength);
+  static_assert(drop("minecraft:creeper",.01f,.1f)==Id::hypervitality);
+  static_assert(epic::loot::pool("chests/stronghold_library")->select(4)==Id::hypervitality);
+  static_assert(epic::loot::pool("chests/woodland_mansion")->select(5)==Id::forbidden_strength);
+  assert(!price(4,1,3,both).allowed&&!price(4,1,20,{}).allowed);
+  auto cost=price(4,1,4,both);
+  assert(cost.allowed&&cost.stamina==1&&cost.health==3);
+  Vitality v;
+  for(int i=0;i<120;++i)v.tick(both,false);
+  assert(!v.offer(25,3,20,both).allowed);
+  v.tick(both,false);
+  cost=v.offer(25,1,20,both);
+  assert(cost.allowed&&cost.stamina==1&&cost.health==1.5);
+  v.used(25,false);
+  assert(v.remaining==100&&!v.offer(25,3,20,both).allowed);
+  for(int i=0;i<100;++i)v.tick(both,false);
+  assert(v.offer(40,10,20,both).stamina==4);
+  v.used(40,true);
+  for(int i=0;i<240;++i)v.tick(both,true);
+  assert(v.remaining==160&&v.active);
+  v.tick(both,false);
+  assert(v.remaining==159&&!v.active);
+  v.tick({},false);
+  assert(!v.equipped);
+ }
+ {
+  using namespace epic::loot;
+  static_assert(!pool("other:chests/shipwreck"));
+  static_assert(!pool("loot_tables/chests/shipwrecktreasure.json"));
+  static_assert(pool("loot_tables/chests/shipwreck.json")->count()==7);
+  static_assert(pool("minecraft:chests/bastion_other")->select(9)==Id::phantom_ascent);
+  static_assert(pool("chests/desert_pyramid")->select(7)==Id::phantom_ascent);
+  static_assert(pool("chests/simple_dungeon")->rolls==3);
+  static_assert(pool("chests/simple_dungeon")->chance()==.15f);
+  static_assert(pool("chests/jungle_temple")->chance()==.50f);
+  int phantom=0;
+  for(auto& table:tables){
+   for(int i=0;i<table.count();++i)phantom+=table.select(i)==Id::phantom_ascent;
+   assert(table.select(-1)==Id::none&&table.select(table.count())==Id::none);
+  }
+  assert(phantom==6);
+  struct Random {
+   std::array<float,4> samples{.49f,.99f,.5f,.24f};
+   int i{};
+   int nextInt(int n){return n-1;}
+   float nextFloat(){return samples.at(i++);}
+  } rng;
+  std::vector<std::string_view> items;
+  generate(*pool("chests/desert_pyramid"),rng,[&](auto type){items.push_back(type);});
+  assert(items.size()==2&&items[0]=="epicfight:skillbook_phantom_ascent"&&items[1]=="epicfight:uchigatana");
+ }
  {
   using namespace epic::mover;
   using namespace epic::skills;
