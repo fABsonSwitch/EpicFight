@@ -182,7 +182,10 @@ public:
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
   if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||chargeTicks_)))return false;
   // A paired target event before tick one narrows the same action.
-  if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_=std::move(req);return true;}
+  // Preserve the accepted action's pose, stance and rate inputs. A paired
+  // native target callback may observe changed equipment or movement, but
+  // it only narrows target acquisition; it does not select a new clip.
+  if(tracking_&&!age_&&req_.sweepOnly&&req.target){req_.target=req.target;req_.sweepOnly=false;return true;}
   if(recovering(req.attacker,req.weapon))return false;
   // Changing stance can select a different combo array for the
   // same mainhand. Finish the old recovery before resetting the index.
