@@ -57,12 +57,35 @@ def stance_sides(masks, event):
     return {"arms": ("right", "left"), "right_arms": ("right",), "left_arms": ("left",)}[active]
 
 
-def animation_assets(folder, jar, joints=False, visuals=None):
+EMOTES = {"frustrated": 1.4, "hopak": .6667, "laugh": 2.15,
+          "salute": 1.2, "slit_throat": 1.8, "wave_hand": .9667}
+
+
+def export_library(folder, jar, emotes):
+    # The host uses the pinned Forge combat cache, even with NeoForge cosmetics.
+    path = folder / "animations.efac"
+    if not emotes:
+        return path
+    import convert
+    clips = convert.decode(path.read_bytes())
+    with zipfile.ZipFile(emotes) as art, zipfile.ZipFile(jar) as source:
+        rig = convert.PREFIX + "entity/biped.json"
+        if json.loads(art.read(rig))["armature"] != json.loads(source.read(rig))["armature"]:
+            raise ValueError("Incompatible emote skeleton")
+        for name in EMOTES:
+            key = "biped/emote/" + name
+            clips[key] = json.loads(art.read(convert.PREFIX + "animations/" + key + ".json"))
+    combined = folder / "export.efac"
+    combined.write_bytes(convert.encode(clips))
+    return combined
+
+
+def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
     exe = ROOT / "build/core/exportSword.exe"
     if not exe.exists():
         exe = ROOT / "build/baseline/exportSword.exe"
     samples = subprocess.check_output(
-        [exe, folder/"armatures.efrg", folder/"animations.efac"] + (["--joints"] if joints else []), text=True)
+        [exe, folder/"armatures.efrg", export_library(folder, jar, emotes)] + (["--joints"] if joints else []), text=True)
     animations = {}
     views = {}
     links = {}
@@ -173,7 +196,12 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             reaction["loop"] = False
         reactions[victim] = reaction
     attacks = 96 + 2  # Damaging actions plus the trident call and catch
-    if len(animations) != attacks + 105 or "animation.epicfight.skill.sharp_stab" not in animations:
+    if emotes:
+        for name, duration in EMOTES.items():
+            anim = animations["animation.epicfight.emote."+name]
+            if abs(anim["animation_length"]-duration) > .0001 or anim["loop"] != (name == "hopak"):
+                raise ValueError("Unexpected emote timing for "+name)
+    if len(animations) != attacks + 105 + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     for key,data in animations.items():
         if len(data["bones"]) != (17 if joints else 9):
@@ -205,8 +233,15 @@ def animation_assets(folder, jar, joints=False, visuals=None):
     # for the Java link, then advance every channel on the same clock.
     if len(links) != attacks:
         raise ValueError("Missing attack transition times")
+    if emotes:
+        for name in EMOTES:
+            if name != "hopak":
+                links["animation.epicfight.emote."+name] = .10 if name in ("frustrated", "laugh") else .15
     for name, lead in links.items():
-        for clip in (animations[name], views[name.replace("animation.epicfight.", "animation.epicfight.view.")]):
+        targets = [animations[name]]
+        if ".emote." not in name:
+            targets.append(views[name.replace("animation.epicfight.", "animation.epicfight.view.")])
+        for clip in targets:
             clip["animation_length"] = round(clip["animation_length"] + lead, 6)
             for bone in clip["bones"].values():
                 for axis, curve in bone.items():
@@ -277,10 +312,11 @@ def animation_assets(folder, jar, joints=False, visuals=None):
                 view["bones"][joint] = {"rotation": {
                     t: [round(.32*max(-135.,min(15.,a[0])), 3), round(.15*a[1], 3), round(.15*a[2], 3)]
                     for t, a in curve.items()}}
-    for clip in animations.values():
+    for key, clip in animations.items():
         # Let the current skin and look controller own the head. The
         # rotation track on the parent torso still follows the source.
-        clip["bones"].pop("head", None)
+        if key not in ("animation.epicfight.emote.frustrated", "animation.epicfight.emote.slit_throat"):
+            clip["bones"].pop("head", None)
         clip["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
     if joints:
         for clip in animations.values():
@@ -398,8 +434,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 84], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 84],
+                "uuid": UUID, "version": [0, 1, 85], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 85],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -597,10 +633,13 @@ def check_player_scope(archive, player=None, slim=False, art=None):
                 raise ValueError("Unscoped animation in " + file)
 
 
-def package(jar, player=None, slim=False, visuals=None):
-    if visuals and hashlib.sha256(visuals.read_bytes()).hexdigest() != (
+def package(jar, player=None, slim=False, visuals=None, emotes=None):
+    emotes = emotes or visuals
+    if emotes and hashlib.sha256(emotes.read_bytes()).hexdigest() != (
             "8b882554cf10086398340fbdc741819ee72a801a3adce516c7f4768326a39526"):
-        raise ValueError("Use Epic Fight 21.17.3.1 for the NeoForge weapon visuals")
+        raise ValueError("Use Epic Fight 21.17.3.1 for NeoForge assets")
+    if visuals and visuals != emotes:
+        raise ValueError("Use one NeoForge source for both visuals and emotes")
     icon = (ROOT / "icon.png").read_bytes()
     if hashlib.sha256(icon).hexdigest() != ICON:
         raise ValueError("Unexpected icon")
@@ -619,14 +658,15 @@ def package(jar, player=None, slim=False, visuals=None):
             z.write(ROOT / "Install.ps1", "Install.ps1")
             for name in files:
                 z.write(stage / name, prefix + name)
-            if visuals:
-                with zipfile.ZipFile(visuals) as art:
+            if emotes:
+                z.writestr(prefix+"resources/emotes.flag", "Epic Fight 21.17.3.1")
+                with zipfile.ZipFile(emotes) as art:
                     for name in ("LICENSE", "LICENSE-ASSETS", "assets/epicfight/LICENSE-ASSETS"):
                         z.writestr(prefix+"resources/visuals-21.17.3.1/"+name, art.read(name))
             add_weapons(jar, z, icon, UUID, player, slim, visuals)
             sword_audio(jar, z)
             add_targets(visuals or jar, z)
-            manifest_json, clips = animation_assets(stage / "resources", jar, bool(player), visuals)
+            manifest_json, clips = animation_assets(stage / "resources", jar, bool(player), visuals, emotes)
             z.writestr(PACK + "manifest.json", manifest_json)
             z.writestr(PACK + "pack_icon.png", icon)
             z.writestr(PACK + "animations/epicfight.animation.json", clips)
@@ -637,7 +677,7 @@ def package(jar, player=None, slim=False, visuals=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
-            expected_count = (229 if player else 226) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
+            expected_count = (229 if player else 226) + tool_count + 26 + 2 + len(HUD_SKILLS) + (4 if emotes else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}
@@ -656,6 +696,7 @@ if __name__ == "__main__":
     parser.add_argument("jar", type=Path)
     parser.add_argument("--player", type=Path, help="Local player.entity.json for the jointed test build")
     parser.add_argument("--slim", action="store_true")
-    parser.add_argument("--visuals", type=Path, help="Epic Fight 21.17.3.1 JAR for weapon art only")
+    parser.add_argument("--visuals", type=Path, help="Epic Fight 21.17.3.1 JAR for weapon art and emotes")
+    parser.add_argument("--emotes", type=Path, help="Epic Fight 21.17.3.1 JAR for emotes only")
     args = parser.parse_args()
-    package(args.jar, args.player, args.slim, args.visuals)
+    package(args.jar, args.player, args.slim, args.visuals, args.emotes)

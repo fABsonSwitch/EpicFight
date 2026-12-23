@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.84**
+**Combat test · 0.1.0-beta.85**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -105,6 +105,8 @@ Press **Left Alt** on the ground to dodge in the direction of movement. Without 
 **Mouse 4** switches between combat and vanilla input in a local world. The host melee setting must be enabled. Turn on **Switch perspective** to enter third person for combat and first person for vanilla. This option starts off.
 
 Under **Controls**, set **Attack** and **Weapon innate skill** to the same key to tap for a basic attack or hold for a skill. Both start on Mouse 1. To use different keys, change either action. **Extra attack key** is an optional shortcut for basic attacks. Tools can still mine with Mouse 1. The mod leaves normal controls active outside battle mode.
+
+With the NeoForge emotes installed, stand still in third person. Hold **Y**, point to an emote and release. You can also tap **Y** and press **1–6**. Move to stop Hopak. Change the six slots under **F8 → EpicFight → Emotes**.
 
 You can also change lock, left, right, free shift, guard, dodge, Skills, Mover, combat mode and the settings shortcut. Other duplicate assignments swap keys. If a shared key is still in use, the displaced action becomes unbound. A targeting action bound to middle mouse takes priority over Creative Pick Block while targeting is active.
 

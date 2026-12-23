@@ -1,5 +1,6 @@
 #include "targeting.hpp"
 #include "health.hpp"
+#include "emote.hpp"
 #include "battle_hud.hpp"
 #include "outline.hpp"
 #include <cassert>
@@ -7,6 +8,20 @@
 using namespace epic::targeting;
 
 int main(){
+ {
+  using namespace epic::emote;
+  assert(sector(0,0)==-1&&sector(0,-10)==0&&sector(10,-5)==1&&sector(10,5)==2);
+  assert(sector(0,10)==3&&sector(-10,5)==4&&sector(-10,-5)==5);
+  Playback playback;
+  for(int i=0;i<count;++i){
+   auto const& e=clips[i];
+   assert(playback.advance(true,i)==e.path);
+   for(unsigned tick=1;tick<(e.ticks?e.ticks:200);++tick)assert(playback.advance(true,-1)==e.path);
+   assert(playback.advance(e.ticks!=0,-1).empty());
+  }
+  assert(!playback.advance(true,1).empty()&&playback.advance(false,2).empty());
+  assert(playback.advance(true,6).empty()&&!playback.active());
+ }
  {
   using namespace epic::outline;
   Camera camera{{0,0,10},{0,0,1},{-1,0,0},{0,1,0},1,1};
@@ -225,6 +240,15 @@ int main(){
  assert(v7>>mode&&mode==3);
  std::istringstream v8("4 37 39 6 2 0 5 0 164 1 3 0");
  assert(readKeys(v8,8,innate,known)&&innate[9]==1);
+ std::array<int,14> wheel{};
+ wheel[13]=89;
+ std::istringstream preWheel("4 37 39 6 2 0 5 0 164 1 75 32 1 3 0");
+ int health=-1;
+ assert(readKeys(preWheel,12,wheel,known)&&wheel[13]==89&&(preWheel>>health)&&health==3);
+ std::istringstream conflictY("4 37 39 6 2 89 5 0 164 1 75 32 1");
+ assert(readKeys(conflictY,12,wheel,known)&&wheel[13]==0);
+ std::istringstream wheelKeys("4 37 39 6 2 0 5 0 164 1 75 32 1 78");
+ assert(readKeys(wheelKeys,13,wheel,known)&&wheel[13]==78);
  std::array<int,13> custom{4,37,39,6,2,0,5,0,164,1,75,32,1};
  std::istringstream legacy11("4 37 39 6 2 0 5 0 164 1 75 32 2 1");
  assert(readKeys(legacy11,11,custom,known)&&custom[attackKey]==1&&custom[skillKey]==1);

@@ -137,6 +137,7 @@
 #include "health.hpp"
 #include "mc/world/phys/HitResult.h"
 #include "targeting.hpp"
+#include "emote.hpp"
 #include <fstream>
 namespace epic_native {
 static auto& logger(){return ll::mod::NativeMod::current()->getLogger();}
@@ -690,7 +691,7 @@ static Binding bindings[]{
  {"mode_key","Switch combat mode",VK_XBUTTON1},{"settings_key","Open EpicFight settings",0},
  {"dodge_key","Dodge",VK_LMENU},{"innate_key","Weapon innate skill",VK_LBUTTON},
  {"skills_key","Skills",'K'},{"mover_key","Mover",VK_SPACE},
- {"primary_attack","Attack",VK_LBUTTON}
+ {"primary_attack","Attack",VK_LBUTTON},{"emote_wheel","Emotes",'Y'}
 };
 static std::atomic<std::int64_t> skillsPressed{};
 static std::atomic<bool> holdingBook{};
@@ -704,7 +705,9 @@ static float previousStamina=15.f;
 static std::atomic<bool> inputActive{},keyEvents{},mouseEvents{};
 static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> mouseTravel{};
+#include "emote_wheel.inl"
 static void suspendInput(){
+ wheel::reset();
  inputActive=false;mouseTravel=0;interceptAttack=false;claimedMouse=false;walkRequested=false;
  for(auto& b:bindings)b.button.clear();
 }
@@ -714,7 +717,7 @@ static void dispatchButton(int code,bool down){
 }
 static void drawOutline(::UIRenderContext&,float,float);
 static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
- if(!enabled||!battle||!inputActive||!resourcePlayback||!activeWorld())return;
+ if(!enabled||(!battle&&!wheel::opened)||!inputActive||!resourcePlayback||!activeWorld())return;
  epic::hud::Frame frame;
  {
   std::unique_lock lock(previewMutex,std::try_to_lock);
@@ -733,6 +736,8 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  auto size=*gui->mScreenSizeData->clientUIScreenSize;
  if(!(size.x>=120&&size.y>=48))return;
  ::UIRenderContext& ui=event.uiRenderContext();
+ if(wheel::opened){wheel::render(ui,size.x,size.y);return;}
+ if(!battle)return;
  drawOutline(ui,size.x,size.y);
  if(!frame.bar()&&!frame.skill()&&!frame.leaping&&!frame.passive())return;
  ::HashedString material("ui_textured_and_glcolor");
@@ -855,15 +860,21 @@ static void listenInput(){
   if(k==VK_MENU)k=VK_LMENU;
   if(k==VK_SHIFT)k=VK_LSHIFT;
   if(k==VK_CONTROL)k=VK_LCONTROL;
+  if(k>VK_XBUTTON2&&wheel::input(k,e.isDown())){e.cancel();return;}
   if(k>VK_XBUTTON2)dispatchButton(k,e.isDown());
   if(k==VK_SPACE&&bindings[11].key==k&&captureJump&&inputActive&&battle&&e.isDown())e.cancel();
  });
  mouseListener=bus.emplaceListener<ll::event::MouseInputEvent>([](ll::event::MouseInputEvent& e){
   if(!inputActive)return;
   auto action=e.actionButtonId();
+  if(wheel::opened&&(action==0||action==7)){
+   wheel::dx.fetch_add(e.dx());wheel::dy.fetch_add(e.dy());
+   e.cancel();return;
+  }
   if((action==0||action==7)&&e.dx())mouseTravel.fetch_add(e.dx());
   auto code=aim::mouseKey(action);
   if(!code||e.isCancelled())return;
+  if(wheel::input(code,e.buttonData()!=0)){e.cancel();return;}
   if(code==VK_RBUTTON&&holdingBook&&enabled&&hostSwordEnabled){
    if(e.buttonData()!=0)skillsPressed=nowMillis();
    e.cancel();return;
@@ -929,6 +940,7 @@ static std::atomic<aim::Id> selectedTarget{},highlightTarget{},combatTarget{};
 #include "focus_outline.inl"
 static std::atomic<std::int64_t> lastHostTick{};
 static void resetTargetSettings(){
+ for(int i=0;i<epic::emote::count;++i)wheel::slots[i]=i;
  targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
  for(auto& b:bindings)b.key=b.initial;
 }
@@ -958,7 +970,7 @@ static void registerTargetSettings(ModMenuApi const* api){
   [](void*)->int64_t{return healthMode.load();},
   [](void*,int64_t v){if(v>=0&&v<=3)healthMode=int(v);},nullptr);
  api->addCategory(modId,"bindings","Controls");
- for(auto& b:bindings)api->addEnum(modId,b.id,b.title,"Attack and Weapon innate skill can share a key for tap and hold. Other duplicates swap or clear conflicting keys.",keyList.labels.c_str(),
+ for(auto& b:bindings)if(&b!=&bindings[13]||wheel::available)api->addEnum(modId,b.id,b.title,"Attack and Weapon innate skill can share a key for tap and hold. Other duplicates swap or clear conflicting keys.",keyList.labels.c_str(),
   [](void* p)->int64_t{return keyList.index(static_cast<Binding*>(p)->key.load());},
   [](void* p,int64_t v){
    if(v<0||size_t(v)>=keyList.codes.size())return;
@@ -974,6 +986,15 @@ static void registerTargetSettings(ModMenuApi const* api){
   suspendInput();
   for(auto& b:bindings)b.key=b.initial;
  },nullptr);
+ if(wheel::available){
+  api->addCategory(modId,"gestures","Emotes");
+  static constexpr char const* ids[]{"emote1","emote2","emote3","emote4","emote5","emote6"};
+  static constexpr char const* titles[]{"Top","Upper right","Lower right","Bottom","Lower left","Upper left"};
+  for(int i=0;i<epic::emote::count;++i)api->addEnum(modId,ids[i],titles[i],"Hold the emote key and point, or tap it and press 1 to 6.",
+   "Frustrated\0Hopak\0Laugh\0Salute\0Slit Throat\0Wave Hand\0",
+   [](void* p)->int64_t{return static_cast<std::atomic<int>*>(p)->load();},
+   [](void* p,int64_t v){if(v>=0&&v<epic::emote::count)static_cast<std::atomic<int>*>(p)->store(int(v));},&wheel::slots[i]);
+ }
 }
 static void changeSetting(void* option,int value){
  std::lock_guard lock(previewMutex);
@@ -983,17 +1004,18 @@ static void changeSetting(void* option,int value){
  guardState.stance={};guardState.reaction=0;
  attackHint={};skillRequest={};interceptAttack=false;claimedMouse=false;
  if(!battle){stance.cancel();suppressSprint=false;}
- generation.fetch_add(1);hostSlots={};dash={};dodge={};mover={};captureJump=false;guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";wasAiming=false;localAudio=0;previewClock.clear();renderMailbox.clear();
+ wheel::playback={};wheel::reset();generation.fetch_add(1);hostSlots={};dash={};dodge={};mover={};captureJump=false;guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";wasAiming=false;localAudio=0;previewClock.clear();renderMailbox.clear();
 }
 static void saveSettings(void*){
  try{
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"12 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
+  std::ofstream out(temp);out<<"13 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
    <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
   for(auto& b:bindings)out<<' '<<b.key.load();
   out<<' '<<healthMode.load()<<' '<<autoPerspective.load();
+  for(auto& slot:wheel::slots)out<<' '<<slot.load();
   out<<'\n';out.close();
   if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
    logger().warn("Could not save combat.cfg");
@@ -1002,13 +1024,17 @@ static void saveSettings(void*){
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=12&&(version==1||(in>>move>>hands))&&
+ if(in>>version>>mode>>visuals&&version>=1&&version<=13&&(version==1||(in>>move>>hands))&&
     aim::readEveryday(in,version,normal)){
   resetTargetSettings();if(version>=4)loadTargetSettings(in,version);
   int barMode;
   if(version>=5&&in>>barMode&&barMode>=0&&barMode<=3)healthMode=barMode;
   bool autoView=false;
   if(version>=6&&in>>autoView)autoPerspective=autoView;
+  if(version>=13)for(auto& slot:wheel::slots){
+   int index;
+   if((in>>index)&&epic::emote::valid(index))slot=index;
+  }
   hostCombat=mode;battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;
  }
  else if(in.is_open()){hostCombat=false;battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
@@ -1466,7 +1492,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  if(!battle){
   for(unsigned i=0;i<std::size(bindings);++i)if(i!=6&&i!=7)bindings[i].button.clear();
-  mouseTravel=0;guardHeld=false;selectedTarget=0;highlightTarget=0;combatTarget=0;state.gesture={};interceptAttack=false;claimedMouse=false;
+  mouseTravel=0;walkRequested=false;guardHeld=false;selectedTarget=0;highlightTarget=0;combatTarget=0;state.gesture={};interceptAttack=false;claimedMouse=false;
   return;
  }
  guardHeld=guardAvailable&&learnedGuard!=epic::skills::Id::none&&!holdingBook&&bindings[4].down();
@@ -1767,7 +1793,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
  static thread_local Observation previous;
  try{
    auto g=generation.load();
-   if(!isAlive()||!hasRuntimeID()){clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};poseStart={};guardHeld=false;dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
+   if(!isAlive()||!hasRuntimeID()){clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};wheel::playback={};poseStart={};guardHeld=false;dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
    auto id=static_cast<std::uint64_t>(getRuntimeID().rawID);
    auto dim=static_cast<int>(getDimensionId());auto sleeping=isSleeping();
    if(!previous.ready||previous.gen!=g||previous.id!=id||previous.dim!=dim||previous.sleeping!=sleeping){
@@ -1800,7 +1826,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};return;
    }
    std::lock_guard lock(previewMutex);
-   if(localIdentity!=epic::preview::Identity{id,dim}){dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};}
+   if(localIdentity!=epic::preview::Identity{id,dim}){dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};wheel::playback={};}
    localIdentity={id,dim};
    if(!enabled.load()||g!=generation.load()||!swordPoses||!previewClock.active()){renderMailbox.clear();return;}
    auto currentWorld=worldProbe?worldPose(*this):std::nullopt;
@@ -2603,6 +2629,8 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
  if(view)*payload.mController="controller.animation.epicfight.view";
  payload.mStopExpressionVersion=::MolangVersion::Latest;
  auto blend=strike?epic::movement::attackTransition(phase->blend,rate):epic::movement::transitionSeconds(path);
+ if(path.starts_with("biped/emote/"))
+  for(auto const& e:epic::emote::clips)if(path==e.path)blend=e.link;
  if(path=="biped/skill/everlasting_allegiance_call")blend=.1f;
  if(path=="biped/skill/everlasting_allegiance_catch")blend=.05f;
  bool timed=view||*payload.mController=="controller.animation.epicfight.sword";
@@ -3712,6 +3740,15 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      if(rollClip.empty()&&viewTransition.empty()&&!guarding)viewTransition="release";
      if(activeMotion.empty())activeMotion="refresh";
     }
+    auto choice=wheel::request.exchange(-1);
+    auto velocity=getPosDelta();
+    bool canEmote=(choice>=0||wheel::playback.active())&&wheel::available&&inputActive&&poses&&pose&&
+      velocity.x*velocity.x+velocity.z*velocity.z<.0001f&&isAlive()&&!isSleeping()&&!isSpectator()&&
+      isOnGround()&&!isSwimming()&&!isGliding()&&!isDancing()&&!isCrawling()&&!getVehicle()&&
+      !walkRequested&&!locomotion.moving()&&!isSprinting()&&!getItemUseDuration()&&!guarding&&
+      !guardState.interrupted()&&!attacking&&!starting&&!finishing&&!stance.ready&&!katana.remaining&&
+      !whirl.holding&&rollClip.empty()&&!dodge.active()&&!mover.state.busy()&&!hitTicks;
+    auto emote=wheel::playback.advance(canEmote,choice);
     if(starting||!rollClip.empty()||guarding)stance.ready=0;
     if(starting||!rollClip.empty()||stance.ready||katana.remaining)activeMotion={};
     else if(!attacking&&!finishing){
@@ -3722,7 +3759,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
       if(!guardState.reaction&&locomotion.moving())name+=".walk";
       if(arms&&(!guardView||name!=activeMotion)){viewTransition=clip;guardView=true;}
      }
-     if(name!=activeMotion){transition=name.empty()?"release":name;activeMotion=name;}
+     if(!emote.empty())name=emote;
+     if(name!=activeMotion||(!emote.empty()&&choice>=0)){transition=name.empty()?"release":name;activeMotion=name;}
     }
    }
   }
@@ -4610,6 +4648,7 @@ class Mod{
    traceStart=0;
    traceArm=std::filesystem::exists(file.parent_path()/L"arm-calibration.flag");
    resourcePlayback=std::filesystem::exists(file.parent_path()/L"resource-playback.flag");
+   wheel::available=resourcePlayback&&std::filesystem::exists(file.parent_path()/L"emotes.flag");
    {std::lock_guard lock(mobMutex);mobBudget.reset();mobCapture=std::filesystem::exists(file.parent_path()/L"mob-calibration.flag");}
    if(mobCapture.load())logger().info("EPIC_MOB_CAPTURE enabled: up to three samples per supported type");
    try{
@@ -4627,7 +4666,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.84 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.85 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

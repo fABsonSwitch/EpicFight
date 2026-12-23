@@ -394,3 +394,9 @@ The stationary Creative comparison at four blocks showed the outline starting ro
 In a temporary Creative profile, Attack and Weapon innate skill shared J. With an iron sword facing a stationary wither skeleton at 1.7 blocks, a left click produced no attack request. One J tap produced one request, one sword contact on tick 1, 20 to 14 HP and eight ticks of stagger. The client showed the hit and the target leaning away. The original settings were restored after testing. Offline tests cover the hold threshold, config migration through version 12, duplicate assignment and tool mining. Sustained keyboard input and menu save and reload remain open.
 
 At four blocks, the red outline now reaches the top of the skull and follows the legs. The visible head and the outline both start near row 343 at 1080p. There is still an oversized shoulder contour, and the held sword extends outside the line.
+
+## Beta 85 · Emotes
+
+In EF Range the Y wheel showed all six names. Pressing 2 kept the iron sword selected and started Hopak with a 200 ms link. Opening chat returned to idle. On a second run the front camera showed crossed arms and moving knees. Short forward and jump taps did not interrupt the loop. Switching to a diamond greatsword and choosing 4 played Salute with a 150 ms link. The hand rose to the brow, taking the weapon with it. The greatsword stance returned 1.35 seconds after the request. Java attaches held items to the chest during these emotes.
+
+Both rigs passed the duration, loop and finite channel checks for all six clips. The wheel supports one editable page. Mouse selection, save and reload, audio, preview models, equipment placement and remote playback still need work.

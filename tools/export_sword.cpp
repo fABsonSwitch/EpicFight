@@ -5,6 +5,7 @@
 #include <iostream>
 #include <set>
 #include "weapons.hpp"
+#include "emote.hpp"
 using namespace epic;
 int main(int argc,char** argv){
  bool joints=argc==4&&std::string_view(argv[3])=="--joints";
@@ -123,6 +124,8 @@ int main(int argc,char** argv){
              "wither_skeleton/sword_attack1","wither_skeleton/sword_attack2","wither_skeleton/sword_attack3",
              "zombie/idle","zombie/walk","zombie/chase","zombie/attack1","zombie/attack2","zombie/attack3","biped/interact/neutralized","biped/interact/blade_rush_hit","biped/combat/hit_short","biped/combat/hit_long","biped/combat/knockdown"})
   names.insert(p);
+ for(auto const& e:emote::clips)
+  if(std::any_of(lib.clips.begin(),lib.clips.end(),[&](auto& c){return c.name==e.path;}))names.insert(e.path);
  names.insert("biped/skill/everlasting_allegiance_call");
  names.insert("biped/skill/everlasting_allegiance_catch");
  names.insert("biped/living/uchigatana_scrap");
@@ -192,7 +195,9 @@ int main(int argc,char** argv){
   bool reaction=path.starts_with("undead/")||path.starts_with("wither_skeleton/")||
                 path.starts_with("biped/combat/mob_")||path.starts_with("zombie/")||path=="biped/interact/neutralized"||path=="biped/interact/blade_rush_hit"||path=="biped/combat/hit_short"||
                 path=="biped/combat/hit_long"||path=="biped/combat/knockdown";
-  bool preserve=mover||moving||melee||reaction||recall;
+  bool gesture=path.starts_with("biped/emote/");
+  if(gesture)moving=path=="biped/emote/hopak";
+  bool preserve=gesture||mover||moving||melee||reaction||recall;
   int frames=std::max(1,int(std::round(60*duration)));
   std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<" "<<(melee?phase->blend:recall?(path.ends_with("_call")?.1:.05):0.)<<" "<<(melee?phase->recovery:recall?(path.ends_with("_call")?.55:.8):0.)<<"\n";
   rig::Sample sample;adapter::Result previous{};

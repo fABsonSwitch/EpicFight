@@ -14,7 +14,7 @@ Get-FileHash build/EpicFight-client-windows-x64.zip
 
 To build the jointed player locally, add `--player path/to/player.entity.json` to the packaging command with a matching vanilla client definition. Add `--slim` for three-pixel arms. Keep the generated client definition local. The default command builds the stock profile.
 
-To compare the weapon art from Minecraft 1.21.1, add `--visuals path/to/epic-fight-21.17.3.1-mc1.21.1-neoforge.jar`. The packager verifies the second JAR and uses its inventory art, held sprites and display dimensions. The Forge JAR still supplies the gameplay data. These two options are independent.
+To compare the weapon art from Minecraft 1.21.1, add `--visuals path/to/epic-fight-21.17.3.1-mc1.21.1-neoforge.jar`. The packager verifies the second JAR and uses its inventory art, held sprites and display dimensions. This also includes the six emotes. Use `--emotes path/to/epic-fight-21.17.3.1-mc1.21.1-neoforge.jar` for emotes with Forge weapon art. Either profile works with stock or jointed players. The Forge JAR still supplies the gameplay data.
 
 To check the attack timings, put the JDK tool `javap` on your path or pass its location with `--javap`. Use a pack built from this checkout. You can supply several ZIP paths to compare both rigs.
 

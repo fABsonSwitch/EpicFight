@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.85 · Emotes
+
+- Open the wheel with Y. Choose Frustrated, Hopak, Laugh, Salute, Slit Throat or Wave Hand.
+- Change the wheel key and arrange the slots in ModMenuBE. Older control profiles keep their assignments.
+- Include the six NeoForge animations with either player rig. Forge-only builds hide the wheel.
+
 ## 0.1.0-beta.84 · Attack controls and target outline
 
 - Added a primary Attack binding alongside the optional extra key. Share a key with Weapon innate skill to tap for a swing or hold for a skill.
