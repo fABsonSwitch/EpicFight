@@ -126,6 +126,23 @@ def check_emotes(tracks, installed):
                 raise ValueError(f"{name} moves the {side} weapon away from the back")
 
 
+def check_trails(pack, jar_path):
+    from trail_pack import TEXTURES, trail_data
+    registry = pack.read("mods/EpicFightLeviLamina/resources/trails.txt")
+    with zipfile.ZipFile(jar_path) as jar:
+        # The two art profiles share the windows and particle artwork.
+        # The optional NeoForge profile has 23 different item properties.
+        source = trail_data(jar).encode()
+        if (registry.splitlines()[45:] != source.splitlines()[45:]
+                or registry != source and hashlib.sha256(registry).hexdigest() !=
+                "67cfb8789a49184e092efa5c7284d885bd4e0f99af301f424d8fa9e10a629a27"):
+            raise ValueError("Unexpected weapon trail dimensions or timings")
+        for name in TEXTURES:
+            texture = pack.read(f"resource_packs/EpicFight/textures/epicfight/{name}.png")
+            if texture != jar.read(f"assets/epicfight/textures/particle/{name}.png"):
+                raise ValueError(f"Unexpected {name} artwork")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
@@ -157,6 +174,7 @@ def main():
         with zipfile.ZipFile(archive) as pack:
             tracks = json.loads(pack.read(
                 "resource_packs/EpicFight/animations/epicfight.animation.json"))["animations"]
+            check_trails(pack, args.jar)
             check_emotes(tracks, "mods/EpicFightLeviLamina/resources/emotes.flag" in pack.namelist())
         for name, (lead, end) in expected.items():
             check_clip(name, tracks[name], lead, end)

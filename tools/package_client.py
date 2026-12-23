@@ -438,8 +438,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 86], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 86],
+                "uuid": UUID, "version": [0, 1, 87], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 87],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -670,6 +670,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             add_weapons(jar, z, icon, UUID, player, slim, visuals)
             sword_audio(jar, z)
             add_targets(visuals or jar, z)
+            from trail_pack import add_trails
+            add_trails(visuals or jar, z, prefix, PACK)
             manifest_json, clips = animation_assets(stage / "resources", jar, bool(player), visuals, emotes)
             z.writestr(PACK + "manifest.json", manifest_json)
             z.writestr(PACK + "pack_icon.png", icon)
@@ -681,7 +683,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
-            expected_count = (229 if player else 226) + tool_count + 26 + 2 + len(HUD_SKILLS) + (4 if emotes else 0)
+            expected_count = (229 if player else 226) + tool_count + 26 + 2 + 3 + len(HUD_SKILLS) + (4 if emotes else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}

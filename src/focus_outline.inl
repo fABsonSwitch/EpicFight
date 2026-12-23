@@ -68,6 +68,15 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
  ::GameplayRelatedRenderData const& data){
  auto id=highlightTarget.load();
  ::BaseActorRenderContext* ctx=data.mContext;
+ if(ctx&&enabled&&inputActive&&ribbons::active()){
+  auto owner=ribbons::actorId.load();
+  for(auto const& request:*mRequestedActors){
+   auto* actor=request.mActor;
+   if(!actor||!actor->hasRuntimeID()||actor->getRuntimeID().rawID!=owner)continue;
+   ribbons::capture(*ctx,*actor);
+   break;
+  }
+ }
  if(!id||!enabled||!inputActive||!targetGuide||!targetEnabled||!ctx)return origin(data);
  for(auto const& request:*mRequestedActors){
   auto* actor=request.mActor;

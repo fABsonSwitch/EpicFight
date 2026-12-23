@@ -11,6 +11,14 @@
 #include "mc/deps/core/resource/ResourceLocation.h"
 #include "battle_hud.hpp"
 #include "outline.hpp"
+#include "trail.hpp"
+#include "mc/client/renderer/Tessellator.h"
+#include "mc/client/renderer/RenderMaterialGroup.h"
+#include "mc/deps/core_graphics/enums/PrimitiveMode.h"
+#include "mc/deps/minecraft_renderer/renderer/MaterialPtr.h"
+#include "mc/deps/minecraft_renderer/resources/ServerTexture.h"
+#include "mc/deps/minecraft_renderer/resources/OffscreenCaptureDescription.h"
+#include "mc/common/client/renderer/helpers/MeshHelpers.h"
 #include "mc/deps/input/RectangleArea.h"
 #include "mc/client/model/models/DataDrivenGeometry.h"
 #include "mc/client/model/geom/ModelPart.h"
@@ -179,6 +187,7 @@ static void trace(Trace t,std::string_view message){
 struct SwordPoseAssets{
  epic::rig::Rig rig;
  epic::weaponpreview::Catalog catalog;
+ epic::trail::Registry trails;
  std::size_t toolIndex{};
  std::optional<epic::stockpreview::RigidArms> rigidArms;
  std::optional<epic::adapter::Profile> calibration;
@@ -708,6 +717,7 @@ static std::atomic<bool> inputActive{},keyEvents{},mouseEvents{};
 static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> mouseTravel{};
 #include "emote_wheel.inl"
+#include "trail_view.inl"
 static void suspendInput(){
  wheel::reset();
  inputActive=false;mouseTravel=0;interceptAttack=false;claimedMouse=false;walkRequested=false;
@@ -740,6 +750,7 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  ::UIRenderContext& ui=event.uiRenderContext();
  if(wheel::opened){wheel::render(ui,size.x,size.y);return;}
  if(!battle)return;
+ ribbons::render(event.uiRenderContext(),size.x,size.y);
  drawOutline(ui,size.x,size.y);
  if(!frame.bar()&&!frame.skill()&&!frame.leaping&&!frame.passive())return;
  ::HashedString material("ui_textured_and_glcolor");
@@ -1957,6 +1968,10 @@ LL_TYPE_INSTANCE_HOOK(FirstPass,ll::memory::HookPriority::Normal,ItemInHandRende
  ::BaseActorRenderContext& context,::Matrix const& projection,::ItemContextFlags flags){
  struct Depth{Depth(){++firstDepth;}~Depth(){--firstDepth;}} guard;
  origin(context,projection,flags);
+ if(ribbons::active()){
+  auto const& p=*projection._m;
+  ribbons::view({nowMillis(),true,std::abs(p[0][0]),std::abs(p[1][1])});
+ }
 }
 LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderItem,void,
  ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,bool json,::ItemContextFlags flags,bool asIs,bool mainHand){
@@ -2645,6 +2660,10 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
  }
  payload.mBlendOutTime=timed?epic::movement::curveDuration:blend;
  player.sendNetworkPacket(*packet);
+ if(!view&&timed){
+  if(strike)ribbons::start(player,path,blend,rate,quick);
+  else ribbons::actorId=0;
+ }
  logger().info("EPIC_PLAYBACK {} linkMs={}",*payload.mAnimation,std::lround(blend*1000.f));
 
 }
@@ -4616,6 +4635,8 @@ class Mod{
      for(auto const& clip:assets->inventory().clips)
        if(clip.name.starts_with("biped/")||clip.name.starts_with("zombie/")||clip.name.starts_with("wither_skeleton/"))candidate->catalog.add(candidate->rig,clip);
      candidate->catalog.buildSequences();
+     std::ifstream trailConfig(file.parent_path()/L"trails.txt");
+     if(!candidate->trails.load(trailConfig))logger().warn("Weapon trail registry unavailable");
      logger().info("EPIC_BIPED_PLAYBACK clips={} rejected={} completeBasicSequences={} (non-sword timing provisional)",
        candidate->catalog.entries().size(),candidate->catalog.rejected,candidate->catalog.sequences().size());
      std::optional<epic::adapter::Profile> profile;
@@ -4671,7 +4692,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.86 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.87 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

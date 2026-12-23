@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.87 · Weapon trail preview
+
+- Use the equipped weapon’s trail color, length and timing for local attacks. Offhand swings read the other weapon separately.
+- Trail visibility in both camera views is still under review.
+
 ## 0.1.0-beta.86 · Emote equipment
 
 - Carry melee weapons on the back during emotes and return to the equipped stance afterward.

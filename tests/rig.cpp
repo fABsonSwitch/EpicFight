@@ -1,4 +1,7 @@
 #include "first_person.hpp"
+#include "trail.hpp"
+#include <fstream>
+#include <sstream>
 #include "undead.hpp"
 #include "targeted_sword.hpp"
 #include "weapon_preview.hpp"
@@ -8,9 +11,28 @@
 using namespace epic;
 bool near(double a,double b){return std::abs(a-b)<1e-5;}
 int main(int argc,char** argv){
+ {
+  using namespace epic::trail;
+  Registry registry;
+  std::istringstream bad("44 86 bad");
+  assert(!registry.load(bad)&&registry.items.empty());
+  Strip s{};
+  s.skin.life=4;
+  s.keys={{0,{-1,0,-1},{-1,1,1}},{.1,{1,0,-1},{1,1,1}}};
+  int triangles=0;
+  auto frame=[&](double t){
+   ribbon(s,t,[](auto p,double){return p;},[&](Vertex a,Vertex b,Vertex c){
+    for(auto v:{a,b,c})assert(v.p.z>.04999&&v.u>=0&&v.u<=1&&v.v>=0&&v.v<=1);
+    ++triangles;
+   });
+  };
+  frame(0);frame(.31);assert(!triangles);
+  frame(.05);assert(triangles==2);
+ }
+
  if(argc<2){std::array<std::byte,8> empty{};bool rejected=false;try{rig::decode(empty);}catch(std::runtime_error const&){rejected=true;}assert(rejected);return 0;}
  auto rigs=rig::load(argv[1]);
- if(argc==3){
+ if(argc>=3){
   assert(rigs.size()==14);std::size_t total=0;for(auto const& r:rigs)total+=r.joints.size();assert(total==250);
   auto lib=cache::load(argv[2]);auto b=std::find_if(rigs.begin(),rigs.end(),[](auto const& r){return r.name=="entity/biped";});assert(b!=rigs.end());
   auto tool=std::find_if(b->joints.begin(),b->joints.end(),[](auto const& j){return j.name=="Tool_R";});assert(tool!=b->joints.end());
@@ -93,6 +115,40 @@ int main(int argc,char** argv){
   for(auto const& clip:lib.clips)if(clip.name.starts_with("biped/")&&!catalog.add(*b,clip))
    std::cout<<"Unbound "<<clip.name<<std::endl;
   catalog.buildSequences();
+  if(argc==4){
+   trail::Registry registry;
+   std::ifstream config(argv[3]);
+   assert(registry.load(config));
+   auto sample=[&](std::string_view path,std::string_view main,std::string_view off="",double rate=1.){
+    return trail::build(registry,*b,catalog,path,main,off,.10,rate);
+   };
+   auto spear=sample("biped/combat/spear_twohand_auto1","epicfight:iron_spear");
+   assert(spear.size()==1&&spear[0].skin.life==6&&spear[0].keys.size()==17);
+   assert(near(spear[0].keys.front().time,.3)&&near(spear[0].keys.back().time,.4));
+   auto sword=sample("biped/combat/sword_auto1","minecraft:iron_sword","",2.);
+   assert(sword.size()==1&&near(sword[0].keys.back().time,.15));
+   assert(sample("biped/combat/dagger_auto1","epicfight:iron_dagger").empty());
+   auto paired=sample("biped/combat/dagger_dual_auto4","epicfight:diamond_dagger","epicfight:iron_dagger");
+   assert(paired.size()==2&&paired[0].skin.r==216&&paired[1].skin.r==51);
+   assert(spear[0].keys[12].tip.z < -2.7&&spear[0].keys[12].tip.z > -2.8);
+   assert(spear[0].keys[12].tip.x > .34&&spear[0].keys[12].tip.x < .37);
+   double opacity=0;
+   int count=0;
+   auto draw=[&](double time){
+    trail::ribbon(spear[0],time,[](auto p,double){return collision::Vec{p.x,p.y-1.67,-p.z};},
+     [&](auto a,auto d,auto e){
+      ++count;
+      for(auto v:{a,d,e}){
+       assert(v.p.z>.0499&&v.u>=0&&v.u<=1&&v.alpha>=0&&v.alpha<=1);
+       opacity=std::max(opacity,v.alpha);
+      }
+     });
+   };
+   draw(.29);draw(.71);assert(!count);draw(.36);assert(count&&near(opacity,1.));
+   opacity=0;draw(.55);assert(near(opacity,.5));
+   std::cout<<"Spear, sword, dual dagger and trail projection checks passed\n";
+   return 0;
+  }
   auto audit=weapons::audit([&](std::string_view path){return catalog.find(path).has_value();});
   std::cout<<audit.missing<<" missing runtime weapon references of "<<audit.references<<std::endl;
   assert(!audit.missing);

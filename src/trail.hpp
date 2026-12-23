@@ -1,0 +1,150 @@
+#pragma once
+#include "weapon_preview.hpp"
+#include <istream>
+
+namespace epic::trail {
+using collision::Vec;
+struct Skin {
+ int texture=-1,life{},steps{},r=-1,g=-1,b=-1;
+ bool endpoints{};
+ Vec base,tip;
+ bool read(std::istream& in){
+  auto point=[](Vec p){return collision::finite(p)&&collision::dot(p,p)<=100;};
+  return (in>>texture>>life>>steps>>r>>g>>b>>endpoints
+          >>base.x>>base.y>>base.z>>tip.x>>tip.y>>tip.z)&&
+         texture>=-1&&texture<=1&&life>=0&&life<=32&&steps>=0&&steps<=16&&
+         r>=-1&&g>=-1&&b>=-1&&r<=255&&g<=255&&b<=255&&point(base)&&point(tip);
+ }
+ bool complete()const{return texture>=0&&life>0&&steps>0&&r>=0&&g>=0&&b>=0&&endpoints;}
+ Skin apply(Skin const& change)const{
+  auto result=*this;
+  if(change.texture>=0)result.texture=change.texture;
+  if(change.life)result.life=change.life;
+  if(change.steps)result.steps=change.steps;
+  if(change.r>=0){result.r=change.r;result.g=change.g;result.b=change.b;}
+  if(change.endpoints){result.endpoints=true;result.base=change.base;result.tip=change.tip;}
+  return result;
+ }
+};
+struct Window {
+ std::string path,joint;
+ double start{},end{},fade{};
+ Skin patch;
+};
+struct Item {std::string name;Skin skin;};
+struct Registry {
+ std::vector<Item> items;
+ std::vector<Window> windows;
+ bool load(std::istream& in){
+  int count,clips;
+  if(!(in>>count>>clips)||count!=44||clips!=86)return false;
+  Registry next;
+  next.items.resize(count);next.windows.resize(clips);
+  for(auto& i:next.items)
+   if(!(in>>i.name)||!i.skin.read(in)||!i.skin.complete())return false;
+  for(auto& w:next.windows){
+   if(!(in>>w.path>>w.joint>>w.start>>w.end>>w.fade)||!w.patch.read(in)||
+      (w.joint!="Tool_L"&&w.joint!="Tool_R"&&w.joint!="Root")||
+      !(w.start>=0&&w.start<w.end&&w.end<10&&w.fade>=-1&&w.fade<10))return false;
+  }
+  std::string extra;
+  if(in>>extra)return false;
+  *this=std::move(next);return true;
+ }
+ Skin skin(std::string_view item)const{
+  for(auto const& i:items)if(i.name==item)return i.skin;
+  return {};
+ }
+};
+struct Edge {double time;Vec base,tip;};
+struct Strip {
+ Skin skin;
+ bool fixedFade{};
+ std::vector<Edge> keys;
+ double expiry()const{return keys.back().time+skin.life*.05;}
+};
+using Motion=std::vector<Strip>;
+// Sample both outer edges from the same source joint and animation clock.
+// The host already moves the player, so exclude root travel from the socket.
+inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::Catalog const& catalog,
+ std::string_view path,std::string_view main,std::string_view off,double link,double rate,double offset=0){
+ Motion result;
+ auto index=catalog.find(path);
+ if(!index||!(rate>.01&&rate<=32)||!(link>=0&&link<=5)||!(offset>=0&&offset<10))return result;
+ auto const& entry=catalog.entries()[*index];
+ for(auto const& w:registry.windows){
+  if(w.path!=weapons::asset(path)||w.end<=offset)continue;
+  auto skin=registry.skin(w.joint=="Tool_L"?off:main).apply(w.patch);
+  if(!skin.complete())continue;
+  auto joint=std::find_if(rig.joints.begin(),rig.joints.end(),[&](auto const& j){return j.name==w.joint;});
+  if(joint==rig.joints.end())continue;
+  auto id=std::size_t(joint-rig.joints.begin());
+  auto start=std::max(offset,w.start);
+  auto elapsed=[&](double t){return link+(t-offset)/rate;};
+  int count=std::clamp(int(std::ceil((w.end-start)*40*skin.steps/rate-1.e-7)),2,256);
+  Strip strip{skin,w.fade>=0,{}};
+  strip.keys.reserve(count+1);
+  static thread_local epic::rig::Sample sample;
+  for(int i=0;i<=count;++i){
+   double t=std::lerp(start,w.end,double(i)/count);
+   if(!epic::rig::evaluate(rig,entry.pose,float(t),sample))break;
+   auto const& matrix=sample.model[id];
+   auto a=pose::transformPoint(matrix,skin.base),b=pose::transformPoint(matrix,skin.tip);
+   if(!collision::finite(a)||!collision::finite(b))break;
+   strip.keys.push_back({elapsed(t),a,b});
+  }
+  if(strip.keys.size()==std::size_t(count+1))result.push_back(std::move(strip));
+ }
+ return result;
+}
+struct Vertex {Vec p;double u,v,alpha;};
+inline Vertex mix(Vertex a,Vertex b,double t){
+ return {a.p+(b.p-a.p)*t,std::lerp(a.u,b.u,t),std::lerp(a.v,b.v,t),std::lerp(a.alpha,b.alpha,t)};
+}
+// Work in eye space (+Z forward). Clip the ribbon at the near plane
+// before perspective division, including partially visible sweeps.
+template<class Emit> void clip(std::array<Vertex,4> const& quad,Emit emit){
+ constexpr double nearPlane=.05;
+ std::array<Vertex,8> polygon{};
+ unsigned n=0;
+ auto a=quad.back();
+ for(auto b:quad){
+  if((a.p.z>=nearPlane)!=(b.p.z>=nearPlane))
+   polygon[n++]=mix(a,b,(nearPlane-a.p.z)/(b.p.z-a.p.z));
+  if(b.p.z>=nearPlane)polygon[n++]=b;
+  a=b;
+ }
+ for(unsigned i=2;i<n;++i)emit(polygon[0],polygon[i-1],polygon[i]);
+}
+template<class Transform,class Emit> void ribbon(Strip const& strip,double time,Transform transform,Emit emit){
+ if(strip.keys.empty()||time<=strip.keys.front().time||time>=strip.expiry())return;
+ auto life=strip.skin.life*.05;
+ // Java normalizes U across the live edges. V runs from the tip
+ // (0) to the grip (1). A fade_time marker freezes the emitted curve.
+ auto end=strip.keys.back().time;
+ auto tail=std::max(strip.keys.front().time,(strip.fixedFade?std::min(end,time):time)-life);
+ auto head=std::min(time,end);
+ if(head<=tail)return;
+ auto remaining=std::clamp((strip.expiry()-time)/life,0.,1.);
+ double fade=strip.fixedFade?std::ceil(remaining*strip.skin.life)/strip.skin.life:remaining;
+ auto vertex=[&](Edge const& e,bool tip){
+  double u=(e.time-tail)/(head-tail);
+  return Vertex{transform(tip?e.tip:e.base,e.time),u,tip?0.:1.,u*fade};
+ };
+ for(size_t i=1;i<strip.keys.size();++i){
+  auto const& a=strip.keys[i-1];auto const& b=strip.keys[i];
+  if(a.time>=time)break;
+  if(b.time<=tail)continue;
+  auto p=vertex(a,false),q=vertex(a,true),r=vertex(b,true),s=vertex(b,false);
+  auto lo=std::max(0.,(tail-a.time)/(b.time-a.time));
+  auto hi=std::min(1.,(head-a.time)/(b.time-a.time));
+  auto at=[](Vertex a,Vertex b,double t){
+   auto v=mix(a,b,t);
+   v.u=std::clamp(v.u,0.,1.);
+   v.alpha=std::clamp(v.alpha,0.,1.);
+   return v;
+  };
+  clip({at(p,s,lo),at(q,r,lo),at(q,r,hi),at(p,s,hi)},emit);
+ }
+}
+}

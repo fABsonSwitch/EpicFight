@@ -408,3 +408,11 @@ The client found all five Bedrock movement and jump mappings. In EF Range, the r
 The exporter applies the two default chest transforms from NeoForge RenderItemBase and cancels each hand transform. Reconstructing the item positions in chest space across all six exported clips gave less than 0.0002 model pixels of drift on both rigs. The test covers keyframes. Interpolation, transitions, offhand equipment and item-specific overrides such as tridents and shields still need comparison.
 
 In first person the greatsword was outside the level view at rest. With the camera pitched down 40 degrees and the crosshair on the platform, both the iron sword and spear attacked. The client and host recorded 0.240779 blocks of forward travel for the sword and 1.201428 for the spear. Neither blade was visible in the sampled early frames. Those frames do not cover the entire attack.
+
+## Beta 87 · Weapon trails
+
+Both archives contain 86 trail windows and 44 item profiles. The animation windows and two particle textures match across the pinned JARs. The profiles differ for 23 items. Each build uses the dimensions that accompany its weapon art.
+
+On the first pass through EF Range, the spear and hands appeared near the lower edge in first person. The rear camera showed the spear and diamond greatsword swings. The client submitted the first spear triangles at 327 ms in first person and 308 ms in third person, then the first greatsword triangles at 356 ms. The sampled frames showed no clear streak.
+
+The revised build reverses the triangle winding, maps the tip to V = 0, normalizes U over visible samples and fades the tail. The rig test checks the spear tip at 375 ms, near-plane clipping, half opacity at 550 ms, double-speed sword timing and separate colors on dual daggers. Both archives pass the trail data, timing and installer checks. Visual confirmation is pending. The current projection draws over the scene and follows the current actor position, so it cannot yet reproduce world depth or travel during a sweep.
