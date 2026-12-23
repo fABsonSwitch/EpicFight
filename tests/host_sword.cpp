@@ -333,6 +333,34 @@ int main(){
   assert(arsenal::targets("epicfight:iron_spear",F::unknown,0)==4);
   assert(arsenal::targets("epicfight:iron_dagger",F::DAGGER,0)==2);
   assert(arsenal::targets("epicfight:iron_tachi",F::unknown,0)==3);
+  {
+   static_assert(weapons::style(F::LONGSWORD,F::SHIELD,{.ochs=true})==weapons::Style::ONE_HAND);
+   innate::SharpStab charge;
+   charge.credit(29.9);assert(charge.ready(true)&&!charge.ready(false));
+   charge.credit(8);assert(charge.ready(false)&&charge.charge==30.);
+   auto lunge=air;state.clear();
+   lunge.weapon="epicfight:iron_longsword";
+   assert(!state.sharpStab(lunge));
+   lunge.kit.off=F::SHIELD;lunge.kit.air=true;assert(!state.sharpStab(lunge));
+   lunge.kit.air=false;lunge.kit.mounted=true;assert(!state.sharpStab(lunge));
+   lunge.kit.mounted=false;
+   assert(state.sharpStab(lunge)&&state.rate()==1.44&&state.startingClip()==arsenal::sharp);
+   unsigned hits=0,sounds=0;
+   for(unsigned i=1;i<=12;++i){
+    assert(!state.sharpStab(lunge)&&!state.begin(lunge));
+    sounds+=state.startsSwingSound();
+    auto c=state.tick(attacker,lunge.weapon,at);
+    assert(bool(c)==(i==4||i==5));
+    assert(state.recovering(attacker,lunge.weapon)==(i<12));
+    if(!c)continue;
+    assert(c->limit==3&&!state.consume(*c));
+    targetedsword::ThrustHit prior;
+    for(unsigned j=1;j<=4;++j)hits+=state.claim(*c,100+j,prior);
+   }
+   assert(sounds==1&&hits==3);
+   lunge.kit.weight+=60;
+   assert(state.sharpStab(lunge)&&state.rate()<1.44);
+  }
   for(auto name:{"minecraft:wooden_axe","minecraft:iron_axe","minecraft:netherite_axe"}){
    auto axe=air;state.clear();
    assert(!state.guillotine(axe));

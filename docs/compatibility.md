@@ -194,6 +194,12 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 57 · Sharp Stab
+
+An iron longsword with an offhand shield showed the Sharp Stab icon in Creative. A separate skill key played a forward thrust in first person. On a husk 2.1 blocks ahead, the host recorded exactly one contact at tick 4. Health went from 20 to 17.2672. The expected damage is 7 × 0.4 × (1 − 0.6 / 25) = 2.7328. The outline followed the husk during knockback.
+
+At weight 40, the 1.2-second clip and 1.2 attack speed produced a playback rate of 1.44. The transition was 150 ms in animation time. Tests cover contacts during ticks 4 and 5, recovery at tick 12 and at most three unique victims. Removing the shield switched back to Liechtenauer. The next activation started the 240-tick stance and displayed its countdown. No Survival or multiple-victim session was recorded for this skill.
+
 ## Beta 56 · Target outline
 
 In Creative with the articulated player and the existing shader stack, the red outline followed the center husk ten blocks ahead, then a baby husk to the right. Switching left twice and changing to rear view showed the outline around an armored husk. Only the selected mob had an outline. The overhead marker stayed visible.

@@ -134,6 +134,19 @@ public:
   return stabVictim_&&!recovering(req_.attacker,req_.weapon)?stabVictim_:0;
  }
  void cancelFollow(){stabVictim_=0;}
+ bool sharpStab(Request req){
+  if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
+     weapons::classify(req.weapon)!=weapons::Family::LONGSWORD||req.kit.off!=weapons::Family::SHIELD||
+     !worldsword::modelToWorld(req.pose)||recovering(req.attacker,req.weapon))return false;
+  clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
+  // The Forge constructor has no BASIS_ATTACK_SPEED property. AttackAnimation
+  // uses the complete clip duration, including the portion after recovery.
+  clip_=arsenal::sharp;
+  auto speed=arsenal::modifiedSpeed(arsenal::baseSpeed(weapons::Family::LONGSWORD,req_.weapon),req_.kit.weight);
+  speed_=std::clamp(std::round(arsenal::phases[clip_].duration*speed*1000.)/1000.,.1,4.);
+  tracking_=pending_=true;second_=false;
+  return true;
+ }
  bool guillotine(Request req){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
      weapons::classify(req.weapon)!=weapons::Family::AXE||!worldsword::modelToWorld(req.pose)||
@@ -180,7 +193,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||chargeTicks_)))return false;
+  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||clip_==arsenal::guillotine||clip_==arsenal::sharp||chargeTicks_)))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){
    // The swing has already selected its clip, speed and style. The paired
@@ -269,7 +282,7 @@ public:
  }
  bool consume(Contact const& c){
   if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||c.clip!=clip_)return false;
-  if(chargeTicks_||clip_==arsenal::edge)return false;
+  if(chargeTicks_||clip_==arsenal::edge||clip_==arsenal::sharp)return false;
   if(arsenal::phases[clip_].clip=="biped/combat/dagger_dual_auto4"&&!second_){
    second_=true;invalidate();
   }else{pending_=false;issued_=false;}

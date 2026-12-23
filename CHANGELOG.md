@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.57 · Sharp Stab
+
+- A longsword paired with a shield gains Sharp Stab. The skill uses its own attack timing, charge meter and HUD icon.
+- Unequip the shield to return to Liechtenauer. Switching styles clears the previous stance and charge.
+
 ## 0.1.0-beta.56 · Target outline
 
 - Target highlight now traces the focused mob in red. It follows the animated model and works independently of the overhead marker.

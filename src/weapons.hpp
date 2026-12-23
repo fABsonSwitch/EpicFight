@@ -227,7 +227,7 @@ inline constexpr Style style(Family main,Family off,StyleContext ctx={}){
  if(main==Family::SWORD||main==Family::DAGGER)return off==main?Style::TWO_HAND:Style::ONE_HAND;
  if(main==Family::SPEAR)return off==Family::SHIELD?Style::ONE_HAND:Style::TWO_HAND;
  if(main==Family::UCHIGATANA)return ctx.sheathed?Style::SHEATH:Style::TWO_HAND;
- if(main==Family::LONGSWORD)return ctx.ochs?Style::OCHS:(ctx.oneHandLongsword?Style::ONE_HAND:Style::TWO_HAND);
+ if(main==Family::LONGSWORD)return off==Family::SHIELD||ctx.oneHandLongsword?Style::ONE_HAND:ctx.ochs?Style::OCHS:Style::TWO_HAND;
  if(main==Family::GREATSWORD||main==Family::TACHI)return Style::TWO_HAND;
  return Style::ONE_HAND;
 }

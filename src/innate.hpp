@@ -73,6 +73,9 @@ template<int Cost> struct Charge {
  }
  bool ready(bool creative)const{return creative||charge>=capacity;}
 };
+struct SharpStab:Charge<30> {
+ static constexpr double damage=.4;
+};
 using SweepingEdge=Charge<24>;
 using Guillotine=Charge<24>;
 struct Eviscerate:Charge<25> {

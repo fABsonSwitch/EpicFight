@@ -106,6 +106,10 @@ int main(int argc,char** argv){
      assert(near(rig::attackHeight(*bound,.6167f).value(),.827413));
      assert(near(rig::attackHeight(*bound,1.1f).value(),-.023896));
     }
+    if(phase.clip=="biped/skill/sharp_stab"&&combo.family==weapons::Family::LONGSWORD&&combo.style==weapons::Style::ONE_HAND){
+     innate=true;
+     assert(bound->coord.size()==4);
+    }
     bool edge=phase.clip=="biped/skill/sweeping_edge";
     if(edge&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)innate=true;
     bool spinning=phase.clip=="biped/skill/steel_whirlwind";
