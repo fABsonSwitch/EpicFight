@@ -536,3 +536,9 @@ On the first entry into the hand view there can be no previous pose to blend fro
 A scripted Creative comparison recorded both upper arms and both forearms across three punches, bare and gloved, in both views. During the first 80 ms of the opener after switching cameras, the largest first-person angle difference fell from 83.3 to 0.54 degrees. Samples through 400 ms of animation time differed by up to 1.75 degrees across the three moves, using interpolated rotations at matching clip times.
 
 The package check verifies that each glove covers the fingertips and middle of the fist including the outer sleeve, and that neither moves independently of its forearm. These checks compare two Bedrock loadouts. Visual alignment against Java remains open.
+
+### Weapon contact
+
+Run `python tools/check_player_gaits.py <jointed-archive>` on a locally built pack. The check compares the world attachment and first-person mesh at the wrist. It tests the palm against weapon cuboids using the separating axis theorem at sampled animation keys. It includes the left weapon for paired cuts and Blade Rush.
+
+The slim beta 104 pack had 6,933 direct contacts out of 6,934 samples in each view. At 0.400 seconds in the two-handed spear air strike the shaft touched only the outer sleeve. This remains an open fit issue for bare arms. The check reports this key and rejects additional misses. Geometry checks cannot establish the visibility of individual texture pixels, contact between samples or the final in-game projection.
