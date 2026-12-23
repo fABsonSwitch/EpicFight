@@ -17,9 +17,9 @@ struct Frame {
  unsigned warning{};
  bool allegiance{};
  float maximum=15.f;
- unsigned boneStacks{},vengeance{},hyperCooldown{},leapAmount{};
+ unsigned layers{},element{},escapeCooldown{},boneStacks{},vengeance{},hyperCooldown{},leapAmount{};
  bool marked{},leaping{};
- bool passive()const{return marked||vengeance||boneStacks||hyperCooldown;}
+ bool passive()const{return layers||escapeCooldown||marked||vengeance||boneStacks||hyperCooldown;}
  bool skill()const{return allegiance||tidal||lightning||rush||batto||spire||flurry||dance||heart||tempo||sword||axe||sharp||longsword||greatsword||dagger;}
  bool bar()const{return std::isfinite(stamina)&&stamina>=0&&maximum>0&&stamina<maximum;}
  float fill()const{return maximum>0?std::clamp(stamina/maximum,0.f,1.f):0.f;}

@@ -17,6 +17,40 @@ using namespace epic::weapons;
 int main(){
  {
   using namespace epic::skills;
+  constexpr Bonuses kit{bit(Id::adaptive_skin)|bit(Id::emergency_escape)|bit(Id::catharsis)};
+  static_assert(kit.health()==6&&kit.attribute()==1.1f);
+  static_assert(drop("minecraft:skeleton",.024f,.99f)==Id::emergency_escape);
+  static_assert(drop("minecraft:enderman",.024f,.51f)==Id::emergency_escape);
+  assert(std::abs(kit.regen()-1.45)<1e-6);
+  Escape e;
+  e.tick(kit);
+  assert(e.cancel(Family::FIST)&&e.cancel(Family::SWORD)&&e.cancel(Family::DAGGER)&&e.cancel(Family::UCHIGATANA));
+  assert(!e.cancel(Family::TACHI)&&!e.cancel(Family::GREATSWORD));
+  for(unsigned i=0;i<99;++i)e.tick(kit);
+  assert(!e.free(false,0));
+  e.tick(kit);
+  assert(e.free(false,3)&&!e.free(true,3)&&!e.free(false,4)&&e.free(true,2.99));
+  e.spend();assert(!e.free(false,0));
+  e.tick({});assert(!e.cancel(Family::SWORD)&&!e.ready());
+  AdaptiveSkin a;
+  using E=Exposure;
+  using C=AdaptiveSkin::Cue;
+  assert(a.scale(E::melee)==1.f&&a.hit(E::melee)==C::increase);
+  assert(a.scale(E::melee)==.85f&&a.scale(E::fire)==1.f);
+  a.hit(E::melee);a.hit(E::melee);
+  assert(a.hit(E::melee)==C::silent&&a.stacks==3&&std::abs(a.scale(E::melee)-.55f)<.0001);
+  a.tick();
+  assert(a.hit(E::none)==C::silent&&a.stacks==3);
+  assert(a.hit(E::fire)==C::decrease&&a.stacks==2&&a.age==1&&a.type==E::melee);
+  a.hit(E::projectile);
+  assert(a.stacks==1&&a.type==E::melee);
+  assert(a.hit(E::magic)==C::decrease&&a.age==0&&a.type==E::magic);
+  for(unsigned i=0;i<300;++i)a.tick();
+  assert(a.stacks==1);
+  a.tick();assert(!a.stacks&&a.type==E::none);
+ }
+ {
+  using namespace epic::skills;
   constexpr Bonuses trio{bit(Id::bonebreaker)|bit(Id::vengeance)|bit(Id::adrenaline_fiend)};
   static_assert(trio.health()==3&&trio.attribute()==1.075f*1.075f);
   assert(std::abs(trio.speed(Family::SWORD,2.,20,23)-2.53)<1e-6);

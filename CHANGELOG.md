@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.76 · Defensive skills
+
+- Added Adaptive Skin, Catharsis and Emergency Escape to the passive slots.
+- Added color-coded resistance layers and the Emergency Escape cooldown to the HUD.
+
 ## 0.1.0-beta.75 · Combat passives
 
 - Added Bonebreaker, Vengeance and Adrenaline Fiend to Skills in Creative.

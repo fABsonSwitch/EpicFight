@@ -12,7 +12,7 @@ namespace epic::skills {
 using std::string_view;
 enum class Slot { dodge,guard,passive1,passive2,passive3,mover,count };
 inline constexpr std::array passives{Slot::passive1,Slot::passive2,Slot::passive3};
-enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance };
+enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance,adaptive_skin,catharsis,emergency_escape };
 constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<=Slot::passive3;}
 constexpr unsigned number(Slot slot){return 1+unsigned(slot)-unsigned(Slot::passive1);}
 constexpr unsigned bit(Id id){return 1u<<unsigned(id);}
@@ -20,9 +20,9 @@ struct Bonuses{
  unsigned mask{};
  constexpr bool has(Id id)const{return mask&bit(id);}
  constexpr double maximum()const{return 15.+2*has(Id::swordmaster)+6*has(Id::berserker)+3*has(Id::stamina_pillager)+2*has(Id::hypervitality);}
- constexpr float health()const{return 4.f*(has(Id::hypervitality)+has(Id::forbidden_strength))+3*has(Id::vengeance);}
- constexpr float attribute()const{return (has(Id::stamina_pillager)?1.1f:1.f)*(has(Id::forbidden_strength)?1.05f:1.f)*(has(Id::adrenaline_fiend)?1.075f:1.f)*(has(Id::vengeance)?1.075f:1.f);}
- constexpr double regen()const{return 1.+.2*has(Id::swordmaster)+.4*has(Id::technician);}
+ constexpr float health()const{return 4.f*(has(Id::hypervitality)+has(Id::forbidden_strength))+3*has(Id::vengeance)+6*has(Id::adaptive_skin);}
+ constexpr float attribute()const{return (has(Id::stamina_pillager)?1.1f:1.f)*(has(Id::forbidden_strength)?1.05f:1.f)*(has(Id::adrenaline_fiend)?1.075f:1.f)*(has(Id::vengeance)?1.075f:1.f)*(has(Id::catharsis)?1.1f:1.f);}
+ constexpr double regen()const{return 1.+.2*has(Id::swordmaster)+.4*has(Id::technician)+.15*has(Id::catharsis)+.3*has(Id::emergency_escape);}
  constexpr double onKill(double current)const{
   return has(Id::stamina_pillager)?std::clamp((maximum()-current)*.3,0.,2.):0.;
  }
@@ -71,6 +71,46 @@ struct Vitality{
   remaining=unsigned(std::lround(capacity*4.));
   active=sustain;
  }
+};
+enum class Exposure { none,melee,projectile,fire,magic,explosion };
+struct AdaptiveSkin{
+ Exposure type{};
+ unsigned stacks{},age{};
+ enum class Cue { silent,increase,decrease };
+ void tick(){if(stacks&&++age>300)*this={};}
+ float scale(Exposure incoming)const{
+  return type==incoming?1.f-.15f*stacks:1.f;
+ }
+ Cue hit(Exposure incoming){
+  if(incoming==Exposure::none)return Cue::silent;
+  if(type==incoming){
+   age=0;
+   if(stacks>=3)return Cue::silent;
+   ++stacks;return Cue::increase;
+  }
+  // A different protectable source erodes the old stack first. Only
+  // the final layer changes type, and eroding it does not refresh age.
+  if(stacks>1){--stacks;return Cue::decrease;}
+  auto prior=stacks;
+  type=incoming;age=0;stacks=1;
+  return prior?Cue::decrease:Cue::increase;
+ }
+};
+struct Escape{
+ unsigned remaining{};
+ bool equipped{};
+ void tick(Bonuses traits){
+  if(!traits.has(Id::emergency_escape)){*this={};return;}
+  if(!equipped){remaining=100;equipped=true;return;}
+  if(remaining)--remaining;
+ }
+ bool ready()const{return equipped&&!remaining;}
+ bool cancel(weapons::Family weapon)const{
+  using enum weapons::Family;
+  return equipped&&(weapon==SWORD||weapon==DAGGER||weapon==FIST||weapon==UCHIGATANA);
+ }
+ bool free(bool quick,double stamina)const{return ready()&&stamina<(quick?3.:4.);}
+ void spend(){remaining=100;}
 };
 struct Adrenaline{
  unsigned remaining{};
@@ -140,7 +180,10 @@ inline constexpr std::array entries{
  Entry{Id::forbidden_strength,Slot::passive1,"forbidden_strength","Forbidden Strength","epicfight:skillbook_forbidden_strength","When stamina runs out, spend health to cover the difference. Adds 4 health and 5% attack damage."},
  Entry{Id::adrenaline_fiend,Slot::passive1,"adrenaline_fiend","Adrenaline Fiend","epicfight:skillbook_adrenaline_fiend","A kill ends your stamina regeneration delay. Adds 10% attack speed and 7.5% attack damage."},
  Entry{Id::bonebreaker,Slot::passive1,"bonebreaker","Bonebreaker","epicfight:skillbook_bonebreaker","Repeated hits against one enemy add 10% damage per stack, up to eight. Adds 15% attack speed."},
- Entry{Id::vengeance,Slot::passive1,"vengeance","Vengeance","epicfight:skillbook_vengeance","Deal 30% more damage against the enemy that hurt you. Kill the marked enemy for a fading ten-second bonus. Adds 3 health and 7.5% attack damage."}
+ Entry{Id::vengeance,Slot::passive1,"vengeance","Vengeance","epicfight:skillbook_vengeance","Deal 30% more damage against the enemy that hurt you. Kill the marked enemy for a fading ten-second bonus. Adds 3 health and 7.5% attack damage."},
+ Entry{Id::adaptive_skin,Slot::passive1,"adaptive_skin","Adaptive Skin","epicfight:skillbook_adaptive_skin","Repeated hits of the same type deal 15% less damage per layer, up to 45%. Adds 6 health."},
+ Entry{Id::catharsis,Slot::passive1,"catharsis","Catharsis","epicfight:skillbook_catharsis","Evade an incoming hit to charge your weapon skill. Adds 10% attack damage and 15% stamina regeneration."},
+ Entry{Id::emergency_escape,Slot::passive1,"emergency_escape","Emergency Escape","epicfight:skillbook_emergency_escape","Dodge during attacks with fists, swords, daggers or uchigatana. Dodge without enough stamina once every 5 seconds. Adds 30% stamina regeneration."}
 };
 inline constexpr auto cooldown=6000ull;
 constexpr Entry const* lookup(Id id){
@@ -214,7 +257,7 @@ constexpr Id drop(string_view actor,float chance,float pick){
  if(!(chance>=0&&chance<.025f&&pick>=0&&pick<1.f))return Id::none;
  if(actor.starts_with("minecraft:"))actor.remove_prefix(10);else return Id::none;
  if(actor=="creeper")return pick>=.5f?Id::impact_guard:Id::hypervitality;
- if(actor=="enderman")return pick>=5.f/6?Id::impact_guard:pick>=4.f/6?Id::parrying:pick<1.f/6?Id::hypervitality:pick<2.f/6?Id::forbidden_strength:Id::none;
+ if(actor=="enderman")return pick>=5.f/6?Id::impact_guard:pick>=4.f/6?Id::parrying:pick<1.f/6?Id::hypervitality:pick<2.f/6?Id::forbidden_strength:pick>=.5f?Id::emergency_escape:Id::none;
  if(actor=="piglin_brute")return pick>=.75f?Id::impact_guard:pick>=.25f&&pick<.5f?Id::parrying:pick<.25f?Id::hypervitality:Id::none;
  if(actor=="evocation_illager"||actor=="evoker")return pick<.5f?Id::parrying:Id::impact_guard;
  if(actor=="witch")return pick>=.5f?Id::berserker:Id::forbidden_strength;
@@ -223,7 +266,7 @@ constexpr Id drop(string_view actor,float chance,float pick){
   auto v=pick*5.5f;
   bool bones=actor=="skeleton"||actor=="stray";
   if(v<1)return bones?Id::swordmaster:Id::berserker;
-  return v<2?(bones?Id::technician:Id::stamina_pillager):v<3?Id::roll:v<4?Id::step:v<5?Id::guard:Id::none;
+  return v<2?(bones?Id::technician:Id::stamina_pillager):v<3?Id::roll:v<4?Id::step:v<5?Id::guard:bones?Id::emergency_escape:Id::none;
  }
  if(actor=="wither_skeleton"||actor=="vindicator"||actor=="pillager"||actor=="piglin"||actor=="zombie_pigman"){
   auto v=pick*(actor=="wither_skeleton"?5.75f:5.f);

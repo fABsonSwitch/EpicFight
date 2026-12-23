@@ -340,3 +340,11 @@ The same Survival jump in the jointed build showed the Demolition Leap charge ba
 With Bonebreaker, Vengeance and Adrenaline Fiend equipped, the test scheduled one incoming melee attack and three diamond sword attacks against a husk. Attack speed was 1.265 times the base rate. The first hit dealt 10.5162 before armor and left the target at 9.6521 health. The second played but recorded no contact. The third applied one Bonebreaker stack for 11.5678 before armor and killed the husk. The Vengeance icon showed eight seconds during the 200 tick countdown. Adrenaline Fiend triggered for 30 ticks. Stamina went from five to 15 in under 40 ticks. The client requested both sounds. Audibility remains unverified.
 
 A separate replay with the same rig reached a centered standing target two blocks away on the second swing at both normal and boosted speeds. The actual gap during that swing still needs measurement.
+
+## Beta 76 · Defensive skills
+
+In Survival with a diamond sword, temporary test inputs scheduled four melee hits from a husk and one projectile hit. Adaptive Skin raised maximum health to 26. Melee damage went from 3 to 2.55, 2.10 and 1.65. The HUD showed three layers. The projectile dealt two and removed one layer.
+
+A left Step evaded the next hit at 14.7 health. Catharsis added 7.7 charge to the empty sword meter. At half a stamina point, Emergency Escape let the player Step three ticks into a sword attack. A second request 31 ticks later failed. A third after 111 ticks worked. Removing the skills returned maximum health to 20.
+
+The sword replay spawned an armored baby husk, smaller than the standing target in the offline comparison. The second swing sampled the blade four times on each of ticks three and four. Both intervals started and ended at a separation of 2.675 blocks with no overlap. Host and client later recorded 0.992 blocks of travel. The attack clock and movement need a comparison at contact against an adult target.
