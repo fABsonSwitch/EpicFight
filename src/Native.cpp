@@ -10,6 +10,14 @@
 #include "mc/deps/core/file/PathView.h"
 #include "mc/deps/core/resource/ResourceLocation.h"
 #include "battle_hud.hpp"
+#include "outline.hpp"
+#include "mc/deps/input/RectangleArea.h"
+#include "mc/client/model/models/DataDrivenGeometry.h"
+#include "mc/client/model/geom/ModelPart.h"
+#include "mc/client/model/geom/Cube.h"
+#include "mc/client/renderer/BaseActorRenderContext.h"
+#include "mc/client/gui/screens/ScreenContext.h"
+#include "mc/deps/renderer/Camera.h"
 #include "armor_damage.hpp"
 #include "mc/world/actor/CalculateAttackDamageSettings.h"
 #include "mc/world/item/enchanting/EnchantUtils.h"
@@ -470,6 +478,7 @@ static void dispatchButton(int code,bool down){
  if(!code||!inputActive)return;
  for(auto& b:bindings)if(b.key==code)b.button.update(down);
 }
+static void drawOutline(::UIRenderContext&,float,float);
 static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  if(!enabled||!battle||!inputActive||!resourcePlayback||!activeWorld())return;
  epic::hud::Frame frame;
@@ -481,7 +490,6 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
   frame=hudFrame;
   frame.stamina=std::lerp(previousStamina,frame.stamina,std::min(1.f,float(age)/50.f));
  }
- if(!frame.bar()&&!frame.axe&&!frame.sword&&!frame.longsword&&!frame.dagger&&!frame.greatsword)return;
  auto screen=event.screenView().getScreenName();
  if(screen!="hud_screen"&&screen!="hud.hud_screen")return;
  auto& client=event.uiRenderContext().mClient;
@@ -491,6 +499,8 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  auto size=*gui->mScreenSizeData->clientUIScreenSize;
  if(!(size.x>=120&&size.y>=48))return;
  ::UIRenderContext& ui=event.uiRenderContext();
+ drawOutline(ui,size.x,size.y);
+ if(!frame.bar()&&!frame.axe&&!frame.sword&&!frame.longsword&&!frame.dagger&&!frame.greatsword)return;
  ::HashedString material("ui_textured_and_glcolor");
  ::mce::Color white(1.f,1.f,1.f,1.f);
  if(frame.bar()){
@@ -620,33 +630,7 @@ struct KeyList {
 static KeyList const keyList;
 static std::atomic<int> targetRange{20},healthMode{3};
 static std::atomic<aim::Id> selectedTarget{},highlightTarget{};
-static std::atomic<bool> highlightHook{},highlightObserved{};
-LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDrivenRendererV2,&DataDrivenRendererV2::generateFrame,uint,
- ::GameplayRelatedRenderData const& data){
- auto id=highlightTarget.load();
- if(!id||!enabled||!inputActive||!targetGuide||!targetEnabled)return origin(data);
- // tryAddActor queues a pointer. The frame builder reads actor state later.
- // Override only the focused entry during that synchronous read.
- for(auto const& request:*mRequestedActors){
-  auto* actor=request.mActor;
-  if(!actor||!actor->hasRuntimeID()||actor->getRuntimeID().rawID!=id)continue;
-  bool& flag=actor->mHighlightedThisFrame;
-  struct Restore{bool& flag;bool old;~Restore(){flag=old;}} restore{flag,flag};
-  flag=true;
-  auto drawn=origin(data);
-  if(!highlightObserved.exchange(true)){
-   size_t total=0,marked=0;
-   if(auto* scratch=mFrameScratch.get()){
-    auto& entries=*scratch->mActorDerivitiveData->mUniformEntries;
-    total=entries.size();
-    for(auto const& e:entries)if(e.mBits->mIsHighlighted)++marked;
-   }
-   logger().info("EPIC_HIGHLIGHT frame target={} marked={} entries={}",id,marked,total);
-  }
-  return drawn;
- }
- return origin(data);
-}
+#include "focus_outline.inl"
 static std::atomic<std::int64_t> lastHostTick{};
 static void resetTargetSettings(){
  targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
@@ -668,7 +652,7 @@ static void registerTargetSettings(ModMenuApi const* api){
  auto write=[](void* p,int value){static_cast<std::atomic<bool>*>(p)->store(value!=0);};
  api->addBool(modId,"focus","Targeting","Focus nearby mobs in local combat.",read,write,&targetEnabled);
  api->addBool(modId,"marker","Target indicator","Show the marker above your target.",read,write,&targetIndicator);
- api->addBool(modId,"guide","Target highlight","Highlight the focused mob. A second lock marker is the fallback.",read,write,&targetGuide);
+ api->addBool(modId,"guide","Target highlight","Draw a red outline around the focused mob.",read,write,&targetGuide);
  api->addBool(modId,"snap","Lock-on snapping","Flick sideways to switch. On death, look for another target.",read,write,&targetSnap);
  api->addInt(modId,"range","Focus range","In blocks. Weapon reach stays unchanged.",1,64,
   [](void*)->int64_t{return targetRange.load();},[](void*,int64_t v){targetRange=int(std::clamp<int64_t>(v,1,64));},nullptr);
@@ -1236,16 +1220,11 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   }
  }
  if(!resourcePlayback)return;
- auto dx=c.x-eye.x,dy=c.y-eye.y,dz=c.z-eye.z;
  auto dist=mob->getFeetPos()-feet;
  if(dist.x*dist.x+dist.y*dist.y+dist.z*dist.z>=400.)return;
- static const HashedString marker("epicfight:focus"),highlight("epicfight:locked");
+ static const HashedString marker("epicfight:focus");
  if(targetIndicator)level.addParticleEffect(marker,::Vec3(float(c.x),float(c.y+box->half.y+.45),float(c.z)),*player.mMolangVariables);
- if(state.locked&&targetGuide&&!highlightObserved){
-  double depth=std::max(.01,std::sqrt(dx*dx+dy*dy+dz*dz));
-  double scale=std::max(0.,1.-(std::max(box->half.x,box->half.z)+.14)/depth);
-  level.addParticleEffect(highlight,::Vec3(float(eye.x+dx*scale),float(eye.y+dy*scale),float(eye.z+dz*scale)),*player.mMolangVariables);
- }
+
 }
 LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$normalTick,void){
  movementTick(*this,false,[&]{origin();});
@@ -2569,6 +2548,11 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  ::DataDrivenGeometry const& sourceGeo){
  struct Depth{unsigned& d;explicit Depth(unsigned& v):d(v){++d;}~Depth(){--d;}} guard(geometryDepth);
  auto& bones=origin(sourceGeo);
+ if(geometryDepth==1&&enabled&&highlightTarget.load()){
+  auto* actor=(*mRenderParams).mActor;
+  if(actor&&actor->hasRuntimeID()&&actor->getRuntimeID().rawID==highlightTarget.load())
+   captureOutline(actor->getRuntimeID().rawID,sourceGeo,bones);
+ }
  if(geometryDepth!=1||controllerDepth||!enabled.load()||!geometryPath.load())return bones;
  try{
   auto& params=*mRenderParams;auto* actor=params.mActor;
@@ -2730,7 +2714,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.55 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.56 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(guardAvailable||startMine||continueMine||finishMine||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
@@ -2779,7 +2763,6 @@ public:
        finishMine=FinishMine::hook(true)==0;
        logger().info("EPIC_MINING start={} continue={} finish={}",startMine,continueMine,finishMine);
       }
-      highlightObserved=false;
       highlightHook=FocusHighlight::hook(true)==0;
       logger().info("EPIC_HIGHLIGHT renderer={}",highlightHook.load());
       listenInput();

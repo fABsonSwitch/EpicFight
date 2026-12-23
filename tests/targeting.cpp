@@ -1,11 +1,45 @@
 #include "targeting.hpp"
 #include "health.hpp"
 #include "battle_hud.hpp"
+#include "outline.hpp"
 #include <cassert>
 #include <sstream>
 using namespace epic::targeting;
 
 int main(){
+ {
+  using namespace epic::outline;
+  Camera camera{{0,0,10},{0,0,1},{-1,0,0},{0,1,0},1,1};
+  Corners box{};
+  for(int i=0;i<8;++i)box[i]={(i&1)?8.:-8.,(i&2)?24.:8.,(i&4)?16.:0.};
+  Polygon poly{};
+  assert(camera.project(box,poly));
+  assert(std::abs(poly[0].x-.525)<1e-6&&std::abs(poly[0].y-.45)<1e-6);
+  assert(poly[4].x>poly[0].x&&poly[1].x<.5);
+  camera.yaw=180;
+  assert(camera.project(box,poly)&&poly[0].x<.5&&poly[4].x>poly[0].x);
+  camera.relativeFeet.z=-1;
+  assert(!camera.project(box,poly));
+  static Mask mask;
+  auto rect=[&](double l,double t,double r,double b){
+   for(int i=0;i<8;++i)poly[i]={(i&1)?r:l,(i&2)?b:t};
+   mask.add(poly);
+  };
+  assert(mask.begin(100,100));
+  rect(.2,.2,.6,.6);rect(.4,.2,.8,.6);
+  rect(.9,.9,.92,.92);
+  int pixels=0;
+  auto count=[&](float x,float y,float r,float b){
+   assert(x>=0&&r<=1&&y>=0&&b<=1);
+   assert(r<=.2001||x>=.7999||b<=.2001||y>=.5999);
+   pixels+=int(std::round((r-x)*100)*std::round((b-y)*100));
+  };
+  mask.edge(count);
+  assert(pixels==208);
+  assert(mask.begin(50,50));
+  pixels=0;mask.edge(count);assert(!pixels);
+  assert(!mask.begin(0,0));
+ }
  using namespace epic::health;
  {
   using namespace epic::hud;

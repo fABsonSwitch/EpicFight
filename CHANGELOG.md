@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.56 · Target outline
+
+- Target highlight now traces the focused mob in red. It follows the animated model and works independently of the overhead marker.
+- The outline uses the HUD and respects Hide HUD. Its shape can differ from transparent textures, custom geometry and equipped items.
+
 ## 0.1.0-beta.55 · Target selection
 
 - Focus follows the camera in both third-person views. The distance check uses the player's position.

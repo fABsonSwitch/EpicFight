@@ -318,17 +318,15 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 55], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 55],
+                "uuid": UUID, "version": [0, 1, 56], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 56],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
 
-def target_effect(name):
-    if name not in ("focus", "locked"):
-        raise ValueError(name)
+def target_effect():
     # Java TargetIndicator.draw uses the corners (97, 2) and (128, 33).
-    size = .1 if name == "focus" else .16
+    size = .1
     components = {
         "minecraft:emitter_rate_instant": {"num_particles": 1},
         "minecraft:emitter_lifetime_once": {"active_time": .05},
@@ -339,7 +337,7 @@ def target_effect(name):
             "size": [size, size], "facing_camera_mode": "lookat_xyz",
             "uv": {"texture_width": 256, "texture_height": 256, "uv": [97, 2], "uv_size": [31, 31]}}}
     return {"format_version": "1.10.0", "particle_effect": {
-        "description": {"identifier": "epicfight:"+name, "basic_render_parameters": {
+        "description": {"identifier": "epicfight:focus", "basic_render_parameters": {
             "material": "particles_alpha", "texture": "textures/particle/epicfight_battle"}},
         "components": components}}
 
@@ -348,7 +346,7 @@ def health_effect(sheet, foreground):
     if sheet not in (1, 2):
         raise ValueError(sheet)
     name = ("hp" if foreground else "bar")+str(sheet)
-    effect = target_effect("focus")
+    effect = target_effect()
     particle = effect["particle_effect"]
     desc = particle["description"]
     desc["identifier"] = "epicfight:"+name
@@ -385,8 +383,7 @@ def add_targets(jar, archive):
     if atlas[16:24] != (256).to_bytes(4, "big")*2:
         raise ValueError("Unexpected battle icon atlas")
     archive.writestr(PACK+"textures/particle/epicfight_battle.png", atlas)
-    for name in ("focus", "locked"):
-        archive.writestr(PACK+"particles/epicfight_"+name+".particle.json", json.dumps(target_effect(name)))
+    archive.writestr(PACK+"particles/epicfight_focus.particle.json", json.dumps(target_effect()))
 
 
 def sword_audio(jar, archive):
@@ -512,7 +509,9 @@ def package(jar, player=None, slim=False, visuals=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) if player else 0
-            expected_count = (172 if player else 170) + tool_count + 26 + 12 + (3 if visuals else 0)
+            expected_count = (172 if player else 170) + tool_count + 26 + 11 + (3 if visuals else 0)
+            if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
+                raise ValueError("Unexpected target indicators")
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()

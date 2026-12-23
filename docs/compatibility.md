@@ -194,6 +194,12 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 56 · Target outline
+
+In Creative with the articulated player and the existing shader stack, the red outline followed the center husk ten blocks ahead, then a baby husk to the right. Switching left twice and changing to rear view showed the outline around an armored husk. Only the selected mob had an outline. The overhead marker stayed visible.
+
+The HUD projects animated cuboids and traces their combined silhouette. Armor showed a small gap along the helmet and shoulders. A dropped item carried by a husk extended beyond the line. Texture transparency, held items, extra cube rotations, partial cover and rapid camera motion need more work. First-person iron sword idle also left the blade outside the frame when looking straight ahead.
+
 ## Beta 55 · Lock-on
 
 The local client acquired the central husk on a 9.60-block camera ray with two nearer husks to the sides. Locking in first person kept that target. Left selected the nearer left husk and Right returned to center. The yaw error on return was 0.19° at tick 10 and 0.00° to two decimal places at tick 30.

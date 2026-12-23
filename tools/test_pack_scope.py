@@ -27,17 +27,14 @@ class PackScope(unittest.TestCase):
             archive.writestr(PACK + path, json.dumps(data))
             check_player_scope(archive)
 
-    def test_target_icons(self):
-        for name in ("focus", "locked"):
-            effect = target_effect(name)["particle_effect"]
-            self.assertEqual(effect["description"]["identifier"], "epicfight:"+name)
-            components = effect["components"]
-            billboard = components["minecraft:particle_appearance_billboard"]
-            self.assertEqual(billboard["uv"]["uv"], [97, 2])
-            self.assertEqual(billboard["uv"]["uv_size"], [31, 31])
-            self.assertLess(components["minecraft:particle_lifetime_expression"]["max_lifetime"], .1)
-        with self.assertRaises(ValueError):
-            target_effect("unknown")
+    def test_target_icon(self):
+        effect = target_effect()["particle_effect"]
+        self.assertEqual(effect["description"]["identifier"], "epicfight:focus")
+        components = effect["components"]
+        billboard = components["minecraft:particle_appearance_billboard"]
+        self.assertEqual(billboard["uv"]["uv"], [97, 2])
+        self.assertEqual(billboard["uv"]["uv_size"], [31, 31])
+        self.assertLess(components["minecraft:particle_lifetime_expression"]["max_lifetime"], .1)
 
     def test_health_bars(self):
         from package_client import health_effect
