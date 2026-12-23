@@ -229,6 +229,10 @@ int main(int argc,char** argv){
      }
     }
     if(tempo&&combo.family==weapons::Family::TACHI&&combo.style==weapons::Style::TWO_HAND)innate=true;
+    bool counter=phase.clip=="biped/skill/revelation_normal";
+    bool heavyCounter=phase.clip=="biped/skill/revelation_twohand";
+    if((counter&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)||
+       (heavyCounter&&combo.family==weapons::Family::GREATSWORD))innate=true;
     bool edge=phase.clip=="biped/skill/sweeping_edge";
     if(edge&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::ONE_HAND)innate=true;
     bool spinning=phase.clip=="biped/skill/steel_whirlwind";
@@ -237,7 +241,7 @@ int main(int argc,char** argv){
        combo.dash!=phase.clip&&combo.air!=phase.clip&&combo.mount!=phase.clip)continue;
     int extra=tempo||combo.family==weapons::Family::UCHIGATANA?2:edge?1:0;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,extra,identity,sample,boxes,combo.family));
-    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*((rushCombo||tidal)?2u:spinning?8u:3u+extra));
+    assert(boxes.count==(sweep::paired(phase.clip)?2:1)*(heavyCounter?1u:(rushCombo||tidal)?2u:spinning?8u:3u+extra));
     if(spinning){
      assert(sweep::socket(phase.clip,0.)=="Root"&&bound->coord.size()==8);
      auto turn=rig::attackTravel(*b,*bound,1.f).value();

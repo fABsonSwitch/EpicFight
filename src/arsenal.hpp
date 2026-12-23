@@ -99,8 +99,12 @@ inline constexpr std::array phases{
  reference::SwordPhase{"biped/skill/eviscerate_first",.08,0,.05,.15,.45,.45,2.4},
  reference::SwordPhase{"biped/skill/eviscerate_second",.15,0,.04,.05,.4,.5,2.4},
  reference::SwordPhase{"biped/skill/steel_whirlwind",.15,0,0,.2,2.55,2.5333,1.},
+ reference::SwordPhase{"biped/skill/revelation_normal",.05,0,.05,.1,.35,.6667,1.},
+ reference::SwordPhase{"biped/skill/revelation_twohand",.1,0,.05,.1,.35,.6667,1.},
 };
-inline constexpr unsigned spin=static_cast<unsigned>(phases.size()-1),cut=spin-1,stab=cut-1,edge=stab-1,guillotine=edge-1,sharp=guillotine-1;
+inline constexpr unsigned counter=static_cast<unsigned>(phases.size()-2),counterHeavy=counter+1;
+constexpr bool revelation(unsigned clip){return clip==counter||clip==counterHeavy;}
+inline constexpr unsigned spin=counter-1,cut=spin-1,stab=cut-1,edge=stab-1,guillotine=edge-1,sharp=guillotine-1;
 inline constexpr unsigned tempo=sharp-3,heart=tempo-1,dance=heart-1,flurry=dance-1;
 inline constexpr unsigned spire=flurry-2,spireFinish=spire+1;
 inline constexpr unsigned batto=spire-2,battoDash=batto+1;
@@ -128,6 +132,7 @@ inline bool singleSword(std::string_view name,Family off){
 inline unsigned targets(std::string_view name,Family off,unsigned clip){
  if(clip<phases.size()&&phases[clip].clip.starts_with("biped/combat/uchigatana_sheath_"))
   return phases[clip].clip.ends_with("_airslash")?4:5;
+ if(revelation(clip))return 1;
  if(tsunami(clip))return 14;
  if(bladeRush(clip)||grapple(clip))return 1;
  if(draw(clip)||clip==spireFinish)return 8;

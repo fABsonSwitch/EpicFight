@@ -263,11 +263,18 @@ private:
      !worldsword::modelToWorld(req.pose)||(skill!=arsenal::grab&&!arsenal::bladeRush(skill)&&recovering(req.attacker,req.weapon)))return false;
   auto speed=arsenal::equippedSpeed(req.weapon,req.kit);
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
-  speed_=(arsenal::tsunami(skill)||skill==arsenal::thunder||arsenal::grapple(skill)||arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
+  speed_=(arsenal::revelation(skill)||arsenal::tsunami(skill)||skill==arsenal::thunder||arsenal::grapple(skill)||arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
   clip_=skill;tracking_=pending_=true;second_=false;
   return true;
  }
 public:
+ bool revelation(Request req){
+  if(!req.target)return false;
+  using enum weapons::Family;
+  auto f=weapons::classify(req.weapon);
+  bool heavy=f==GREATSWORD||f==LONGSWORD||f==TACHI;
+  return beginSkill(std::move(req),heavy?arsenal::counterHeavy:arsenal::counter);
+ }
  bool sharpStab(Request req){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
      weapons::classify(req.weapon)!=weapons::Family::LONGSWORD||req.kit.off!=weapons::Family::SHIELD||
@@ -340,7 +347,7 @@ public:
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
   if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
-  if(stabVictim_||(tracking_&&!age_&&(clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||arsenal::tsunami(clip_)||clip_==arsenal::thunder||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::grapple(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
+  if(stabVictim_||(tracking_&&!age_&&(arsenal::revelation(clip_)||clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||arsenal::tsunami(clip_)||clip_==arsenal::thunder||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::grapple(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){
    // The swing has already selected its clip, speed and style. The paired
@@ -490,7 +497,7 @@ inline double dashScale(worldsword::ActorPose actor,collision::Box target,double
 // when it falls entirely inside a stationary blend. Scripted routes,
 // grapples and skills have their own launch and end conditions.
 constexpr unsigned initialMovementAge(unsigned clip,double rate){
- if(clip>=arsenal::tidal||rate<=0.)return 0;
+ if((clip>=arsenal::tidal&&!arsenal::revelation(clip))||rate<=0.)return 0;
  return rate*.05<=arsenal::phases[clip].blend+1e-8?1:0;
 }
 // Only supply the part of this step that normal player movement has

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.79 · Revelation
+
+- Added the Identity slot and Revelation book to Skills.
+- Added the kick and two-handed counters, their separate hitboxes and a guard-break reaction for supported undead.
+- Resolved book textures through the item models so the Identity book uses its original artwork.
+
 ## 0.1.0-beta.78 · Endurance
 
 - Added Endurance, its skill book drops and a timer on the battle HUD.

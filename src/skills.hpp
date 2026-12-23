@@ -10,9 +10,9 @@
 
 namespace epic::skills {
 using std::string_view;
-enum class Slot { dodge,guard,passive1,passive2,passive3,mover,count };
+enum class Slot { dodge,guard,passive1,passive2,passive3,mover,identity,count };
 inline constexpr std::array passives{Slot::passive1,Slot::passive2,Slot::passive3};
-enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance,adaptive_skin,catharsis,emergency_escape,death_harvest,endurance };
+enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance,adaptive_skin,catharsis,emergency_escape,death_harvest,endurance,revelation };
 constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<=Slot::passive3;}
 constexpr unsigned number(Slot slot){return 1+unsigned(slot)-unsigned(Slot::passive1);}
 constexpr unsigned bit(Id id){return 1u<<unsigned(id);}
@@ -94,6 +94,36 @@ struct AdaptiveSkin{
   auto prior=stacks;
   type=incoming;age=0;stacks=1;
   return prior?Cue::decrease:Cue::increase;
+ }
+};
+// RevelationSkill retains the activation window across a target
+// change, but SetTargetEvent always clears the unfinished stack.
+struct Revelation{
+ enum class Defense{block,parry,dodge};
+ std::uint64_t focus{};
+ unsigned stacks{},active{};
+ static constexpr unsigned threshold(string_view type){
+  if(type=="epicfight:wither_skeleton_minion")return 10;
+  if(!type.starts_with("minecraft:"))return 20;
+  type.remove_prefix(10);
+  if(type=="enderman"||type=="iron_golem"||type=="player")return 30;
+  for(auto name:{"cave_spider","drowned","husk","piglin","zombie_pigman","zombified_piglin","pillager",
+                 "skeleton","spider","stray","vindicator","zombie","zombie_villager","zombie_villager_v2"})
+   if(name==type)return 10;
+  return 20;
+ }
+ void select(std::uint64_t id){
+  if(id!=focus){focus=id;stacks=0;}
+ }
+ void tick(std::uint64_t id){
+  select(id);
+  if(active)--active;
+ }
+ bool defend(std::uint64_t attacker,string_view type,Defense action){
+  if(!focus||attacker!=focus)return false;
+  stacks+=action==Defense::block?3:action==Defense::parry?6:8;
+  if(stacks>=threshold(type)){stacks=0;if(!active)active=20;}
+  return true;
  }
 };
 struct Endurance{
@@ -209,7 +239,8 @@ inline constexpr std::array entries{
  Entry{Id::catharsis,Slot::passive1,"catharsis","Catharsis","epicfight:skillbook_catharsis","Evade an incoming hit to charge your weapon skill. Adds 10% attack damage and 15% stamina regeneration."},
  Entry{Id::emergency_escape,Slot::passive1,"emergency_escape","Emergency Escape","epicfight:skillbook_emergency_escape","Dodge during attacks with fists, swords, daggers or uchigatana. Dodge without enough stamina once every 5 seconds. Adds 30% stamina regeneration."},
  Entry{Id::death_harvest,Slot::passive1,"death_harvest","Death Harvest","epicfight:skillbook_death_harvest","Kills with a weapon skill release an orb that charges the weapon you hold when it returns. Adds 15% attack damage."},
- Entry{Id::endurance,Slot::passive1,"endurance","Endurance","epicfight:skillbook_endurance","When struck during windup, spend 30% of your stamina (at least 1.5) on a stagger shield. Adds 2 health and 4 stamina."}
+ Entry{Id::endurance,Slot::passive1,"endurance","Endurance","epicfight:skillbook_endurance","When struck during windup, spend 30% of your stamina (at least 1.5) on a stagger shield. Adds 2 health and 4 stamina."},
+ Entry{Id::revelation,Slot::identity,"revelation","Revelation","epicfight:skillbook_revelation","Block, parry or dodge attacks from your target. When Revelation lights up, use your weapon skill within one second to counter."}
 };
 inline constexpr auto cooldown=6000ull;
 constexpr Entry const* lookup(Id id){

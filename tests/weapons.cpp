@@ -17,6 +17,26 @@ using namespace epic::weapons;
 int main(){
  {
   using namespace epic::skills;
+  Revelation counter;
+  static_assert(Revelation::threshold("minecraft:husk")==10);
+  static_assert(Revelation::threshold("minecraft:wither_skeleton")==20);
+  static_assert(Revelation::threshold("minecraft:player")==30);
+  using D=Revelation::Defense;
+  counter.tick(7);
+  assert(!counter.defend(8,"minecraft:husk",D::dodge));
+  assert(counter.defend(7,"minecraft:husk",D::parry)&&counter.stacks==6);
+  counter.tick(3);
+  assert(!counter.stacks&&counter.defend(3,"minecraft:zombie",D::dodge));
+  assert(counter.stacks==8&&!counter.active);
+  assert(counter.defend(3,"minecraft:zombie",D::block)&&counter.active==20&&counter.stacks==0);
+  counter.tick(0);
+  assert(counter.active==19);
+  for(int i=0;i<19;++i)counter.tick(0);
+  assert(!counter.active);
+  Loadout state;
+  state.read("epicfight.learned.revelation");
+  state.read("epicfight.equipped.revelation.1");
+  assert(state.equipped(Slot::identity)==Id::revelation);
   static_assert(drop("minecraft:zombie",.02f,.97f)==Id::endurance);
   static_assert(drop("minecraft:piglin_brute",.02f,.55f)==Id::endurance);
   static_assert(drop("minecraft:enderman",.02f,.4f)==Id::endurance);

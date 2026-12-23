@@ -96,7 +96,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
             moving = bool(int(loop)) and path != "living/jump"
             data = {"animation_length": duration, "loop": moving,
                     "override_previous_animation": True, "bones": {}}
-            if path.startswith(("combat/", "skill/eviscerate_", "skill/sweeping_edge", "skill/sharp_stab", "skill/rushing_tempo", "skill/heartpiercer", "skill/blade_rush_", "skill/battojutsu", "skill/grasping_spire_", "skill/relentless_combo", "skill/dancing_edge", "skill/everlasting_allegiance_", "skill/tsunami", "skill/wrathful_lighting", "skill/the_guillotine")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
+            if path.startswith(("combat/", "skill/revelation_", "skill/eviscerate_", "skill/sweeping_edge", "skill/sharp_stab", "skill/rushing_tempo", "skill/heartpiercer", "skill/blade_rush_", "skill/battojutsu", "skill/grasping_spire_", "skill/relentless_combo", "skill/dancing_edge", "skill/everlasting_allegiance_", "skill/tsunami", "skill/wrathful_lighting", "skill/the_guillotine")) and not any(k in path for k in ["_aim_", "_throw_", "_shot_", "_reload"]):
                 data["anim_time_update"] = "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"
             if path=="skill/steel_whirlwind":
                 data["anim_time_update"] = "q.anim_time + q.delta_time * ((q.anim_time < 1.20) ? (v.epicfight_speed ?? 1.0) : 1.0)"
@@ -133,7 +133,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
     reactions = {}
-    for path, length in (("interact.blade_rush_hit", 1.4), ("combat.hit_short", .05),
+    for path, length in (("interact.neutralized", 2.), ("interact.blade_rush_hit", 1.4), ("combat.hit_short", .05),
                          ("combat.hit_long", .75), ("combat.knockdown", 2.3333)):
         victim = "animation.epicfight." + path
         reaction = animations.pop(victim)
@@ -156,7 +156,7 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         if path == "combat.hit_short":
             reaction["animation_length"] = 2.5
         reactions[victim] = reaction
-    attacks = 93 + 2  # Damaging actions plus the trident call and catch
+    attacks = 95 + 2  # Damaging actions plus the trident call and catch
     if len(animations) != attacks + 105 or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     for key,data in animations.items():
@@ -382,8 +382,8 @@ def animation_assets(folder, jar, joints=False, visuals=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 78], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 78],
+                "uuid": UUID, "version": [0, 1, 79], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 79],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -451,14 +451,14 @@ def health_effect(sheet, foreground):
 
 
 PASSIVE_ICONS = ("endurance", "adaptive_skin", "emergency_escape", "bonebreaker", "vengeance", "hypervitality")
-HUD_SKILLS = PASSIVE_ICONS + ("everlasting_allegiance", "tsunami", "wrathful_lighting", "liechtenauer", "eviscerate", "steel_whirlwind", "sweeping_edge", "the_guillotine", "sharp_stab", "rushing_tempo", "heartpiercer", "blade_rush", "battojutsu", "grasping_spire", "relentless_combo", "dancing_edge")
+HUD_SKILLS = PASSIVE_ICONS + ("revelation", "everlasting_allegiance", "tsunami", "wrathful_lighting", "liechtenauer", "eviscerate", "steel_whirlwind", "sweeping_edge", "the_guillotine", "sharp_stab", "rushing_tempo", "heartpiercer", "blade_rush", "battojutsu", "grasping_spire", "relentless_combo", "dancing_edge")
 
 
 def add_targets(jar, archive):
     with zipfile.ZipFile(jar) as source:
         atlas = source.read("assets/epicfight/textures/gui/battle_icons.png")
         for name in HUD_SKILLS:
-            category = "passive" if name in PASSIVE_ICONS else "weapon_innate"
+            category = "identity" if name == "revelation" else "passive" if name in PASSIVE_ICONS else "weapon_innate"
             skill = source.read(f"assets/epicfight/textures/gui/skills/{category}/{name}.png")
             if skill[16:24] != (32).to_bytes(4, "big")*2:
                 raise ValueError("Unexpected skill icon for "+name)
@@ -621,7 +621,7 @@ def package(jar, player=None, slim=False, visuals=None):
             check_player_scope(z, player, slim, visuals or jar)
             from viewmodel import TOOLS
             tool_count = (len(TIERS) + 1) * len(TOOLS) + 1 if player else 0
-            expected_count = (226 if player else 223) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
+            expected_count = (228 if player else 225) + tool_count + 26 + 2 + len(HUD_SKILLS) + (3 if visuals else 0)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}

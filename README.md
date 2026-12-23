@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.78**
+**Combat test · 0.1.0-beta.79**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -87,6 +87,8 @@ You can equip three different passive skills. Choose a slot when you read the bo
 In Creative, try **Bonebreaker** against a tough enemy. Each successive hit deals 10% more damage, up to 80%. **Vengeance** marks an attacker and gives you a damage bonus that fades over ten seconds after you defeat them. **Adrenaline Fiend** restarts stamina recovery on a kill.
 
 **Adaptive Skin** builds up to three layers of resistance against the same damage type. **Catharsis** charges your held weapon skill when you evade a hit. **Emergency Escape** lets you dodge mid-attack with fists, swords, daggers and uchigatana. Its five-second cooldown applies when you use the emergency charge.
+
+**Revelation** occupies the Identity slot. Defend against the enemy you are targeting. Blocks give three stacks, parries give six and dodges give eight. A zombie takes ten stacks. Changing targets clears unfinished stacks. When the icon lights up, release Guard and use your weapon skill within one second to counter. The book is available in Creative.
 
 **Endurance** turns 30% of your current stamina into a stagger shield when an enemy hits you during an attack windup. It costs at least 1.5 stamina. Zombies, husks, drowned, piglin brutes and endermen can drop the book.
 
