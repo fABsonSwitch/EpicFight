@@ -110,6 +110,19 @@ int main(int argc,char** argv){
      innate=true;
      assert(bound->coord.size()==4);
     }
+    bool glove=phase.clip=="biped/skill/relentless_combo";
+    if((glove&&combo.family==weapons::Family::FIST)||
+       (phase.clip=="biped/skill/dancing_edge"&&combo.family==weapons::Family::SWORD&&combo.style==weapons::Style::TWO_HAND)){
+     innate=true;
+     auto skillIndex=glove?arsenal::flurry:arsenal::dance;
+     for(unsigned i=0;i<targetedsword::starts(skillIndex).size();++i){
+      auto part=phase;
+      part.preDelay=targetedsword::starts(skillIndex)[i];part.contact=targetedsword::ends(skillIndex)[i];
+      assert(sweep::socket(phase.clip,part.preDelay)==(glove?"Root":i==1?"Tool_L":"Tool_R"));
+      assert(sweep::collect(*b,*bound,tool-b->joints.begin(),part,part.preDelay,part.contact,1.,0,identity,sample,boxes,combo.family));
+      for(auto const& box:boxes.view())assert(collision::valid(box));
+     }
+    }
     bool tempo=phase.clip.starts_with("biped/skill/rushing_tempo");
     if(phase.clip=="biped/skill/heartpiercer"&&combo.family==weapons::Family::SPEAR&&combo.style==weapons::Style::ONE_HAND){
      innate=true;

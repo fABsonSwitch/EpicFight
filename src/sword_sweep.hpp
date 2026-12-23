@@ -15,7 +15,8 @@ inline std::string_view socket(std::string_view path,double time){
  if(path=="biped/combat/fist_auto1"||path=="biped/combat/fist_auto3"||
     path=="biped/combat/sword_dual_auto2"||path=="biped/combat/dagger_dual_auto2"||
     (path=="biped/combat/dagger_dual_auto4"&&time<.2))return "Tool_L";
- if(path=="biped/skill/steel_whirlwind")return "Root";
+ if(path=="biped/skill/dancing_edge"&&time>=.4&&time<.5)return "Tool_L";
+ if(path=="biped/skill/relentless_combo"||path=="biped/skill/steel_whirlwind")return "Root";
  if(path=="biped/combat/fist_dash")return "Shoulder_R";
  if(path.ends_with("_dual_airslash"))return "Torso";
  if(path=="biped/combat/uchigatana_sheath_auto"||path=="biped/combat/uchigatana_sheath_dash")return "Root";
@@ -49,6 +50,7 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  if(path=="biped/combat/uchigatana_sheath_auto"){half={3,.4,1.5};offset={0,1.2,-1};}
  if(path=="biped/combat/uchigatana_sheath_dash"){half={finalSample?1.5:.7,.7,1};offset={0,1,-1};}
  if(path=="biped/skill/steel_whirlwind"){half={1.8,.6,1.5};offset={0,1,-.5};}
+ if(path=="biped/skill/relentless_combo"){half={.4,.4,.5};offset={0,1.25,-.85};}
  out.center=pose::transformPoint(m,offset);
  std::array<double,3> scale{};
  for(unsigned i=0;i<3;++i){

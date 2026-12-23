@@ -43,6 +43,13 @@ def timings(name, code):
     if count == 4:
         # Short constructor shares anticipation and pre-delay.
         return [numbers[0], numbers[1], *numbers[1:4]]
+    if count == 5 and ctor[1] == "Phase" and name in ("skill/relentless_combo", "skill/dancing_edge"):
+        expected = ([(.016, .066), (.133, .183), (.25, .3), (.366, .416), (.483, .533),
+                     (.6, .65), (.716, .766), (.833, .883)] if name == "skill/relentless_combo"
+                    else [(.25, .4), (.4, .5), (.6, .7)])
+        if [(numbers[i+2], numbers[i+3]) for i in range(0, len(expected)*5, 5)] != expected:
+            raise ValueError(f"Unexpected {name} phases")
+        return [numbers[0], numbers[2], numbers[2], numbers[3], numbers[len(expected)*5-1]]
     if count == 5 and ctor[1] == "Phase" and name == "skill/heartpiercer":
         # Phase(start, preDelay, contact, recovery, end) repeats preDelay
         # as anticipation. The three strikes share the animation clock.
@@ -86,7 +93,7 @@ def main():
     source = "\n".join((ROOT / "src" / file).read_text(encoding="utf8")
                        for file in ("arsenal.hpp", "sword_reference.hpp"))
     rows = re.findall(r'SwordPhase\{"biped/(\w+/\w+)",([^}]+)\}', source)
-    if len(rows) != 75 or len(dict(rows)) != len(rows):
+    if len(rows) != 77 or len(dict(rows)) != len(rows):
         raise ValueError("Check the native attack inventory before comparing timings")
     expected = {}
     with zipfile.ZipFile(args.jar) as jar:

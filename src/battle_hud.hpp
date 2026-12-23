@@ -11,14 +11,14 @@ struct Frame {
  bool greatsword{},charging{};
  unsigned held{};
  bool sword{},axe{},sharp{};
- bool tempo{},heart{};
+ bool tempo{},heart{},flurry{},dance{};
  unsigned stacks{};
- bool skill()const{return heart||tempo||sword||axe||sharp||longsword||greatsword||dagger;}
+ bool skill()const{return flurry||dance||heart||tempo||sword||axe||sharp||longsword||greatsword||dagger;}
  bool bar()const{return std::isfinite(stamina)&&stamina>=0&&stamina<15.f;}
  float fill()const{return std::clamp(stamina/15.f,0.f,1.f);}
  float progress()const{
   if(remaining||creative||(tempo&&stacks>=3))return 1.f;
-  return std::isfinite(charge)?std::clamp(charge/(sharp?30.f:(sword||axe)?24.f:greatsword?60.f:(dagger||tempo)?25.f:40.f),0.f,1.f):0.f;
+  return std::isfinite(charge)?std::clamp(charge/(flurry?20.f:(dance||sharp)?30.f:(sword||axe)?24.f:greatsword?60.f:(dagger||tempo)?25.f:40.f),0.f,1.f):0.f;
  }
  int value()const{
   return remaining?int(std::round(remaining/20.f)):int(progress()*100.f);

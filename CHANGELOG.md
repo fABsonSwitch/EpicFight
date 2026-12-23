@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.60 · Relentless Combo and Dancing Edge
+
+- Added the glove's eight punches and a three-cut skill for paired swords.
+- Added charge indicators for both skills and a local inventory rule for offhand swords.
+
 ## 0.1.0-beta.59 · Heartpiercer
 
 - Equip a shield with your spear to use Heartpiercer. Each of the three thrusts can hit two targets.

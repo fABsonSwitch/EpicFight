@@ -194,6 +194,12 @@ The first-person iron axe reached the right hand on the opening strike in Creati
 
 The pack check covers 28 additional tools on the articulated wrist. Stock packages exclude those attachables. The game supplies all 35 vanilla sword and tool textures.
 
+## Beta 60 · Relentless Combo and Dancing Edge
+
+Two Creative trials in EF Range with a glove against a husk 1.05 blocks away gave eight contacts each, on ticks 2, 4, 7, 9, 11, 14, 16 and 18. Each hit did 1.7208 damage. Health dropped from 20 to 6.2336. The glove icon and hit flashes were visible. The damage still needs to distinguish left and right punches.
+
+With netherite in the main hand and iron in the offhand, Dancing Edge connected on ticks 8 and 12 in both trials at 1.6 blocks. The first two hits each removed 7.8848 health, including the left cut that should have used the iron sword. Knockback carried the husk out of range before a third hit. The arms obscured much of the first-person view. A world function equipped the swords, so manual inventory placement remains unverified.
+
 ## Beta 59 · Heartpiercer and Rushing Tempo
 
 In EF Range, Creative, an iron spear with a shield landed all three Heartpiercer thrusts on one stationary husk. Host ticks 9, 13 and 18 took it from 20 to 14.07488, 8.14976 and 2.22464 health. The second and third contacts matched the prior strike on that target. The spear and shield were visible in first person.

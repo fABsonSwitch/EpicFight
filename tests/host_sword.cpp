@@ -374,6 +374,28 @@ int main(){
    assert(!state.rushingTempo(tachi));
   }
   {
+   for(bool glove:{true,false}){
+    auto req=air;state.clear();req.weapon=glove?"epicfight:glove":"minecraft:iron_sword";
+    assert(!state.dancingEdge(req));
+    if(!glove)req.kit.off=F::SWORD;
+    auto start=[&]{return glove?state.relentless(req):state.dancingEdge(req);};
+    req.kit.air=true;assert(!start());req.kit.air=false;
+    assert(start()&&state.rate()==1.&&state.startingClip()==(glove?arsenal::flurry:arsenal::dance));
+    unsigned sounds=0,hits=0;
+    for(unsigned tick=1;tick<=(glove?23u:25u);++tick){
+     assert(!start());sounds+=state.startsSwingSound();
+     auto c=state.tick(attacker,req.weapon,at);
+     if(!c)continue;
+     assert(!state.consume(*c)&&c->limit==(glove?1u:3u));
+     for(unsigned id=100;id<104;++id){
+      targetedsword::ThrustHit prior;
+      if(!state.claim(*c,id,prior))continue;
+      assert(id<100+c->limit&&prior.matches(id,99+c->phase,5)==bool(c->phase));
+      state.record(*c,id,100+c->phase);++hits;
+     }
+    }
+    assert(sounds==(glove?8u:3u)&&hits==(glove?8u:9u)&&!state.recovering(attacker,req.weapon));
+   }
    auto spear=air;state.clear();spear.weapon="epicfight:iron_spear";
    assert(!state.heartpiercer(spear));
    spear.kit.off=F::SHIELD;spear.kit.air=true;assert(!state.heartpiercer(spear));
