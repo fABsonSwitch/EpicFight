@@ -8,12 +8,27 @@ import zlib
 
 from player_rig import geometry
 from viewmodel import add_mesh, equip_player, index_items
-from weapon_pack import (GLOVE_ATTACHABLE, RP, TIERS, add_weapons, centred_transform,
+from weapon_pack import (GLOVE_ATTACHABLE, GLOVE_BINDING, RP, TIERS, add_weapons, centred_transform,
                          png_chunks, weapon_items)
 
 
 class Glove(unittest.TestCase):
     jars = ()
+
+    def test_hinge_surface_clearance(self):
+        for slim in (False, True):
+            bones = {b["name"]: b for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
+            for side in ("left", "right"):
+                for top, bottom in (("Arm", "Forearm"), ("Sleeve", "LowerSleeve"),
+                                    ("Leg", "Shin"), ("Pants", "LowerPants")):
+                    a, b = [bones[side+part]["cubes"][0] for part in (top, bottom)]
+                    # Both sides retain this separation for every X rotation.
+                    for direction in (0, 1):
+                        def edge(c):
+                            return c["origin"][0]-c["inflate"]+direction*(c["size"][0]+2*c["inflate"])
+                        self.assertAlmostEqual(abs(edge(a)-edge(b)), .04)
+                    self.assertAlmostEqual(a["origin"][1]-a["inflate"],
+                                           b["origin"][1]+b["size"][1]+b["inflate"]+(.024 if top == "Sleeve" else 0))
 
     def test_both_sleeves_inside_gloves(self):
         display = {"rotation": [95, 0, 0], "translation": [0, -1.75, .5]}
@@ -43,9 +58,13 @@ class Glove(unittest.TestCase):
         entries = index_items(weapon_items(), TIERS)
         equip_player({"minecraft:client_entity": {"description": desc}}, entries)
         scripts = desc["scripts"]["pre_animation"]
+        self.assertTrue(any("v.ef_slot ==" in r and "q.get_equipped_item_name('off_hand') == ''" in r
+                            for r in scripts))
+        self.assertIn("c.is_first_person", GLOVE_ATTACHABLE)
         for hand in ("mainhand", "offhand"):
             rule, = (r for r in scripts if hand in r and "epicfight:glove" in r)
             self.assertIn("v.ef_local", rule)
+            self.assertIn("!v.is_first_person", rule)
             self.assertNotIn("v.ef_select", rule)
             if hand == "offhand":
                 self.assertNotIn("v.ef_slot", rule)
@@ -73,6 +92,26 @@ class Glove(unittest.TestCase):
                 rule = item["minecraft:attachable"]["description"]["render_controllers"]
                 self.assertEqual(rule, [{"controller.render.item_default": GLOVE_ATTACHABLE}]
                                  if source else ["controller.render.item_default"])
+                if source:
+                    for file in archive.namelist():
+                        if not file.startswith(RP+"attachables/epicfight.") or file.endswith((".glove.json", ".trident.json")):
+                            continue
+                        desc = json.loads(archive.read(file))["minecraft:attachable"]["description"]
+                        gates = {k: v for rule in desc["scripts"]["animate"] for k,v in rule.items()}
+                        for view in ("view", "world"):
+                            self.assertEqual(gates["build_"+view], gates[view].replace("&& (", "&& !("))
+                    models = json.loads(archive.read(RP+"models/entity/epicfight.held.geo.json"))
+                    glove, = [m for m in models["minecraft:geometry"]
+                              if m["description"]["identifier"] == "geometry.epicfight.glove"]
+                    grip, = glove["bones"]
+                    self.assertEqual(grip["binding"], GLOVE_BINDING)
+                    self.assertIn("'off_hand' ? 'leftarm' : 'rightarm'", GLOVE_BINDING)
+                    self.assertNotIn("animations", item["minecraft:attachable"]["description"])
+                    cube, = grip["cubes"]
+                    self.assertAlmostEqual(cube["origin"][1]+cube["size"][1]/2-grip["pivot"][1], -8)
+                    for tier in (*TIERS, "copper"):
+                        for tool in ("pickaxe", "axe", "hoe", "shovel"):
+                            self.assertNotIn(RP+f"attachables/epicfight.{tier}_{tool}.json", archive.namelist())
 
 
 if __name__ == "__main__":

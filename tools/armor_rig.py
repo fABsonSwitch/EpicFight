@@ -5,34 +5,168 @@ LAYERS = {"helmet": "helmet", "chestplate": "chest", "leggings": "leg", "boots":
 SETS = {"leather": "leather", "copper": "copper", "chainmail": "chain", "iron": "iron",
         "golden": "gold", "diamond": "diamond", "netherite": "netherite", "turtle": "turtle"}
 CONTROL = "controller.render.epicfight.armor"
-ACTIVE = "(!c.is_first_person && (c.owning_entity->v.ef_local ?? 0))"
+# Inventory previews have no world-pose joint bindings. Check the render
+# context as well as the owner, which can still carry the last world pose.
+ACTIVE = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_local ?? 0))"
 PIVOT = [0, 24, 0]
 
 
-def plate(slot):
-    shell = .49 if slot == "leggings" else 1.
-    # Both player builds use the same armor atlas and shoulder axis.
-    rig = geometry(armor=shell)["minecraft:geometry"][0]
+# Rest bounds in model pixels from the supplied Forge and NeoForge
+# animmodels/armor meshes. Leave clearance over the Bedrock outer clothing
+# (0.25 px jacket and 0.21 px sleeves/pants), then over the inner armor.
+# Each entry gives outer half-width, half-depth and vertical bounds.
+SHELLS = {
+    ("helmet", "head"): (4.603, 4.603, 23.8643, 33.0703),
+    ("helmet", "hat"): (5.0633, 5.0633, 23.404, 33.5306),
+    ("chestplate", "torso"): (4.41, 2.31, 11.3857, 24.6157),
+    ("chestplate", "arm"): (2.4255, 2.4255, 10.7241, 25.2771),
+    ("leggings", "torso"): (4.28, 2.28, 11.7233, 24.5683),
+    ("leggings", "leg"): (2.24, 2.24, -.6079, 12.3045),
+    ("boots", "leg"): (2.31, 2.31, -.9294, 12.9306),
+}
+
+
+def fit_shell(bone, profile, skin, slim_arm):
+    """Expand the outside of each section, ending both faces at the joint."""
+    width, depth, bottom, top = profile
+    name = bone["name"]
+    if name in ("head", "hat"):
+        # Box UVs here rely on the original 8x8x8 cube dimensions.
+        cube, = bone["cubes"]
+        cube["inflate"] = width-4
+        cube["origin"][1] = (bottom+top)/2-4
+        return
+    surface = skin["cubes"][0]
+    center = surface["origin"][0] + surface["size"][0]/2
+    if name.endswith("KneeFront"):
+        # Reuse the pants bridge's live angle and length. A one-pixel
+        # strip fills the wedge between the kneecap and a flexed shin.
+        # Extend on the unscaled axes only, so a deep tuck cannot pull
+        # the strip beyond the shin. The source UVs are the leg atlas.
+        cube, = bone["cubes"]
+        edge = width-.006
+        overhang = depth-2.21
+        cube["origin"] = [center-edge, skin["pivot"][1]-overhang, skin["pivot"][2]]
+        cube["size"] = [2*edge, 1+overhang, 1]
+        return
+    # Slim shoulders and elbows share the Java rotation axis but have a
+    # narrower skin. Keep all four armor texels across the upper arm.
+    if slim_arm:
+        width -= .5
+    for cube in bone["cubes"]:
+        inflate = cube.pop("inflate", 0)
+        if inflate:
+            # Split panels use explicit UVs. Inflating both halves at the
+            # cut would overlap the knee or elbow and distort the texture.
+            y = cube["origin"][1]
+            end = y+cube["size"][1]
+            if name == "abdomen" or name.endswith(("Shin", "Forearm")):
+                y = bottom
+            else:
+                end = top
+            cube["origin"][1] = y
+            cube["size"][1] = end-y
+            cube["origin"][2] -= inflate
+            cube["size"][2] += 2*inflate
+        # Preserve the small side insets on all parts of a rounded hinge.
+        original = depth+2 if name in ("body", "abdomen") else depth
+        extent = width if inflate else width-original+cube["size"][0]/2
+        cube["origin"][0] = center-extent
+        cube["size"][0] = 2*extent
+        if "pivot" in cube:
+            cube["pivot"] = [center, *cube["pivot"][1:]]
+
+
+def separate_faces(bone, slot):
+    """Keep adjacent plates at distinct depths without moving a joint."""
+    name = bone["name"]
+    if slot == "helmet":
+        return
+    # The leg centers are 3.8 pixels apart, so even at rest the two
+    # shells overlap. Give the left plate a small additional clearance.
+    side = .018 if name.startswith("left") else 0
+    outer = slot != "leggings"
+    lip = (.065 if outer else .025) + side
+    for cube in bone["cubes"]:
+        origin, size = cube["origin"], cube["size"]
+
+        def expand(axis, pad):
+            origin[axis] -= pad
+            size[axis] += 2*pad
+
+        if "rotation" in cube:
+            # Each hinge is a stack of prisms rotated about the X axis.
+            # Separate both radial faces, leaving its rotation axis fixed.
+            expand(1, side)
+            expand(2, side)
+        elif name.endswith(("Knee", "Elbow", "KneeFront")):
+            # The sliding inserts used to share three faces with the skin
+            # and both pieces of armor. Keep the bridge's scaled edges
+            # open where they end inside the kneecap and shin.
+            if name.endswith("KneeFront"):
+                del cube["uv"]["north"], cube["uv"]["south"]
+                size[1] += lip+side
+                origin[1] -= side
+            else:
+                expand(1, lip+.1)
+                expand(2, lip)
+        else:
+            # Let the cut faces cover the hinge by a small amount. Recess
+            # the lower plate so the overlapping lips never share a side
+            # plane, even when the elbow or knee bends through 90 degrees.
+            lower = name == "abdomen" or name.endswith(("Forearm", "Shin"))
+            if lower:
+                # Flare the hem to clear the jacket and its hinge inserts.
+                expand(0, .02 if name == "abdomen" else -.035)
+            expand(2, side - (.012 if lower else 0))
+            if not lower:
+                origin[1] -= lip
+            size[1] += lip
+            if name.endswith(("Leg", "Shin")):
+                if lower:
+                    origin[1] -= side
+                size[1] += side
+
+
+def plate(slot, slim=False):
+    rig = geometry(slim)["minecraft:geometry"][0]
+    sections = {}
     names = {"helmet": {"head", "hat"}, "chestplate": {"body", "abdomen"},
              "leggings": {"body", "abdomen"}, "boots": set()}[slot]
     for side in ("left", "right"):
         for part in {"helmet": (), "chestplate": ("Arm", "Forearm", "Elbow"),
-                     "leggings": ("Leg", "Shin", "Knee", "Hip"),
-                     "boots": ("Leg", "Shin", "Knee")}[slot]:
+                     "leggings": ("Leg", "Shin", "Knee", "KneeFrontPants", "Hip"),
+                     "boots": ("Leg", "Shin", "Knee", "KneeFrontPants")}[slot]:
             names.add(side+part)
     pieces = []
-    for bone in rig["bones"]:
-        name = bone["name"]
+    for skin in rig["bones"]:
+        name = skin["name"]
         if name not in names:
             continue
+        region = (name if slot == "helmet" else "torso" if name in ("body", "abdomen")
+                  else "arm" if slot == "chestplate" else "leg")
+        profile = SHELLS[slot, region]
+        if region not in sections:
+            source = geometry(armor=profile[1]-2)["minecraft:geometry"][0]
+            sections[region] = {b["name"]: b for b in source["bones"]}
+        bone = sections[region][name.removesuffix("Pants")]
+        fit_shell(bone, profile, skin, slim and region == "arm")
+        separate_faces(bone, slot)
+        # The boot atlas is transparent above row 26. Sampling across
+        # that boundary alternates boot and legging texels on successive
+        # facets in a deep bend. Keep the hinge inside the upper row
+        # and start the cuff on the shin. Likewise for the shoulder edge.
+        if region in ("leg", "arm") and not name.endswith("Hip"):
+            for cube in bone["cubes"]:
+                for face in cube["uv"].values():
+                    if abs(face["uv_size"][1]) < .1:
+                        face["uv"][1] = 25.48
         # Bound roots use the attachable origin. Preserve the offset from
         # the skin joint, including the centers of the rounded seam inserts.
         for cube in bone["cubes"]:
             for key in ("origin", "pivot"):
                 if key in cube:
-                    cube[key] = [a-b+c for a,b,c in zip(cube[key], bone["pivot"], PIVOT)]
-            if name in ("head", "hat"):
-                cube["inflate"] += shell
+                    cube[key] = [a-b+c for a,b,c in zip(cube[key], skin["pivot"], PIVOT)]
             if name.startswith("left") and isinstance(cube["uv"], dict):
                 faces = cube["uv"]
                 faces["west"], faces["east"] = faces["east"], faces["west"]
@@ -46,9 +180,9 @@ def plate(slot):
                                 texture_height=32), "bones": pieces}
 
 
-def armor_assets():
+def armor_assets(slim=False):
     result = {"models/entity/epicfight.armor.geo.json": {
-        "format_version": "1.16.0", "minecraft:geometry": [plate(s) for s in LAYERS]},
+        "format_version": "1.16.0", "minecraft:geometry": [plate(s, slim) for s in LAYERS]},
         "render_controllers/epicfight.armor.json": {"format_version": "1.8.0",
             "render_controllers": {CONTROL: {
                 "geometry": "Geometry.combat",

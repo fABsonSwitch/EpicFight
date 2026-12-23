@@ -14,6 +14,7 @@ from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HEL
 class PackScope(unittest.TestCase):
     def test_player_armor(self):
         from armor_rig import armor_assets, ACTIVE, CONTROL, PIVOT
+        self.assertIn("!q.is_in_ui", ACTIVE)
         assets = armor_assets()
         armor = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
         self.assertEqual(len(assets), 31)
@@ -41,10 +42,145 @@ class PackScope(unittest.TestCase):
                         self.assertEqual(knee["pivot"], PIVOT)
                         top = thigh["cubes"][0]
                         bottom = shin["cubes"][0]
-                        self.assertAlmostEqual(top["origin"][1]-24+pivots[side+"Leg"][1],
+                        # The two cut faces cover the joint by equal amounts.
+                        lip = bottom["origin"][1]+bottom["size"][1]-24
+                        self.assertTrue(.02 < lip < .09)
+                        self.assertAlmostEqual(top["origin"][1]-24+pivots[side+"Leg"][1]+lip,
                                                pivots[side+"Shin"][1])
-                        self.assertAlmostEqual(bottom["origin"][1]+bottom["size"][1], 24)
                         self.assertEqual(top["uv"]["north"]["uv"][1]+6, bottom["uv"]["north"]["uv"][1])
+
+    def test_combat_armor_fit(self):
+        from armor_rig import plate, PIVOT
+        # Check in player bind space. Relative coordinates then remain
+        # identical as the wearer crouches, rolls and moves the limbs.
+        for slim in (False, True):
+            skin = {b["name"]: b for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
+
+            def bounds(cube, shift=(0, 0, 0)):
+                pad = cube.get("inflate", 0)
+                return [(a+p-pad, a+p+b+pad) for a,b,p in zip(cube["origin"], cube["size"], shift)]
+
+            shells = {}
+            for slot in ("helmet", "chestplate", "leggings", "boots"):
+                for piece in plate(slot, slim)["bones"]:
+                    name = piece["name"][3:]
+                    parent = skin[name]
+                    shift = [a-b for a,b in zip(parent["pivot"], PIVOT)]
+                    shell = bounds(piece["cubes"][0], shift)
+                    shells[slot, name] = shell
+                    if name.endswith("KneeFrontPants"):
+                        self.assertEqual(piece["cubes"][0]["size"][2], 1)
+                        self.assertLess(shell[0][0], bounds(parent["cubes"][0])[0][0])
+                        self.assertLess(shell[1][0], bounds(parent["cubes"][0])[1][0])
+                        self.assertAlmostEqual(shell[2][0], parent["pivot"][2])
+                        self.assertTrue(all(face["uv"][1] < 32 for face in piece["cubes"][0]["uv"].values()))
+                        continue
+                    if name.endswith(("Knee", "Hip", "Elbow")):
+                        continue
+                    surface = bounds(parent["cubes"][0])
+                    for axis in (0, 2):
+                        self.assertAlmostEqual(sum(shell[axis]), sum(surface[axis]), msg=name)
+                        self.assertLess(shell[axis][0], surface[axis][0])
+                        self.assertGreater(shell[axis][1], surface[axis][1])
+                    if slot != "helmet":
+                        self.assertEqual(piece["cubes"][0].get("inflate", 0), 0)
+
+            self.assertAlmostEqual(shells["helmet", "head"][1][0], 23.8643)
+            self.assertAlmostEqual(shells["helmet", "hat"][1][1], 33.5306)
+            self.assertAlmostEqual(shells["chestplate", "body"][1][1], 24.6157)
+            self.assertAlmostEqual(shells["chestplate", "abdomen"][1][0], 11.3857)
+            for slot in ("chestplate", "leggings"):
+                a, b = shells[slot, "body"][1][0], shells[slot, "abdomen"][1][1]
+                self.assertTrue(0 < b-a < .2)
+                self.assertAlmostEqual((a+b)/2, skin["abdomen"]["pivot"][1])
+            for side in ("left", "right"):
+                for slot, upper, lower in (("chestplate", "Arm", "Forearm"),
+                                            ("leggings", "Leg", "Shin"), ("boots", "Leg", "Shin")):
+                    joint = skin[side+lower]["pivot"][1]
+                    a, b = shells[slot, side+upper][1][0], shells[slot, side+lower][1][1]
+                    self.assertTrue(0 < b-a < .2)
+                    self.assertAlmostEqual((a+b)/2, joint)
+                self.assertAlmostEqual(shells["leggings", side+"Shin"][1][0], -.6079, delta=.02)
+                self.assertAlmostEqual(shells["boots", side+"Shin"][1][0], -.9294, delta=.02)
+                for part in ("Leg", "Shin"):
+                    for axis in (0, 2):
+                        lo, hi = shells["leggings", side+part][axis]
+                        boot = shells["boots", side+part][axis]
+                        self.assertLess(boot[0], lo)
+                        self.assertGreater(boot[1], hi)
+                for slot in ("leggings", "boots"):
+                    self.assertIn((slot, side+"KneeFrontPants"), shells)
+
+    def test_armor_hinges_do_not_sample_across_cuff(self):
+        from armor_rig import plate
+        for slot in ("boots", "leggings", "chestplate"):
+            for piece in plate(slot, True)["bones"]:
+                if not piece["name"].endswith(("Leg", "Knee", "KneeFrontPants", "Arm", "Elbow")):
+                    continue
+                strips = [f for c in piece["cubes"] for f in c["uv"].values()
+                          if abs(f["uv_size"][1]) < .1]
+                self.assertTrue(strips)
+                for strip in strips:
+                    v = strip["uv"][1]
+                    self.assertGreater(v, 25.25)
+                    self.assertLess(v + abs(strip["uv_size"][1]), 25.75)
+
+    def test_armor_face_clearance(self):
+        from armor_rig import plate, LAYERS, PIVOT
+        from check_player_gaits import dot, move
+
+        def turn(v, a):
+            x, y, z = v
+            c, s = math.cos(a), math.sin(a)
+            return x, c*y-s*z, s*y+c*z
+
+        def rotate(v, pivot, a):
+            return move(turn(move(v, pivot, -1), a), pivot)
+
+        def check(parts, pivots, flex):
+            # Group faces by oriented plane, then test the two rectangles
+            # on all four separating axes. Touching edges do not overlap.
+            planes = {}
+            for slot, name, cube in parts:
+                angle = math.radians(cube.get("rotation", [0])[0])
+                center = move(cube["origin"], [x/2 for x in cube["size"]])
+                center = rotate(center, cube.get("pivot", PIVOT), angle)
+                pivot = pivots[name]
+                if slot != "skin":
+                    center = move(center, move(pivot, PIVOT, -1))
+                if name.endswith(("Forearm", "LowerSleeve", "Shin", "LowerPants")):
+                    bend = -flex if name.endswith(("Shin", "LowerPants")) else flex
+                    center = rotate(center, pivot, bend)
+                    angle += bend
+                radii = [x/2 + cube.get("inflate", 0) for x in cube["size"]]
+                axes = [turn(v, angle) for v in ((1,0,0), (0,1,0), (0,0,1))]
+                for i, axis in enumerate(axes):
+                    edges = [(u,radii[j]) for j,u in enumerate(axes) if i != j]
+                    for sign in (-1,1):
+                        face = (("east","west"), ("down","up"), ("north","south"))[i][sign > 0]
+                        if isinstance(cube["uv"], dict) and face not in cube["uv"]:
+                            continue
+                        normal = [sign*x for x in axis]
+                        point = move(center, [radii[i]*x for x in normal])
+                        key = tuple(round(x,6) for x in (*normal,dot(normal,point)))
+                        for other, old, spans in planes.setdefault(key, []):
+                            if slot == other[0] == "skin" and not all(
+                                    n.endswith(("Arm", "Forearm", "Sleeve", "Elbow")) for n in (name, other[1])):
+                                continue
+                            delta = move(point,old,-1)
+                            both = edges+spans
+                            gaps = [abs(dot(delta,t))-sum(abs(dot(e,t))*r for e,r in both) for t,_ in both]
+                            self.assertGreaterEqual(max(gaps), -1e-5, (other,slot,name,face,flex))
+                        planes[key].append(((slot,name,face),point,edges))
+
+        for slim in (True,False):
+            bones = geometry(slim)["minecraft:geometry"][0]["bones"]
+            pivots = {b["name"]: b["pivot"] for b in bones}
+            parts = [("skin", b["name"], c) for b in bones for c in b.get("cubes", [])]
+            parts.extend((slot,b["name"][3:],c) for slot in LAYERS
+                         for b in plate(slot,slim)["bones"] for c in b["cubes"])
+            for angle in (0,45,90,125):
+                check(parts, pivots, math.radians(angle))
 
     def test_weapon_enchantability(self):
         from weapon_pack import enchantable, weapon_items
@@ -184,7 +320,7 @@ class PackScope(unittest.TestCase):
                     length = parent["pivot"][1]-child["pivot"][1]
                     self.assertAlmostEqual(length, 4.8 if upper == "Arm" else 5.99552, places=5)
                     self.assertAlmostEqual(a["size"][1]+b["size"][1], 12.)
-                    self.assertEqual(a["size"][0], 3 if slim and upper == "Arm" else 4)
+                    self.assertEqual(a["size"][0], (3 if slim else 4) if upper == "Arm" else 3.92)
 
     def test_elbow_and_knee_coverage(self):
         for slim in (False, True):
@@ -290,9 +426,10 @@ class PackScope(unittest.TestCase):
                         x, y, z = piece["origin"]
                         w, h, d = piece["size"]
                         self.assertAlmostEqual(x+w/2, pivot[0])
-                        self.assertEqual(y, pivot[1])
-                        self.assertAlmostEqual(z+d/2, pivot[2]+sign*d/2)
-                        self.assertAlmostEqual(d, 2+skin["inflate"]-.004)
+                        lip = (.05 if suffix else .025) if name == "Elbow" else 0
+                        self.assertAlmostEqual(y, pivot[1]-lip)
+                        self.assertAlmostEqual(z+d/2, pivot[2]+sign*d/2-lip)
+                        self.assertAlmostEqual(d-lip, 2+skin["inflate"]-.004)
                         self.assertGreaterEqual(h, 3)
                         face = "south" if sign == 1 else "north"
                         u, v = skin["uv"][face]["uv"]
@@ -351,7 +488,7 @@ class PackScope(unittest.TestCase):
         self.assertIn("!q.is_spectator", scripts["pre_animation"][-1])
         self.assertIn("v.epicfight_body ?? 0", scripts["pre_animation"][-1])
         self.assertIn("q.get_equipped_item_name(0,1)==''", scripts["pre_animation"][-1])
-        self.assertEqual(scripts["animate"], [{"root": "!v.is_first_person || !v.epicfight_rig"},
+        self.assertEqual(scripts["animate"], [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking)"},
                                                {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}])
         with self.assertRaises(ValueError):
             link_view(scripts)
@@ -372,7 +509,7 @@ class PackScope(unittest.TestCase):
         scripts = desc["scripts"]["pre_animation"]
         for flag in ("variable.epicfight_rig", "variable.ef_worn_glove"):
             self.assertEqual(desc["scripts"]["variables"][flag], "public")
-        self.assertIn("v.ef_local = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator && !(v.is_paperdoll ?? 0);", scripts)
+        self.assertIn("v.ef_local = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_in_ui && !q.is_spectator && !(v.is_paperdoll ?? 0);", scripts)
         for slot, (item, _) in enumerate(entries):
             self.assertTrue(any(f"'slot.weapon.mainhand',0,'{item}') ? {slot} :" in s for s in scripts))
         self.assertFalse(any(s.startswith(("v.ef_dagger =", "v.ef_greatsword =")) for s in scripts))

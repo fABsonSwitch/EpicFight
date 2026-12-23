@@ -53,6 +53,11 @@ def geometry(slim=False, *, armor=None):
         faces = {"north": outer, "south": outer, "up": outer, "down": outer,
                  "east": face(u+(0 if arm else 2), 2),
                  "west": face(u+4+width+(2 if arm else 0), 2)}
+        if arm and armor is None:
+            # Keep the sliding insert's hidden faces clear of both cut
+            # ends. The outer edge still follows the sampled elbow.
+            lip = .05 if inflate else .025
+            return block([x-edge, y-lip, z-lip], [2*edge, 3+2*lip, depth+lip], faces)
         return block([x-edge, y, z if arm else z-depth], [2*edge, 3, depth], faces)
 
     def knee_face(pivot, uv, inflate):
@@ -129,6 +134,22 @@ def geometry(slim=False, *, armor=None):
                 pivot = [top[0], *joint[1:]] if half else top
                 skin = [split(x-w/2, base, w, uv, half, armor or 0, joint)]
                 clothes = [split(x-w/2, base, w, outer, half, .21, joint)]
+                if armor is None:
+                    # Flexion preserves X. Identical end planes would make
+                    # both sides draw in the same pixels inside the bend.
+                    # Keep wrist dimensions intact and leave the thigh
+                    # inside the close-fitting leggings.
+                    inset = -.04 if arm and not half else .04 if not arm and half else 0
+                    for panel in (skin[0], clothes[0]):
+                        panel["origin"][0] += inset
+                        panel["size"][0] -= 2*inset
+                    # Stop inflated clothing at the hinge. Otherwise the
+                    # two front faces overlap by .42 px even at rest.
+                    layer_cube = clothes[0]
+                    trim = layer_cube["inflate"] + (.012 if arm else 0)
+                    layer_cube["size"][1] -= trim
+                    if not half:
+                        layer_cube["origin"][1] += trim
                 if not half:
                     skin.extend(hinge(joint, w, uv, armor or 0))
                     clothes.extend(hinge(joint, w, outer, .21))
@@ -279,7 +300,7 @@ def ground_pose(path, bones):
     # retain their source height. Share the correction across the pelvis
     # branches so neither leg detaches, and never move the player actor.
     short = path.removeprefix("animation.epicfight.")
-    if not (short in ("walk", "living.idle", "sword_1", "sword_2", "sword_3") or
+    if not (short in ("walk", "living.idle", "living.sneak", "living.kneel", "sword_1", "sword_2", "sword_3") or
             short.startswith(("living.walk_", "living.hold_", "skill.guard_")) or
             (short.startswith("combat.") and "_auto" in short)):
         return
@@ -288,6 +309,27 @@ def ground_pose(path, bones):
         for key in ("waist", "rightleg", "leftleg"):
             p = bones[key]["position"][t]
             p[1] = round(p[1]-floor, 4)
+
+
+def ground_roll(bones):
+    # Bedrock's head, shoulders and soles extend past the dodge capsule.
+    # Lift all three root branches together without changing actor motion.
+    from itertools import product
+    from pose_math import transform, apply
+    rig = {b["name"].lower(): b for b in geometry()["minecraft:geometry"][0]["bones"]}
+    corners = {}
+    for name in ("head", "body", "abdomen", "leftarm", "rightarm",
+                 "leftleg", "rightleg", "leftshin", "rightshin"):
+        cube = rig[name]["cubes"][0]
+        corners[name] = list(product(*[(x, x+w) for x, w in zip(cube["origin"], cube["size"])]))
+    for stamp in bones["waist"]["position"]:
+        floor = 0
+        for name, points in corners.items():
+            chain = transform(rig, bones, name, stamp, False)
+            floor = min(floor, *(apply(point, chain)[1] for point in points))
+        for name in ("waist", "rightleg", "leftleg"):
+            point = bones[name]["position"][stamp]
+            point[1] = round(point[1]-floor, 4)
 
 
 def link_view(scripts):
@@ -302,7 +344,7 @@ def link_view(scripts):
         "&& !(v.is_paperdoll ?? 0) && !(v.epicfight_hide_arms ?? 0) && "
         "(v.ef_slot >= 0 || (q.get_equipped_item_name(0,1)=='' && "
         "((v.epicfight_body ?? 0) || v.ef_off >= 0)));")
-    scripts["animate"] = [{"root": "!v.is_first_person || !v.epicfight_rig"},
+    scripts["animate"] = [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking)"},
                           {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}]
 
 

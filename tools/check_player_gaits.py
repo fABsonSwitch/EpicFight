@@ -5,51 +5,7 @@ import sys
 import zipfile
 
 
-def vector(values, first):
-    def number(value):
-        if isinstance(value, str):
-            value = value.rsplit("?", 1)[1].split(":")[0 if first else 1]
-        result = float(value)
-        if not math.isfinite(result):
-            raise ValueError(value)
-        return result
-    return tuple(map(number, values))
-
-
-def move(point, delta, sign=1):
-    return [x + sign*y for x, y in zip(point, delta, strict=True)]
-
-
-def channel(values, time, first):
-    return vector(values[time] if isinstance(values, dict) else values, first)
-
-
-def transform(rig, tracks, bone, time, first, stop="root"):
-    chain = []
-    while bone != stop:
-        part = rig[bone]
-        track = tracks.get(bone, {})
-        shift = channel(track.get("position", [0]*3), time, first)
-        x, y, z = channel(track.get("rotation", part.get("rotation", [0]*3)), time, first)
-        chain.append((part["pivot"], shift, (-x, y, -z)))
-        bone = part["parent"].lower()
-    return chain
-
-
-def apply(point, chain, inverse=False):
-    for pivot, shift, angles in reversed(chain) if inverse else chain:
-        if inverse:
-            point = move(point, shift, -1)
-        point = move(point, pivot, -1)
-        for i in (2, 1, 0) if inverse else (0, 1, 2):
-            angle = math.radians(angles[i]) * (-1 if inverse else 1)
-            c, s = math.cos(angle), math.sin(angle)
-            u, v = (i+1) % 3, (i+2) % 3
-            point[u], point[v] = point[u]*c-point[v]*s, point[u]*s+point[v]*c
-        point = move(point, pivot)
-        if not inverse:
-            point = move(point, shift)
-    return point
+from pose_math import vector, move, transform, apply
 
 
 def distance(point, cube):
@@ -219,6 +175,28 @@ def check_gloves(animations, rig):
                             raise ValueError(f"{part} protrudes from glove")
 
 
+def check_dodge(animations, rig):
+    from itertools import product
+    for direction in ("forward", "backward"):
+        clip = animations["skill.roll_"+direction]
+        tracks = clip["bones"]
+        times = list(tracks["waist"]["position"])
+        if "head" not in tracks or abs(float(times[-1])-.7333) > .0002:
+            raise ValueError((direction, "missing head tuck or link"))
+        inverted = False
+        for t in times:
+            head = transform(rig, tracks, "head", t, False)
+            cube = rig["head"]["cubes"][0]
+            for p in product(*[(x, x+w) for x, w in zip(cube["origin"], cube["size"])]):
+                if apply(p, head)[1] < -.001:
+                    raise ValueError((direction, t, "head through floor"))
+            feet = [apply([x, 0, 0], transform(rig, tracks, side+"shin", t, False))[1]
+                    for x, side in ((-1.9, "right"), (1.9, "left"))]
+            inverted |= min(feet) > apply([0, 28, 0], head)[1]+12
+        if not inverted:
+            raise ValueError((direction, "incomplete roll"))
+
+
 def check_crouch(animations, rig, first):
     # Use the actual static meshes and both local camera branches. Include
     # shared fallback stances, mirrored blades and the drawn katana walk.
@@ -314,6 +292,7 @@ def main(path):
     tracks = {name: clip["bones"] for name, clip in clips.items()}
     check_attachments(tracks, rig, models["minecraft:geometry"])
     check_gloves(clips, rig)
+    check_dodge(clips, rig)
     for first in (False, True):
         check_crouch(clips, rig, first)
         check(clips, rig, first)

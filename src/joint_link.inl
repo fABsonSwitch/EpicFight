@@ -1,6 +1,5 @@
 namespace jointplay {
 using epic::jointlink::Data;
-static std::atomic<bool> ready{};
 static std::atomic<std::uint64_t> owner{};
 static std::mutex lock;
 static std::string clip;

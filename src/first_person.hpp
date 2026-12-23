@@ -1,8 +1,14 @@
 #pragma once
 #include "render_snapshot.hpp"
 #include "sword_sweep.hpp"
+#include "weapons.hpp"
 
 namespace epic::firstperson {
+constexpr bool tool(std::string_view item){
+ using weapons::Family;
+ auto f=weapons::classify(item);
+ return f==Family::AXE||f==Family::PICKAXE||f==Family::SHOVEL||f==Family::HOE;
+}
 // Java's Tool_R correction from RenderItemBase and its sword trail endpoints.
 // Transform in source model space before adapting to the first-person item pass.
 struct Blade {pose::Vec grip,base,tip;};
