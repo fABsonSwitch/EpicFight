@@ -63,6 +63,9 @@ struct Strip {
  std::vector<Edge> keys;
  int hand=-1;
  Vec localBase{},localTip{};
+ // Particle edges trace a cubic spline. The weapon itself follows the
+ // armature. Use that separate path to measure retargeting error.
+ std::vector<Edge> sockets;
  double expiry()const{return keys.back().time+skin.life*.05;}
 };
 using Motion=std::vector<Strip>;
@@ -164,7 +167,21 @@ inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::
    prev={0,inner.at(back),outer.at(back)};
    first=last;
   }
-  if(tick>=end-1.e-8&&strip.keys.size()>1)result.push_back(std::move(strip));
+  if(tick<end-1.e-8||strip.keys.size()<2)continue;
+  if(strip.hand>=0){
+   // Resolve fast cuts between particle samples, even for a short
+   // partial tick. Do this once per action, outside the render hook.
+   int intervals=std::clamp(int(std::ceil((end-begin)*rate*240.)),1,2400);
+   strip.sockets.reserve(intervals+1);
+   for(int i=0;i<=intervals;++i){
+    Edge socket;
+    if(!edge(std::lerp(begin,end,double(i)/intervals),socket)){
+     strip.sockets.clear();break;
+    }
+    strip.sockets.push_back(socket);
+   }
+  }
+  result.push_back(std::move(strip));
  }
  return result;
 }

@@ -45,7 +45,9 @@ public:
  double track(Strip const& strip,double time,pose::Matrix const& joint,bool first){
   if(strip.keys.size()<2||!std::isfinite(time)||time<strip.keys.front().time-.05||
      time>strip.keys.back().time||strip.hand<0)return -1;
-  auto end=std::lower_bound(strip.keys.begin()+1,strip.keys.end(),time,
+  auto const& path=strip.sockets.empty()?strip.keys:strip.sockets;
+  if(path.size()<2)return -1;
+  auto end=std::lower_bound(path.begin()+1,path.end(),time,
     [](Edge const& key,double t){return key.time<t;});
   auto begin=end-1;
   double t=std::clamp((time-begin->time)/(end->time-begin->time),0.,1.);

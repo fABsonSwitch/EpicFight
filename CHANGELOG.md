@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.0-beta.95 · Fast cuts
+
+- Preserve the curved slash on fast swings when the player's grip moves between trail samples.
+
 ## 0.1.0-beta.94 · Combo trails
 
 - Keep the previous slash visible as it fades into a follow-up attack.

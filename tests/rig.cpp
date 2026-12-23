@@ -94,6 +94,14 @@ int main(int argc,char** argv){
   assert(near(attachment.adjust({0,1,-1},0,true).z,-1.));
   socket.m[3]=160;
   assert(attachment.track(hand,.1,socket,true)>1&&near(attachment.adjust({},.1,false).x,0));
+  // A perfect wrist can still be far from a curved particle segment.
+  // The correction must preserve that curvature.
+  hand.sockets=hand.keys;
+  hand.sockets.insert(hand.sockets.begin()+1,{.05,{.3,1,0},{.3,1,-1}});
+  attachment.reset();
+  socket.m[3]=4.8;
+  assert(near(attachment.track(hand,.05,socket,true),0));
+  assert(near(attachment.adjust({0,1,-1},.05,true).x,0));
   Travel travel;
   travel.push(.10,{{0,0,0},179});
   travel.push(.15,{{1,0,0},-179});
@@ -211,6 +219,24 @@ int main(int argc,char** argv){
    auto sample=[&](std::string_view path,std::string_view main,std::string_view off="",double rate=1.){
     return trail::build(registry,*b,catalog,path,main,off,.10,rate);
    };
+   auto tachi=sample("biped/combat/tachi_auto1","epicfight:iron_tachi");
+   assert(tachi.size()==1&&tachi.front().sockets.size()>=25);
+   // At 459 ms the Java spline leads the actual tachi by 0.283 blocks.
+   auto tipAt=[](auto const& path,double time){
+    auto it=std::lower_bound(path.begin()+1,path.end(),time,[](auto const& e,double t){return e.time<t;});
+    auto a=it-1;
+    return a->tip+(it->tip-a->tip)*((time-a->time)/(it->time-a->time));
+   };
+   auto const& entry=catalog.entries()[*catalog.find("biped/combat/tachi_auto1")];
+   rig::Sample atCut;
+   assert(rig::evaluate(*b,entry.pose,.359f,atCut));
+   auto realTip=pose::transformPoint(atCut.model[tool-b->joints.begin()],tachi.front().skin.tip);
+   auto gap=[&](auto const& path){
+    auto d=realTip-tipAt(path,.459);
+    return std::sqrt(collision::dot(d,d));
+   };
+   assert(std::abs(gap(tachi.front().keys)-.28267)<.001);
+   assert(gap(tachi.front().sockets)<.01);
    auto spear=sample("biped/combat/spear_twohand_auto1","epicfight:iron_spear");
    assert(spear.size()==1&&spear[0].skin.life==6&&spear[0].keys.size()==17);
    assert(near(spear[0].keys.front().time,.3)&&near(spear[0].keys.back().time,.4));

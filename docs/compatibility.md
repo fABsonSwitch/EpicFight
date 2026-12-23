@@ -474,3 +474,9 @@ The sampled first-person greatsword frame left the view clear. Rear-camera frame
 A temporary Creative test scheduled 48 attacks across the first-person and rear cameras. Each pass included a tachi chain, all three Rushing Tempo follow-ups, a dagger chain, three gloved and three bare punches, two greatsword strikes, a two-handed spear sequence and Relentless Combo. The spear cycled from strike two to strike one. These were air attacks without a target.
 
 The client drew 16 main trails in each view. All 16 rear trails reported 11 body sections. Fourteen interrupted trails still had time remaining. Eleven produced visible triangles in a later frame. The first-person tachi opener reported less than 0.01 blocks of error before correction at 0.450 and 0.500 seconds. Intermediate samples reached 0.308 blocks. The grip remained in contact in a sampled rear frame. Exact visual tracking throughout the chain remains open.
+
+## Beta 95 · Fast cuts
+
+The Java tachi opener's trail follows a cubic spline between samples. At 459 ms the distance between that curve and the weapon tip in the original animation is 0.283 blocks. Beta 94 counted this as a grip error and shifted the curve toward the tip.
+
+The client now compares the rendered grip to an independent armature path sampled at 240 Hz in animation time. An offline replay of 13 first-person timestamps from beta 94 measured up to 0.014 blocks between this path and direct evaluation of the supplied animation. Building the complete tachi trail averaged 0.098 ms over 200 iterations in an optimized local test. This measures the native calculation only. In-game visual comparison remains open.
