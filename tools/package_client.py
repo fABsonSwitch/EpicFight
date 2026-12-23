@@ -208,9 +208,13 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             raise ValueError("Missing joints")
         for name, bone in data["bones"].items():
             keys = bone["rotation"]
-            if joints and name in ("rightarm", "leftarm", "rightitem", "leftitem", "waist", "rightleg", "leftleg",
-                                   "rightelbow", "leftelbow", "rightknee", "leftknee"):
+            back = ".emote." in key and name in ("leftitem", "rightitem")
+            if back or (joints and name in ("rightarm", "leftarm", "rightitem", "leftitem", "waist", "rightleg",
+                                           "leftleg", "rightelbow", "leftelbow", "rightknee", "leftknee")):
                 curve = bone["position"]
+                if back and (max(map(abs, (v for pt in curve.values() for v in pt))) > 40
+                             or len(set(map(tuple, curve.values()))) < 2):
+                    raise ValueError("Invalid back socket in "+key+" "+name)
                 if curve.keys() != keys.keys() or any(len(v) != 3 or not all(map(math.isfinite, v)) for v in curve.values()):
                     raise ValueError("Incomplete socket motion in "+key+" "+name)
             if len(keys) != max(1,round(60*data["animation_length"]))+1 or any(not math.isfinite(v) for a in keys.values() for v in a):
@@ -434,8 +438,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 85], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 85],
+                "uuid": UUID, "version": [0, 1, 86], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 86],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

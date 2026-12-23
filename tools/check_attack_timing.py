@@ -86,6 +86,46 @@ def check_clip(name, clip, lead, end):
                 raise ValueError(f"{name} truncates {bone}.{axis} or skips the opening hold")
 
 
+def check_emotes(tracks, installed):
+    """Recompose both wrist chains, then check the back attachment in chest space."""
+    def rotate(v, angles):
+        x, y, z = angles
+        v = list(v)
+        for i, angle in enumerate((-x, y, -z)):
+            c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+            j, k = (i+1) % 3, (i+2) % 3
+            v[j], v[k] = c*v[j]-s*v[k], s*v[j]+c*v[k]
+        return v
+
+    def add(a, b):
+        return [x+y for x, y in zip(a, b)]
+
+    timings = {"frustrated": 1.50, "hopak": .6667, "laugh": 2.25,
+               "salute": 1.35, "slit_throat": 1.95, "wave_hand": 1.1167}
+    prefix = "animation.epicfight.emote."
+    clips = {k[len(prefix):]: v for k, v in tracks.items() if k.startswith(prefix)}
+    if set(clips) != (set(timings) if installed else set()):
+        raise ValueError("Emote registry does not match the installed wheel")
+    for name, data in clips.items():
+        if abs(data["animation_length"]-timings[name]) > .0001 or data["loop"] != (name == "hopak"):
+            raise ValueError("Incorrect emote timing for " + name)
+        bones = data["bones"]
+        for side, sign in (("right", -1), ("left", 1)):
+            arm = bones[side+"arm"]
+            forearm = bones.get(side+"forearm")
+            samples = []
+            for t, offset in bones[side+"item"]["position"].items():
+                if forearm:
+                    tip = add([0, -4.33925, .48], offset)
+                    upper = add(rotate(tip, forearm["rotation"][t]), [0, -4.8, 0])
+                    local = add(rotate(upper, arm["rotation"][t]), arm["position"][t])
+                else:
+                    local = rotate(add([sign, -7, 1], offset), arm["rotation"][t])
+                samples.append(local)
+            if samples[0][2] < 2 or max(math.dist(samples[0], p) for p in samples) > .001:
+                raise ValueError(f"{name} moves the {side} weapon away from the back")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
@@ -117,6 +157,7 @@ def main():
         with zipfile.ZipFile(archive) as pack:
             tracks = json.loads(pack.read(
                 "resource_packs/EpicFight/animations/epicfight.animation.json"))["animations"]
+            check_emotes(tracks, "mods/EpicFightLeviLamina/resources/emotes.flag" in pack.namelist())
         for name, (lead, end) in expected.items():
             check_clip(name, tracks[name], lead, end)
             if ".skill.battojutsu" in name:

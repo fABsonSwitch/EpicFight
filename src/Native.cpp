@@ -34,6 +34,8 @@
 #include "ll/api/memory/Symbol.h"
 #include "mc/client/player/LocalPlayer.h"
 #include "mc/client/options/IOptionRegistry.h"
+#include "mc/client/input/Keymapping.h"
+#include "mc/client/input/KeyboardRemappingLayout.h"
 #include "mc/client/renderer/actor/v2/DataDrivenRendererV2.h"
 #include "mc/client/renderer/actor/v2/RequestedDataDrivenRender.h"
 #include "mc/client/renderer/actor/v2/GameplayRelatedRenderData.h"
@@ -1471,6 +1473,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  auto& state=targetState;
  if(state.owner!=owner||state.gen!=gen){clearFocus();state.owner=owner;state.gen=gen;}
+ if(!inputActive&&wheel::available)wheel::readMovement(player.mClient.getOptions());
  sampleInput();
  holdingBook=epic::skills::fromBook(player.getCarriedItem().getTypeName())!=epic::skills::Id::none;
  if(bindings[10].press()){skillsPressed=nowMillis();return;}
@@ -1508,6 +1511,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   analog=v.x*v.x+v.y*v.y>.01f;
  }
  walkRequested=forward||left||analog;
+ if(walkRequested||jump)wheel::interrupted=true;
  {
  auto movement=learnedMover.load();
  bool leap=movement==epic::skills::Id::demolition_leap;
@@ -3742,7 +3746,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }
     auto choice=wheel::request.exchange(-1);
     auto velocity=getPosDelta();
-    bool canEmote=(choice>=0||wheel::playback.active())&&wheel::available&&inputActive&&poses&&pose&&
+    bool interrupted=wheel::interrupted.exchange(false);
+    bool canEmote=!interrupted&&(choice>=0||wheel::playback.active())&&wheel::available&&inputActive&&poses&&pose&&
       velocity.x*velocity.x+velocity.z*velocity.z<.0001f&&isAlive()&&!isSleeping()&&!isSpectator()&&
       isOnGround()&&!isSwimming()&&!isGliding()&&!isDancing()&&!isCrawling()&&!getVehicle()&&
       !walkRequested&&!locomotion.moving()&&!isSprinting()&&!getItemUseDuration()&&!guarding&&
@@ -4666,7 +4671,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.85 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.86 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

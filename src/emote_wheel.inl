@@ -7,9 +7,27 @@ static std::atomic<std::int64_t> opened{};
 static std::atomic<int> dx{},dy{},request{-1};
 static std::atomic<int> slots[count]{0,1,2,3,4,5};
 static Playback playback; // previewMutex
+// A short tap may arrive entirely between two host ticks. Keep the
+// down edge even if the next MoveInputComponent is already neutral.
+static std::atomic<bool> interrupted{};
+static std::array<std::atomic<std::uint64_t>,4> motionKeys{};
+static void readMovement(::IOptionRegistry const& options){
+ auto remap=options.getCurrentKeyboardRemapping();
+ std::array<std::uint64_t,4> keys{};
+ unsigned found=0;
+ if(remap)for(auto const& mapping:*remap->mKeymappings){
+  std::string_view action=*mapping.mAction;
+  if(action!="key.forward"&&action!="key.back"&&action!="key.left"&&action!="key.right"&&action!="key.jump")continue;
+  ++found;
+  for(auto k:*mapping.mKeys)if(k>0&&k<256)keys[k/64]|=std::uint64_t{1}<<(k%64);
+ }
+ for(unsigned i=0;i<keys.size();++i)motionKeys[i]=keys[i];
+ static unsigned last=~0u;
+ if(last!=found){last=found;logger().info("EPIC_EMOTE movementMappings={}",found);}
+}
 static int hover(){return sector(dx.load(),dy.load());}
 static void reset(){
- opened=0;held=false;request=-1;
+ opened=0;held=false;request=-1;interrupted=false;
 }
 static void finish(int slot){
  if(opened.exchange(0))request=valid(slot)?slots[slot].load():-1;
@@ -28,6 +46,11 @@ static bool input(int code,bool down){
    if(valid(choice)||nowMillis()-start>=250)finish(choice);
   }
   return true;
+ }
+ if(down&&code>0&&code<256&&(motionKeys[code/64].load()&(std::uint64_t{1}<<(code%64)))){
+  interrupted=true;
+  if(opened)finish(-1);
+  return false;
  }
  if(!opened||!down)return false;
  if(code>='1'&&code<='6'){finish(code-'1');return true;}

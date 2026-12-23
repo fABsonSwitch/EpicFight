@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.86 · Emote equipment
+
+- Carry melee weapons on the back during emotes and return to the equipped stance afterward.
+- Catch short movement and jump presses between game ticks. The keyboard uses your current Bedrock controls.
+
 ## 0.1.0-beta.85 · Emotes
 
 - Open the wheel with Y. Choose Frustrated, Hopak, Laugh, Salute, Slit Throat or Wave Hand.

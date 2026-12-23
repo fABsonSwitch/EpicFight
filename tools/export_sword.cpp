@@ -7,6 +7,17 @@
 #include "weapons.hpp"
 #include "emote.hpp"
 using namespace epic;
+// RenderItemBase (21.17.3.1) applies a separate Chest correction to
+// each hand. The mesh already includes the hand correction. Remove
+// it once so the same mesh can follow the chest during an emote.
+static pose::Matrix backSocket(bool left){
+ double sign=left?-1.:1.;
+ pose::Matrix chest{{0,-sign*.6427876,-sign*.76604444,sign*.25711504,
+                    0,-.7660444,.64278764,.30641776,
+                    -sign,0,0,left?.151:.15,0,0,0,1}};
+ pose::Matrix undoHand{{1,0,0,0,0,0,-1,-.13,0,1,0,0,0,0,0,1}};
+ return pose::multiply(chest,undoHand);
+}
 int main(int argc,char** argv){
  bool joints=argc==4&&std::string_view(argv[3])=="--joints";
  if(argc!=3&&!joints)return 1;
@@ -25,6 +36,9 @@ int main(int argc,char** argv){
  if(wrist==source.joints.end())return 2;
  auto wristIndex=std::size_t(wrist-source.joints.begin());
  auto arms=stockpreview::rigidArms(source);if(!arms)return 3;
+ auto const& chest=source.joints[arms->chest];
+ auto chestBind=source::inverseAffine(chest.inverseGlobalBind);if(!chestBind)return 3;
+ const std::array backs{backSocket(false),backSocket(true)};
  constexpr auto count=stockpreview::stockEdges.size();
  std::vector<adapter::Bone> bones(count);
  hierarchy::Parents parents{};
@@ -224,6 +238,11 @@ int main(int argc,char** argv){
     }
     continue;
    }
+   if(gesture&&joints)for(unsigned side=0;side<2;++side){
+    auto const& joint=source.joints[side?offIndex:toolIndex];
+    auto back=pose::multiply(sample.model[arms->chest],backs[side]);
+    sample.skin[joint.sourceId]=pose::multiply(back,joint.inverseGlobalBind);
+   }
    for(auto const& s:seams){
     auto const& joint=source.joints[s.index];
     if(joint.parent<0)return 14;
@@ -281,8 +300,23 @@ int main(int argc,char** argv){
     if(!collision::finite(x)||!collision::finite(y)||!collision::finite(z)){std::cerr<<"Singular "<<path;return 9;}
     mat.m={x.x,y.x,z.x,0,x.y,y.y,z.y,0,x.z,y.z,z.z,0,0,0,0,1};
    }
-   if((!joints&&!stockpreview::projectRigidArms(*arms,source,sample))||
-      !adapter::evaluate(*profile,bones,{sample.skin.data(),source.joints.size()},pose,1.)){std::cerr<<"Map "<<path<<" "<<t;return 9;}
+   if(!joints&&!stockpreview::projectRigidArms(*arms,source,sample))return 9;
+   if(gesture&&!joints)for(unsigned side=0;side<2;++side){
+    // Stock hands are direct children of the upper arms. Cancel the
+    // projected rigid arm in the stock shoulder frame, in model pixels.
+    auto const& joint=source.joints[side?offIndex:toolIndex];
+    auto const& arm=source.joints[arms->arm[side]];
+    auto inverse=source::inverseAffine(sample.skin[arm.sourceId]);if(!inverse)return 14;
+    auto back=pose::multiply(*chestBind,backs[side]);
+    auto const& trunk=sample.skin[chest.sourceId];
+    sample.skin[joint.sourceId]=pose::multiply(trunk,pose::multiply(back,joint.inverseGlobalBind));
+    double sign=side?-1.:1.;
+    auto delta=pose::transformPoint(back,{})*16.-pose::Vec{sign*5.,22.,0.};
+    auto offset=pose::transformPoint(*inverse,pose::transformPoint(trunk,delta))-pose::Vec{sign,-7.,1.};
+    if(!collision::finite(offset))return 14;
+    std::cout<<"offset "<<frame<<(side?" leftitem ":" rightitem ")<<-offset.x<<" "<<offset.y<<" "<<offset.z<<"\n";
+   }
+   if(!adapter::evaluate(*profile,bones,{sample.skin.data(),source.joints.size()},pose,1.)){std::cerr<<"Map "<<path<<" "<<t;return 9;}
    // Unwrap the full pose first. Blending model-space quaternions toward
    // rest independently can flip the arm chain at the 180-degree boundary.
    if(!frame)previous.write=pose.write;

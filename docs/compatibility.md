@@ -400,3 +400,11 @@ At four blocks, the red outline now reaches the top of the skull and follows the
 In EF Range the Y wheel showed all six names. Pressing 2 kept the iron sword selected and started Hopak with a 200 ms link. Opening chat returned to idle. On a second run the front camera showed crossed arms and moving knees. Short forward and jump taps did not interrupt the loop. Switching to a diamond greatsword and choosing 4 played Salute with a 150 ms link. The hand rose to the brow, taking the weapon with it. The greatsword stance returned 1.35 seconds after the request. Java attaches held items to the chest during these emotes.
 
 Both rigs passed the duration, loop and finite channel checks for all six clips. The wheel supports one editable page. Mouse selection, save and reload, audio, preview models, equipment placement and remote playback still need work.
+
+## Beta 86 · Equipment during emotes
+
+The client found all five Bedrock movement and jump mappings. In EF Range, the rear view showed a diamond greatsword across the back during Hopak. The tip came close to the floor. One tap of W stopped the dance and returned the sword to the shoulder. The host recorded the 200 ms transition into Hopak and a 150 ms return to the greatsword stance 7.95 seconds later.
+
+The exporter applies the two default chest transforms from NeoForge RenderItemBase and cancels each hand transform. Reconstructing the item positions in chest space across all six exported clips gave less than 0.0002 model pixels of drift on both rigs. The test covers keyframes. Interpolation, transitions, offhand equipment and item-specific overrides such as tridents and shields still need comparison.
+
+In first person the greatsword was outside the level view at rest. With the camera pitched down 40 degrees and the crosshair on the platform, both the iron sword and spear attacked. The client and host recorded 0.240779 blocks of forward travel for the sword and 1.201428 for the spear. Neither blade was visible in the sampled early frames. Those frames do not cover the entire attack.
