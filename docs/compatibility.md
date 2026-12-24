@@ -918,3 +918,9 @@ A natural slam allowed right recovery with Step equipped. The 0.8 × 0.6 box act
 Wake-up checks the proposed box against native block collision shapes. It retains the player's current width when expanding would overlap a solid block. The height still follows the recovery clip. Tests cover a wall flush against the player and clear space over a floor.
 
 In EF Check three right recoveries started against glass after natural slams. Both simulation sides retained 0.6 width, stayed grounded and reported zero travel into the wall to six decimal places. An ordinary strike missed on wake-up tick 14, which needs an endpoint timing check. Forward rolls avoided actual contacts on ticks 4, 7 and 8.
+
+### Beta 170 · Dodge protection
+
+Forge ServerAnimator publishes the destination attack result when installing the transition. DynamicAnimation advances the clock once during installation. AnimationPlayer changes clips on strict overshoot, and the server updates entity state before replacing an ended clip. Counting the activation tick as zero, the protected ticks are 0–8 for Step, 0–13 for wake-up and 0–14 for Roll. The collision change still starts after the transition.
+
+The host test advances both clocks in 0.05 s float increments and compares the result with the damage filter at every tick through tick 19. This corrects the previous two-tick delay and the extra protected tick caused by the stored 0.6 s duration rounding upward. In EF Check a timed command attempted one point of entity damage every tick. Two backward rolls each recorded misses on ticks 0–14. Two forward Steps each recorded misses on ticks 0–8. These are controlled damage calls on the local host, separate from the natural husk contacts. The wake-up boundary still needs live confirmation.

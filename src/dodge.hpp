@@ -8,13 +8,14 @@ constexpr double sampleTime(unsigned tick,double duration){
  return std::clamp(tick*.05-link,0.,duration-link);
 }
 constexpr bool evades(unsigned tick,double duration){
- // AttackResult is set on DodgeAnimation, after its link ends.
- return tick*.05+1.e-8>=link&&tick*.05+1.e-8<duration;
+ // ServerAnimator publishes the destination's attack result immediately
+ // through LinkAnimation. Exclude the endpoint even for float clip times.
+ return tick*.05+1.e-6<duration;
 }
 // DodgeAnimation's tick event runs on both sides after the link.
 struct Dimensions { float width{},height{}; };
 constexpr Dimensions bounds(unsigned tick,double duration,bool quick,bool lateral){
- if(!evades(tick,duration))return {};
+ if(tick*.05<link||!evades(tick,duration))return {};
  if(quick)return {.6f,1.65f};
  return lateral?Dimensions{.8f,.6f}:Dimensions{.6f,.8f};
 }

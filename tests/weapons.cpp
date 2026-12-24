@@ -34,7 +34,22 @@ int main(){
  static_assert(sampledDirection(0,0,tap("key.back")|tap("key.left")).offset==45);
  static_assert(sampledDirection(0,0,tap("key.right")).side==-1);
  static_assert(!sampledDirection(0,0,0).backward);
- static_assert(!epic::dodge::evades(1,.7333)&&epic::dodge::evades(2,.7333));
+ // DynamicAnimation.putOnPlayer ticks immediately. AnimationPlayer
+ // advances by 0.05f and changes clips on strict overshoot. ServerAnimator
+ // publishes the current state before installing the next animation.
+ constexpr auto javaTicks=[](float clip){
+  unsigned count=0;
+  float clock=0;
+  do{clock+=.05f;++count;}while(clock<=clip);
+  return count;
+ };
+ for(float clip:{.35f,.6f,.6333f}){
+  unsigned protectedTicks=javaTicks(.1f)-1+javaTicks(clip);
+  for(unsigned t=0;t<20;++t)assert(epic::dodge::evades(t,.1+clip)==(t<protectedTicks));
+ }
+ static_assert(epic::dodge::evades(0,.7333)&&epic::dodge::evades(1,.7333));
+ static_assert(epic::dodge::evades(13,.1+.6f)&&!epic::dodge::evades(14,.1+.6f));
+ static_assert(epic::dodge::evades(8,.1+.35f)&&!epic::dodge::evades(9,.1+.35f));
  static_assert(epic::dodge::evades(14,.7333)&&!epic::dodge::evades(15,.7333));
  static_assert(epic::dodge::sampleTime(2,.7333)==0.&&epic::dodge::sampleTime(3,.7333)>.049);
  {
