@@ -43,6 +43,15 @@ static void play(LocalPlayer& player){
    auto handle=engine->play(sound,vec(cue.feet()),1.f,1.f,std::nullopt);
    logger().info("EPIC_LOCAL_AUDIO {} handle={} playing={} positional=true",sound,handle,engine->isPlayingSound(handle));
   }catch(...){logger().warn("Impact sound unavailable");}
+  if(cue.criticals){
+   // Java sends zero positional spread and unit Gaussian velocity per axis.
+   std::normal_distribution<float> velocity(0.f,1.f);
+   auto start=vec(cue.feet());
+   for(unsigned n=0;n<cue.criticals;++n){
+    ::Vec3 dir{velocity(rng),velocity(rng),velocity(rng)};
+    level.addParticle(::ParticleType::Crit,start,dir,0,nullptr,false);
+   }
+  }
   auto at=vec(cue.origin(unit));
   auto& vars=*player.mMolangVariables;
   if(blunt){

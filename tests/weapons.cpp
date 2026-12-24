@@ -252,6 +252,13 @@ int main(){
   static_assert(epic::impact::select("epicfight:glove","biped/combat/fist_auto2").particle==Kind::blunt);
   static_assert(epic::impact::select("epicfight:iron_dagger","biped/skill/eviscerate_second").particle==Kind::eviscerate);
   static_assert(epic::impact::select("minecraft:diamond_sword","biped/skill/revelation_normal").bluntSound);
+  unsigned airClips=0;
+  for(auto const& phase:epic::arsenal::phases){
+   auto fx=epic::impact::select("epicfight:iron_spear",phase.clip);
+   if(phase.clip.ends_with("_airslash")){assert(fx.criticals==15);++airClips;}
+   else assert(!fx.criticals);
+  }
+  assert(airClips==12);
   Cue hit{Kind::blade,{{-2.,1.,4.},{.3,1.,.3}},90.,7,2,5,100};
   auto point=hit.origin([]{return .5;});
   assert(point.x==-2.&&point.y==1.5&&point.z==4.&&hit.feet().y==0.);

@@ -1011,3 +1011,12 @@ The inventory uses Left Shift by default, independently of the gameplay controls
 Melee tooltips calculate attack speed using the combat loadout, including armor weight and passive skills. The value uses two decimal places as in the Forge inventory. A weapon's individual attacks can have different playback rates.
 
 Native tests cover a spear at 1.20, a diamond greatsword at 0.96 with total weight 85, a wooden axe at 0.80 with weight 90 and a diamond sword at 2.00 with Berserker and half health. The inventory ignores bonuses from a different player, dimension or world session. Bedrock's damage line remains unchanged.
+
+
+The live diamond greatsword tooltip showed 0.96 attack speed. A jungle temple chest in EF Check generated one skill book. Closing and reopening preserved the loot and slot positions. Destroying a separate unopened chest dropped a book. The desert pyramid sample generated no book. These checks used placed loot tables. Natural structure generation and the separate katana roll still need live confirmation.
+
+### Airborne spear attacks · beta 189
+
+A three-block drop in Survival selected the two-handed spear air slash at speed 0.889 and the shielded air slash at 0.8335. Against a full-health cow two blocks ahead, both dealt nine damage. First contact occurred on attack tick eight and six respectively. Grounded strikes dealt six. Both camera tracks started for each aerial attack. These were controlled drops. The earlier jump inputs selected grounded attacks.
+
+Twelve air slash clips request fifteen critical particles per hit. The live particle count remains unverified. A shield and diamond pickaxe also showed incorrect placement together in third person, and the resting shield obscured the left side in first person.

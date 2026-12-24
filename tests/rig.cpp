@@ -591,6 +591,33 @@ int main(int argc,char** argv){
      phase.clip=="biped/combat/tachi_auto1"?6u:tempo||combo.family==weapons::Family::UCHIGATANA?5u:edge?4u:3u;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,0,identity,sample,boxes,combo.family));
     assert(boxes.count==(sweep::paired(phase.clip)?2:1)*expected);
+    if(combo.family==weapons::Family::SPEAR&&phase.clip.ends_with("_airslash")){
+     // Sample both styles on the same synthetic jump arc. Shield use changes
+     // the selected track, the attack rate and the first contact frame.
+     bool shield=phase.clip=="biped/combat/spear_onehand_airslash";
+     targetedsword::State attack;
+     preview::Identity actor{99,0};
+     worldsword::ActorPose pose{{0,0,0},0};
+     std::string item="epicfight:iron_spear";
+     auto off=shield?weapons::Family::SHIELD:weapons::Family::unknown;
+     assert(attack.begin({actor,0,item,pose,true,false,{.off=off,.air=true,.weight=89}}));
+     assert(arsenal::phases[*attack.startingClip()].clip==phase.clip);
+     unsigned first=0,last=0,tall=0,low=0;
+     for(unsigned tick=1;tick<=32;++tick){
+      double t=double(tick)-5.;
+      pose.feet.y=std::max(0.,1.25-.045*t*t);
+      auto hit=attack.tick(actor,item,pose);
+      if(!hit)continue;
+      if(!first)first=tick;
+      last=tick;
+      assert(targetedsword::sample(*hit,*b,*bound,tool-b->joints.begin(),sample,boxes));
+      if(!tall&&targetedsword::overlaps(boxes,{{0,.975,2},{.3,.975,.3}}))tall=tick;
+      if(!low&&targetedsword::overlaps(boxes,{{0,.7,2},{.45,.7,.45}}))low=tick;
+      assert(!targetedsword::overlaps(boxes,{{0,.975,4},{.3,.975,.3}}));
+     }
+     assert(first==(shield?6:8)&&last==(shield?9:11));
+     assert(tall==(shield?7:9)&&low==(shield?6:9));
+    }
     if(phase.clip=="biped/combat/greatsword_dash"){
      // EF Check loadout. Sweep the installed Tool_R track through the actual
      // root displacement and check both tall and short targets.
