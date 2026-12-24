@@ -38,6 +38,15 @@ int main(){
  static_assert(epic::dodge::evades(14,.7333)&&!epic::dodge::evades(15,.7333));
  static_assert(epic::dodge::sampleTime(2,.7333)==0.&&epic::dodge::sampleTime(3,.7333)>.049);
  {
+  epic::movement::Climb climb;
+  assert(climb.tick(0.,false)==0.f);
+  assert(climb.tick(.04,false)==1.f);
+  assert(climb.tick(0.,false)==-1.f);
+  assert(climb.tick(.039,false)==0.f);
+  assert(climb.tick(0.,false)==0.f);
+  assert(climb.tick(-.15,true)==1.f);
+  assert(climb.tick(-.15,false)==0.f);
+  assert(climb.tick(NAN,false)==0.f&&!climb.initialized);
   epic::movement::Stride stride;
   assert(stride.tick(10.,-5.,false)==1.f);
   assert(stride.tick(10.25,-5.,true)==1.f&&stride.speed==.4f);

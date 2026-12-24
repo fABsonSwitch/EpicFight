@@ -520,6 +520,13 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
     # Player movement only. Keep the independent skill, view and mob clocks.
     for key, clip in animations.items():
         name = key.removeprefix("animation.epicfight.")
+        if name == "living.climb":
+            duration = clip["animation_length"]
+            if duration <= 0 or clip["loop"] is not True or "anim_time_update" in clip:
+                raise ValueError("Unexpected climbing timeline")
+            # Wrap at zero when descending. Keep time continuous across a stop or reversal.
+            clip["anim_time_update"] = (
+                f"math.mod(q.anim_time + q.delta_time * (v.ef_climb ?? 0.0) + {duration}, {duration})")
         if (name in ("walk", "run", "living.sneak", "living.swim")
                 or name.startswith(("living.walk_", "living.run_"))
                 or name.endswith((".walk", ".run", ".sneak", ".swim"))):
@@ -593,8 +600,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 147], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 147],
+                "uuid": UUID, "version": [0, 1, 148], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 148],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

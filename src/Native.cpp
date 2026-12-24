@@ -368,7 +368,11 @@ static void clearInnate(){
  strikeLayer=false;whirl={};edgeCharge={};axeCharge={};lightningCharge={};tidalCharge={};sharpCharge={};bladeCharge={};instability={};rushWarning=rushNotice=0;tempoCharge={};heartCharge={};spireCharge={};katana={};gloveCharge={};danceCharge={};chargeMovement=1.f;
  attackHint={};skillRequest={};stance={};eviscerate={};interceptAttack=false;claimedMouse=false;suppressSprint=false;
 }
+static bool climbing(Player const& p){
+ return !p.isOnGround()&&!p.isSwimming()&&!p.isGliding()&&!p.getVehicle()&&p.onClimbableBlock();
+}
 static bool rollAllowed(Player const& p){
+ if(climbing(p))return false;
  return p.isAlive()&&!p.isSleeping()&&!p.isBlocking()&&!p.isFlying()&&!p.isSwimming()&&
         !p.isInWater()&&!p.isGliding()&&!p.isSpectator()&&!p.getVehicle();
 }
@@ -1592,7 +1596,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   mouseTravel=0;walkRequested=false;guardHeld=false;selectedTarget=0;highlightTarget=0;combatTarget=0;state.gesture={};interceptAttack=false;claimedMouse=false;
   return;
  }
- guardHeld=guardAvailable&&learnedGuard!=epic::skills::Id::none&&!holdingBook&&bindings[4].down();
+ guardHeld=!climbing(player)&&guardAvailable&&learnedGuard!=epic::skills::Id::none&&!holdingBook&&bindings[4].down();
  int forward=0,left=0;
  bool analog=false,jump=false;
  if(auto input=player.getEntityContext().tryGetComponent<::MoveInputComponent>()){
@@ -1888,7 +1892,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
   }catch(...){logger().warn("Client audio unavailable");}
  }
  try{impacts::play(*this);}catch(...){logger().warn("Client hit effects unavailable");}
- struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};bool rig{},low{};int width{-2};};
+ struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};epic::movement::Climb climb{};bool rig{},low{};int width{-2};};
  static thread_local Observation previous;
  try{
    auto g=generation.load();
@@ -1983,9 +1987,13 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     }
     if(useRig&&stride!=MolangVariableIndex::Unknown){
      auto feet=getFeetPos();
-     auto speed=previous.stride.tick(feet.x,feet.z,bodyLink.actor==id&&nowMillis()<bodyLink.until.load());
+     bool linking=bodyLink.actor==id&&nowMillis()<bodyLink.until.load();
+     auto speed=previous.stride.tick(feet.x,feet.z,linking);
+     auto climb=index("variable.ef_climb");
+     if(climb!=MolangVariableIndex::Unknown)
+      mMolangVariables->setMolangVariable(climb,::MolangScriptArg(previous.climb.tick(feet.y,linking)));
      mMolangVariables->setMolangVariable(stride,::MolangScriptArg(speed));
-    }else previous.stride={};
+    }else {previous.stride={};previous.climb={};}
     if(previous.rig!=useRig){
      previous.rig=useRig;
      logger().info("EPIC_RIG combat={} modeIndex={} strideIndex={}",useRig,unsigned(combat),unsigned(stride));
@@ -2252,7 +2260,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
   if(activeWorld()&&everyday)digUntil=nowMillis()+300;
  }
  bool sword=source==::ActorSwingSource::Attack&&hand==::HandSlot::Mainhand&&localSword(*this);
- if(sword&&suppressRepeat(*this,InputPath::local)){
+ if(sword&&(climbing(*this)||suppressRepeat(*this,InputPath::local))){
   if(poses&&resourcePlayback&&*mSwingingHand==::HandSlot::Mainhand){
    mSwingingHand->reset();mSwingTime=0;mAttackAnim=0.f;mOAttackAnim=0.f;
   }
@@ -2353,6 +2361,7 @@ LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,s
   if(!hostEligible(*this)||target.isPlayer()||!target.isAlive()||!target.hasRuntimeID()||target.getDimensionId()!=getDimensionId()){
    trace(Trace::hostEligibility,"host sword or target ineligible; vanilla");cancel();return origin(target,cause,parameters);
   }
+  if(climbing(*this)){cancel();return noHostHit();}
   auto p=worldPose(*this);if(!p||!actorBounds(target)){trace(Trace::hostBounds,"host pose or target bounds unavailable; vanilla");cancel();return origin(target,cause,parameters);}
   if(!canAttack(target)||!canSee(target.getHeadPos(),::ShapeType::Collision)){trace(Trace::hostVisibility,"native target attackability or visibility rejected");cancel();return noHostHit();}
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
@@ -2370,6 +2379,7 @@ LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,s
 LL_TYPE_INSTANCE_HOOK(HostSwing,ll::memory::HookPriority::Normal,ServerPlayer,&ServerPlayer::$swing,bool,::ActorSwingSource source,::HandSlot hand){
  if(!hostReplay&&enabled&&battle&&hostSwordEnabled&&source==::ActorSwingSource::Attack&&
     hand==::HandSlot::Mainhand&&hostEligible(*this)){
+  if(climbing(*this))return false;
   epic::preview::Identity id{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   std::lock_guard lock(previewMutex);
   auto slot=hostSlot(id,false);
@@ -2983,6 +2993,7 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   return track(event);
  if(player.isGliding())return living("FLY","fly");
  if(player.isSwimming())return living("SWIM","swim");
+ if(climbing(player))return "biped/living/climb";
  if(player.isFlying()){
   auto delta=player.getPosDelta();
   auto yaw=player.getRotation().y*std::numbers::pi/180.;
@@ -2990,11 +3001,6 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   return living("CREATIVE_FLY",delta.z*std::cos(yaw)-delta.x*std::sin(yaw)<0?"creative_fly_backward":"creative_fly_forward");
  }
  if(player.isInWater()&&!player.isOnGround())return living("FLOAT","float");
- if(!player.isOnGround()){
-  auto const& block=player.getDimension().getBlockSourceFromMainChunkSource().getBlock(player.getFeetBlockPos()).getTypeName();
-  if(block=="minecraft:ladder"||block=="minecraft:vine"||block=="minecraft:scaffolding"||
-     block=="minecraft:weeping_vines"||block=="minecraft:twisting_vines")return "biped/living/climb";
- }
  if(everyday&&player.getItemUseDuration()>0&&held.mItem){
   using A=SharedTypes::Legacy::UseAnimation;
   auto action=held.mItem->mUseAnim;
@@ -3510,7 +3516,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   double rate=1.;
   std::string transition,viewTransition;
   std::string_view armTransition,gripTransition;
-  auto p=battle&&hostEligible(*this)?worldPose(*this):std::nullopt;
+  bool onClimb=battle&&climbing(*this);
+  auto p=battle&&!onClimb&&hostEligible(*this)?worldPose(*this):std::nullopt;
   auto pay=[&](epic::skills::Cost cost){
    if(!cost.allowed)return false;
    if(cost.health>0){
@@ -3566,7 +3573,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(isOnGround()||!isAlive()||!battle||getVehicle()||!canSlam)meteorLanding={};
     vitality.tick(hostTraits,stance.active());
     auto* current=hostSlot(id,false);
-    canRecall=inputActive&&!mover.state.busy()&&!recallLock&&!guardHeld&&!guardState.interrupted()&&!dodge.active()&&!dash.locked()&&
+    canRecall=!onClimb&&inputActive&&!mover.state.busy()&&!recallLock&&!guardHeld&&!guardState.interrupted()&&!dodge.active()&&!dash.locked()&&
      (!current||!current->state.recovering(id,getCarriedItem().getTypeName()))&&ready(loyaltyCharge);
    }
   }
@@ -5032,7 +5039,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.147 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.148 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

@@ -804,3 +804,13 @@ In the timed Creative test the host reported an empty crossbow after firing. Rel
 First-person combat draws some weapons on the player model. In the Creative test, the player renderer received no item stack and its enchantment flag was off even when the equipped bow had Power I. Enabling the flag for the duration of the player draw restored the purple sheen. At the same draw time, the ordinary bow stayed brown and the visible skin stayed black. This comparison used a timed diagnostic build with the classic skin.
 
 The two wrists now select materials independently. The cosmetic left glove follows the main glove when that hand is empty. A real offhand item uses its own enchantments. Build mode keeps its existing equipment renderer. Third-person combat uses the same bow and crossbow draw thresholds as first person, including the selected arrow or firework on a charged crossbow. The generated pack checks compare both cameras' texture selection and the ordinary and enchanted wrist meshes.
+
+In the installed beta 147 build, an Unbreaking I crossbow showed a loaded arrow and purple glint in the first-person and overhead views. The trident thrust played against a floor block without breaking it. The third-person trident still needs a clearer glint comparison.
+
+## Beta 148 · Climbing
+
+Both Java versions define the same playback rule in the BIPED_CLIMBING speed modifier. The entry transition advances forward. After that, vertical movement below 0.04 blocks per tick holds the current frame. Ascending advances the animation and descending reverses it. The Bedrock player now uses this rule on the looping 0.8-second climb clip. The host asks Bedrock whether the player is on a climbable block, extending detection beyond the previous five block names. Grounded players keep their normal stance.
+
+The native tests exercise both directions at the threshold, small movements, a stationary hold, entry while descending and invalid position data. Wall orientation, the Java weapon stow pose and multiplayer observers remain separate checks.
+
+In EF Check, the player descended 20 blocks on a south-facing ladder. The host selected the climb at 03:30:49.297 with a 160 ms transition and returned to idle at 03:30:54.297. The rear view showed a bent knee and a raised hand. The trident crossed the helmet during the climb. Java moves both tool joints to the chest for this pose. The ladder test did not measure the direction of each rendered frame.

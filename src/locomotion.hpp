@@ -4,6 +4,20 @@
 #include <cmath>
 #include <cstdint>
 namespace epic::movement {
+// Both Java references use the change in Y since the last player tick.
+// The entry link plays forward even if the player is holding the ladder.
+struct Climb {
+ double y{};
+ bool initialized{};
+ float tick(double height,bool linking){
+  if(!std::isfinite(height)){*this={};return 0.f;}
+  double dy=initialized?height-y:0.;
+  y=height;initialized=true;
+  if(linking)return 1.f;
+  if(std::abs(dy)<.04)return 0.f;
+  return dy<0.?-1.f:1.f;
+ }
+};
 // LivingEntity.updateWalkAnimation and WalkAnimationState.update use the
 // horizontal distance per game tick. MovementAnimation advances at unit
 // speed during a link, while the underlying walk state keeps updating.
