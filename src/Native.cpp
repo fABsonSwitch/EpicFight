@@ -158,6 +158,7 @@
 #include "mc/util/MolangScriptArg.h"
 #include "health.hpp"
 #include "mc/world/phys/HitResult.h"
+#include "mc/entity/components_json_legacy/ProjectileComponent.h"
 #include "targeting.hpp"
 #include "emote.hpp"
 #include <fstream>
@@ -297,10 +298,10 @@ struct Roll {
  } request;
  AttackMotion motion{};
  bool backward{},quick{},lateral{};
+ float modelYaw{};
  double previousStep[2]{};
  double refundable{};
- bool interruptible()const{return quick&&motion.hostAge>=6;}
- bool locksActions()const{return active()&&!interruptible();}
+ bool locksActions()const{return motion.id.actor&&epic::dodge::locksActions(motion.hostAge,motion.recovery,quick);}
  bool active()const{return motion.id.actor&&epic::dodge::moving(motion.hostAge,motion.recovery);}
 };
 static Roll dodge;
@@ -1116,7 +1117,8 @@ static bool versionOK(){
 // normal movement so the engine retains vertical motion and block collisions.
 static bool localSword(Player& p);
 struct TidalMotion{
- bool resize{},splash{};
+ epic::dodge::Dimensions bounds{};
+ bool splash{};
  struct Travel{
   epic::collision::Vec start{};
   double sine{},cosine{},expected{};
@@ -1139,6 +1141,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   // On some client frame schedules the local tick precedes the next
   // host tick. Predicting the first large Coord key early provokes a
   // correction to the beginning of the dodge two ticks later.
+  tidal.bounds=epic::dodge::bounds(host?m.hostAge:m.age,m.recovery,dodge.quick,dodge.lateral);
   if(!host&&m.age>=m.hostAge)return ::Vec3(0.f,0.f,0.f);
   auto& tick=host?m.hostAge:m.age;
   auto p=worldPose(player);
@@ -1153,7 +1156,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   auto angle=m.yaw*std::numbers::pi/180.;
   auto delta=p->feet-m.start;
   auto distance=delta.z*std::cos(angle)-delta.x*std::sin(angle);
-  bool last=++tick*.05+1e-8>=m.recovery;
+  bool last=!epic::dodge::moving(++tick,m.recovery);
   auto step=player.isOnGround()?epic::dodge::step(*from,*to,distance,dodge.backward,last,dodge.quick):0.;
   auto& previous=dodge.previousStep[host?1:0];
   if(!last&&!step&&player.isOnGround()&&!dodge.quick&&!epic::dodge::moving(tick+1,m.recovery)){
@@ -1197,7 +1200,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   if(!step){dash={};return {};}
   auto angle=dash.yaw*std::numbers::pi/180.;
   if(host)tidalLanding.advance(t,end,player.isOnGround());
-  tidal.resize=end>0.;
+  if(end>0.)tidal.bounds={.6f,1.f};
   tidal.splash=!host&&end>=.35-1e-8&&end<1.-1e-8;
   if(!host&&t<.35-1e-8&&end>=.35-1e-8)localAudio.fetch_or(1u<<9);
   if(end>=(dash.wet?.15:.2)-1e-8&&t<(dash.wet?.85:1.1)-1e-8)lift=float(step->up);
@@ -1296,6 +1299,25 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
  ++age;
  return ::Vec3(float(-std::sin(theta)*step),0.f,float(std::cos(theta)*step));
 }
+// Bedrock integrates the requested velocity between normalTick calls.
+// Keep no component pointers across ticks. Yield to any native pose change.
+struct DodgeShape {
+ std::uint64_t actor{};
+ epic::dodge::Dimensions original{},active{};
+ static void set(Player& player,epic::dodge::Dimensions size){
+  auto& shape=*player.mBuiltInComponents->mAABBShapeComponent;
+  if(size.width!=shape.mBBDim->x)epic::dodge::resize(*shape.mAABB,size);
+  else shape.mAABB->max.y=shape.mAABB->min.y+size.height;
+  shape.mBBDim->x=size.width;shape.mBBDim->y=size.height;
+ }
+ void restore(Player& player){
+  if(!actor||!player.hasRuntimeID()||actor!=std::uint64_t(player.getRuntimeID().rawID))return;
+  auto& shape=*player.mBuiltInComponents->mAABBShapeComponent;
+  if(shape.mBBDim->x==active.width&&shape.mBBDim->y==active.height)set(player,original);
+  *this={};
+ }
+};
+static thread_local DodgeShape priorShape[2];
 // Input is edge driven. Mask only the simulation step and put the
 // directions back before Bedrock handles the next key-up or stick update.
 template<class RunTick> static void movementTick(Player& player,bool host,RunTick run){
@@ -1394,7 +1416,6 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
   }
   run();return;
  }
- auto input=player.getEntityContext().tryGetComponent<::MoveInputComponent>();
  auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
  v.x=step->x;v.z=step->z;
  if(lift)v.y=*lift;
@@ -1402,15 +1423,30 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
   // Scope the collision change to one physics update. Preserve lower
   // swimming poses and the feet position produced by native collision.
   auto& shape=*player.mBuiltInComponents->mAABBShapeComponent;
-  auto height=shape.mBBDim->y;
-  bool resize=tidal.resize&&height>1.f&&std::abs(shape.mBBDim->x-.6f)<.001f;
-  if(resize){shape.mBBDim->y=1.f;shape.mAABB->max.y=shape.mAABB->min.y+1.f;}
-  run();
-  if(resize&&shape.mBBDim->y==1.f){
-   shape.mBBDim->y=height;
-   shape.mAABB->max.y=shape.mAABB->min.y+height;
+  epic::dodge::Dimensions original{shape.mBBDim->x,shape.mBBDim->y};
+  auto size=tidal.bounds;
+  bool resize=size.height>0.f&&original.height>size.height&&std::abs(original.width-.6f)<.001f;
+  if(resize){
+   size=epic::dodge::fit(original,size,*shape.mAABB,[&](::AABB const& probe){
+    std::vector<::AABB> blocks;
+    player.getDimension().getBlockSourceFromMainChunkSource().fetchAABBs(blocks,probe,false);
+    for(auto const& block:blocks)if(probe.intersects(block))return true;
+    return false;
+   });
+   if(size.width!=tidal.bounds.width&&tidal.travel.tick==3)
+    logger().info("EPIC_DODGE_WALL side={} retainedWidth={}",host?"host":"client",size.width);
+   DodgeShape::set(player,size);
   }
+  run();
+  bool maintain=resize&&tidal.travel.tick&&!tidal.travel.last&&player.hasRuntimeID()&&player.isAlive();
+  if(maintain){
+   if(shape.mBBDim->x==original.width&&shape.mBBDim->y==original.height)DodgeShape::set(player,size);
+   priorShape[host?1:0]={std::uint64_t(player.getRuntimeID().rawID),original,size};
+  }else if(resize&&shape.mBBDim->y==size.height&&shape.mBBDim->x==size.width)DodgeShape::set(player,original);
   if(auto const& travel=tidal.travel;travel.tick){
+   if(travel.tick==3||travel.last)
+    logger().info("EPIC_DODGE_SIZE side={} tick={} active={} size={}x{}",host?"host":"client",
+                  travel.tick,maintain,shape.mBBDim->x,shape.mBBDim->y);
    if(auto pose=worldPose(player)){
     auto delta=pose->feet-travel.start;
     auto distance=delta.z*travel.cosine-delta.x*travel.sine;
@@ -1423,38 +1459,9 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
   if(epic::targetedsword::spentImpulse(step->x,step->z,residual.x,residual.z))
    residual.x=residual.z=0.f;
  };
- if(!input){simulate();return;}
- auto move=*input->mMove;
- constexpr auto lockBit=unsigned(::MoveInputComponent::Flag::MoveInputStateLocked);
- bool locked=input->mFlagValues->test(lockBit);
- input->mFlagValues->set(lockBit,true);
- auto processed=*input->mInputState,raw=*input->mRawInputState;
- auto directions=[](MoveInputState& dest,MoveInputState const* source){
-  *dest.mAnalogMoveVector=source?*source->mAnalogMoveVector:Vec2{0.f,0.f};
-  for(unsigned i=unsigned(::MoveInputState::Flag::UpLeft);i<=unsigned(::MoveInputState::Flag::Right);++i)
-   dest.mFlagValues->set(i,source&&source->mFlagValues->test(i));
- };
- *input->mMove=Vec2{0.f,0.f};
- directions(*input->mInputState,nullptr);
- directions(*input->mRawInputState,nullptr);
- auto physical=player.getEntityContext().tryGetComponent<::RawMoveInputComponent>();
- std::optional<::RawMoveInputComponent> savedRaw;
- if(physical){
-  savedRaw.emplace(*physical);
-  *physical->mRawMove=Vec2{0.f,0.f};
-  directions(*physical->mRawInput,nullptr);
- }
- simulate();
- if(savedRaw&&player.getEntityContext().tryGetComponent<::RawMoveInputComponent>()==physical){
-  *physical->mRawMove=*savedRaw->mRawMove;
-  directions(*physical->mRawInput,&*savedRaw->mRawInput);
- }
- if(auto live=player.getEntityContext().tryGetComponent<::MoveInputComponent>();live&&live==input){
-  *live->mMove=move;
-  live->mFlagValues->set(lockBit,locked);
-  directions(*live->mInputState,&processed);
-  directions(*live->mRawInputState,&raw);
- }
+ epic::movement::maskedTravel(
+  [&]{return player.getEntityContext().tryGetComponent<::MoveInputComponent>();},
+  [&]{return player.getEntityContext().tryGetComponent<::RawMoveInputComponent>();},simulate);
 }
 // Client replicas do not reliably carry mob HP. Pass value copies only
 // from the local host, keyed by world generation and player identity.
@@ -1626,7 +1633,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  if(bindings[8].press()&&guardAvailable&&!guardHeld&&rollAllowed(player)&&player.isOnGround()){
   std::lock_guard lock(previewMutex);
-  if(!recallLock&&!dodge.active()&&owner==localIdentity)dodge.request={owner,epic::dodge::sampledDirection(forward,left,movementTaps),nowMillis(),gen};
+  if(!recallLock&&!dodge.locksActions()&&owner==localIdentity)dodge.request={owner,epic::dodge::sampledDirection(forward,left,movementTaps),nowMillis(),gen};
  }
  bool longsword=gear::classify(player.getCarriedItem().getTypeName())==gear::Family::LONGSWORD&&
                  eligibleWeapon(player)&&!player.getVehicle();
@@ -1878,6 +1885,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
 
 }
 LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$normalTick,void){
+ priorShape[0].restore(*this);
  bool grounded=enabled&&battle&&isOnGround();
  movementTick(*this,false,[&]{origin();});
  if(!enabled.load())return;
@@ -1963,6 +1971,15 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      if(ride&&ride->hasCategory(ActorCategory::Mob)){
       // PlayerPatch.getModelMatrix uses the living mount's yaw pair.
       setYBodyRotations(ride->getInterpolatedBodyRot(1.f),ride->getInterpolatedBodyRot(0.f));
+     }
+     if(!ride&&!onWall){
+      std::optional<float> facing;
+      {
+       std::lock_guard lock(previewMutex);
+       if(dodge.motion.id==localIdentity&&dodge.motion.id.actor==id&&dodge.motion.id.dimension==dim&&
+          epic::dodge::moving(dodge.motion.age,dodge.motion.recovery))facing=dodge.modelYaw;
+      }
+      if(facing)setYBodyRotations(*facing,*facing);
      }
      if(onWall){
       // Match UPDATE_Y_TO_NEARBY_LADDER without rotating movement or aim.
@@ -2979,6 +2996,67 @@ static std::string_view gripFor(gear::Family f){
  default:return {};
  }
 }
+// Java SKIP_ENTITY leaves the projectile in flight. Invalidate only
+// contacts with the protected player, never another actor or a tile.
+LL_TYPE_INSTANCE_HOOK(DodgeImpact,ll::memory::HookPriority::Normal,ProjectileComponent,&ProjectileComponent::onHit,void,
+ ::Actor& projectile,::HitResult const& hit){
+ if(enabled&&battle&&hostSwordEnabled&&hit.mType==HitResultType::Entity&&activeWorld()){
+  auto* actor=hit.getEntity();
+  if(actor&&actor->isPlayer()&&actor->hasRuntimeID()&&rollAllowed(static_cast<Player&>(*actor))){
+   auto id=epic::preview::Identity{std::uint64_t(actor->getRuntimeID().rawID),int(actor->getDimensionId())};
+   bool client=actor->isClientSide(),skip=false;
+   unsigned age{};
+   {
+    std::lock_guard lock(previewMutex);
+    auto const& motion=dodge.motion;
+    age=client?motion.age:motion.hostAge;
+    skip=id==localIdentity&&id==motion.id&&epic::dodge::evades(age,motion.recovery);
+   }
+   if(skip){
+    auto clear=[actor](HitResult& result){
+     if(result.mType!=HitResultType::Entity||result.getEntity()!=actor)return false;
+     result.mType=HitResultType::NoHit;
+     result.mPos=result.mStartPos+result.mRayDir;
+     return true;
+    };
+    auto current=clear(*mHitResult),cached=clear(*mCachedHitResult);
+    if(current||cached){
+     mHitActor=false;
+     mHitState->mDelayedHandlingNeeded=false;
+    }
+    auto pos=projectile.getPosition(),v=projectile.getPosDelta();
+    // Bedrock already integrates drag, but does not advance position on
+    // the impact path. Stop short of any subsequent native collision.
+    auto length=std::hypot(v.x,v.y,v.z);
+    if(current&&std::isfinite(length)&&length>0.f&&length<=64.f){
+     auto& region=projectile.getDimension().getBlockSourceFromMainChunkSource();
+     auto wall=region.clip(pos,pos+v,false,::ShapeType::Collision,128,false,false,&projectile,
+      [](::BlockSource const&,::Block const&,bool){return true;},false);
+     double fraction=1.;
+     if(wall.mType==HitResultType::Tile){
+      auto d=wall.mPos-pos;
+      fraction=std::min(1.,double(std::hypot(d.x,d.y,d.z)/length));
+     }
+     auto mid=pos+v*.5f;
+     Vec3 extent{std::abs(v.x)*.5f+1,std::abs(v.y)*.5f+1,std::abs(v.z)*.5f+1};
+     for(auto other:region.fetchEntities(&projectile,AABB(mid-extent,mid+extent),true,false)){
+      if(!other||other==actor||!other->isAlive())continue;
+      if(auto bounds=actorBounds(*other)){
+       bounds->half=bounds->half+epic::collision::Vec{.3,.3,.3};
+       fraction=std::min(fraction,epic::dodge::entry({pos.x,pos.y,pos.z},{v.x,v.y,v.z},*bounds));
+      }
+     }
+     if(fraction<1.)fraction=std::max(0.,fraction-.001/length);
+     projectile._setPos(pos+v*float(fraction));
+     logger().info("EPIC_PROJECTILE skip={} tick={} travel={} fraction={}",
+      projectile.hasRuntimeID()?projectile.getRuntimeID().rawID:0,age,length,fraction);
+    }
+    return;
+   }
+  }
+ }
+ origin(projectile,hit);
+}
 LL_TYPE_INSTANCE_HOOK(ProjectileShot,ll::memory::HookPriority::Normal,Spawner,&Spawner::$spawnProjectile,Actor*,
  ::BlockSource& region,::ActorDefinitionIdentifier const& definition,::Actor* actor,::Vec3 const& position,::Vec3 const& direction){
  auto* result=origin(region,definition,actor,position,direction);
@@ -3525,6 +3603,7 @@ LL_TYPE_INSTANCE_HOOK(SkillDrop,ll::memory::HookPriority::Normal,Mob,&Mob::$die,
  origin(cause);
 }
 LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlayer,&ServerPlayer::$normalTick,void){
+ priorShape[1].restore(*this);
  // The DLL is installed per instance. A different world may have
  // neither pack. Check the live item registry before accepting input.
  if(enabled&&hostSwordEnabled&&resourcePlayback){
@@ -3980,7 +4059,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     bool escapeBreak=guardState.interrupted()&&escapeSkill.ready();
     if(!battle||!pose||!rollAllowed(*this)||!swordPoses)dodge={};
     else if(request.id==id&&request.generation==gen&&nowMillis()-request.time<=150&&inputActive&&
-            isOnGround()&&!guardHeld&&!starting&&(!attacking||cancel)&&!mover.state.busy()&&!dodge.active()&&guardAvailable){
+            isOnGround()&&!guardHeld&&!starting&&(!attacking||cancel)&&!mover.state.busy()&&!dodge.locksActions()&&guardAvailable){
      auto selected=learnedDodge.load();
      bool wake=playerStun.down()&&epic::dodge::canWake(playerStun.remaining);
      if(wake)request.direction=epic::dodge::wakeDirection(request.direction);
@@ -4005,10 +4084,15 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
         logger().info("EPIC_SKILL emergency_escape free={} break={}",free,escapeBreak);
        }
        if(cancel){contact.reset();pull={};thunder=false;strikeLayer=false;}
+       if(dodge.active())logger().info("EPIC_STEP_CHAIN tick={} stamina={}",dodge.motion.hostAge,guardState.stamina);
+       // A paid Step may replace another Step during its recovery.
+       // Drop the previous displacement and passive refund only on success.
+       dodge={};
        dodge.refundable=before-guardState.stamina;
        dodge.quick=quick;dodge.lateral=wake||(quick&&request.direction.side);
        duration+=epic::dodge::link;
        dodge.backward=request.direction.backward;
+       dodge.modelYaw=float(pose->yawDegrees+request.direction.modelOffset(dodge.lateral));
        dodge.motion={id,{},0,pose->yawDegrees+request.direction.offset,1.,pose->feet,*index,1.,duration};
        dash={};
        if(slot&&(!quick||cancel))slot->state.clear();
@@ -5010,7 +5094,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
 class Mod{
  bool fallInstalled=false,protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
  bool startMine=false,continueMine=false,finishMine=false;
- bool shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
+ bool impactInstalled=false,shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
  bool armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
  bool hostSwingInstalled=false;
@@ -5137,10 +5221,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.166 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.177 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -5170,6 +5254,8 @@ public:
         logger().info("EPIC_CHEST hook={}",chestInstalled);
         bookDropInstalled=SkillDrop::hook(true)==0;
         if(!bookDropInstalled)logger().warn("Skill book loot hook unavailable");
+        impactInstalled=DodgeImpact::hook(true)==0;
+        logger().info("EPIC_PROJECTILE impact={}",impactInstalled);
         shotInstalled=ProjectileShot::hook(true)==0;
         logger().info("EPIC_PROJECTILE hook={}",shotInstalled);
         pickupInstalled=TridentPickup::hook(true)==0;
@@ -5248,6 +5334,7 @@ public:
    if(hostAttackInstalled){if(HostTargetAttack::unhook(true))hostAttackInstalled=false;else ok=false;}
    if(chestInstalled){if(SkillChest::unhook(true))chestInstalled=false;else ok=false;}
    if(bookDropInstalled){if(SkillDrop::unhook(true))bookDropInstalled=false;else ok=false;}
+   if(impactInstalled){if(DodgeImpact::unhook(true))impactInstalled=false;else ok=false;}
    if(shotInstalled){if(ProjectileShot::unhook(true))shotInstalled=false;else ok=false;}
    if(pickupInstalled){if(TridentPickup::unhook(true))pickupInstalled=false;else ok=false;}
    if(hostTickInstalled){if(HostPlayerTick::unhook(true))hostTickInstalled=false;else ok=false;}

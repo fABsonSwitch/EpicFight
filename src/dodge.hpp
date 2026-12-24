@@ -1,5 +1,6 @@
 #pragma once
 #include "guard.hpp"
+#include "collision.hpp"
 #include <cmath>
 
 namespace epic::dodge {
@@ -8,8 +9,24 @@ constexpr double sampleTime(unsigned tick,double duration){
  return std::clamp(tick*.05-link,0.,duration-link);
 }
 constexpr bool evades(unsigned tick,double duration){
- // AttackResult is set on DodgeAnimation, after its link ends.
- return tick*.05+1.e-8>=link&&tick*.05+1.e-8<duration;
+ // ServerAnimator publishes the destination's attack result immediately
+ // through LinkAnimation. Exclude the endpoint even for float clip times.
+ return tick*.05+1.e-6<duration;
+}
+// DodgeAnimation's tick event runs on both sides after the link.
+struct Dimensions { float width{},height{}; };
+constexpr Dimensions bounds(unsigned tick,double duration,bool quick,bool lateral){
+ if(tick*.05<link||!evades(tick,duration))return {};
+ if(quick)return {.6f,1.65f};
+ return lateral?Dimensions{.8f,.6f}:Dimensions{.6f,.8f};
+}
+// Keep the current feet and horizontal centre after native collision.
+template<class Box> void resize(Box& box,Dimensions size){
+ auto x=(box.min.x+box.max.x)*.5f,z=(box.min.z+box.max.z)*.5f;
+ auto half=size.width*.5f;
+ box.min.x=x-half;box.max.x=x+half;
+ box.min.z=z-half;box.max.z=z+half;
+ box.max.y=box.min.y+size.height;
 }
 // Forge DodgeAnimation.DODGEABLE_SOURCE_VALIDATOR requires a causing
 // entity and rejects explosion, magic and bypass damage. A named cause
@@ -24,12 +41,33 @@ constexpr bool accepts(Cause cause,bool hasAttacker){
  default:return false;
  }
 }
+// Seek the first entry into another target during the skipped tick.
+// Contacts already containing the origin are not new entries.
+inline double entry(collision::Vec start,collision::Vec velocity,collision::Box box){
+ double enter=0.,leave=1.;
+ auto slab=[&](double p,double d,double half){
+  if(std::abs(d)<1.e-10)return std::abs(p)<=half;
+  auto a=(-half-p)/d,b=(half-p)/d;
+  enter=std::max(enter,std::min(a,b));
+  leave=std::min(leave,std::max(a,b));
+  return leave>=enter;
+ };
+ auto p=start-box.center;
+ if(slab(p.x,velocity.x,box.half.x)&&slab(p.y,velocity.y,box.half.y)&&
+    slab(p.z,velocity.z,box.half.z)&&enter>0.)return enter;
+ return 1.;
+}
 // Forge DodgeSkill chooses the backward clip only for negative vertical
 // input. A positive horizontal component means left, as in Java's Input.
 struct Direction {
  bool backward{};
  int offset{};
  int side{};
+ // A lateral Step or wake-up already turns the Coord track sideways.
+ // Only forward/backward clips need the travel offset on the model.
+ constexpr int modelOffset(bool lateralClip)const{
+  return lateralClip?0:offset;
+ }
  std::string_view stepPath()const{
   if(side)return side>0?"biped/skill/step_left":"biped/skill/step_right";
   return backward?"biped/skill/step_backward":"biped/skill/step_forward";
@@ -56,7 +94,13 @@ constexpr Direction sampledDirection(int forward,int left,unsigned taps){
 // A completed roll may still have a matching actor identity. Each
 // simulation side must yield to the next attack after its last tick.
 constexpr bool moving(unsigned ticks,double duration){
- return ticks*.05+1e-8<duration;
+ return evades(ticks,duration);
+}
+// Step replaces CAN_BASIC_ATTACK and CAN_SKILL_EXECUTION with a
+// [0, .2) body interval. At tick 2 the link ends and putOnPlayer
+// advances the new clip once. Tick 5 publishes .2 for the first time.
+constexpr bool locksActions(unsigned tick,double duration,bool quick){
+ return moving(tick,duration)&&(!quick||tick<5);
 }
 // KnockdownWakeupSkill reads the body animation clock after the
 // 80 ms link. The first permitted 20 Hz sample is tick 16.
@@ -81,6 +125,18 @@ inline bool spend(guard::State& state,double weight,bool creative,bool quick=fal
   state.sinceSpend=0;
  }
  return true;
+}
+// A wake-up can start flush against a wall. Widening into the wall
+// would leave the native solver with an already intersecting box.
+template<class Box,class Blocked>
+Dimensions fit(Dimensions from,Dimensions requested,Box box,Blocked blocked){
+ if(requested.width>from.width){
+  resize(box,requested);
+  box.min.y+=.001f;
+  box.max.y-=.001f;
+  if(blocked(box))requested.width=from.width;
+ }
+ return requested;
 }
 // On a double integration the client has already travelled the preceding
 // sample plus one ground-drag remainder. Only reconcile this specific

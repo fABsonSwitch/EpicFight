@@ -4,7 +4,53 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <type_traits>
 namespace epic::movement {
+// A held key may produce only one down edge. Suppress movement during
+// native travel, then restore just the directional fields on live components.
+// Other changes (jump, sneak, sprint) belong to the engine.
+template<class GetInput,class GetPhysical,class Simulate>
+void maskedTravel(GetInput getInput,GetPhysical getPhysical,Simulate simulate){
+ auto input=getInput();
+ if(!input){simulate();return;}
+ using Input=std::remove_reference_t<decltype(*input)>;
+ using State=std::remove_reference_t<decltype(*input->mInputState)>;
+ using Vector=std::remove_reference_t<decltype(*input->mMove)>;
+ constexpr auto lockBit=unsigned(Input::Flag::MoveInputStateLocked);
+ bool locked=input->mFlagValues->test(lockBit);
+ auto move=*input->mMove;
+ auto processed=*input->mInputState,raw=*input->mRawInputState;
+ auto directions=[](State& dest,State const* source){
+  *dest.mAnalogMoveVector=source?*source->mAnalogMoveVector:Vector{0.f,0.f};
+  for(unsigned i=unsigned(State::Flag::UpLeft);i<=unsigned(State::Flag::Right);++i)
+   dest.mFlagValues->set(i,source&&source->mFlagValues->test(i));
+ };
+ auto physical=getPhysical();
+ std::optional<std::remove_reference_t<decltype(*physical)>> savedRaw;
+ if(physical)savedRaw.emplace(*physical);
+ auto restore=[&]{
+  if(savedRaw&&getPhysical()==physical){
+   *physical->mRawMove=*savedRaw->mRawMove;
+   directions(*physical->mRawInput,&*savedRaw->mRawInput);
+  }
+  if(getInput()==input){
+   *input->mMove=move;
+   input->mFlagValues->set(lockBit,locked);
+   directions(*input->mInputState,&processed);
+   directions(*input->mRawInputState,&raw);
+  }
+ };
+ struct Guard{decltype(restore)& finish;~Guard(){finish();}} guard{restore};
+ input->mFlagValues->set(lockBit,true);
+ *input->mMove=Vector{0.f,0.f};
+ directions(*input->mInputState,nullptr);
+ directions(*input->mRawInputState,nullptr);
+ if(physical){
+  *physical->mRawMove=Vector{0.f,0.f};
+  directions(*physical->mRawInput,nullptr);
+ }
+ simulate();
+}
 // Tsunami raises AIRBORNE on its server timeline. A grounded cast
 // must never turn the player's next ordinary jump into a hard landing.
 struct TidalLanding {

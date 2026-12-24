@@ -896,3 +896,57 @@ In the enclosed EF Check trial two natural slams each produced one knockdown sta
 ### Beta 166 · Mounted recoil
 
 The Java player selects the mounted reaction before distinguishing stun types. Mounted recoil now releases the player after the same 12 ticks as the seated animation. It no longer carries the on-foot knockdown state into a dismount. Host tests cover short, long and knockdown strikes on a rider. A live dismount during recoil is still outstanding.
+
+### Beta 167 · Dodge collision
+
+The Forge DodgeAnimation tick event supplies width and height on both sides of the simulation. After the 100 ms link, the roll requests 0.6 × 0.8 blocks, Step 0.6 × 1.65 and knockdown recovery 0.8 × 0.6. The native movement hook scopes the dimensions to physics, preserving the feet and horizontal centre after collision. The damage hook checks dodge timing separately. Tests cover both timing boundaries, all three dimensions and restoration after displacement.
+
+The first EF Check trial stopped at the glass after 1.216757 blocks on both sides. Restoring the standing box on return from normalTick was too early for the movement request.
+
+### Beta 168 · Movement timing
+
+The dodge box now lasts until the following player tick. The host and client track their own dimensions and restore only an unchanged dodge box on the same actor. No component pointer survives the tick.
+
+In EF Check both simulation sides used a 0.6 × 0.8 box at tick 3 and returned to 0.6 × 1.8 at tick 15. Both cleared the one-block opening in both directions. Forward travel was 3.514200 blocks and backward travel was 3.486077. Filling the opening with stone stopped the roll at 1.188634 blocks. Step, wake-up, ending underneath a low ceiling and interruption still require individual checks.
+
+In a second trial, finishing under the glass retained the native 0.6-block crawl height. Backward recovery into open space returned the player to 1.8 blocks. Step used 1.65 blocks of height. Open travel measured 1.342 forward, 1.344 backward, 1.518 left and 1.437 right. The one-block opening stopped forward Step after 0.188 blocks.
+
+A natural slam allowed right recovery with Step equipped. The 0.8 × 0.6 box activated, but the player left the platform after 2.097 blocks. Both sides recorded the fall. This exposed a risk when the wider wake-up box starts against a wall.
+
+### Beta 169 · Recovery beside walls
+
+Wake-up checks the proposed box against native block collision shapes. It retains the player's current width when expanding would overlap a solid block. The height still follows the recovery clip. Tests cover a wall flush against the player and clear space over a floor.
+
+In EF Check three right recoveries started against glass after natural slams. Both simulation sides retained 0.6 width, stayed grounded and reported zero travel into the wall to six decimal places. An ordinary strike missed on wake-up tick 14, which needs an endpoint timing check. Forward rolls avoided actual contacts on ticks 4, 7 and 8.
+
+### Beta 170 · Dodge protection
+
+Forge ServerAnimator publishes the destination attack result when installing the transition. DynamicAnimation advances the clock once during installation. AnimationPlayer changes clips on strict overshoot, and the server updates entity state before replacing an ended clip. Counting the activation tick as zero, the protected ticks are 0–8 for Step, 0–13 for wake-up and 0–14 for Roll. The collision change still starts after the transition.
+
+The host test advances both clocks in 0.05 s float increments and compares the result with the damage filter at every tick through tick 19. This corrects the previous two-tick delay and the extra protected tick caused by the stored 0.6 s duration rounding upward. In EF Check a timed command attempted one point of entity damage every tick. Two backward rolls each recorded misses on ticks 0–14. Two forward Steps each recorded misses on ticks 0–8. These are controlled damage calls on the local host, separate from the natural husk contacts. The wake-up boundary still needs live confirmation.
+
+### Directional dodge facing (beta 171)
+
+Roll turns the body along the selected axis. Side Steps and lateral wake-ups keep the original facing while travelling at right angles. Forward and backward diagonal Steps retain their 45° offset. The local body override leaves aim, ladder and mounted orientation alone. Direction tests cover all nine input pairs. Live appearance still needs review.
+
+In beta 170 the same equipped player started each Survival trial at 15 stamina and finished the spend at 6.100004 for Roll and 8.325003 for Step. At weight 89 the Forge multiplier is 89/40, giving costs of 8.9 and 6.675. Across beta 168 and 170 backward travel settled at 3.486076 blocks on both sides in four runs. The age-six probe in the unobstructed trial still reported that endpoint. Further hits after protection ends can move the player.
+
+### Projectile passage during a dodge (beta 175)
+
+Forge DodgeAnimation sets the projectile impact result to SKIP_ENTITY. Cancelling damage alone left no arrows behind the player. Suppressing impact alone left one arrow at the same Z coordinate for eight ticks while drag continued to reduce its velocity.
+
+The local dodge hook clears the matching contact and advances the projectile for that tick. It checks the segment against block collision and nearby actor bounds before moving. The native projectile retains ownership, velocity and subsequent impact handling. Segment tests include reverse travel, parallel axes, zero speed, grazing a corner and starting inside a box.
+
+In the Survival dispenser lane, five distinct arrows triggered the skip once each on roll ticks 0, 2, 3, 11 and 13. The counter 2.5 blocks behind the player recorded three separate arrows, up from zero with the previous implementation. One travel segment was shortened by a collision check. The counter does not identify individual arrows. The other two endpoints, further targets, other projectile types and multiplayer remain unverified.
+
+### Step recovery (beta 176)
+
+The four Step registrations replace the attack and skill restrictions with a body interval ending at 0.2 s. With the 0.1 s link, the server publishes this threshold at tick 5. A fresh Step can now interrupt recovery after that threshold. Payment must succeed before replacing the current move. Movement and damage checks also agree on tick 14 as the end of knockdown recovery despite the float duration rounding upward.
+
+In EF Check six alternating Creative Steps chained at host ages 6, 7, 6, 6 and 7. The last Step settled at 1.518150 blocks on host and client through six more ticks. At a faster cadence, eight taps produced four separate Steps. In Survival two of six alternating inputs started Steps, leaving 8.325003 and 1.650006 stamina with the same gear. The tick 5 boundary is covered by a clock test. The earliest live chain recorded was tick 6.
+
+### Held directions and turtle shells (beta 177)
+
+The movement hook now restores the original input lock and directional values even when simulation exits with an exception. The component test holds each of eight directions for 15 updates with an analog vector, changing jump state, an existing lock, missing input and a replacement component. This checks the same masking routine as the client. Continuous hardware input still needs a live check.
+
+The pinned Forge pack has overrides for 24 armour pieces. Turtle shells use ArmorCapability.Builder's fallback of 2.5 weight and 0.375 stun armour per defence point. The two-point shell now contributes 5 and 0.75 respectively. The host tests also check namespace isolation. The jointed archive passed 96 attack registry comparisons and 192 view timing checks.

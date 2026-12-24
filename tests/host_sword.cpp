@@ -39,6 +39,9 @@ int main(){
   assert(near(impact("epicfight:iron_spear",false),2.1f));
   assert(near(impact("epicfight:stone_dagger",false),1.1f));
   assert(near(impact("minecraft:wooden_hoe",false),.1f));
+  assert(near(armorValue("minecraft:turtle_helmet"),.75f));
+  assert(near(arsenal::armor("minecraft:turtle_helmet"),5.));
+  assert(near(armorValue("example:turtle_helmet"),0.)&&near(arsenal::armor("example:turtle_helmet"),0.));
   assert(near(armorValue("minecraft:netherite_leggings"),4.5f));
   State victim;
   auto hit=victim.apply(strike(0,1.4f));

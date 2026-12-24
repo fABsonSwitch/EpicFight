@@ -14,8 +14,63 @@
 #include "weapon_preview.hpp"
 #include "render_snapshot.hpp"
 #include <cassert>
+#include <bitset>
+#include <utility>
 using namespace epic::weapons;
+static void heldMovement(){
+ using Vector=std::pair<float,float>;
+ using Flags=std::bitset<27>;
+ struct State {
+  enum class Flag{UpLeft=9,Right=16};
+  std::optional<Vector> mAnalogMoveVector{Vector{.25f,1.f}};
+  std::optional<Flags> mFlagValues{Flags{}};
+ };
+ struct Input {
+  enum class Flag{MoveInputStateLocked=6};
+  std::optional<Vector> mMove{Vector{.25f,1.f}};
+  std::optional<Flags> mFlagValues{Flags{}};
+  std::optional<State> mInputState{State{}},mRawInputState{State{}};
+ } input,replacement;
+ struct Physical {
+  std::optional<Vector> mRawMove{Vector{.25f,1.f}};
+  std::optional<State> mRawInput{State{}};
+ } physical;
+ auto* live=&input;
+ auto* raw=&physical;
+ auto travel=[&](auto tick){
+  epic::movement::maskedTravel([&]{return live;},[&]{return raw;},tick);
+ };
+ for(unsigned bit=9;bit<=16;++bit){
+  for(auto* s:{&*input.mInputState,&*input.mRawInputState,&*physical.mRawInput})
+   s->mFlagValues->reset().set(bit).set(0);
+  input.mFlagValues->set(6,bit%2);
+  for(int t=0;t<15;++t){
+   travel([&]{
+    assert(input.mFlagValues->test(6)&&*input.mMove==Vector{}&&*physical.mRawMove==Vector{});
+    for(auto* s:{&*input.mInputState,&*input.mRawInputState,&*physical.mRawInput}){
+     assert(!s->mFlagValues->test(bit)&&s->mFlagValues->test(0)&&*s->mAnalogMoveVector==Vector{});
+     s->mFlagValues->set(7);
+    }
+   });
+   assert(input.mFlagValues->test(6)==bool(bit%2));
+   assert(*input.mMove==Vector(.25f,1.f)&&*physical.mRawMove==*input.mMove);
+   for(auto* s:{&*input.mInputState,&*input.mRawInputState,&*physical.mRawInput})
+    assert(s->mFlagValues->test(bit)&&s->mFlagValues->test(7)&&*s->mAnalogMoveVector==*input.mMove);
+  }
+ }
+ raw=nullptr;
+ try{travel([]{throw 1;});}catch(int){}
+ assert(*input.mMove==Vector(.25f,1.f)&&!input.mFlagValues->test(6));
+ *replacement.mMove=Vector{};
+ travel([&]{live=&replacement;});
+ assert(*replacement.mMove==Vector{}&&!replacement.mRawInputState->mFlagValues->any());
+ live=nullptr;
+ bool ran=false;
+ travel([&]{ran=true;});
+ assert(ran);
+}
 int main(){
+ heldMovement();
  using epic::dodge::sampledDirection;
  using epic::dodge::tap;
  enum class Cause { EntityAttack, Projectile, RamAttack, Charging, MaceSmash, Thorns,
@@ -34,7 +89,31 @@ int main(){
  static_assert(sampledDirection(0,0,tap("key.back")|tap("key.left")).offset==45);
  static_assert(sampledDirection(0,0,tap("key.right")).side==-1);
  static_assert(!sampledDirection(0,0,0).backward);
- static_assert(!epic::dodge::evades(1,.7333)&&epic::dodge::evades(2,.7333));
+ // DynamicAnimation.putOnPlayer ticks immediately. AnimationPlayer
+ // advances by 0.05f and changes clips on strict overshoot. ServerAnimator
+ // publishes the current state before installing the next animation.
+ constexpr auto javaTicks=[](float clip){
+  unsigned count=0;
+  float clock=0;
+  do{clock+=.05f;++count;}while(clock<=clip);
+  return count;
+ };
+ for(float clip:{.35f,.6f,.6333f}){
+  unsigned protectedTicks=javaTicks(.1f)-1+javaTicks(clip);
+  for(unsigned t=0;t<20;++t)assert(epic::dodge::evades(t,.1+clip)==(t<protectedTicks));
+ }
+ {
+  float body=0;
+  for(unsigned t=0;t<16;++t){
+   if(t>=javaTicks(.1f)-1)body+=.05f;
+   assert(epic::dodge::locksActions(t,.1+.35f,true)==(body<.2f));
+   assert(epic::dodge::locksActions(t,.1+.6333f,false)==(t<15));
+   assert(epic::dodge::locksActions(t,.1+.6f,false)==(t<14));
+  }
+ }
+ static_assert(epic::dodge::evades(0,.7333)&&epic::dodge::evades(1,.7333));
+ static_assert(epic::dodge::evades(13,.1+.6f)&&!epic::dodge::evades(14,.1+.6f));
+ static_assert(epic::dodge::evades(8,.1+.35f)&&!epic::dodge::evades(9,.1+.35f));
  static_assert(epic::dodge::evades(14,.7333)&&!epic::dodge::evades(15,.7333));
  static_assert(epic::dodge::sampleTime(2,.7333)==0.&&epic::dodge::sampleTime(3,.7333)>.049);
  {
@@ -66,6 +145,23 @@ int main(){
   assert(body.next(true,false,false,4)=="biped/combat/player_hit");
   for(unsigned i=0;i<49;++i)assert(body.next(true,false,false,i?0:49,true,true)=="biped/combat/player_knockdown");
   assert(body.next(true,false,false,0).empty());
+  static_assert(!epic::dodge::bounds(1,.7,false,true).height);
+  static_assert(!epic::dodge::bounds(14,.7,false,true).height);
+  static_assert(epic::dodge::bounds(2,.7333,false,false).height==.8f);
+  static_assert(epic::dodge::bounds(2,.45,true,true).height==1.65f);
+  constexpr auto wakeBox=epic::dodge::bounds(2,.7,false,true);
+  static_assert(wakeBox.width==.8f&&wakeBox.height==.6f);
+  struct Point{float x,y,z;};
+  struct {Point min,max;} box{{-.3f,1,-.3f},{.3f,2.8f,.3f}};
+  auto againstWall=epic::dodge::fit({.6f,1.8f},wakeBox,box,[](auto b){return b.max.x>.3f;});
+  assert(againstWall.width==.6f&&againstWall.height==.6f);
+  auto clearSpace=epic::dodge::fit({.6f,1.8f},wakeBox,box,[](auto b){return b.min.y<=1.f||b.max.z>.41f;});
+  assert(clearSpace.width==.8f&&clearSpace.height==.6f);
+  epic::dodge::resize(box,wakeBox);
+  assert(box.min.x==-.4f&&box.max.y==1.6f);
+  box.min.z+=2;box.max.z+=2;box.min.y+=1;
+  epic::dodge::resize(box,{.6f,1.8f});
+  assert(box.max.z==2.3f&&box.min.y==2&&box.max.y==3.8f);
   static_assert(!epic::dodge::canWake(34)&&epic::dodge::canWake(33)&&!epic::dodge::canWake(0));
   for(int f:{-1,0,1})for(int l:{-1,0,1}){
    auto wake=epic::dodge::wakeDirection(epic::dodge::direction(f,l));
@@ -657,6 +753,22 @@ int main(){
   assert(direction(1,1).offset==-45&&direction(1,-1).offset==45);
   assert(direction(-1,1).offset==45&&direction(-1,-1).offset==-45);
   assert(direction(0,1).offset==-90&&direction(0,-1).offset==90);
+  for(int f=-1;f<=1;++f)for(int l=-1;l<=1;++l){
+   auto input=direction(f,l);
+   assert(input.modelOffset(false)==-l*(f?45*f:90));
+   assert(input.modelOffset(input.side!=0)==-45*f*l);
+   assert(wakeDirection(input).modelOffset(true)==0);
+  }
+  {
+   epic::collision::Box target{{0.,0.,-2.},{.5,.5,.5}};
+   assert(entry({},{0,0,-3},target)==.5);
+   assert(entry({0,0,-4},{0,0,3},target)==.5);
+   assert(entry({1,0,0},{0,0,-3},target)==1.);
+   assert(entry({},{0,0,-1},target)==1.);
+   assert(entry({0,0,-2},{0,0,-3},target)==1.);
+   assert(entry({},{},target)==1.);
+   assert(entry({1,1,0},{-1,-1,-3},target)==.5);
+  }
   assert(cost(40)==4.&&cost(60)==6.&&cost(60,0)==4.);
   assert(direction(0,1).stepPath()=="biped/skill/step_left"&&direction(0,-1).stepPath()=="biped/skill/step_right");
   assert(direction(1,1).stepPath()=="biped/skill/step_forward"&&direction(-1,-1).stepPath()=="biped/skill/step_backward");

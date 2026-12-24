@@ -28,6 +28,7 @@ struct Reaction {
 inline float armorValue(string_view item){
  armor::Defense piece;
  if(!piece.add(item)||!piece.points)return 0;
+ if(item=="minecraft:turtle_helmet")return .375f*piece.points;
  if(item.starts_with("minecraft:leather_"))return .25f*piece.points;
  if(item.starts_with("minecraft:golden_"))return .3f*piece.points;
  if(item.starts_with("minecraft:chainmail_"))return .4f*piece.points;
