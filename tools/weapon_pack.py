@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 207]
+VERSION = [0, 1, 209]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -638,7 +638,7 @@ def held_models(archive, items, jar, handles, jointed=False):
     for key, texture in vanilla_items(TIERS, False):
         attach(key, "minecraft:"+key, texture, "sword")
     if jointed:
-        archive.writestr(RP+"attachables/epicfight.shield.json",
+        archive.writestr(RP+"attachables/shield.entity.json",
                          encode({"format_version": "1.10.0", "minecraft:attachable": {
                              "description": shield_attachment()}}))
         archive.writestr(RP+"attachables/epicfight.trident.json",

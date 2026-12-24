@@ -152,6 +152,7 @@
 #include "mc/client/renderer/game/ItemInHandRenderer.h"
 #include "mc/world/actor/provider/SynchedActorDataAccess.h"
 #include "mc/client/model/models/DataDrivenModel.h"
+#include "mc/common/Brightness.h"
 #include "mc/client/renderer/actor/ActorRenderData.h"
 #include "mc/client/renderer/BaseActorRenderContext.h"
 #include "mc/client/gui/screens/ScreenContext.h"
@@ -2407,10 +2408,31 @@ LL_TYPE_INSTANCE_HOOK(MissedSword,ll::memory::HookPriority::Normal,LocalPlayer,&
  origin();
 }
 static thread_local unsigned firstDepth=0;
+static void reportShieldDraw(char const* path){
+ static thread_local unsigned reports{};
+ if(reports<6){++reports;logger().info("EPIC_SHIELD skipped stock {}",path);}
+}
+static bool stockShieldPass(Actor& actor,ItemStack const& item,ItemContextFlags flags){
+ auto pass=static_cast<unsigned>(flags);
+ return enabled&&battle&&shieldWrist&&activeWorld()&&!(pass&4u)&&(firstDepth||(pass&1u))&&
+        actor.isLocalPlayer()&&item.getTypeName()=="minecraft:shield";
+}
+LL_TYPE_INSTANCE_HOOK(ShieldItemPass,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderItemNew,void,
+ ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,::ItemContextFlags flags,::Brightness light){
+ if(stockShieldPass(actor,item,flags))return reportShieldDraw("itemNew");
+ origin(context,actor,item,flags,light);
+}
 LL_TYPE_INSTANCE_HOOK(HandGlint,ll::memory::HookPriority::Normal,DataDrivenModel,&DataDrivenModel::render,void,
  std::shared_ptr<::DataDrivenRenderer> renderer,::ActorRenderData& data,::Vec3 const& pos,::Vec3 const& camera){
  auto draw=[&]{origin(std::move(renderer),data,pos,camera);};
- if(!enabled||!battle||!poses||!resourcePlayback||!arms||data.mIsInUI||data.mItemStack||data.glint)return draw();
+ if(!enabled||!battle||!poses||!resourcePlayback||!arms||data.mIsInUI)return draw();
+ if(shieldWrist&&activeWorld()&&((data.mActor&&data.mActor->isLocalPlayer())||(firstDepth&&!data.mActor))){
+  auto const& name=mName->getString();
+  if(name=="geometry.shield"||name=="shield"||name=="minecraft:shield"||
+     (data.mItemStack&&data.mItemStack->getTypeName()=="minecraft:shield"))
+   return reportShieldDraw("attachable");
+ }
+ if(data.mItemStack||data.glint)return draw();
  auto* actor=data.mActor;
  if(!actor||!actor->isLocalPlayer())return draw();
  auto& player=static_cast<Player&>(*actor);
@@ -2479,13 +2501,7 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
  if(resourcePlayback&&arms){
   // A sneaking player can get a separate stock shield draw even with
   // the attachable hidden. Only suppress it when the wrist pass owns it.
-  if(firstDepth&&jointplay::ready&&activeWorld()&&actor.isLocalPlayer()&&
-     item.getTypeName()=="minecraft:shield"&&!actor.isInvisible()&&!actor.isSleeping()){
-   auto& p=static_cast<Player&>(actor);
-   auto const& main=p.getCarriedItem().getTypeName();
-   if(!p.isSpectator()&&(main=="minecraft:shield"||melee(main)||main=="minecraft:bow"||
-       main=="minecraft:crossbow"||((main.empty()||main=="minecraft:air")&&armLayer==2)))return;
-  }
+  if(stockShieldPass(actor,item,flags))return reportShieldDraw("item");
   // Bedrock keeps a separate stock arm for non-attachable items.
   // Only replace its transform on the local world pass.
   if(!firstDepth&&!(static_cast<unsigned>(flags)&5u)&&jointplay::ready&&activeWorld()&&actor.isLocalPlayer()&&
@@ -5143,6 +5159,28 @@ static void captureMob(::Actor const& actor,BoneMap const& dest){
 // Capture only; do not apply any Epic Fight poses to mobs.
 LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeletalAnimationPlayer,&ActorSkeletalAnimationPlayer::$applyToPose,void,
  ::ApplyAnimationContext const& context,::RenderParams& params,BoneMap& dest,float weight){
+ if(enabled&&params.mActor&&params.mActor->isLocalPlayer()&&activeWorld()){
+  auto const& clip=getRawName().getString();
+  if(clip.starts_with("animation.shield.")||clip.starts_with("animation.player.shield_block")||
+     clip=="animation.player.first_person.shield_block"){
+   bool blocked=clip.find("block")!=std::string::npos;
+   if(shieldWrist&&battle){
+    // Skipping wield alone leaves the stock mesh at the camera origin.
+    // Only collapse the stock shield, never either efShield wrist mesh.
+    if(clip.starts_with("animation.shield.")){
+     for(auto& entry:dest)for(auto& bone:entry.second){
+      if(bone.mName->getString()!="shield")continue;
+      std::array<float,9> hidden{};
+      static_assert(sizeof(::BoneOrientationTransform)==sizeof(hidden));
+      std::memcpy(std::addressof(*bone.mTransform),hidden.data(),sizeof(hidden));
+      reportShieldDraw("shield bone");
+     }
+    }
+    return;
+   }
+   if(blocked&&!raisedHand)return;
+  }
+ }
  origin(context,params,dest,weight);
  if(handContext)sampleHandProjection();
  if(enabled&&poses&&battle&&jointplay::ready&&weight>.99f&&params.mActor&&params.mActor->hasRuntimeID()&&
@@ -5445,7 +5483,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
 }
 class Mod{
  bool fallInstalled=false,protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
- bool shieldFlagsInstalled=false,shieldInstalled=false,startMine=false,continueMine=false,finishMine=false;
+ bool shieldItemInstalled=false,shieldFlagsInstalled=false,shieldInstalled=false,startMine=false,continueMine=false,finishMine=false;
  bool impactInstalled=false,shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
  bool tooltipInstalled=false,armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
@@ -5573,10 +5611,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.207 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.209 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -5650,8 +5688,9 @@ public:
       logger().info("EPIC_HIGHLIGHT renderer={}",highlightHook.load());
       listenInput();
       shieldInstalled=ShieldBlocking::hook(true)==0;
+      shieldItemInstalled=ShieldItemPass::hook(true)==0;
       shieldFlagsInstalled=ShieldFlags::hook(true)==0;
-      logger().info("EPIC_SHIELD hook={} flags={}",shieldInstalled,shieldFlagsInstalled);
+      logger().info("EPIC_SHIELD hook={} flags={} item={}",shieldInstalled,shieldFlagsInstalled,shieldItemInstalled);
       guardAvailable=GuardDamage::hook(true)==0;
       fallInstalled=MoverFall::hook(true)==0;
       logger().info("EPIC_MOVER landing hook={}",fallInstalled);
@@ -5673,6 +5712,7 @@ public:
    if(fallInstalled){if(MoverFall::unhook(true))fallInstalled=false;else ok=false;}
    releaseShield();
    localShieldActor=0;shieldWrist=false;
+   if(shieldItemInstalled){if(ShieldItemPass::unhook(true))shieldItemInstalled=false;else ok=false;}
    if(shieldFlagsInstalled){if(ShieldFlags::unhook(true))shieldFlagsInstalled=false;else ok=false;}
    if(shieldInstalled){if(ShieldBlocking::unhook(true))shieldInstalled=false;else ok=false;}
    if(guardAvailable){if(GuardDamage::unhook(true))guardAvailable=false;else ok=false;}
