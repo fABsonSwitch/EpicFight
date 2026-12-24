@@ -138,7 +138,7 @@ inline Data rebaseTorso(Data body,Data const& aim,Data const& gait){
 // MAP_ARMS_CORRECTION operates on the Java clavicle before it is folded
 // into the upper arm. Rotate about the shoulder, preserving its translated
 // origin, then return to the local frame of the moving chest.
-inline Data mapArm(Data arm,Data const& waist,Data const& chest,float pitch){
+inline Data mapArm(Data arm,Data const& waist,Data const& chest,float pitch,bool right){
  if(!std::isfinite(pitch)||pitch>=50)return arm;
  constexpr double rad=std::numbers::pi/180.;
  auto angles=[](Data const& d){return pose::Vec{-d[3]*rad,d[4]*rad,-d[5]*rad};};
@@ -152,9 +152,10 @@ inline Data mapArm(Data arm,Data const& waist,Data const& chest,float pitch){
  auto a=adapter::continuousAngles(*out,input);
  // Biped Arm_L and Arm_R share bind Y = -0.305743 * 0.39386.
  constexpr double bindY=-.305743*.39386*16;
- auto translated=pose::transformPoint(turn,{arm[0],arm[1]+bindY,arm[2]});
+ double bindX=right?-6.:6.;
+ auto translated=pose::transformPoint(turn,{arm[0]+bindX,arm[1]+bindY,arm[2]});
  double shift=degrees*16./500.;
- arm[0]=float(translated.x);arm[1]=float(translated.y-bindY+shift);arm[2]=float(translated.z-shift);
+ arm[0]=float(translated.x-bindX);arm[1]=float(translated.y-bindY+shift);arm[2]=float(translated.z-shift);
  arm[3]=float(-a.x/rad);arm[4]=float(a.y/rad);arm[5]=float(-a.z/rad);
  return arm;
 }

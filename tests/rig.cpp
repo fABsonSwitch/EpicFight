@@ -17,17 +17,42 @@ bool near(double a,double b){return std::abs(a-b)<1e-5;}
 int main(int argc,char** argv){
  {
   jointlink::Data arm{0,0,0,0,0,0,1,1,1};
-  assert(aimpose::mapArm(arm,{},{},50)==arm);
-  assert(aimpose::mapArm(arm,{},{},90)==arm);
-  auto up=aimpose::mapArm(arm,{},{},-30);
-  assert(up==aimpose::mapArm(arm,{},{},0));
+  assert(aimpose::mapArm(arm,{},{},50,true)==arm);
+  assert(aimpose::mapArm(arm,{},{},90,true)==arm);
+  auto up=aimpose::mapArm(arm,{},{},-30,true);
+  assert(up==aimpose::mapArm(arm,{},{},0,true));
   assert(near(up[3],-50)&&near(up[4],0)&&near(up[5],0));
-  auto mid=aimpose::mapArm(arm,{},{},25);
+  auto mid=aimpose::mapArm(arm,{},{},25,true);
   assert(near(mid[3],-25)&&mid[1]>.8&&mid[2]<-.8);
   jointlink::Data chest=arm;
   chest[4]=90;
-  auto yaw=aimpose::mapArm(arm,{},chest,0);
+  auto yaw=aimpose::mapArm(arm,{},chest,0,true);
   assert(near(yaw[5],-50)&&near(yaw[3],0));
+  // First two-handed idle key. Compare the folded arm shift against
+  // the unfurled Shoulder_R -> Arm_R chain in both Java armatures.
+  jointlink::Data root{0,0,0,1.8088f,31.2556f,1.4057f,1,1,1};
+  chest={0,0,0,1.1018f,-.0118f,1.2268f,1,1,1};
+  arm={2.7736f,.3146f,-5.1676f,-84.3997f,-26.1838f,54.6251f,1,1,1};
+  auto rotation=[](auto const& a){
+   constexpr auto rad=std::numbers::pi/180.;
+   return adapter::euler({-a[3]*rad,a[4]*rad,-a[5]*rad});
+  };
+  auto parent=pose::multiply(rotation(root),rotation(chest));
+  auto point=[&](float pitch,bool right){
+   auto result=aimpose::mapArm(arm,root,chest,pitch,right);
+   auto bind=right?pose::Vec{-5.323,22.410,-3.146}:pose::Vec{5.116,22.209,-3.884};
+   return bind+pose::transformPoint(parent,
+    {result[0]-arm[0],result[1]-arm[1],result[2]-arm[2]});
+  };
+  auto check=[](pose::Vec actual,pose::Vec target){
+   auto d=actual-target;
+   assert(collision::dot(d,d)<.002*.002);
+  };
+  check(point(0,true),{-6.128,26.574,-4.930});
+  check(point(25,true),{-5.725,24.455,-4.329});
+  arm={.0831f,.3262f,-.3833f,-24.5347f,-15.6284f,-57.1445f,1,1,1};
+  check(point(0,false),{4.311,27.011,-5.559});
+  check(point(25,false),{4.714,24.586,-5.084});
  }
  {
   // EF Check: same stone from a cold start and after a build-mode turn.

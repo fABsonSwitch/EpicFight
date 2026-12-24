@@ -181,7 +181,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
      if(track.names[i]=="body"&&!reload)sampled=epic::aimpose::rebaseTorso(sampled,oldRoot,newRoot);
      else sampled=lower.sample(sampled,track.names[i],seconds,true);
     }
-    if(mapArm)sampled=epic::aimpose::mapArm(sampled,waist,chest,actor.getRotation().x);
+    if(mapArm)sampled=epic::aimpose::mapArm(sampled,waist,chest,actor.getRotation().x,track.names[i]=="rightarm");
     if(pov)sampled=epic::aimpose::cameraOrigin(sampled,track.names[i]);
     incoming=epic::aimpose::onSkeleton(sampled,rest);
     if(track.start.empty())std::memcpy(std::addressof(bone),incoming.data(),sizeof(Data));
