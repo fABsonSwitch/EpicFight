@@ -76,7 +76,8 @@ def check_equipment_size(archive, base, animations):
     families = set()
     count = 0
     for path in archive.namelist():
-        if not path.startswith(base+"attachables/epicfight.") or not path.endswith(".json"):
+        if path != base+"attachables/shield.entity.json" and (
+                not path.startswith(base+"attachables/epicfight.") or not path.endswith(".json")):
             continue
         desc = json.loads(archive.read(path))["minecraft:attachable"]["description"]
         family = desc["geometry"]["default"].split(".")[-1]

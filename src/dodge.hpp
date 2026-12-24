@@ -59,6 +59,11 @@ inline double entry(collision::Vec start,collision::Vec velocity,collision::Box 
 }
 // Forge DodgeSkill chooses the backward clip only for negative vertical
 // input. A positive horizontal component means left, as in Java's Input.
+// Blend the model over the roll link while keeping travel and camera yaw independent.
+inline float facing(float start,float end,unsigned age){
+ auto delta=std::remainder(end-start,360.f);
+ return start+delta*std::min(1.f,float(age)*.05f/float(link));
+}
 struct Direction {
  bool backward{};
  int offset{};

@@ -15,6 +15,10 @@
 using namespace epic;
 bool near(double a,double b){return std::abs(a-b)<1e-5;}
 int main(int argc,char** argv){
+ assert(near(dodge::facing(0,-90,0),0));
+ assert(near(dodge::facing(0,-90,1),-45));
+ assert(near(dodge::facing(0,90,2),90));
+ assert(near(dodge::facing(170,-170,1),180));
  {
   jointlink::Data arm{0,0,0,0,0,0,1,1,1};
   assert(aimpose::mapArm(arm,{},{},50,true)==arm);
@@ -196,6 +200,12 @@ int main(int argc,char** argv){
     assert(!aimpose::gaitJoint(mask,bone));
   }
   assert(aimpose::overlay("animation.epicfight.living.spyglass_mainhand",false)==Overlay::upper);
+  for(auto stance:{"sword","longsword","dualsword","spear","greatsword","uchigatana"}){
+   auto clip=std::string("animation.epicfight.skill.guard_")+stance;
+   assert(aimpose::overlay(clip,false)==Overlay::upper);
+   assert(aimpose::overlay(clip+"_hit",false)==Overlay::none);
+  }
+  assert(aimpose::overlay("animation.epicfight.skill.guard_break1",false)==Overlay::none);
   assert(!aimpose::gaitJoint(Overlay::upper,"leftarm")&&aimpose::gaitJoint(Overlay::upper,"leftleg"));
   assert(aimpose::gaitJoint(Overlay::arms,"body")&&!aimpose::gaitJoint(Overlay::arms,"leftitem"));
   aimpose::Gaits gaits;

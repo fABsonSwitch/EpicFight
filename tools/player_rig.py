@@ -415,7 +415,7 @@ def crouch_clearance(bones):
             pose[0] = f"((v.is_first_person ?? 0) || !(v.ef_low ?? 0)) ? {pose[0]} : {low}"
 
 
-def ground_roll(bones):
+def ground_roll(bones, smooth=False):
     # Bedrock's head, shoulders and soles extend past the dodge capsule.
     # Lift all three root branches together without changing actor motion.
     from itertools import product
@@ -462,6 +462,20 @@ def ground_roll(bones):
                 # Allow for the subpixel minimum between probe times.
                 for t in (a, b):
                     extra[t] = max(extra[t], gap+.005)
+    if smooth:
+        # Smooth changes of support between the helmet, shoulders and boots.
+        # Apply one vertical offset to the entire rig. Never dip below the
+        # collision envelope or change the first, link or final pose.
+        floor = [bones["waist"]["position"][t][1]+lift[t]+extra[t] for t in stamps]
+        height = floor.copy()
+        for _ in range(4):
+            previous = height.copy()
+            for i in range(2, len(stamps)-1):
+                a,b,c = map(float, stamps[i-1:i+2])
+                mid = previous[i-1]+(previous[i+1]-previous[i-1])*(b-a)/(c-a)
+                height[i] = max(floor[i], min(floor[i]+1.5, (previous[i]+mid)*.5))
+        for stamp, y, base in zip(stamps, height, floor):
+            extra[stamp] += y-base
     for stamp in stamps:
         for name in ("waist", "rightleg", "leftleg"):
             point = bones[name]["position"][stamp]
