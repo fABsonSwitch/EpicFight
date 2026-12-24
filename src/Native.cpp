@@ -403,6 +403,7 @@ struct ProjectileContact {
  ::ActorUniqueID shooter;
  ::ActorUniqueID projectile;
  int negation;
+ int impaling{};
  bool applied{};
  bool matches(::Actor const* actor,::ActorDamageSource const& source)const{
   return victim==actor&&source.mCause==::SharedTypes::Legacy::ActorDamageCause::Projectile&&
@@ -504,12 +505,14 @@ LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::get
   if(!armor.add(getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName()))return native;
  armor.natural(getTypeName(),getArmorValue());
  int bypass=ranged?ranged->negation:negationPercent;
- auto reduced=armor.healthDelta(amount,bypass);
+ auto input=ranged&&ranged->impaling?epic::armor::thrownDelta(amount,getTypeName(),ranged->impaling):amount;
+ if(input!=amount)logger().info("EPIC_IMPALING target={} level={} native={} input={}",getTypeName(),ranged->impaling,-amount,-input);
+ auto reduced=armor.healthDelta(input,bypass);
  if(!reduced)return native;
  if(ranged)ranged->applied=true;
  else {armorApplied=true;measuredDamage=-*reduced;}
  logger().info("EPIC_ARMOR input={} native={} points={} toughness={} bypass={} output={}",
-               -amount,-native,armor.points,armor.toughness,bypass,-*reduced);
+               -input,-native,armor.points,armor.toughness,bypass,-*reduced);
  return *reduced;
 }
 // This stage follows armor. Limit the override to the corresponding
@@ -2761,7 +2764,7 @@ static void recallContact(ServerPlayer& player,ThrownTrident& trident){
   if(!a||!a->isAlive()||a->getDimensionId()!=player.getDimensionId()||a->getOwnerId()==player.getOrCreateUniqueID()||
      !player.canAttack(*a)||!bounds.intersects(a->getAABB()))continue;
   auto hp=preciseHealth(*a);
-  float damage=1.4f*(8.f+epic::armor::impalingBonus(a->getTypeName(),impaling));
+  float damage=1.4f*epic::armor::tridentDamage(a->getTypeName(),impaling);
   ::ActorDamageByActorSource source(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
   {
    struct Restore{
@@ -3136,6 +3139,10 @@ LL_TYPE_INSTANCE_HOOK(DodgeImpact,ll::memory::HookPriority::Normal,ProjectileCom
     auto victimId=victim->getRuntimeID();
     float hp=preciseHealth(*victim);
     ProjectileContact contact{victim,projectile.getOwnerId(),projectile.getOrCreateUniqueID(),action->negation};
+    if(flight.weapon==gear::Family::TRIDENT&&projectile.isType(::ActorType::Trident)){
+     auto& thrown=static_cast<ThrownTrident&>(projectile);
+     contact.impaling=::EnchantUtils::getEnchantLevel(::Enchant::Type::Impaling,*thrown.mTrident);
+    }
     {
      struct Restore {ProjectileContact* previous;~Restore(){rangedContact=previous;}} restore{rangedContact};
      rangedContact=&contact;
@@ -5317,7 +5324,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.182 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.183 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

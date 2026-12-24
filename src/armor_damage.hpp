@@ -30,6 +30,16 @@ constexpr float impalingBonus(string_view name,int level){
   name=="squid"||name=="glow_squid"||name=="dolphin"||name=="tadpole";
  return water?2.5f*std::max(0,level):0.f;
 }
+constexpr float tridentDamage(string_view name,int level){
+ return 8.f+impalingBonus(name,level);
+}
+// Only replace recognizable vanilla rolls. Preserve external damage
+// modifiers and partial damage from the target's hurt cooldown.
+constexpr float thrownDelta(float delta,string_view name,int level){
+ if(level<1||level>5)return delta;
+ if(delta!=-8.f&&delta!=-(8.f+2.5f*level))return delta;
+ return -tridentDamage(name,level);
+}
 constexpr bool swordWear(string_view item){
  if(!item.starts_with("epicfight:"))return false;
  item.remove_prefix(10);

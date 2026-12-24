@@ -978,3 +978,12 @@ Beta 181 gives the hoe dash a second target. A normal hoe swing retains its sing
 Beta 182 tracks the last 256 player arrows and thrown tridents from release. On a matching host hit it applies the armour calculation to that projectile and victim only. The reaction uses the launch position. Projectile Protection contributes two points per level. Firework rockets retain native handling.
 
 On iron-chestplate husks a timed bow shot and a manually fired charged crossbow each registered 0.5 impact and five stun ticks. A timed trident throw registered 1.3 impact and six ticks. Its 20% armour bypass changed the armour-stage result from 6.72 to 6.7712. These tests cover single projectiles on the local host. Piercing, multishot, enchanted armour, multiplayer and targets beyond the supported humanoid reactions need separate checks.
+
+
+### Beta 183 · Impaling on thrown tridents
+
+A wet husk no longer gets the aquatic damage bonus. The host reads Impaling from the thrown item and uses the same Java target list as melee and recall. The correction applies to the standard 8 damage and the matching enchanted amount. Other incoming amounts pass through unchanged.
+
+In a Creative test with timed release, an Impaling V throw at a husk in water changed from 20.5 to 8 before armour. The iron chestplate and natural armour left 6.7712 damage, matching the plain throw. A dry guardian gets 20.5 in the calculation test. The separate in-game throw at an elder guardian produced no confirmed contact.
+
+At 70° field of view in NeoForge 21.17.3.1, the diamond greatsword blade sits outside the frame at rest with a level camera, as it does in the Bedrock test. This comparison only covers the resting pose.

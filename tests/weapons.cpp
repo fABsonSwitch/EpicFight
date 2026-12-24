@@ -602,6 +602,12 @@ int main(){
   assert(std::abs(protectedDelta(-10.f,24)+2.f)<1.e-5f);
   static_assert(itemBonus("minecraft:iron_sword")==5.f);
   static_assert(itemBonus("minecraft:trident")==8.f);
+  static_assert(thrownDelta(-20.5f,"minecraft:drowned",5)==-8.f);
+  static_assert(thrownDelta(-8.f,"minecraft:guardian",5)==-20.5f);
+  static_assert(thrownDelta(-13.f,"minecraft:salmon",2)==-13.f);
+  static_assert(thrownDelta(-7.f,"guardian",3)==-7.f);
+  static_assert(thrownDelta(-8.f,"guardian",0)==-8.f);
+  static_assert(thrownDelta(-8.f,"guardian",6)==-8.f);
   static_assert(impalingBonus("minecraft:axolotl",5)==12.5f);
   static_assert(impalingBonus("elder_guardian",3)==7.5f);
   static_assert(impalingBonus("minecraft:drowned",5)==0.f&&impalingBonus("cow",4)==0.f);
