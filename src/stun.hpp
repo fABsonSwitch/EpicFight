@@ -14,6 +14,18 @@ inline constexpr bool humanoid(string_view id){
 }
 enum class Kind { none, shortHit, longHit, hold, knockdown, neutralize };
 struct Strike {Kind kind;float impact;};
+// ProjectilePatch reads the ranged attribute modifier directly on spawn.
+// Arrows and thrown tridents do not add the melee base impact.
+struct RangedHit {
+ Strike strike;
+ int negation;
+};
+inline constexpr std::optional<RangedHit> rangedHit(weapons::Family family){
+ using F=weapons::Family;
+ if(family==F::BOW||family==F::CROSSBOW)return RangedHit{{Kind::shortHit,.5f},0};
+ if(family==F::TRIDENT)return RangedHit{{Kind::shortHit,1.3f},20};
+ return {};
+}
 struct Reaction {
  Kind kind{};
  float time{},push{};

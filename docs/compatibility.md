@@ -972,3 +972,9 @@ A diamond greatsword opener caught a cow three blocks away on tick 10. Against t
 ### Melee attributes and tool strikes
 
 Beta 181 gives the hoe dash a second target. A normal hoe swing retains its single target. Host tests cover the first and second hits, repeated contact and a third target. Run `python tools/check_weapon_attributes.py <forge-20.15.2.jar>` with Clang available to compare the native calculation against 75 melee styles for base impact, armour negation and target limits. Enchantment modifiers, skill effects and projectiles are outside this check.
+
+### Projectile impacts
+
+Beta 182 tracks the last 256 player arrows and thrown tridents from release. On a matching host hit it applies the armour calculation to that projectile and victim only. The reaction uses the launch position. Projectile Protection contributes two points per level. Firework rockets retain native handling.
+
+On iron-chestplate husks a timed bow shot and a manually fired charged crossbow each registered 0.5 impact and five stun ticks. A timed trident throw registered 1.3 impact and six ticks. Its 20% armour bypass changed the armour-stage result from 6.72 to 6.7712. These tests cover single projectiles on the local host. Piercing, multishot, enchanted armour, multiplayer and targets beyond the supported humanoid reactions need separate checks.

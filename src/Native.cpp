@@ -225,6 +225,16 @@ struct ShotEvent {
 };
 static std::mutex shotMutex;
 static ShotEvent shotEvent;
+struct FlightOrigin {
+ std::uint64_t projectile{},owner{};
+ unsigned gen{};
+ epic::weapons::Family weapon{};
+ ::Vec3 feet{};
+};
+// A piercing arrow may contact more than one actor. Retain its launch
+// position independently of slot changes and the single bow release cue.
+static std::array<FlightOrigin,256> flights;
+static size_t nextFlight{};
 static bool strikeLayer=false;
 static unsigned armLayer=0;
 static epic::guard::State guardState;
@@ -388,6 +398,18 @@ static thread_local StrikeHand strikeHand=StrikeHand::main;
 static thread_local float attackScale=1.f;
 static thread_local int negationPercent{};
 static thread_local bool armorApplied{},lightningDamage{};
+struct ProjectileContact {
+ ::Actor const* victim;
+ ::ActorUniqueID shooter;
+ ::ActorUniqueID projectile;
+ int negation;
+ bool applied{};
+ bool matches(::Actor const* actor,::ActorDamageSource const& source)const{
+  return victim==actor&&source.mCause==::SharedTypes::Legacy::ActorDamageCause::Projectile&&
+   source.isEntitySource()&&source.getEntityUniqueID()==shooter&&source.getDamagingEntityUniqueID()==projectile;
+ }
+};
+static thread_local ProjectileContact* rangedContact{};
 static thread_local Mob const* dashAttacker{};
 static thread_local Actor const* dashTarget{};
 static float preciseHealth(Actor const& actor){
@@ -470,7 +492,10 @@ LL_TYPE_INSTANCE_HOOK(MeleeWear,ll::memory::HookPriority::Normal,ComponentItem,&
 LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::getDamageAfterArmorReduction,float,
  ::ActorDamageSource const& source,float amount){
  auto native=origin(source,amount);
- if(this!=dashTarget||!dashAttacker||armorApplied||!(amount<0.f)||!(native<0.f)||!std::isfinite(native)||
+ auto* ranged=rangedContact&&rangedContact->matches(this,source)?rangedContact:nullptr;
+ if(!(amount<0.f)||!(native<0.f)||!std::isfinite(native))return native;
+ if(ranged){if(ranged->applied)return native;}
+ else if(this!=dashTarget||!dashAttacker||armorApplied||
     source.mCause!=(lightningDamage?::SharedTypes::Legacy::ActorDamageCause::Lightning:
                                     ::SharedTypes::Legacy::ActorDamageCause::EntityAttack)||!source.isEntitySource()||
     getLevel().fetchEntity(source.getEntityUniqueID(),false)!=dashAttacker)return native;
@@ -478,12 +503,13 @@ LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::get
  for(int i=0;i<4;++i)
   if(!armor.add(getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName()))return native;
  armor.natural(getTypeName(),getArmorValue());
- auto reduced=armor.healthDelta(amount,negationPercent);
+ int bypass=ranged?ranged->negation:negationPercent;
+ auto reduced=armor.healthDelta(amount,bypass);
  if(!reduced)return native;
- armorApplied=true;
- measuredDamage=-*reduced;
+ if(ranged)ranged->applied=true;
+ else {armorApplied=true;measuredDamage=-*reduced;}
  logger().info("EPIC_ARMOR input={} native={} points={} toughness={} bypass={} output={}",
-               -amount,-native,armor.points,armor.toughness,negationPercent,-*reduced);
+               -amount,-native,armor.points,armor.toughness,bypass,-*reduced);
  return *reduced;
 }
 // This stage follows armor. Limit the override to the corresponding
@@ -491,17 +517,22 @@ LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::get
 LL_TYPE_INSTANCE_HOOK(MeleeProtection,ll::memory::HookPriority::Normal,Mob,&Mob::$getDamageAfterEnchantReduction,float,
  ::ActorDamageSource const& source,float amount){
  auto native=origin(source,amount);
- if(this!=dashTarget||!dashAttacker||!armorApplied||!(amount<0.f)||!std::isfinite(amount)||
+ auto* ranged=rangedContact&&rangedContact->matches(this,source)?rangedContact:nullptr;
+ if(!(amount<0.f)||!std::isfinite(amount))return native;
+ if(ranged){if(!ranged->applied)return native;}
+ else if(this!=dashTarget||!dashAttacker||!armorApplied||
     source.mCause!=(lightningDamage?::SharedTypes::Legacy::ActorDamageCause::Lightning:
                                     ::SharedTypes::Legacy::ActorDamageCause::EntityAttack)||!source.isEntitySource()||
     getLevel().fetchEntity(source.getEntityUniqueID(),false)!=dashAttacker)return native;
  int protection=0;
  for(int i=0;i<4;++i){
   auto const& item=getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i));
-  if(item.isEnchanted())protection+=::EnchantUtils::getEnchantLevel(::Enchant::Type::Protection,item);
+  if(!item.isEnchanted())continue;
+  protection+=::EnchantUtils::getEnchantLevel(::Enchant::Type::Protection,item);
+  if(ranged)protection+=2*::EnchantUtils::getEnchantLevel(::Enchant::Type::ProjectileProtection,item);
  }
  auto delta=protection>0?epic::armor::protectedDelta(amount,protection):native;
- if(std::isfinite(delta)&&delta<=0.f)measuredDamage=-delta;
+ if(!ranged&&std::isfinite(delta)&&delta<=0.f)measuredDamage=-delta;
  return delta;
 }
 static std::shared_ptr<SwordPoseAssets const> swordPoses;
@@ -2506,7 +2537,7 @@ static std::string animationName(std::string_view path){
  std::string name(path);std::replace(name.begin(),name.end(),'/','.');
  return "animation.epicfight."+name;
 }
-static void playReaction(ServerPlayer& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0){
+static void playReaction(Player& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0){
  if(!resourcePlayback||!poses)return;
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
  if(!packet||packet->getId()!=::MinecraftPacketIds::TriggerAnimation)return;
@@ -2619,7 +2650,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   logger().info("EPIC_UNDEAD contact={} tick={} before={} after={}",id,tick,hp,preciseHealth(player));
  }
 }
-static bool reactToHit(ServerPlayer& player,::Actor& victim,epic::stun::Strike strike){
+static bool reactToHit(Player& player,::Actor& victim,epic::stun::Strike strike,std::optional<::Vec3> firePosition={}){
  using namespace epic::stun;
  auto name=std::string_view(victim.getTypeName());
  if(name.starts_with("minecraft:"))name.remove_prefix(10);
@@ -2642,7 +2673,7 @@ static bool reactToHit(ServerPlayer& player,::Actor& victim,epic::stun::Strike s
  logger().info("EPIC_STUN target={} impact={} kind={} duration={} ticks={} armor={} reduction={}",
                id,strike.impact,unsigned(result.kind),result.time,result.ticks(),armor,state.reduction);
  if(result.kind==Kind::none)return true;
- auto delta=victim.getFeetPos()-player.getFeetPos();
+ auto delta=victim.getFeetPos()-firePosition.value_or(player.getFeetPos());
  auto dist=std::hypot(delta.x,delta.z);
  auto force=float(result.push*(1.f-resistance)*40./weight);
  auto& v=*victim.mBuiltInComponents->mStateVectorComponent->mPosDelta;
@@ -3086,12 +3117,46 @@ LL_TYPE_INSTANCE_HOOK(DodgeImpact,ll::memory::HookPriority::Normal,ProjectileCom
    }
   }
  }
+ if(enabled&&battle&&hostSwordEnabled&&activeWorld()&&!projectile.isClientSide()&&
+    hit.mType==HitResultType::Entity&&projectile.hasRuntimeID()){
+  auto* victim=hit.getEntity();
+  auto& level=projectile.getLevel();
+  auto* owner=level.getPlayer(projectile.getOwnerId());
+  if(victim&&!victim->isPlayer()&&victim->hasCategory(ActorCategory::Mob)&&victim->hasRuntimeID()&&
+     owner&&owner->hasRuntimeID()&&victim->isAlive()){
+   FlightOrigin flight{};
+   auto shot=std::uint64_t(projectile.getRuntimeID().rawID);
+   auto epoch=generation.load();
+   {
+    std::lock_guard lock(shotMutex);
+    for(auto const& f:flights)if(f.projectile==shot&&f.gen==epoch&&
+         f.owner==std::uint64_t(owner->getRuntimeID().rawID)){flight=f;break;}
+   }
+   if(auto action=epic::stun::rangedHit(flight.weapon)){
+    auto victimId=victim->getRuntimeID();
+    float hp=preciseHealth(*victim);
+    ProjectileContact contact{victim,projectile.getOwnerId(),projectile.getOrCreateUniqueID(),action->negation};
+    {
+     struct Restore {ProjectileContact* previous;~Restore(){rangedContact=previous;}} restore{rangedContact};
+     rangedContact=&contact;
+     origin(projectile,hit);
+    }
+    auto* live=level.getRuntimeEntity(victimId,false);
+    auto* shooter=level.getPlayer(contact.shooter);
+    if(live&&shooter&&epoch==generation&&battle&&live->isAlive()&&preciseHealth(*live)<hp){
+     bool reacted=reactToHit(*shooter,*live,action->strike,flight.feet);
+     logger().info("EPIC_RANGED_HIT shot={} impact={} armor={} reaction={}",shot,action->strike.impact,contact.applied,reacted);
+    }
+    return;
+   }
+  }
+ }
  origin(projectile,hit);
 }
 LL_TYPE_INSTANCE_HOOK(ProjectileShot,ll::memory::HookPriority::Normal,Spawner,&Spawner::$spawnProjectile,Actor*,
  ::BlockSource& region,::ActorDefinitionIdentifier const& definition,::Actor* actor,::Vec3 const& position,::Vec3 const& direction){
  auto* result=origin(region,definition,actor,position,direction);
- if(!enabled||!battle||!poses||!result||!actor||!actor->isPlayer()||actor->isClientSide()||!actor->hasRuntimeID())return result;
+ if(!enabled||!battle||!result||!actor||!actor->isPlayer()||actor->isClientSide()||!actor->hasRuntimeID())return result;
  auto& player=static_cast<::Player&>(*actor);
  using F=gear::Family;
  auto weapon=gear::classify(player.getCarriedItem().getTypeName());
@@ -3103,7 +3168,10 @@ LL_TYPE_INSTANCE_HOOK(ProjectileShot,ll::memory::HookPriority::Normal,Spawner,&S
  }
  // Collapse multishot projectiles emitted during a single update.
  std::lock_guard lock(shotMutex);
- shotEvent={static_cast<std::uint64_t>(actor->getRuntimeID().rawID),generation.load(),player.getSelectedItemSlot(),nowMillis(),weapon};
+ auto owner=static_cast<std::uint64_t>(actor->getRuntimeID().rawID);
+ if(result->hasRuntimeID()&&!result->isType(::ActorType::FireworksRocket))
+  flights[nextFlight++%flights.size()]={std::uint64_t(result->getRuntimeID().rawID),owner,generation.load(),weapon,player.getFeetPos()};
+ if(poses)shotEvent={owner,generation.load(),player.getSelectedItemSlot(),nowMillis(),weapon};
  return result;
 }
 static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::Style style,bool moving){
@@ -5249,7 +5317,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.181 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.182 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

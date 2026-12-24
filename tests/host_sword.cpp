@@ -15,6 +15,14 @@ int main(){
   mob.next=2;mob.choose(.3f);assert(mob.next==0);
   mob.next=2;mob.choose(.29f);assert(mob.next==2);
   using namespace stun;
+  for(auto family:{weapons::Family::BOW,weapons::Family::CROSSBOW,weapons::Family::TRIDENT}){
+   auto shot=rangedHit(family);
+   bool thrown=family==weapons::Family::TRIDENT;
+   assert(shot&&shot->strike.kind==Kind::shortHit&&shot->negation==(thrown?20:0));
+   assert(shot->strike.impact==(thrown?1.3f:.5f));
+   assert(State{}.apply(shot->strike).kind==Kind::shortHit);
+  }
+  assert(!rangedHit(weapons::Family::unknown));
   auto near=[](float a,float b){return std::abs(a-b)<1.e-5f;};
   static_assert(finisher("biped/combat/greatsword_dash")&&finisher("biped/combat/spear_twohand_airslash"));
   static_assert(!finisher("biped/skill/wrathful_lighting")&&!finisher("biped/combat/trident_auto1"));
