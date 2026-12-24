@@ -180,9 +180,12 @@ def equip_player(player, entries, slim=False):
     for kind in RANGED:
         for i, texture in enumerate(frame_names(kind)):
             desc["textures"][f"ef_{kind}_{i}"] = texture
-        desc["render_controllers"].append({f"controller.render.epicfight.{kind}_view": (
-            "v.is_first_person && v.epicfight_rig && !q.is_invisible && "
-            f"q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:{kind}')")})
+        gate = ("v.is_first_person && v.epicfight_rig && !q.is_invisible && "
+                f"q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:{kind}')")
+        view = f"controller.render.epicfight.{kind}_view"
+        desc["render_controllers"].extend([
+            {view: gate+" && !(v.ef_ranged_glint ?? 0)"},
+            {view+"_enchanted": gate+" && (v.ef_ranged_glint ?? 0)"}])
     desc["textures"]["ef_sheath"] = "textures/items/epicfight/uchigatana_sheath"
     desc["render_controllers"].append({SHEATH: (
         "v.ef_local && !q.is_invisible && "
@@ -244,12 +247,15 @@ def add_pass(controllers, entries):
         hands.append({bone: False})
         index = bow if kind == "bow" else frame
         images = [f"Texture.ef_{kind}_{i}" for i in range(4 if kind == "bow" else 6)]
-        rules[f"controller.render.epicfight.{kind}_view"] = {
+        view = f"controller.render.epicfight.{kind}_view"
+        rules[view] = {
             "geometry": PLAYER_MODEL,
-            "materials": [{"*": "(v.ef_ranged_glint ?? 0) ? Material.ef_glint : Material.default"}],
+            "materials": [{"*": "Material.default"}],
             "arrays": {"textures": {f"Array.ef_{kind}": images}},
             "textures": [f"Array.ef_{kind}[{index}]", "Texture.ef_glint"],
             "part_visibility": [{"*": False}, {bone: True}]}
+        # Keep each material fixed for the lifetime of its player pass.
+        rules[view+"_enchanted"] = dict(rules[view], materials=[{"*": "Material.ef_glint"}])
     third.append({"efSheath": False})
     rules[SHEATH] = {"geometry": PLAYER_MODEL, "materials": [{"*": "Material.default"}],
                      "textures": ["Texture.ef_sheath"], "part_visibility": [{"*": False}, {"efSheath": True}]}

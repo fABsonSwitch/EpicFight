@@ -4,7 +4,7 @@ import json
 from zipfile import ZipFile
 
 from check_player_gaits import bounds, touches
-from pose_math import transform
+from pose_math import move, transform
 from weapon_pack import silhouette
 
 
@@ -52,6 +52,7 @@ def check_string(rig, tracks, pixels, masks, length):
 
 def check(pack, client):
     models = json.loads(pack.read("resource_packs/EpicFight/models/entity/epicfight.player.geo.json"))
+    attachments = json.loads(pack.read("resource_packs/EpicFight/models/entity/epicfight.ranged.geo.json"))
     stages = tuple("pulling_"+str(i) for i in range(3))
     textures = {"efbow": ["bow", *("bow_"+s for s in stages)],
                 "efcrossbow": ["crossbow_"+s for s in ("standby", *stages, "arrow", "firework")]}
@@ -61,13 +62,35 @@ def check(pack, client):
     data = json.loads(pack.read("resource_packs/EpicFight/animations/epicfight.animation.json"))
     length = data["animations"]["animation.epicfight.combat.bow_aim_mid"]["animation_length"]
     clips = list(camera_clips(pack))
+    prefixes = ("combat.bow_", "combat.crossbow_", "living.hold_crossbow")
+    world = [(name, list(clip["bones"]["leftitem"]["rotation"]), clip["bones"])
+             for key, clip in data["animations"].items()
+             if (name := key.removeprefix("animation.epicfight.")).startswith(prefixes)]
+    if len(world) != 18:
+        raise ValueError(("Unexpected world ranged clips", len(world)))
     if len(clips) != 6 or len(models["minecraft:geometry"]) != 2:
         raise ValueError("Missing camera clips or player widths")
     for shape in models["minecraft:geometry"]:
         rig = {b["name"].lower(): b for b in shape["bones"]}
+        # Both camera passes must describe the same solid in wrist space.
+        for model in attachments["minecraft:geometry"]:
+            socket, grip = model["bones"]
+            kind = model["description"]["identifier"].split(".")[-1]
+            held = rig["ef"+kind]
+            delta = move(rig["leftitem"]["pivot"], socket["pivot"], -1)
+            if (socket["binding"] != "'leftitem'" or held["parent"] != "leftItem"
+                    or grip["rotation"] != held["rotation"] or move(grip["pivot"], delta) != held["pivot"]):
+                raise ValueError(("Inconsistent wrist transform", kind))
+            for outer, inner in zip(grip["cubes"], held["cubes"], strict=True):
+                if move(outer["origin"], delta) != inner["origin"] or outer["size"] != inner["size"]:
+                    raise ValueError(("Inconsistent pixel geometry", kind))
+                for face, uv in outer["uv"].items():
+                    if any([4*x for x in values] != inner["uv"][face][k] for k, values in uv.items()):
+                        raise ValueError(("Inconsistent pixel coordinates", kind))
         palm = rig["leftforearm"]["cubes"][0]
         checked = 0
-        for name, frames, tracks in clips:
+        for name, frames, tracks in clips+world:
+            first = not name.startswith(prefixes)
             bone = "efcrossbow" if "crossbow" in name else "efbow"
             cubes = rig[bone]["cubes"]
             # Player UVs use 64 units for a 16-pixel texture.
@@ -77,7 +100,7 @@ def check(pack, client):
             for texture in textures[bone]:
                 solid = [pixels[uv] for uv in masks[texture]]
                 for frame in frames:
-                    chain = transform(rig, tracks, bone, frame, True, stop="leftforearm")
+                    chain = transform(rig, tracks, bone, frame, first, stop="leftforearm")
                     if not touches(chain, solid, palm):
                         raise ValueError((shape["description"]["identifier"], name, texture, frame))
                     checked += 1

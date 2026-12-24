@@ -484,10 +484,10 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         # The host changes these poses at tick boundaries. A finite clip
         # would otherwise return to bind pose on the last partial tick.
         endpoints = ("skill.roll_", "skill.step_", "combat.bow_shot_",
-                     "combat.crossbow_shot_", "combat.javelin_throw_")
+                     "combat.crossbow_shot_", "combat.javelin_throw_", "combat.crossbow_reload")
         held = [clip for key, clip in animations.items()
                 if key.removeprefix("animation.epicfight.").startswith(endpoints)]
-        if len(held) != 18 or any(clip["loop"] for clip in held):
+        if len(held) != 19 or any(clip["loop"] for clip in held):
             raise ValueError("Unexpected host-controlled endpoints")
         for clip in held:
             clip["loop"] = "hold_on_last_frame"
@@ -593,8 +593,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 144], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 144],
+                "uuid": UUID, "version": [0, 1, 145], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 145],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -806,7 +806,9 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             raise ValueError("Unexpected entity override in " + file)
         if folder == "render_controllers":
             definitions = json.loads(archive.read(file))["render_controllers"]
-            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player", "controller.render.epicfight.wrist", "controller.render.epicfight.left_wrist", "controller.render.epicfight.sheath", "controller.render.epicfight.bow_view", "controller.render.epicfight.crossbow_view"} if player else {allowed_controller}):
+            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player", "controller.render.epicfight.wrist", "controller.render.epicfight.left_wrist", "controller.render.epicfight.sheath", *(
+                    f"controller.render.epicfight.{kind}_view{suffix}"
+                    for kind in ("bow", "crossbow") for suffix in ("", "_enchanted"))} if player else {allowed_controller}):
                 raise ValueError("Unexpected render controller in " + file)
         if folder == "animations":
             names = json.loads(archive.read(file))["animations"]

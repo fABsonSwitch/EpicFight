@@ -127,7 +127,17 @@ class Glove(unittest.TestCase):
                     self.assertIn(f"v.ef_narrow = (v.ef_slim ?? -1) < 0 ? {int(slim)} : v.ef_slim == 1;",
                                   desc["scripts"]["pre_animation"])
                     controllers = json.loads(archive.read(RP+"render_controllers/epicfight.arms.json"))
-                    self.assertEqual(len(controllers["render_controllers"]), 7)
+                    self.assertEqual(len(controllers["render_controllers"]), 9)
+                    for kind in ("bow", "crossbow"):
+                        key = f"controller.render.epicfight.{kind}_view"
+                        normal = controllers["render_controllers"][key]
+                        shiny = controllers["render_controllers"][key+"_enchanted"]
+                        self.assertEqual(shiny, dict(normal, materials=[{"*": "Material.ef_glint"}]))
+                        gates = {k: v for gate in desc["render_controllers"] if isinstance(gate, dict)
+                                 for k, v in gate.items()}
+                        self.assertIn("!(v.ef_ranged_glint ?? 0)", gates[key])
+                        self.assertEqual(gates[key].replace("!(v.ef_ranged_glint", "(v.ef_ranged_glint"),
+                                         gates[key+"_enchanted"])
                     bow = controllers["render_controllers"]["controller.render.epicfight.bow_view"]
                     self.assertEqual(len(bow["arrays"]["textures"]["Array.ef_bow"]), 4)
                     self.assertIn(">= 13", bow["textures"][0])

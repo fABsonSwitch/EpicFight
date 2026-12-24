@@ -790,3 +790,11 @@ In NeoForge 21.17.3.1 at level pitch, the resting bow is below the frame with a 
 Run `python tools/check_ranged_grips.py <client-zip> <java-1.21.1-client-jar>` with a local Java client. The check reads ten sprite masks and tests each bow or crossbow pose against every matching sprite, including both loaded crossbows. Beta 144 passed 3,644 contact samples per skin width. Moving the bow 32 pixels away in a test copy triggered a failure on the first aim frame. This measures contact with the left palm. The check uses the original Java textures. Third-party silhouettes can differ.
 
 A second check tracks the nock pixel in each of the three bow draw sprites against the right hand. It simulates two seconds of uninterrupted draw at 20, 60 and 120 updates per second. All 400 samples per skin width intersected the hand. This checks the sampled geometry and excludes the transition from idle, partial releases and client rendering.
+
+## Beta 145 · Crossbow reload
+
+The ordinary crossbow took 25 ticks to reload in the Creative test. The 1.1667-second reload clip could finish before the host switched to charged aim. The articulated profile now holds the final reload pose until the host selects the next action. An interrupted reload can still return to the resting stance. Enchanted and plain bows use separate material selections in the first-person player renderer.
+
+The grip check now compares the two camera models in wrist space, including all six faces of each pixel. It also covers the 18 third-person ranged clips. Both skin widths passed 6,780 contact samples each, plus 400 first-person bowstring samples each. The check covers authored keys and does not simulate a whole Bedrock render frame.
+
+In the timed Creative test the host reported an empty crossbow after firing. Reload started at 03:10:29.891 and charged aim resumed 1.25 seconds later. The charged model was visible below the crosshair without re-equipping it. The Power I bow showed no clear glint in the combat sample, even with separate materials. The client had detected the enchantment in the previous test. Glint remains unresolved.

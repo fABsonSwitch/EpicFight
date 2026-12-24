@@ -50,7 +50,7 @@ constexpr float transitionSeconds(std::string_view path){
 constexpr bool hostEndpoint(std::string_view path){
  return path.starts_with("biped/skill/roll_")||path.starts_with("biped/skill/step_")||
         path.starts_with("biped/combat/bow_shot_")||path.starts_with("biped/combat/crossbow_shot_")||
-        path.starts_with("biped/combat/javelin_throw_");
+        path.starts_with("biped/combat/javelin_throw_")||path=="biped/combat/crossbow_reload";
 }
 // Bedrock stores the fade length on the state being left. All dynamic
 // combat states use the same curve, sampled at the incoming clip's rate.
