@@ -798,3 +798,9 @@ The ordinary crossbow took 25 ticks to reload in the Creative test. The 1.1667-s
 The grip check now compares the two camera models in wrist space, including all six faces of each pixel. It also covers the 18 third-person ranged clips. Both skin widths passed 6,780 contact samples each, plus 400 first-person bowstring samples each. The check covers authored keys and does not simulate a whole Bedrock render frame.
 
 In the timed Creative test the host reported an empty crossbow after firing. Reload started at 03:10:29.891 and charged aim resumed 1.25 seconds later. The charged model was visible below the crosshair without re-equipping it. The Power I bow showed no clear glint in the combat sample, even with separate materials. The client had detected the enchantment in the previous test. Glint remains unresolved.
+
+## Beta 147 · Enchanted weapons
+
+First-person combat draws some weapons on the player model. In the Creative test, the player renderer received no item stack and its enchantment flag was off even when the equipped bow had Power I. Enabling the flag for the duration of the player draw restored the purple sheen. At the same draw time, the ordinary bow stayed brown and the visible skin stayed black. This comparison used a timed diagnostic build with the classic skin.
+
+The two wrists now select materials independently. The cosmetic left glove follows the main glove when that hand is empty. A real offhand item uses its own enchantments. Build mode keeps its existing equipment renderer. Third-person combat uses the same bow and crossbow draw thresholds as first person, including the selected arrow or firework on a charged crossbow. The generated pack checks compare both cameras' texture selection and the ordinary and enchanted wrist meshes.

@@ -127,16 +127,27 @@ class Glove(unittest.TestCase):
                     self.assertIn(f"v.ef_narrow = (v.ef_slim ?? -1) < 0 ? {int(slim)} : v.ef_slim == 1;",
                                   desc["scripts"]["pre_animation"])
                     controllers = json.loads(archive.read(RP+"render_controllers/epicfight.arms.json"))
-                    self.assertEqual(len(controllers["render_controllers"]), 9)
+                    self.assertEqual(desc["scripts"]["variables"]["variable.ef_bolt"], "public")
+                    self.assertEqual(len(controllers["render_controllers"]), 11)
+                    from viewmodel import CONTROLLER, LEFT
+                    for layer in (CONTROLLER, LEFT):
+                        base = controllers["render_controllers"][layer]
+                        self.assertEqual(controllers["render_controllers"][layer+"_enchanted"],
+                                         dict(base, materials=[{"*": "Material.ef_glint"}],
+                                              textures=base["textures"]+["Texture.ef_glint"]))
                     for kind in ("bow", "crossbow"):
                         key = f"controller.render.epicfight.{kind}_view"
                         normal = controllers["render_controllers"][key]
+                        world = json.loads(archive.read(RP+"render_controllers/epicfight.ranged.json"))
+                        held = world["render_controllers"]["controller.render.epicfight."+kind]
+                        self.assertEqual(held["textures"][0], normal["textures"][0].replace(
+                            "Array.ef_"+kind, "Array.ef_images").replace("v.ef_bolt", "c.owning_entity->v.ef_bolt"))
                         shiny = controllers["render_controllers"][key+"_enchanted"]
                         self.assertEqual(shiny, dict(normal, materials=[{"*": "Material.ef_glint"}]))
                         gates = {k: v for gate in desc["render_controllers"] if isinstance(gate, dict)
                                  for k, v in gate.items()}
-                        self.assertIn("!(v.ef_ranged_glint ?? 0)", gates[key])
-                        self.assertEqual(gates[key].replace("!(v.ef_ranged_glint", "(v.ef_ranged_glint"),
+                        self.assertIn("!(v.ef_main_glint ?? 0)", gates[key])
+                        self.assertEqual(gates[key].replace("!(v.ef_main_glint", "(v.ef_main_glint"),
                                          gates[key+"_enchanted"])
                     bow = controllers["render_controllers"]["controller.render.epicfight.bow_view"]
                     self.assertEqual(len(bow["arrays"]["textures"]["Array.ef_bow"]), 4)

@@ -47,6 +47,18 @@ def frame_names(kind):
     return ["textures/items/"+kind+"_"+frame for frame in frames]
 
 
+def draw_frame(kind, bolt="v.ef_bolt"):
+    """Java sprite selection for the player and its third-person attachable."""
+    # Java 1.21.1 crossbow.json changes draw sprites at 0.58 and 1.
+    charge = "(1.0-(q.main_hand_item_use_duration-q.frame_alpha)/math.max(1,q.main_hand_item_max_duration))"
+    frame = (f"({bolt} ?? 0) > 0 ? {bolt} : q.main_hand_item_use_duration <= 0 ? 0 : "
+             f"{charge} >= 1 ? 3 : {charge} >= 0.58 ? 2 : 1")
+    # Java bow pull is elapsed ticks / 20. The sprite switches at 0.65 and 0.9.
+    elapsed = "(q.main_hand_item_max_duration-q.main_hand_item_use_duration+q.frame_alpha)"
+    bow = f"q.main_hand_item_use_duration <= 0 ? 0 : {elapsed} >= 18 ? 3 : {elapsed} >= 13 ? 2 : 1"
+    return bow if kind == "bow" else frame
+
+
 def ranged_assets(jar):
     from weapon_pack import solid_blade
     models, rules, assets = [], {}, {}
@@ -80,7 +92,7 @@ def ranged_assets(jar):
                                       "rotation": rotation, "cubes": cubes}]})
             stock = "controller.render."+kind
             combat = "controller.render.epicfight."+kind
-            index = f"[math.clamp(q.get_animation_frame,0,{len(frames)-1})]"
+            index = "[" + draw_frame(kind, "c.owning_entity->v.ef_bolt") + "]"
             rules[combat] = {
                 "arrays": {"textures": {"Array.ef_images": images}},
                 "geometry": "Geometry.combat",

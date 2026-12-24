@@ -145,6 +145,8 @@
 #include "mc/deps/shared_types/legacy/actor/ArmorSlot.h"
 #include "mc/client/game/IClientInstance.h"
 #include "mc/client/renderer/game/ItemInHandRenderer.h"
+#include "mc/client/model/models/DataDrivenModel.h"
+#include "mc/client/renderer/actor/ActorRenderData.h"
 #include "mc/client/renderer/BaseActorRenderContext.h"
 #include "mc/client/gui/screens/ScreenContext.h"
 #include "mc/deps/renderer/Camera.h"
@@ -1939,10 +1941,17 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
     // The player pass has no attachable animation-frame query. Resolve
     // charged ammunition on the same client stack as the displayed item.
-    if(useRig&&(family==gear::Family::CROSSBOW||family==gear::Family::BOW)){
-     auto glint=index("variable.ef_ranged_glint");
-     if(glint!=MolangVariableIndex::Unknown)
-      mMolangVariables->setMolangVariable(glint,::MolangScriptArg(getCarriedItem().isEnchanted()?1.f:0.f));
+    if(useRig){
+     auto shine=[&](char const* name,bool value){
+      auto slot=index(name);
+      if(slot!=MolangVariableIndex::Unknown)
+       mMolangVariables->setMolangVariable(slot,::MolangScriptArg(value?1.f:0.f));
+     };
+     auto const& off=getOffhandSlot();
+     bool mainShine=getCarriedItem().isEnchanted();
+     shine("variable.ef_main_glint",mainShine);
+     shine("variable.ef_left_glint",off.isEnchanted()||
+      (mainShine&&item=="epicfight:glove"&&off.isNull()));
      auto bolt=index("variable.ef_bolt");
      if(family==gear::Family::CROSSBOW&&bolt!=MolangVariableIndex::Unknown){
       auto const& ammo=getCarriedItem().mChargedItem;
@@ -2136,6 +2145,29 @@ LL_TYPE_INSTANCE_HOOK(MissedSword,ll::memory::HookPriority::Normal,LocalPlayer,&
  origin();
 }
 static thread_local unsigned firstDepth=0;
+LL_TYPE_INSTANCE_HOOK(HandGlint,ll::memory::HookPriority::Normal,DataDrivenModel,&DataDrivenModel::render,void,
+ std::shared_ptr<::DataDrivenRenderer> renderer,::ActorRenderData& data,::Vec3 const& pos,::Vec3 const& camera){
+ auto draw=[&]{origin(std::move(renderer),data,pos,camera);};
+ if(!enabled||!battle||!poses||!resourcePlayback||!arms||data.mIsInUI||data.mItemStack||data.glint)return draw();
+ auto* actor=data.mActor;
+ if(!actor||!actor->isLocalPlayer())return draw();
+ auto& player=static_cast<Player&>(*actor);
+ auto const& held=player.getCarriedItem();
+ auto const& other=player.getOffhandSlot();
+ bool main=held.isEnchanted(),left=other.isEnchanted();
+ if(!main&&!left)return draw();
+ auto id=held.getTypeName();
+ bool weapon=firstDepth?(melee(id)||id=="minecraft:bow"||id=="minecraft:crossbow"):
+  (id=="minecraft:trident"||id=="epicfight:glove");
+ bool paired=left&&(other.getTypeName()=="epicfight:glove"||(firstDepth&&melee(id)));
+ if(!(main&&weapon)&&!paired)return draw();
+ // Wrist-mounted equipment is part of the player mesh. Bedrock
+ // supplies no item stack to this pass, so its glint starts disabled.
+ // Only the enchanted weapon material reads it.
+ struct Restore{bool& value;bool before;~Restore(){value=before;}} guard{data.glint,data.glint};
+ data.glint=true;
+ draw();
+}
 static thread_local ::BaseActorRenderContext* handContext{};
 static thread_local double handX{},handY{};
 static void sampleHandProjection(){
@@ -4875,7 +4907,7 @@ class Mod{
  bool startMine=false,continueMine=false,finishMine=false;
  bool shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
  bool armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
- bool missInstalled=false,handInstalled=false,passInstalled=false;
+ bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
  bool hostSwingInstalled=false;
  bool legacyController=false;
  bool requestHostSword=false;
@@ -5000,10 +5032,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.145 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.147 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -5080,6 +5112,8 @@ public:
       logger().info("EPIC_INPUT missedSwing={}",missInstalled);
       passInstalled=FirstPass::hook(true)==0;
       handInstalled=FirstSword::hook(true)==0;
+      glintInstalled=passInstalled&&HandGlint::hook(true)==0;
+      if(!glintInstalled)logger().warn("Epic Fight: weapon glint unavailable");
       logger().info("EPIC_FIRST_HOOK pass={} item={}",passInstalled,handInstalled);
       renderObserved.store(false);geometryObserved.store(false);acceptedSwings.store(0);acceptedTargetAttacks.store(0);combatTraceMask.store(0);generation.fetch_add(1);enabled=true;return true;
    }catch(...){disable();return false;}
@@ -5097,6 +5131,7 @@ public:
    if(finishMine){if(FinishMine::unhook(true))finishMine=false;else ok=false;}
    if(missInstalled){if(MissedSword::unhook(true))missInstalled=false;else ok=false;}
    if(handInstalled){if(FirstSword::unhook(true))handInstalled=false;else ok=false;}
+   if(glintInstalled){if(HandGlint::unhook(true))glintInstalled=false;else ok=false;}
    if(passInstalled){if(FirstPass::unhook(true))passInstalled=false;else ok=false;}
    if(hostSwingInstalled){if(HostSwing::unhook(true))hostSwingInstalled=false;else ok=false;}
    if(offWearInstalled){if(OffhandWear::unhook(true))offWearInstalled=false;else ok=false;}

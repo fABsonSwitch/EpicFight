@@ -136,7 +136,7 @@ def equip_player(player, entries, slim=False):
     # Attachable render controllers read these flags on their owner.
     desc["scripts"].setdefault("variables", {}).update({
         "variable.ef_local": "public", "variable.ef_narrow": "public",
-        "variable.ef_equipment": "public",
+        "variable.ef_equipment": "public", "variable.ef_bolt": "public",
         "variable.epicfight_rig": "public", "variable.ef_worn_glove": "public"})
     scripts = desc["scripts"]["pre_animation"]
     # Pre-animation is local to the client entity. Keep the additional
@@ -184,8 +184,8 @@ def equip_player(player, entries, slim=False):
                 f"q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:{kind}')")
         view = f"controller.render.epicfight.{kind}_view"
         desc["render_controllers"].extend([
-            {view: gate+" && !(v.ef_ranged_glint ?? 0)"},
-            {view+"_enchanted": gate+" && (v.ef_ranged_glint ?? 0)"}])
+            {view: gate+" && !(v.ef_main_glint ?? 0)"},
+            {view+"_enchanted": gate+" && (v.ef_main_glint ?? 0)"}])
     desc["textures"]["ef_sheath"] = "textures/items/epicfight/uchigatana_sheath"
     desc["render_controllers"].append({SHEATH: (
         "v.ef_local && !q.is_invisible && "
@@ -193,8 +193,11 @@ def equip_player(player, entries, slim=False):
     trident = next(i for i, (item, _) in enumerate(entries) if item == "minecraft:trident")
     for layer, slot in ((LEFT, "v.ef_off"), (CONTROLLER, "v.ef_slot")):
         pole = f" || v.ef_slot == {trident}" if layer == CONTROLLER else ""
-        desc["render_controllers"].append({layer: (
-            f"{slot} >= 0 && (v.is_first_person || (({slot} == {glove_index}{pole}) && !q.is_invisible))")})
+        gate = f"{slot} >= 0 && (v.is_first_person || (({slot} == {glove_index}{pole}) && !q.is_invisible))"
+        flag = "v.ef_left_glint" if layer == LEFT else "v.ef_main_glint"
+        shine = f"(v.ef_local && ({flag} ?? 0))"
+        desc["render_controllers"].extend([{layer: gate+" && !"+shine},
+                                           {layer+"_enchanted": gate+" && "+shine}])
     return player
 
 
@@ -235,17 +238,15 @@ def add_pass(controllers, entries):
             "Texture.ef_weapon_"+str(i) for i in range(len(entries))]}},
         "textures": ["Array.ef_offhand[math.max(0,v.ef_off)]"],
         "part_visibility": off}
-    # Java 1.21.1 crossbow.json changes draw sprites at 0.58 and 1.
-    charge = "(1.0-(q.main_hand_item_use_duration-q.frame_alpha)/math.max(1,q.main_hand_item_max_duration))"
-    frame = (f"(v.ef_bolt ?? 0) > 0 ? v.ef_bolt : q.main_hand_item_use_duration <= 0 ? 0 : "
-             f"{charge} >= 1 ? 3 : {charge} >= 0.58 ? 2 : 1")
-    # Java bow pull is elapsed ticks / 20. The sprite switches at 0.65 and 0.9.
-    elapsed = "(q.main_hand_item_max_duration-q.main_hand_item_use_duration+q.frame_alpha)"
-    bow = f"q.main_hand_item_use_duration <= 0 ? 0 : {elapsed} >= 18 ? 3 : {elapsed} >= 13 ? 2 : 1"
+    for layer in (CONTROLLER, LEFT):
+        base = rules[layer]
+        rules[layer+"_enchanted"] = dict(base, materials=[{"*": "Material.ef_glint"}],
+                                         textures=base["textures"]+["Texture.ef_glint"])
+    from ranged_items import draw_frame
     for kind, bone in RANGED.items():
         third.append({bone: False})
         hands.append({bone: False})
-        index = bow if kind == "bow" else frame
+        index = draw_frame(kind)
         images = [f"Texture.ef_{kind}_{i}" for i in range(4 if kind == "bow" else 6)]
         view = f"controller.render.epicfight.{kind}_view"
         rules[view] = {
