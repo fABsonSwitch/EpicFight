@@ -66,6 +66,19 @@ int main(){
   assert(body.next(true,false,false,4)=="biped/combat/player_hit");
   for(unsigned i=0;i<49;++i)assert(body.next(true,false,false,i?0:49,true,true)=="biped/combat/player_knockdown");
   assert(body.next(true,false,false,0).empty());
+  static_assert(!epic::dodge::bounds(1,.7,false,true).height);
+  static_assert(!epic::dodge::bounds(14,.7,false,true).height);
+  static_assert(epic::dodge::bounds(2,.7333,false,false).height==.8f);
+  static_assert(epic::dodge::bounds(2,.45,true,true).height==1.65f);
+  constexpr auto wakeBox=epic::dodge::bounds(2,.7,false,true);
+  static_assert(wakeBox.width==.8f&&wakeBox.height==.6f);
+  struct Point{float x,y,z;};
+  struct {Point min,max;} box{{-.3f,1,-.3f},{.3f,2.8f,.3f}};
+  epic::dodge::resize(box,wakeBox);
+  assert(box.min.x==-.4f&&box.max.y==1.6f);
+  box.min.z+=2;box.max.z+=2;box.min.y+=1;
+  epic::dodge::resize(box,{.6f,1.8f});
+  assert(box.max.z==2.3f&&box.min.y==2&&box.max.y==3.8f);
   static_assert(!epic::dodge::canWake(34)&&epic::dodge::canWake(33)&&!epic::dodge::canWake(0));
   for(int f:{-1,0,1})for(int l:{-1,0,1}){
    auto wake=epic::dodge::wakeDirection(epic::dodge::direction(f,l));

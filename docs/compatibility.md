@@ -896,3 +896,15 @@ In the enclosed EF Check trial two natural slams each produced one knockdown sta
 ### Beta 166 · Mounted recoil
 
 The Java player selects the mounted reaction before distinguishing stun types. Mounted recoil now releases the player after the same 12 ticks as the seated animation. It no longer carries the on-foot knockdown state into a dismount. Host tests cover short, long and knockdown strikes on a rider. A live dismount during recoil is still outstanding.
+
+### Beta 167 · Dodge collision
+
+The Forge DodgeAnimation tick event supplies width and height on both sides of the simulation. After the 100 ms link, the roll requests 0.6 × 0.8 blocks, Step 0.6 × 1.65 and knockdown recovery 0.8 × 0.6. The native movement hook scopes the dimensions to physics, preserving the feet and horizontal centre after collision. The damage hook checks dodge timing separately. Tests cover both timing boundaries, all three dimensions and restoration after displacement.
+
+The first EF Check trial stopped at the glass after 1.216757 blocks on both sides. Restoring the standing box on return from normalTick was too early for the movement request.
+
+### Beta 168 · Movement timing
+
+The dodge box now lasts until the following player tick. The host and client track their own dimensions and restore only an unchanged dodge box on the same actor. No component pointer survives the tick.
+
+In EF Check both simulation sides used a 0.6 × 0.8 box at tick 3 and returned to 0.6 × 1.8 at tick 15. Both cleared the one-block opening in both directions. Forward travel was 3.514200 blocks and backward travel was 3.486077. Filling the opening with stone stopped the roll at 1.188634 blocks. Step, wake-up, ending underneath a low ceiling and interruption still require individual checks.

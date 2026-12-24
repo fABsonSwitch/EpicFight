@@ -1134,7 +1134,8 @@ static bool versionOK(){
 // normal movement so the engine retains vertical motion and block collisions.
 static bool localSword(Player& p);
 struct TidalMotion{
- bool resize{},splash{};
+ epic::dodge::Dimensions bounds{};
+ bool splash{};
  struct Travel{
   epic::collision::Vec start{};
   double sine{},cosine{},expected{};
@@ -1157,6 +1158,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   // On some client frame schedules the local tick precedes the next
   // host tick. Predicting the first large Coord key early provokes a
   // correction to the beginning of the dodge two ticks later.
+  tidal.bounds=epic::dodge::bounds(host?m.hostAge:m.age,m.recovery,dodge.quick,dodge.lateral);
   if(!host&&m.age>=m.hostAge)return ::Vec3(0.f,0.f,0.f);
   auto& tick=host?m.hostAge:m.age;
   auto p=worldPose(player);
@@ -1215,7 +1217,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   if(!step){dash={};return {};}
   auto angle=dash.yaw*std::numbers::pi/180.;
   if(host)tidalLanding.advance(t,end,player.isOnGround());
-  tidal.resize=end>0.;
+  if(end>0.)tidal.bounds={.6f,1.f};
   tidal.splash=!host&&end>=.35-1e-8&&end<1.-1e-8;
   if(!host&&t<.35-1e-8&&end>=.35-1e-8)localAudio.fetch_or(1u<<9);
   if(end>=(dash.wet?.15:.2)-1e-8&&t<(dash.wet?.85:1.1)-1e-8)lift=float(step->up);
@@ -1314,6 +1316,25 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
  ++age;
  return ::Vec3(float(-std::sin(theta)*step),0.f,float(std::cos(theta)*step));
 }
+// Bedrock integrates the requested velocity between normalTick calls.
+// Keep no component pointers across ticks. Yield to any native pose change.
+struct DodgeShape {
+ std::uint64_t actor{};
+ epic::dodge::Dimensions original{},active{};
+ static void set(Player& player,epic::dodge::Dimensions size){
+  auto& shape=*player.mBuiltInComponents->mAABBShapeComponent;
+  if(size.width!=shape.mBBDim->x)epic::dodge::resize(*shape.mAABB,size);
+  else shape.mAABB->max.y=shape.mAABB->min.y+size.height;
+  shape.mBBDim->x=size.width;shape.mBBDim->y=size.height;
+ }
+ void restore(Player& player){
+  if(!actor||!player.hasRuntimeID()||actor!=std::uint64_t(player.getRuntimeID().rawID))return;
+  auto& shape=*player.mBuiltInComponents->mAABBShapeComponent;
+  if(shape.mBBDim->x==active.width&&shape.mBBDim->y==active.height)set(player,original);
+  *this={};
+ }
+};
+static thread_local DodgeShape priorShape[2];
 // Input is edge driven. Mask only the simulation step and put the
 // directions back before Bedrock handles the next key-up or stick update.
 template<class RunTick> static void movementTick(Player& player,bool host,RunTick run){
@@ -1420,15 +1441,20 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
   // Scope the collision change to one physics update. Preserve lower
   // swimming poses and the feet position produced by native collision.
   auto& shape=*player.mBuiltInComponents->mAABBShapeComponent;
-  auto height=shape.mBBDim->y;
-  bool resize=tidal.resize&&height>1.f&&std::abs(shape.mBBDim->x-.6f)<.001f;
-  if(resize){shape.mBBDim->y=1.f;shape.mAABB->max.y=shape.mAABB->min.y+1.f;}
+  epic::dodge::Dimensions original{shape.mBBDim->x,shape.mBBDim->y};
+  auto size=tidal.bounds;
+  bool resize=size.height>0.f&&original.height>size.height&&std::abs(original.width-.6f)<.001f;
+  if(resize)DodgeShape::set(player,size);
   run();
-  if(resize&&shape.mBBDim->y==1.f){
-   shape.mBBDim->y=height;
-   shape.mAABB->max.y=shape.mAABB->min.y+height;
-  }
+  bool maintain=resize&&tidal.travel.tick&&!tidal.travel.last&&player.hasRuntimeID()&&player.isAlive();
+  if(maintain){
+   if(shape.mBBDim->x==original.width&&shape.mBBDim->y==original.height)DodgeShape::set(player,size);
+   priorShape[host?1:0]={std::uint64_t(player.getRuntimeID().rawID),original,size};
+  }else if(resize&&shape.mBBDim->y==size.height&&shape.mBBDim->x==size.width)DodgeShape::set(player,original);
   if(auto const& travel=tidal.travel;travel.tick){
+   if(travel.tick==3||travel.last)
+    logger().info("EPIC_DODGE_SIZE side={} tick={} active={} size={}x{}",host?"host":"client",
+                  travel.tick,maintain,shape.mBBDim->x,shape.mBBDim->y);
    if(auto pose=worldPose(player)){
     auto delta=pose->feet-travel.start;
     auto distance=delta.z*travel.cosine-delta.x*travel.sine;
@@ -1896,6 +1922,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
 
 }
 LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$normalTick,void){
+ priorShape[0].restore(*this);
  bool grounded=enabled&&battle&&isOnGround();
  movementTick(*this,false,[&]{origin();});
  if(!enabled.load())return;
@@ -3543,6 +3570,7 @@ LL_TYPE_INSTANCE_HOOK(SkillDrop,ll::memory::HookPriority::Normal,Mob,&Mob::$die,
  origin(cause);
 }
 LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlayer,&ServerPlayer::$normalTick,void){
+ priorShape[1].restore(*this);
  // The DLL is installed per instance. A different world may have
  // neither pack. Check the live item registry before accepting input.
  if(enabled&&hostSwordEnabled&&resourcePlayback){
@@ -5151,7 +5179,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.166 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.168 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

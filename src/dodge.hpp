@@ -11,6 +11,21 @@ constexpr bool evades(unsigned tick,double duration){
  // AttackResult is set on DodgeAnimation, after its link ends.
  return tick*.05+1.e-8>=link&&tick*.05+1.e-8<duration;
 }
+// DodgeAnimation's tick event runs on both sides after the link.
+struct Dimensions { float width{},height{}; };
+constexpr Dimensions bounds(unsigned tick,double duration,bool quick,bool lateral){
+ if(!evades(tick,duration))return {};
+ if(quick)return {.6f,1.65f};
+ return lateral?Dimensions{.8f,.6f}:Dimensions{.6f,.8f};
+}
+// Keep the current feet and horizontal centre after native collision.
+template<class Box> void resize(Box& box,Dimensions size){
+ auto x=(box.min.x+box.max.x)*.5f,z=(box.min.z+box.max.z)*.5f;
+ auto half=size.width*.5f;
+ box.min.x=x-half;box.max.x=x+half;
+ box.min.z=z-half;box.max.z=z+half;
+ box.max.y=box.min.y+size.height;
+}
 // Forge DodgeAnimation.DODGEABLE_SOURCE_VALIDATOR requires a causing
 // entity and rejects explosion, magic and bypass damage. A named cause
 // alone (for example a command with no attacker) is insufficient.
