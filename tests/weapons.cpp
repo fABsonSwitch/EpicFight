@@ -71,6 +71,18 @@ static void heldMovement(){
  assert(ran);
 }
 int main(){
+ for(double drift:{-.1765,-.0693,.0254,.0955,.1765}){
+  for(unsigned tick=1;tick<=6;++tick){
+   double adjust=epic::movement::openingStrafe(drift,tick,true,false);
+   assert(std::abs(adjust)<=.035&&std::abs(drift+adjust)<=std::abs(drift));
+   drift+=adjust;
+  }
+  assert(std::abs(drift)<.003);
+ }
+ assert(!epic::movement::openingStrafe(.08,2,false,false));
+ assert(!epic::movement::openingStrafe(.08,2,true,true));
+ assert(!epic::movement::openingStrafe(.08,7,true,false));
+ assert(!epic::movement::openingStrafe(.30,2,true,false));
  {
   using epic::tooltip::describe;
   using epic::tooltip::skill;

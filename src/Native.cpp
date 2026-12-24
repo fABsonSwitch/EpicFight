@@ -278,6 +278,115 @@ static std::string_view activeGrip;
 static std::atomic<unsigned> localAudio{};
 static std::mutex slamAudioMutex;
 static ::Vec3 slamPosition{};
+static float slamRadius{};
+namespace fracture {
+using Name=std::string_view;
+static Name material(Name block){
+ static constexpr Name names[]={
+#define EF_TILE(id,top,side) id,
+#include "fracture_tiles.inc"
+#undef EF_TILE
+ };
+ if(!block.starts_with("minecraft:"))return {};
+ block.remove_prefix(10);
+ if(block=="grass")return "grass_block";
+ if(block=="brick_block")return "bricks";
+ if(block=="stonebrick")return "stone_bricks";
+ if(block=="end_brick")return "end_bricks";
+ if(block=="snow_block")return "snow";
+ if(block=="dirt_path")return "grass_path";
+ if(block=="terracotta")return "hardened_clay";
+ if(block=="normal_stone_stairs"||block=="normal_stone_slab")return "stone";
+ if(block=="stone_stairs")return "cobblestone";
+ if(block.ends_with("_stairs")||block.ends_with("_slab")){
+  block=block.substr(0,block.rfind('_'));
+  if(block=="quartz"||block=="smooth_quartz")return "quartz_block";
+  if(block=="purpur")return "purpur_block";
+  for(Name n:names){
+   if(n.ends_with("_planks")&&n.substr(0,n.size()-7)==block)return n;
+   if(n.ends_with("s")&&n.substr(0,n.size()-1)==block)return n;
+  }
+ }
+ return std::binary_search(std::begin(names),std::end(names),block)?block:Name{};
+}
+struct V{float x,y,z;};
+static V rotate(V p,V a,float degrees){
+ float r=degrees*.01745329252f,c=std::cos(r),s=std::sin(r);
+ float k=(1-c)*(a.x*p.x+a.y*p.y+a.z*p.z);
+ return {p.x*c+a.x*k+s*(a.y*p.z-a.z*p.y),
+         p.y*c+a.y*k+s*(a.z*p.x-a.x*p.z),
+         p.z*c+a.z*k+s*(a.x*p.y-a.y*p.x)};
+}
+}
+static void fractureVisual(LocalPlayer& player,::Vec3 center,float radius){
+ using fracture::V;
+ auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
+ auto& vars=*player.mMolangVariables;
+ static thread_local std::minstd_rand rng(std::random_device{}());
+ std::uniform_real_distribution<float> jitter(-7.5f,7.5f),spread(-5.f,5.f);
+ int reach=int(std::ceil(radius)),count=0;
+ // Sample the exposed surface independently. Never bridge a cliff or lift a ceiling.
+ auto surface=[&](float x,float z){
+  return region.clip({x,center.y+1.49f,z},{x,center.y-1.51f,z},false,::ShapeType::Collision,
+    16,false,false,&player,[](::BlockSource const&,::Block const&,bool){return true;},false);
+ };
+ for(int x=-reach;x<=reach;++x)for(int z=-reach;z<=reach;++z){
+  float dx=x+.5f,dz=z+.5f,d=std::hypot(dx,dz);
+  if(d>radius)continue;
+  float wx=center.x+dx,wz=center.z+dz;
+  auto hit=surface(wx,wz);
+  if(hit.mType!=HitResultType::Tile||std::abs(hit.mPos.y-center.y)>1.01f)continue;
+  BlockPos pos{int(center.x)+x,int(std::floor(hit.mPos.y-.01f)),int(center.z)+z};
+  auto const& type=region.getBlock(pos).getTypeName();
+  auto tile=fracture::material(type);
+  if(tile.empty()||region.isSolidBlockingBlock(pos.x,pos.y+1,pos.z))continue;
+  float height=d*d*std::min(.1f,1.f/(radius*radius));
+  float shift=std::max(0.f,d/radius-.5f)*.5f;
+  float seconds=(30+int(rng()%(80*std::max(1,int(radius)))))*.05f;
+  // LevelUtil composes a radial rotation with three independent local rotations.
+  float angle=15.f*d/radius+spread(rng),rx=jitter(rng),ry=jitter(rng),rz=jitter(rng);
+  auto turn=[&](V p){
+   p=fracture::rotate(p,{0,0,1},rz);
+   p=fracture::rotate(p,{0,1,0},ry);
+   p=fracture::rotate(p,{1,0,0},rx);
+   return fracture::rotate(p,{-dz/d,0,dx/d},angle);
+  };
+  auto set=[&](char const* key,float value){vars.setMolangVariable(HashedString(key),::MolangScriptArg(value));};
+  set("variable.ef_bounce",height);set("variable.ef_rise",shift);set("variable.ef_life",seconds);
+  auto face=[&](char const* plane,V offset,V normal,V right,V up,float width,float tall,float u,float v){
+   auto q=turn(offset),n=turn(normal);
+   set("variable.ef_x",q.x-offset.x);set("variable.ef_y",q.y-offset.y);set("variable.ef_z",q.z-offset.z);
+   set("variable.ef_nx",n.x);set("variable.ef_ny",n.y);set("variable.ef_nz",n.z);
+   set("variable.ef_roll",std::atan2(turn(right).y,turn(up).y)*57.2957795f);
+   set("variable.ef_w",width);set("variable.ef_h",tall);
+   set("variable.ef_u",u);set("variable.ef_v",v);
+   HashedString effect(std::string("epicfight:fracture_")+std::string(tile)+plane);
+   player.getLevel().addParticleEffect(effect,{wx+offset.x,pos.y+.5f+offset.y,wz+offset.z},vars);
+  };
+  bool stairs=std::string_view(type).ends_with("_stairs");
+  int parts=stairs?2:1;
+  float w=1.f/parts;
+  for(int i=0;i<parts;++i)for(int j=0;j<parts;++j){
+   float a=(i+.5f)*w-.5f,b=(j+.5f)*w-.5f,top=hit.mPos.y;
+   if(stairs){
+    auto quarter=surface(wx+a,wz+b);
+    if(quarter.mType!=HitResultType::Tile)continue;
+    top=quarter.mPos.y;
+   }
+   float h=top-pos.y;
+   if(h<=0||h>1.001f)continue;
+   face("_xz",{a,h-.498f,b},{0,1,0},{1,0,0},{0,0,-1},w,w,i*w,j*w);
+   for(float s:{-1.f,1.f}){
+    if(!stairs||s*a>0||h>.51f)
+     face("_yz",{a+s*w*.5f,(h-1)*.5f,b},{s,0,0},{0,0,-s},{0,1,0},w,h,j*w,0);
+    if(!stairs||s*b>0||h>.51f)
+     face("_xy",{a,(h-1)*.5f,b+s*w*.5f},{0,0,s},{s,0,0},{0,1,0},w,h,i*w,0);
+   }
+  }
+  ++count;
+ }
+ logger().info("EPIC_FRACTURE radius={} blocks={}",radius,count);
+}
 static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate","epicfight.sword.sharp","epicfight.sword.sheath","item.trident.thunder","item.trident.riptide_3","item.trident.return","epicfight.sword.rod","epicfight.sword.swordmaster","epicfight.sword.technician","epicfight.sword.neutralize","epicfight.sword.tumble","epicfight.sword.rocket_jump","epicfight.sword.entity_move","epicfight.sword.hypervitality","epicfight.sword.forbidden_strength","epicfight.sword.adrenaline","epicfight.sword.vengeance",
  "epicfight.sword.adaptive_skin_increase","epicfight.sword.adaptive_skin_decrease","epicfight.sword.catharsis","epicfight.sword.emergency_escape","mob.wither.ambient","epicfight.sword.endurance",
  "epicfight.sword.small","epicfight.sword.hard","epicfight.sword.slam_light","epicfight.sword.slam_heavy"};
@@ -301,6 +410,8 @@ struct AttackMotion{
  bool attached{},failedGrab{},tidal{},wet{};
  double pitch{};
  epic::meteor::Plan meteor{};
+ unsigned phase{};
+ bool meteorDue{},meteorSpent{};
  double clockAt(unsigned tick)const{return meteor?epic::meteor::time(tick,rate):offset+epic::innate::attackTime(tick,rate,link,spinTicks!=0);}
  bool locked()const{return id.actor&&clockAt(age)+1e-8<recovery;}
 };
@@ -345,8 +456,10 @@ struct SkillRequest {
 };
 static SkillRequest skillRequest;
 struct AttackHint {
+ // The local swing can reach the host before the sprint update.
  SkillRequest request{};
  std::uint64_t target{};
+ bool greatswordDash{};
 };
 static AttackHint attackHint;
 static epic::innate::Liechtenauer stance;
@@ -1208,6 +1321,8 @@ static bool versionOK(){
 // normal movement so the engine retains vertical motion and block collisions.
 static bool localSword(Player& p);
 struct TidalMotion{
+ bool attackLock{};
+ std::optional<float> airDy;
  epic::dodge::Dimensions bounds{};
  bool splash{};
  struct Travel{
@@ -1268,20 +1383,35 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
  auto actor=worldPose(player);
  if(!actor)return {};
  auto const& clip=swordPoses->catalog.entries()[dash.index].pose;
+ if(epic::arsenal::phases[dash.phase].clip.ends_with("_airslash")){
+  double from=dash.clockAt(age),to=dash.clockAt(age+1);
+  ++age;
+  if(player.isOnGround()||player.isFlying()||player.isGliding()||player.isInWater()){
+   age=1000;return {};
+  }
+  tidal.airDy=epic::rig::airDelta(swordPoses->rig,clip,float(from),float(to));
+  return {};
+ }
+ tidal.attackLock=true;
  if(dash.meteor){
   // Preserve native collision. The corrected Java track ends five
   // blocks through the surface, so stop applying it on landing.
   auto from=dash.clockAt(age+1),to=dash.clockAt(age+2);
   ++age;
-  if(!player.isOnGround()&&from<.2-1.e-8){
+  if(!player.isOnGround()&&!dash.meteorSpent&&from<.2-1.e-8){
    auto a=dash.meteor.displacement(clip.coord,from);
    auto b=dash.meteor.displacement(clip.coord,to);
    if(a&&b){
     auto step=*b-*a;
-    lift=float(std::min(0.,step.y));
+    // Native collision may consume only part of a large vertical sample.
+    // Close the remaining gap without reversing or bypassing collision.
+    step.y=dash.meteor.descent(b->y,actor->feet.y-dash.start.y);
+    lift=float(step.y);
     return ::Vec3(float(step.x),0.f,float(step.z));
    }
   }
+  if(!dash.meteorSpent&&!player.isOnGround()&&from>=.2&&actor->feet.y>dash.start.y+dash.meteor.delta.y)
+   lift=float(dash.meteor.descent(dash.meteor.delta.y-.1,actor->feet.y-dash.start.y));
   return ::Vec3(0.f,0.f,0.f);
  }
  if(dash.tidal){
@@ -1387,8 +1517,10 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
  }
  auto step=(player.isOnGround()||lift)&&dash.clockAt(age+1)>1.e-8?epic::targetedsword::forwardStep(*to*dash.scale,*from*dash.scale,actual,last,dash.thrust&&dash.clockAt(age)==0.,dash.spinTicks!=0,dash.drawDash):0.;
  if(last)logger().info("EPIC_STEP side={} ticks={} planned={} forward={} lateral={}",host?"host":"client",age+1,*to*dash.scale,actual,lateral);
+ auto side=epic::movement::openingStrafe(lateral,age,player.isOnGround(),last);
  ++age;
- return ::Vec3(float(-std::sin(theta)*step),0.f,float(std::cos(theta)*step));
+ return ::Vec3(float(-std::sin(theta)*step+std::cos(theta)*side),0.f,
+               float(std::cos(theta)*step+std::sin(theta)*side));
 }
 // Bedrock integrates the requested velocity between normalTick calls.
 // Keep no component pointers across ticks. Yield to any native pose change.
@@ -1409,12 +1541,36 @@ struct DodgeShape {
  }
 };
 static thread_local DodgeShape priorShape[2];
+// Ground travel reads the speed attribute after normalTick returns.
+// Keep the animation impulse and collision active, but remove walking
+// acceleration on both simulations until the first free tick.
+static void attackSpeedLock(Player& player,bool locked){
+ static auto const key=::mce::UUID::fromString("4566f2db-b97b-482a-a461-cc6fdac3ff93");
+ auto ref=player.getMutableAttribute(::SharedAttributes::MOVEMENT_SPEED());
+ auto* speed=ref.mInstance->mPtr;
+ if(!speed)return;
+ auto const& mods=*speed->mModifierList;
+ bool present=std::any_of(mods.begin(),mods.end(),[&](auto const& m){return *m.mId==key;});
+ if(present==locked)return;
+ if(!locked){speed->removeModifier(key,*ref.mContext);return;}
+ auto mod=std::make_shared<::AttributeModifier>(key,"epicfight.attack_lock",-1.f,
+     ::AttributeModifierOperation::OperationMultiplyTotal,::AttributeOperands::OperandCurrent,false);
+ speed->addModifier(mod,*ref.mContext);
+}
 // Input is edge driven. Mask only the simulation step and put the
 // directions back before Bedrock handles the next key-up or stick update.
 template<class RunTick> static void movementTick(Player& player,bool host,RunTick run){
  std::optional<float> lift;
  TidalMotion tidal;
  auto step=attackStep(player,host,lift,tidal);
+ if(tidal.airDy){
+  auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+  // ActionAnimation cancels one gravity step only on ascending keys.
+  float dy=*tidal.airDy;
+  if(dy>0)v.y=v.y<0?v.y+.08f:0.f;
+  v.y+=dy;
+ }
+ if(player.hasRuntimeID()&&(host||player.isLocalPlayer()))attackSpeedLock(player,tidal.attackLock&&step.has_value());
  // The movement hook can precede integration by one tick. Sample again
  // after recovery without holding input, correcting positions or velocities.
  struct FollowUp{
@@ -1866,7 +2022,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   auto target=aimedMob();
   {
    std::lock_guard lock(previewMutex);
-   attackHint={{owner,gen,nowMillis()},target};
+   attackHint={{owner,gen,nowMillis()},target,greatsword&&player.isOnGround()&&player.isSprinting()};
   }
   if(!player.swing(::ActorSwingSource::Attack,::HandSlot::Mainhand)){
    std::lock_guard lock(previewMutex);
@@ -2076,9 +2232,14 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    auto engine=getLevel().getSoundPlayer();
    for(unsigned i=0;i<swordAudio.size();++i)if(audio&(1u<<i)){
     auto source=getPosition();
-    if(i==30||i==31){std::lock_guard lock(slamAudioMutex);source=slamPosition;}
+    float radius=0;
+    if(i==30||i==31){
+     std::lock_guard lock(slamAudioMutex);
+     source=slamPosition;radius=slamRadius;
+    }
     auto handle=engine->play(swordAudio[i],source,i==8?5.f:i==26?.3f:1.f,i==26?1.25f:1.f,std::nullopt);
     logger().info("EPIC_LOCAL_AUDIO {} handle={} playing={}",swordAudio[i],handle,engine->isPlayingSound(handle));
+    if(radius>0)fractureVisual(*this,source,radius);
    }
   }catch(...){logger().warn("Client audio unavailable");}
  }
@@ -2735,12 +2896,16 @@ LL_TYPE_INSTANCE_HOOK(HostSwing,ll::memory::HookPriority::Normal,ServerPlayer,&S
   if(enabled&&battle&&hostSwordEnabled&&swordPoses){
    auto slot=hostSlot(id,true);
    std::uint64_t aimed=0;
+   bool sprint=isSprinting();
    if(id==localIdentity&&attackHint.request.id==id){
-    if(inputActive&&attackHint.request.generation==generation.load()&&nowMillis()-attackHint.request.time<=150)
+    if(inputActive&&attackHint.request.generation==generation.load()&&nowMillis()-attackHint.request.time<=150){
      aimed=attackHint.target;
+     if(attackHint.greatswordDash&&isOnGround()&&gear::classify(getCarriedItem().getTypeName())==gear::Family::GREATSWORD)
+      sprint=true;
+    }
     attackHint={};
    }
-   if(slot&&slot->state.begin({id,aimed,getCarriedItem().getTypeName(),*p,aimed==0,isSprinting(),loadout(*this)}))
+   if(slot&&slot->state.begin({id,aimed,getCarriedItem().getTypeName(),*p,aimed==0,sprint,loadout(*this)}))
     logger().info("EPIC_HOST_SWORD_REQUEST host swing");
   }
  }catch(...){}
@@ -3103,13 +3268,21 @@ static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double ra
  auto edge=clip(feet+::Vec3(0,.1f,0),end);
  auto point=edge.mType==HitResultType::Tile?edge.mPos:end;
  auto floor=clip(point+::Vec3(0,1.f,0),point-::Vec3(0,1.5f,0));
- if(floor.mType!=HitResultType::Tile)return;
+ // A steep view or an early contact can put the sampled tip below
+ // the surface. Probe from above the feet before discarding the impact.
+ if(floor.mType!=HitResultType::Tile){
+  ::Vec3 above(point.x,feet.y+1.f,point.z);
+  floor=clip(above,above-::Vec3(0,3.f,0));
+  if(!simple&&floor.mType!=HitResultType::Tile&&player.isOnGround())
+   floor=clip(feet+::Vec3(0,.2f,0),feet-::Vec3(0,1.f,0));
+  if(floor.mType!=HitResultType::Tile)return;
+ }
  auto center=floor.mPos;
  center.x=std::floor(center.x);center.z=std::floor(center.z);
  // LevelUtil chooses the landing sound by fracture radius.
  {
   std::lock_guard lock(slamAudioMutex);
-  slamPosition=center;
+  slamPosition=center;slamRadius=float(radius);
   localAudio.fetch_or(1u<<(radius<1.5?30:31));
  }
  // FRACTURE_GROUND_SIMPLE is client-only. Its 1.1 radius skips the air burst.
@@ -3531,7 +3704,7 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
  if(!player.isOnGround())return player.getPosDelta().y>.01f?living("JUMP","jump"):living("FALL","fall");
  if(player.isSneaking())return moving?living("SNEAK","sneak"):living("KNEEL","kneel");
  if(!moving)return living("IDLE","idle");
- return player.isSprinting()?living("RUN","run"):living("WALK","walk");
+ return style!=gear::Style::OCHS&&player.isSprinting()?living("RUN","run"):living("WALK","walk");
 }
 // Resolve protection on the landing itself, before Bedrock decides
 // whether to queue a hit for the player.
@@ -4353,8 +4526,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      auto& phase=epic::arsenal::phases[*starting];
      auto motionIndex=swordPoses->catalog.find(phase.clip);
      bool attached=*starting==epic::arsenal::execute;
-     if(motionIndex&&(isOnGround()||slam||epic::arsenal::tsunami(*starting)||epic::arsenal::grapple(*starting))&&!getVehicle()){
+     if(motionIndex&&(isOnGround()||phase.clip.ends_with("_airslash")||slam||epic::arsenal::tsunami(*starting)||epic::arsenal::grapple(*starting))&&!getVehicle()){
       dash={id,weapon,0,p->yawDegrees,1.,p->feet,*motionIndex,rate,phase.recovery};
+      dash.phase=*starting;
       dash.meteor=slam;
       dash.tidal=epic::arsenal::tsunami(*starting);
       dash.wet=*starting==epic::arsenal::tidalWet;
@@ -4392,6 +4566,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
        if(target&&actor&&travel)if(auto box=actorBounds(*target))
         dash.scale=epic::targetedsword::dashScale(*p,*box,2*actor->half.x,*travel);
       }
+      if(!phase.clip.ends_with("_airslash"))attackSpeedLock(*this,true);
       logger().info("EPIC_TRAVEL scale={} recovery={} rate={}",dash.scale,phase.recovery,rate);
      }
     }
@@ -4403,7 +4578,17 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     auto event=slot->state.groundEvent();
     using Fracture=epic::targetedsword::State::Fracture;
     simpleFracture=event==Fracture::dash;
-    if(id==localIdentity&&dash.id==id&&(simpleFracture||(event==Fracture::meteor&&dash.meteor))&&dash.index<swordPoses->catalog.entries().size()){
+    bool landed=false;
+    if(id==localIdentity&&dash.id==id&&dash.meteor&&dash.weapon==weapon&&!dash.meteorSpent){
+     auto clock=dash.clockAt(dash.hostAge);
+     if(event==Fracture::meteor||clock>=.25)dash.meteorDue=true;
+     landed=dash.meteorDue&&clock<dash.recovery&&isOnGround()&&canSlam&&isAlive()&&!getVehicle();
+     if(landed){
+      dash.meteorSpent=true;
+      logger().info("EPIC_METEOR landed weapon={} y={} tick={}",weapon,p->feet.y,dash.hostAge);
+     }
+    }
+    if(id==localIdentity&&dash.id==id&&(simpleFracture||landed)&&dash.index<swordPoses->catalog.entries().size()){
      auto world=epic::worldsword::modelToWorld(*p);
      auto& clip=swordPoses->catalog.entries()[dash.index].pose;
      if(world&&epic::rig::evaluate(swordPoses->rig,clip,simpleFracture?.55f:.3f,collisionPoseScratch)){
@@ -4647,7 +4832,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     // The last displacement from the attack can arrive a tick after
     // recovery. Only deliberate movement should cancel the remaining pose.
     bool tail=slot&&movementEnabled&&activeMotion.empty()&&slot->state.showFollowThrough(false,guarding);
-    locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,isSprinting(),false,
+    locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,!stopSprint&&isSprinting(),false,
                     attacking||wasRecovering,tail,walkRequested.load(),isSneaking(),dodge.active());
     bool finishing=tail&&!locomotion.moving();
     // Release both controllers explicitly. Never leave a held frame
@@ -5667,7 +5852,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.214 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.219 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

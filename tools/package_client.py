@@ -707,8 +707,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 214], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 214],
+                "uuid": UUID, "version": [0, 1, 219], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 219],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -814,6 +814,8 @@ def add_targets(jar, archive):
             "minecraft:particle_appearance_billboard":{"size":[scale,scale],"facing_camera_mode":"direction_y",
                 "direction":{"mode":"custom","custom_direction":[0,1,0]}},
             "minecraft:particle_appearance_tinting":{"color":[1,1,1,"1.0-10.0*v.particle_age"]}}}}
+    from fracture_pack import add_fractures
+    add_fractures(archive, PACK)
     archive.writestr(PACK+"particles/epicfight_air_burst.particle.json", json.dumps(burst))
     archive.writestr(PACK+"particles/epicfight_tsunami.particle.json", json.dumps(tsunami_splash()))
     archive.writestr(PACK+"particles/epicfight_focus.particle.json", json.dumps(target_effect()))
@@ -839,6 +841,9 @@ def sword_audio(jar, archive):
             if len(files) != (2 if name == "emergency_escape" else 1 if name in {"slam_light", "slam_heavy", "endurance", "adaptive_skin_increase", "adaptive_skin_decrease", "adrenaline", "vengeance", "hypervitality", "forbidden_strength", "rocket_jump", "entity_move", "tumble", "swordmaster", "technician", "neutralize", "rod", "sheath", "swing", "small", "hard", "sharp", "roll", "clash", "eviscerate"} else 3):
                 raise ValueError("Unexpected audio variants for " + name)
             definitions["epicfight.skill.roll" if name == "roll" else "epicfight.sword." + name] = {"category": "player", "sounds": files}
+            if name in ("slam_light", "slam_heavy"):
+                definitions["epicfight.sword."+name].update(category="block", min_distance=4,
+                    max_distance=64 if name=="slam_light" else 100)
     archive.writestr(PACK + "sounds/sound_definitions.json", json.dumps({
         "format_version": "1.26.60", "sound_definitions": definitions}))
 
@@ -1010,6 +1015,12 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
                 raise ValueError("Trail bounds do not match player meshes")
             expected_count = ((269 if player else 225) + len(widths) + audio_count + 8
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0))
+            from fracture_pack import MATERIALS
+            faces = {PACK+f"particles/fracture_{block}_{plane}.particle.json"
+                     for block in MATERIALS for plane in ("xy", "xz", "yz")}
+            if not faces.issubset(z.namelist()):
+                raise ValueError("Missing fracture faces")
+            expected_count += len(faces)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}

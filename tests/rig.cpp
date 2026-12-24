@@ -656,6 +656,12 @@ int main(int argc,char** argv){
    }
    for(int i=0;i<=20;i++){
     auto t=float(phase.recovery*i*.05);
+    if(name.ends_with("_airslash")){
+     auto dy=rig::airDelta(*b,*bound,t,t+.05f);
+     assert(dy&&std::isfinite(*dy));
+     assert(rig::airDelta(*b,*bound,t,t).value()==0);
+     if(name=="biped/combat/greatsword_airslash"&&i==0)assert(*dy>0);
+    }
     if(name.starts_with("biped/skill/blade_rush_combo")){
      auto cut=unsigned(name.back()-'1');
      auto window=rush::cuts[cut];
@@ -769,6 +775,24 @@ int main(int argc,char** argv){
      auto plan=meteor::aim(combo.family,false,75,{0,10,0},{0,0,3});
      auto begin=plan.displacement(bound->coord,0),end=plan.displacement(bound->coord,.2);
      assert(begin&&end&&std::abs(begin->y)<1e-5&&end->y<-10&&end->z>3);
+     // Long drops from the gameplay trace, plus a near-limit vertical cast.
+     for(auto [length,drop]:std::array<std::pair<double,double>,4>{{
+        {32.8603,24.2522},{36.3633,24.2492},{29.9369,24.1768},{47.,47.}}}){
+      auto run=meteor::aim(combo.family,false, std::asin(drop/length)*57.295779513,
+                          {0,drop,0},{0,0,std::sqrt(length*length-drop*drop)});
+      assert(run);
+      double actual=0;
+      for(unsigned age=0;age<24&&actual>-drop;++age){
+       auto t=meteor::time(age+2,run.rate);
+       auto key=run.displacement(bound->coord,t);
+       assert(key);
+       auto dy=run.descent(key->y,actual);
+       assert(dy>=-5.5&&dy<=0);
+       // Simulate partial native integration on the early ticks.
+       actual=std::max(-drop,actual+std::max(dy,-2.5));
+      }
+      assert(actual==-drop);
+     }
     }
     bool counter=phase.clip=="biped/skill/revelation_normal";
     bool heavyCounter=phase.clip=="biped/skill/revelation_twohand";

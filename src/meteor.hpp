@@ -28,6 +28,9 @@ struct Plan {
   auto ratio=length>1.e-6?move.z/length:0.;
   return Vec{delta.x*ratio,-move.y,delta.z*ratio};
  }
+ double descent(double planned,double actual)const{
+  return std::clamp(planned-actual,-5.5,0.);
+ }
  double radius(float impact)const{return *this&&impact>0?std::max(.5,std::log(distance*impact)):0.;}
 };
 inline Plan aim(weapons::Family family,bool ground,double pitch,Vec from,Vec block){

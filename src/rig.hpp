@@ -102,6 +102,18 @@ inline std::optional<double> dashDistance(Rig const& rig,BoundClip const& clip,f
 }
 // Coord is already in the engine's Y-up basis. Use a relative height
 // so a nonzero first key never moves the player when entering a clip.
+// AirSlashAnimation uses the Root track when Coord is absent.
+inline std::optional<float> airDelta(Rig const& rig,BoundClip const& clip,float from,float to){
+ if(rig.joints.empty()||clip.tracks.empty()||rig.joints.front().name!="Root")return {};
+ auto const& keys=clip.coord.empty()?clip.tracks.front():clip.coord;
+ auto a=source::sample(keys,from),b=source::sample(keys,to);
+ if(!a||!b)return {};
+ auto v=b->translation-a->translation;
+ auto const& m=rig.joints.front().bind.m;
+ double y=m[4]*v.x+m[5]*v.y+m[6]*v.z;
+ if(!std::isfinite(y)||std::abs(y)>.5)return {};
+ return float(y);
+}
 inline std::optional<double> attackHeight(BoundClip const& clip,float seconds){
  if(clip.coord.empty()||!std::isfinite(seconds))return {};
  auto current=source::sample(clip.coord,seconds);
