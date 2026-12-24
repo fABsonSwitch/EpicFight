@@ -411,6 +411,7 @@ struct AttackMotion{
  double pitch{};
  epic::meteor::Plan meteor{};
  unsigned phase{};
+ bool meteorDue{},meteorSpent{};
  double clockAt(unsigned tick)const{return meteor?epic::meteor::time(tick,rate):offset+epic::innate::attackTime(tick,rate,link,spinTicks!=0);}
  bool locked()const{return id.actor&&clockAt(age)+1e-8<recovery;}
 };
@@ -1413,15 +1414,20 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   // blocks through the surface, so stop applying it on landing.
   auto from=dash.clockAt(age+1),to=dash.clockAt(age+2);
   ++age;
-  if(!player.isOnGround()&&from<.2-1.e-8){
+  if(!player.isOnGround()&&!dash.meteorSpent&&from<.2-1.e-8){
    auto a=dash.meteor.displacement(clip.coord,from);
    auto b=dash.meteor.displacement(clip.coord,to);
    if(a&&b){
     auto step=*b-*a;
-    lift=float(std::min(0.,step.y));
+    // Native collision may consume only part of a large vertical sample.
+    // Close the remaining gap without reversing or bypassing collision.
+    step.y=dash.meteor.descent(b->y,actor->feet.y-dash.start.y);
+    lift=float(step.y);
     return ::Vec3(float(step.x),0.f,float(step.z));
    }
   }
+  if(!dash.meteorSpent&&!player.isOnGround()&&from>=.2&&actor->feet.y>dash.start.y+dash.meteor.delta.y)
+   lift=float(dash.meteor.descent(dash.meteor.delta.y-.1,actor->feet.y-dash.start.y));
   return ::Vec3(0.f,0.f,0.f);
  }
  if(dash.tidal){
@@ -3279,6 +3285,8 @@ static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double ra
  if(floor.mType!=HitResultType::Tile){
   ::Vec3 above(point.x,feet.y+1.f,point.z);
   floor=clip(above,above-::Vec3(0,3.f,0));
+  if(!simple&&floor.mType!=HitResultType::Tile&&player.isOnGround())
+   floor=clip(feet+::Vec3(0,.2f,0),feet-::Vec3(0,1.f,0));
   if(floor.mType!=HitResultType::Tile)return;
  }
  auto center=floor.mPos;
@@ -3708,7 +3716,7 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
  if(!player.isOnGround())return player.getPosDelta().y>.01f?living("JUMP","jump"):living("FALL","fall");
  if(player.isSneaking())return moving?living("SNEAK","sneak"):living("KNEEL","kneel");
  if(!moving)return living("IDLE","idle");
- return player.isSprinting()?living("RUN","run"):living("WALK","walk");
+ return style!=gear::Style::OCHS&&player.isSprinting()?living("RUN","run"):living("WALK","walk");
 }
 // Resolve protection on the landing itself, before Bedrock decides
 // whether to queue a hit for the player.
@@ -4582,7 +4590,17 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     auto event=slot->state.groundEvent();
     using Fracture=epic::targetedsword::State::Fracture;
     simpleFracture=event==Fracture::dash;
-    if(id==localIdentity&&dash.id==id&&(simpleFracture||(event==Fracture::meteor&&dash.meteor))&&dash.index<swordPoses->catalog.entries().size()){
+    bool landed=false;
+    if(id==localIdentity&&dash.id==id&&dash.meteor&&dash.weapon==weapon&&!dash.meteorSpent){
+     auto clock=dash.clockAt(dash.hostAge);
+     if(event==Fracture::meteor||clock>=.25)dash.meteorDue=true;
+     landed=dash.meteorDue&&clock<dash.recovery&&isOnGround()&&canSlam&&isAlive()&&!getVehicle();
+     if(landed){
+      dash.meteorSpent=true;
+      logger().info("EPIC_METEOR landed weapon={} y={} tick={}",weapon,p->feet.y,dash.hostAge);
+     }
+    }
+    if(id==localIdentity&&dash.id==id&&(simpleFracture||landed)&&dash.index<swordPoses->catalog.entries().size()){
      auto world=epic::worldsword::modelToWorld(*p);
      auto& clip=swordPoses->catalog.entries()[dash.index].pose;
      if(world&&epic::rig::evaluate(swordPoses->rig,clip,simpleFracture?.55f:.3f,collisionPoseScratch)){
@@ -4826,7 +4844,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     // The last displacement from the attack can arrive a tick after
     // recovery. Only deliberate movement should cancel the remaining pose.
     bool tail=slot&&movementEnabled&&activeMotion.empty()&&slot->state.showFollowThrough(false,guarding);
-    locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,isSprinting(),false,
+    locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,!stopSprint&&isSprinting(),false,
                     attacking||wasRecovering,tail,walkRequested.load(),isSneaking(),dodge.active());
     bool finishing=tail&&!locomotion.moving();
     // Release both controllers explicitly. Never leave a held frame
@@ -5842,7 +5860,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.217 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.218 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
