@@ -241,9 +241,13 @@ def build_plate(slot):
         bind("body", [-4,-12,-2], [8,12,4], [16,16], 1 if slot=="chestplate" else .5)
     for side, x in (("right",-3), ("left",-1)):
         if slot == "chestplate":
-            bind(side+"Arm", [x,-10,-2], [4,12,4], [40,16], 1)
+            # The inner shoulder overlaps the torso at rest. Keep the two
+            # front and back surfaces on different planes.
+            bind(side+"Arm", [x,-10,-2], [4,12,4], [40,16], 1.04)
         if slot in ("boots","leggings"):
-            bind(side+"Leg", [-2,-12,-2], [4,12,4], [0,16], 1 if slot=="boots" else .5)
+            # The two legs overlap at the inseam, including the boot cuffs.
+            pad = (1 if slot == "boots" else .5) + (.025 if side == "left" else 0)
+            bind(side+"Leg", [-2,-12,-2], [4,12,4], [0,16], pad)
     return {"description": {"identifier": "geometry.epicfight.build."+slot, "texture_width": 64,
                             "texture_height": 32, "visible_bounds_width": 4, "visible_bounds_height": 4,
                             "visible_bounds_offset": [0,1,0]}, "bones": pieces}

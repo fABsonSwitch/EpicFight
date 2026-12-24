@@ -57,6 +57,18 @@ class PackScope(unittest.TestCase):
                                                pivots[side+"Shin"][1])
                         self.assertEqual(top["uv"]["north"]["uv"][1]+6, bottom["uv"]["north"]["uv"][1])
 
+    def test_build_armor_seams(self):
+        from armor_rig import build_plate
+        def depths(slot):
+            return {b["name"]: b["cubes"][0]["inflate"] for b in build_plate(slot)["bones"]}
+        chest = depths("chestplate")
+        for side in ("left", "right"):
+            self.assertGreater(chest["ef_"+side+"Arm"], chest["ef_body"])
+        for slot in ("leggings", "boots"):
+            legs = depths(slot)
+            self.assertGreater(legs["ef_leftLeg"], legs["ef_rightLeg"])
+        self.assertLess(depths("leggings")["ef_leftLeg"], depths("boots")["ef_rightLeg"])
+
     def test_build_armor(self):
         from armor_rig import armor_assets, BUILD_CONTROL, BUILD, PIVOT
         assets = armor_assets()
@@ -83,10 +95,10 @@ class PackScope(unittest.TestCase):
         self.assertEqual(count,29)
 
     def test_armor_finishes(self):
-        from armor_rig import armor_assets, CONTROL, CHEST_CONTROL, SLEEVE_CONTROL
+        from armor_rig import armor_assets, CONTROL, CHEST_CONTROL, SLEEVE_CONTROL, BUILD_CONTROL
         assets = armor_assets()
         controllers = assets["render_controllers/epicfight.armor.json"]["render_controllers"]
-        for name in (CONTROL, CHEST_CONTROL, SLEEVE_CONTROL):
+        for name in (CONTROL, CHEST_CONTROL, SLEEVE_CONTROL, BUILD_CONTROL):
             with self.subTest(controller=name):
                 rule = controllers[name]
                 self.assertEqual(rule["textures"], ["v.has_trim ? v.trim_path : Texture.default",
