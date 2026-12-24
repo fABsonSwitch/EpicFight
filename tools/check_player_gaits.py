@@ -28,14 +28,17 @@ def bounds(cube):
     return move(cube["origin"], half), [v+cube.get("inflate", 0) for v in half]
 
 
-def touches(chain, mesh, hand):
+def touches(chain, mesh, hand, hand_chain=()):
     # Transform the palm into weapon space. Test the three face normals
     # from each box and the nine edge pairs. A pole can slide through
     # the palm during a thrust, so use the full solid mesh.
     centre, radius = bounds(hand)
-    point = apply(centre, chain, inverse=True)
+    def in_weapon(local):
+        return apply(apply(local, hand_chain), chain, inverse=True)
+
+    point = in_weapon(centre)
     axes = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
-    palm = [move(apply(move(centre, v), chain, inverse=True), point, -1) for v in axes]
+    palm = [move(in_weapon(move(centre, v)), point, -1) for v in axes]
     normals = [*axes, *palm, *(cross(i, j) for i in axes for j in palm)]
     limits = [(n, dot(radius, [abs(dot(v, n)) for v in palm]), list(map(abs, n))) for n in normals]
     for origin, extents in mesh:

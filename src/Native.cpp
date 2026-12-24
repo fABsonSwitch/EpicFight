@@ -145,6 +145,8 @@
 #include "mc/deps/shared_types/legacy/actor/ArmorSlot.h"
 #include "mc/client/game/IClientInstance.h"
 #include "mc/client/renderer/game/ItemInHandRenderer.h"
+#include "mc/client/model/models/DataDrivenModel.h"
+#include "mc/client/renderer/actor/ActorRenderData.h"
 #include "mc/client/renderer/BaseActorRenderContext.h"
 #include "mc/client/gui/screens/ScreenContext.h"
 #include "mc/deps/renderer/Camera.h"
@@ -366,7 +368,11 @@ static void clearInnate(){
  strikeLayer=false;whirl={};edgeCharge={};axeCharge={};lightningCharge={};tidalCharge={};sharpCharge={};bladeCharge={};instability={};rushWarning=rushNotice=0;tempoCharge={};heartCharge={};spireCharge={};katana={};gloveCharge={};danceCharge={};chargeMovement=1.f;
  attackHint={};skillRequest={};stance={};eviscerate={};interceptAttack=false;claimedMouse=false;suppressSprint=false;
 }
+static bool climbing(Player const& p){
+ return !p.isOnGround()&&!p.isSwimming()&&!p.isGliding()&&!p.getVehicle()&&p.onClimbableBlock();
+}
 static bool rollAllowed(Player const& p){
+ if(climbing(p))return false;
  return p.isAlive()&&!p.isSleeping()&&!p.isBlocking()&&!p.isFlying()&&!p.isSwimming()&&
         !p.isInWater()&&!p.isGliding()&&!p.isSpectator()&&!p.getVehicle();
 }
@@ -1572,7 +1578,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   mouseTravel=0;walkRequested=false;guardHeld=false;selectedTarget=0;highlightTarget=0;combatTarget=0;state.gesture={};interceptAttack=false;claimedMouse=false;
   return;
  }
- guardHeld=guardAvailable&&learnedGuard!=epic::skills::Id::none&&!holdingBook&&bindings[4].down();
+ guardHeld=!climbing(player)&&guardAvailable&&learnedGuard!=epic::skills::Id::none&&!holdingBook&&bindings[4].down();
  int forward=0,left=0;
  bool analog=false,jump=false;
  if(auto input=player.getEntityContext().tryGetComponent<::MoveInputComponent>()){
@@ -1868,7 +1874,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
   }catch(...){logger().warn("Client audio unavailable");}
  }
  try{impacts::play(*this);}catch(...){logger().warn("Client hit effects unavailable");}
- struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};bool rig{},low{};int width{-2};};
+ struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};epic::movement::Climb climb{};bool rig{},low{};int width{-2};};
  static thread_local Observation previous;
  try{
    auto g=generation.load();
@@ -1921,12 +1927,20 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
     // The player pass has no attachable animation-frame query. Resolve
     // charged ammunition on the same client stack as the displayed item.
-    if(useRig&&family==gear::Family::CROSSBOW){
-     auto glint=index("variable.ef_crossbow_glint");
-     if(glint!=MolangVariableIndex::Unknown)
-      mMolangVariables->setMolangVariable(glint,::MolangScriptArg(getCarriedItem().isEnchanted()?1.f:0.f));
+    if(useRig){
+     auto shine=[&](char const* name,bool value){
+      auto slot=index(name);
+      if(slot!=MolangVariableIndex::Unknown)
+       mMolangVariables->setMolangVariable(slot,::MolangScriptArg(value?1.f:0.f));
+     };
+     auto const& off=getOffhandSlot();
+     shine("variable.ef_stow",climbing(*this));
+     bool mainShine=getCarriedItem().isEnchanted();
+     shine("variable.ef_main_glint",mainShine);
+     shine("variable.ef_left_glint",off.isEnchanted()||
+      (mainShine&&item=="epicfight:glove"&&off.isNull()));
      auto bolt=index("variable.ef_bolt");
-     if(bolt!=MolangVariableIndex::Unknown){
+     if(family==gear::Family::CROSSBOW&&bolt!=MolangVariableIndex::Unknown){
       auto const& ammo=getCarriedItem().mChargedItem;
       float frame=!ammo?0.f:ammo->getTypeName()=="minecraft:firework_rocket"?5.f:4.f;
       mMolangVariables->setMolangVariable(bolt,::MolangScriptArg(frame));
@@ -1956,9 +1970,13 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     }
     if(useRig&&stride!=MolangVariableIndex::Unknown){
      auto feet=getFeetPos();
-     auto speed=previous.stride.tick(feet.x,feet.z,bodyLink.actor==id&&nowMillis()<bodyLink.until.load());
+     bool linking=bodyLink.actor==id&&nowMillis()<bodyLink.until.load();
+     auto speed=previous.stride.tick(feet.x,feet.z,linking);
+     auto climb=index("variable.ef_climb");
+     if(climb!=MolangVariableIndex::Unknown)
+      mMolangVariables->setMolangVariable(climb,::MolangScriptArg(previous.climb.tick(feet.y,linking)));
      mMolangVariables->setMolangVariable(stride,::MolangScriptArg(speed));
-    }else previous.stride={};
+    }else {previous.stride={};previous.climb={};}
     if(previous.rig!=useRig){
      previous.rig=useRig;
      logger().info("EPIC_RIG combat={} modeIndex={} strideIndex={}",useRig,unsigned(combat),unsigned(stride));
@@ -2118,6 +2136,29 @@ LL_TYPE_INSTANCE_HOOK(MissedSword,ll::memory::HookPriority::Normal,LocalPlayer,&
  origin();
 }
 static thread_local unsigned firstDepth=0;
+LL_TYPE_INSTANCE_HOOK(HandGlint,ll::memory::HookPriority::Normal,DataDrivenModel,&DataDrivenModel::render,void,
+ std::shared_ptr<::DataDrivenRenderer> renderer,::ActorRenderData& data,::Vec3 const& pos,::Vec3 const& camera){
+ auto draw=[&]{origin(std::move(renderer),data,pos,camera);};
+ if(!enabled||!battle||!poses||!resourcePlayback||!arms||data.mIsInUI||data.mItemStack||data.glint)return draw();
+ auto* actor=data.mActor;
+ if(!actor||!actor->isLocalPlayer())return draw();
+ auto& player=static_cast<Player&>(*actor);
+ auto const& held=player.getCarriedItem();
+ auto const& other=player.getOffhandSlot();
+ bool main=held.isEnchanted(),left=other.isEnchanted();
+ if(!main&&!left)return draw();
+ auto id=held.getTypeName();
+ bool weapon=(firstDepth||climbing(player))?(melee(id)||id=="minecraft:bow"||id=="minecraft:crossbow"):
+  (id=="minecraft:trident"||id=="epicfight:glove");
+ bool paired=left&&(other.getTypeName()=="epicfight:glove"||((firstDepth||climbing(player))&&melee(id)));
+ if(!(main&&weapon)&&!paired)return draw();
+ // Wrist-mounted equipment is part of the player mesh. Bedrock
+ // supplies no item stack to this pass, so its glint starts disabled.
+ // Only the enchanted weapon material reads it.
+ struct Restore{bool& value;bool before;~Restore(){value=before;}} guard{data.glint,data.glint};
+ data.glint=true;
+ draw();
+}
 static thread_local ::BaseActorRenderContext* handContext{};
 static thread_local double handX{},handY{};
 static void sampleHandProjection(){
@@ -2202,7 +2243,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
   if(activeWorld()&&everyday)digUntil=nowMillis()+300;
  }
  bool sword=source==::ActorSwingSource::Attack&&hand==::HandSlot::Mainhand&&localSword(*this);
- if(sword&&suppressRepeat(*this,InputPath::local)){
+ if(sword&&(climbing(*this)||suppressRepeat(*this,InputPath::local))){
   if(poses&&resourcePlayback&&*mSwingingHand==::HandSlot::Mainhand){
    mSwingingHand->reset();mSwingTime=0;mAttackAnim=0.f;mOAttackAnim=0.f;
   }
@@ -2303,6 +2344,7 @@ LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,s
   if(!hostEligible(*this)||target.isPlayer()||!target.isAlive()||!target.hasRuntimeID()||target.getDimensionId()!=getDimensionId()){
    trace(Trace::hostEligibility,"host sword or target ineligible; vanilla");cancel();return origin(target,cause,parameters);
   }
+  if(climbing(*this)){cancel();return noHostHit();}
   auto p=worldPose(*this);if(!p||!actorBounds(target)){trace(Trace::hostBounds,"host pose or target bounds unavailable; vanilla");cancel();return origin(target,cause,parameters);}
   if(!canAttack(target)||!canSee(target.getHeadPos(),::ShapeType::Collision)){trace(Trace::hostVisibility,"native target attackability or visibility rejected");cancel();return noHostHit();}
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
@@ -2320,6 +2362,7 @@ LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,s
 LL_TYPE_INSTANCE_HOOK(HostSwing,ll::memory::HookPriority::Normal,ServerPlayer,&ServerPlayer::$swing,bool,::ActorSwingSource source,::HandSlot hand){
  if(!hostReplay&&enabled&&battle&&hostSwordEnabled&&source==::ActorSwingSource::Attack&&
     hand==::HandSlot::Mainhand&&hostEligible(*this)){
+  if(climbing(*this))return false;
   epic::preview::Identity id{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   std::lock_guard lock(previewMutex);
   auto slot=hostSlot(id,false);
@@ -2933,6 +2976,7 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   return track(event);
  if(player.isGliding())return living("FLY","fly");
  if(player.isSwimming())return living("SWIM","swim");
+ if(climbing(player))return "biped/living/climb";
  if(player.isFlying()){
   auto delta=player.getPosDelta();
   auto yaw=player.getRotation().y*std::numbers::pi/180.;
@@ -2940,11 +2984,6 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   return living("CREATIVE_FLY",delta.z*std::cos(yaw)-delta.x*std::sin(yaw)<0?"creative_fly_backward":"creative_fly_forward");
  }
  if(player.isInWater()&&!player.isOnGround())return living("FLOAT","float");
- if(!player.isOnGround()){
-  auto const& block=player.getDimension().getBlockSourceFromMainChunkSource().getBlock(player.getFeetBlockPos()).getTypeName();
-  if(block=="minecraft:ladder"||block=="minecraft:vine"||block=="minecraft:scaffolding"||
-     block=="minecraft:weeping_vines"||block=="minecraft:twisting_vines")return "biped/living/climb";
- }
  if(everyday&&player.getItemUseDuration()>0&&held.mItem){
   using A=SharedTypes::Legacy::UseAnimation;
   auto action=held.mItem->mUseAnim;
@@ -3460,7 +3499,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   double rate=1.;
   std::string transition,viewTransition;
   std::string_view armTransition,gripTransition;
-  auto p=battle&&hostEligible(*this)?worldPose(*this):std::nullopt;
+  bool onClimb=battle&&climbing(*this);
+  auto p=battle&&!onClimb&&hostEligible(*this)?worldPose(*this):std::nullopt;
   auto pay=[&](epic::skills::Cost cost){
    if(!cost.allowed)return false;
    if(cost.health>0){
@@ -3516,7 +3556,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(isOnGround()||!isAlive()||!battle||getVehicle()||!canSlam)meteorLanding={};
     vitality.tick(hostTraits,stance.active());
     auto* current=hostSlot(id,false);
-    canRecall=inputActive&&!mover.state.busy()&&!recallLock&&!guardHeld&&!guardState.interrupted()&&!dodge.active()&&!dash.locked()&&
+    canRecall=!onClimb&&inputActive&&!mover.state.busy()&&!recallLock&&!guardHeld&&!guardState.interrupted()&&!dodge.active()&&!dash.locked()&&
      (!current||!current->state.recovering(id,getCarriedItem().getTypeName()))&&ready(loyaltyCharge);
    }
   }
@@ -4861,7 +4901,7 @@ class Mod{
  bool startMine=false,continueMine=false,finishMine=false;
  bool shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
  bool armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
- bool missInstalled=false,handInstalled=false,passInstalled=false;
+ bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
  bool hostSwingInstalled=false;
  bool legacyController=false;
  bool requestHostSword=false;
@@ -4986,10 +5026,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.140 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.150 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -5066,6 +5106,8 @@ public:
       logger().info("EPIC_INPUT missedSwing={}",missInstalled);
       passInstalled=FirstPass::hook(true)==0;
       handInstalled=FirstSword::hook(true)==0;
+      glintInstalled=passInstalled&&HandGlint::hook(true)==0;
+      if(!glintInstalled)logger().warn("Epic Fight: weapon glint unavailable");
       logger().info("EPIC_FIRST_HOOK pass={} item={}",passInstalled,handInstalled);
       renderObserved.store(false);geometryObserved.store(false);acceptedSwings.store(0);acceptedTargetAttacks.store(0);combatTraceMask.store(0);generation.fetch_add(1);enabled=true;return true;
    }catch(...){disable();return false;}
@@ -5083,6 +5125,7 @@ public:
    if(finishMine){if(FinishMine::unhook(true))finishMine=false;else ok=false;}
    if(missInstalled){if(MissedSword::unhook(true))missInstalled=false;else ok=false;}
    if(handInstalled){if(FirstSword::unhook(true))handInstalled=false;else ok=false;}
+   if(glintInstalled){if(HandGlint::unhook(true))glintInstalled=false;else ok=false;}
    if(passInstalled){if(FirstPass::unhook(true))passInstalled=false;else ok=false;}
    if(hostSwingInstalled){if(HostSwing::unhook(true))hostSwingInstalled=false;else ok=false;}
    if(offWearInstalled){if(OffhandWear::unhook(true))offWearInstalled=false;else ok=false;}

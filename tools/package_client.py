@@ -19,6 +19,35 @@ PACK = "resource_packs/EpicFight/"
 UUID = "fb919a95-d73c-45b5-b423-5ccebfadc21c"
 
 
+RANGED_VIEWS = {"living.hold_crossbow": 2.6667, "combat.crossbow_reload": 1.1667,
+                "combat.crossbow_aim": 5.3333, "combat.crossbow_shot": .3333,
+                "combat.bow_aim": .6, "combat.bow_shot": .2}
+
+
+def ranged_samples(animations):
+    # Keep camera-relative Root offsets. Grounding or retiming these
+    # tracks to the world pose moves the weapon through the camera.
+    rows = ["EF_RANGED_1"]
+    parts = ("waist", "body", "leftarm", "leftforearm", "leftitem", "leftelbow",
+             "rightarm", "rightforearm", "rightitem", "rightelbow")
+    for path, length in RANGED_VIEWS.items():
+        kind, name = path.split(".")
+        clip = animations.pop(f"animation.epicfight.{kind}.pov.{name}")
+        if abs(clip["animation_length"]-length) > .00001:
+            raise ValueError("Unexpected ranged camera duration for "+path)
+        stamps = list(clip["bones"]["waist"]["rotation"])
+        rows.append(f"{name} {length} {len(stamps)}")
+        for part in parts:
+            rows.append(part)
+            bone = clip["bones"][part]
+            for t in stamps:
+                values = bone.get("position", {}).get(t, [0]*3) + bone["rotation"][t] + [1]*3
+                if len(values)!=9 or any(not math.isfinite(v) or abs(v)>3600 for v in values):
+                    raise ValueError("Invalid camera key for "+name)
+                rows.append(" ".join(map(str, values)))
+    return "\n".join(rows)+"\n"
+
+
 def aim_samples(animations):
     """Export matched high, low and prone clips for the articulated renderer."""
     rows = ["EF_AIM_1"]
@@ -273,7 +302,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             anim = animations["animation.epicfight.emote."+name]
             if abs(anim["animation_length"]-duration) > .0001 or anim["loop"] != (name == "hopak"):
                 raise ValueError("Unexpected emote timing for "+name)
-    if len(animations) != attacks + 105 + int(joints) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
+    if len(animations) != attacks + 105 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     # The trident recall also has a lead but uses the original sample rate.
     refined = {key for key in links if joints and ".everlasting_allegiance_" not in key}
@@ -306,6 +335,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             if any(abs(a-b) > 150 for u,v in zip(values, values[1:]) for a,b in zip(u,v)):
                 raise ValueError("Discontinuous airborne rotation in " + key)
     if joints:
+        (folder / "ranged.txt").write_text(ranged_samples(animations), encoding="ascii")
         from player_rig import ground_pose, ground_roll, bridge_knees, align_combo, camera_run
         from viewmodel import ground_attack
         for idle, *strikes in sorted(chains):
@@ -454,10 +484,10 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         # The host changes these poses at tick boundaries. A finite clip
         # would otherwise return to bind pose on the last partial tick.
         endpoints = ("skill.roll_", "skill.step_", "combat.bow_shot_",
-                     "combat.crossbow_shot_", "combat.javelin_throw_")
+                     "combat.crossbow_shot_", "combat.javelin_throw_", "combat.crossbow_reload")
         held = [clip for key, clip in animations.items()
                 if key.removeprefix("animation.epicfight.").startswith(endpoints)]
-        if len(held) != 18 or any(clip["loop"] for clip in held):
+        if len(held) != 19 or any(clip["loop"] for clip in held):
             raise ValueError("Unexpected host-controlled endpoints")
         for clip in held:
             clip["loop"] = "hold_on_last_frame"
@@ -490,6 +520,13 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
     # Player movement only. Keep the independent skill, view and mob clocks.
     for key, clip in animations.items():
         name = key.removeprefix("animation.epicfight.")
+        if name == "living.climb":
+            duration = clip["animation_length"]
+            if duration <= 0 or clip["loop"] is not True or "anim_time_update" in clip:
+                raise ValueError("Unexpected climbing timeline")
+            # Wrap at zero when descending. Keep time continuous across a stop or reversal.
+            clip["anim_time_update"] = (
+                f"math.mod(q.anim_time + q.delta_time * (v.ef_climb ?? 0.0) + {duration}, {duration})")
         if (name in ("walk", "run", "living.sneak", "living.swim")
                 or name.startswith(("living.walk_", "living.run_"))
                 or name.endswith((".walk", ".run", ".sneak", ".swim"))):
@@ -563,8 +600,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 140], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 140],
+                "uuid": UUID, "version": [0, 1, 150], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 150],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -776,7 +813,9 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             raise ValueError("Unexpected entity override in " + file)
         if folder == "render_controllers":
             definitions = json.loads(archive.read(file))["render_controllers"]
-            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player", "controller.render.epicfight.wrist", "controller.render.epicfight.left_wrist", "controller.render.epicfight.sheath", "controller.render.epicfight.crossbow_view"} if player else {allowed_controller}):
+            if set(definitions) != ({allowed_controller, "controller.render.epicfight.player", "controller.render.epicfight.sheath", *(
+                    f"controller.render.epicfight.{kind}{suffix}"
+                    for kind in ("wrist", "left_wrist", "bow_view", "crossbow_view") for suffix in ("", "_enchanted"))} if player else {allowed_controller}):
                 raise ValueError("Unexpected render controller in " + file)
         if folder == "animations":
             names = json.loads(archive.read(file))["animations"]
@@ -832,6 +871,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             add_trails(visuals or jar, z, prefix, PACK)
             manifest_json, clips = animation_assets(stage / "resources", jar, bool(player), visuals, emotes)
             if player:
+                z.write(stage / "resources/ranged.txt", prefix+"resources/ranged.txt")
                 z.writestr(prefix+"resources/aim.txt", aim_samples(json.loads(clips)["animations"]))
             z.writestr(PACK + "manifest.json", manifest_json)
             z.writestr(PACK + "pack_icon.png", icon)
@@ -851,7 +891,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if ({path for path in z.namelist() if path.endswith(".bounds")} != widths.keys()
                     or any(z.read(path) != data for path, data in widths.items())):
                 raise ValueError("Trail bounds do not match player meshes")
-            expected_count = ((266 if player else 225) + len(widths) + audio_count + 8
+            expected_count = ((267 if player else 225) + len(widths) + audio_count + 8
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0))
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")

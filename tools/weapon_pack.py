@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 140]
+VERSION = [0, 1, 150]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -300,7 +300,7 @@ def held_poses(jar):
 
 
 OWNER = "q.is_owner_identifier_any('minecraft:player')"
-HELD_ATTACHABLE = "!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)"
+HELD_ATTACHABLE = "(!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)) && !(c.owning_entity->v.ef_back ?? 0)"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
 GLOVE_ATTACHABLE = "c.is_first_person && !(c.owning_entity->v.ef_local ?? 0)"
 GLOVE_BINDING = "c.item_slot == 'off_hand' ? 'leftarm' : 'rightarm'"
@@ -381,21 +381,22 @@ def glove_icon(model, png):
 
 
 def silhouette(png, pixels):
-    """Read the two pinned sprite encodings without resampling either one."""
+    """Read pinned sprite encodings without resampling the texture."""
     chunks = png_chunks(png)
     header = chunks[b"IHDR"]
     bits = header[8]
     if header == pixels.to_bytes(4, "big") * 2 + bytes([8, 6, 0, 0, 0]):
-        # RGBA8 with PNG Sub filtering. Alpha deltas restart each row.
+        # Java bows also use unfiltered RGBA rows. Sub deltas restart each row.
         rows = zlib.decompress(chunks[b"IDAT"])
         stride = 1 + 4*pixels
-        if len(rows) != pixels*stride or set(rows[::stride]) != {1}:
+        if len(rows) != pixels*stride or not set(rows[::stride]) <= {0, 1}:
             raise ValueError("Unexpected RGBA weapon filter")
         cells = set()
         for v in range(pixels):
             opacity = 0
             for u in range(pixels):
-                opacity = (opacity + rows[v*stride + 4*(u+1)]) % 256
+                value = rows[v*stride + 4*(u+1)]
+                opacity = (opacity+value) % 256 if rows[v*stride] else value
                 if opacity:
                     cells.add((u, v))
         if not cells:

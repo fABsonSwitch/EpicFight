@@ -686,7 +686,8 @@ class PackScope(unittest.TestCase):
         self.assertNotIn("v.epicfight_rig", visible["body"])
         blades = {k: v for part in rules[CONTROLLER]["part_visibility"] for k, v in part.items()}
         trident = [key for key, _ in entries].index("minecraft:trident")
-        self.assertEqual(blades["efBlade_trident"], f"v.ef_slot == {trident}")
+        self.assertEqual(blades["efBlade_trident"], f"!v.ef_back && (v.ef_slot == {trident})")
+        self.assertEqual(blades["efBlade_tridentBack"], f"v.ef_back && !v.is_first_person && (v.ef_slot == {trident})")
         select, = (s for s in scripts if "'minecraft:trident'" in s)
         self.assertTrue(select.startswith("v.ef_slot = v.ef_local && "))
         gate, = (r[CONTROLLER] for r in desc["render_controllers"] if CONTROLLER in r)
@@ -777,7 +778,7 @@ class PackScope(unittest.TestCase):
         self.assertEqual(len(rules[CONTROLLER]["arrays"]["textures"]["Array.ef_weapons"]), 69)
         self.assertIn({"efBlade_sword": False}, rules["controller.render.epicfight.player"]["part_visibility"])
         sheath = rules["controller.render.epicfight.sheath"]
-        self.assertEqual(sheath["part_visibility"], [{"*": False}, {"efSheath": True}])
+        self.assertEqual(sheath["part_visibility"], [{"*": False}, {"efSheath": "!v.ef_back"}, {"efSheathBack": "v.ef_back && !v.is_first_person"}])
         self.assertIn({"efSheath": False}, rules["controller.render.epicfight.player"]["part_visibility"])
         self.assertEqual(len(paired(entries)), 14)
         self.assertTrue(all(item.endswith(("_sword", "_dagger")) or item == "epicfight:glove" for _, item, _ in paired(entries)))

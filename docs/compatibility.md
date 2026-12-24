@@ -749,3 +749,78 @@ The charged crossbow persisted after a full restart with the normal beta 139 DLL
 The first-person combat crossbow now shares the player's left wrist mesh. The third-person grip and stock build-mode controllers remain separate. The draw uses the Java 1.21.1 item model thresholds at 58% and full charge. Charged ammunition and enchantment state come from the client stack. Pack checks compare the grip pivot and rotation on both arm widths.
 
 A timed Creative reload with an inventory update raised the stock across the forearms and left the crosshair clear. The weapon lowered after firing. Switching to build mode showed one crossbow on the right. The lowered combat pose fills much of the bottom of the screen. Direct Java framing, distinct bolt and firework textures, Quick Charge and glint still need comparison.
+
+## Beta 142 · Ranged camera animations
+
+Both supplied Java versions contain the same six dedicated first-person ranged animations. The client loads ten upper-body joint tracks per clip. The camera preserves the Root translation from the source animation. Third-person pitch and prone poses still use their own data.
+
+| First-person clip | Java duration | Samples per joint |
+| --- | ---: | ---: |
+| Hold crossbow | 2.6667 s | 161 |
+| Reload crossbow | 1.1667 s | 71 |
+| Aim crossbow | 5.3333 s | 321 |
+| Fire crossbow | 0.3333 s | 21 |
+| Draw bow | 0.6 s | 37 |
+| Release bow | 0.2 s | 13 |
+
+In beta 142 the bow sampled its first-person pose at the same fraction of the host action. Beta 144 changes that timing as described below.
+
+Beta 141 applied offsets directly to the bone positions. Both hands disappeared in the first-person crossbow test. Beta 142 preserves each joint's parent-relative origin when applying camera tracks or blending third-person pitch. The regression test includes an offset shoulder and checks that unrelated joints stay in place.
+
+In a Creative test with timed item use, the loaded crossbow and bolt appeared below the crosshair. The drawn bow filled much of the left edge. A side camera showed connected shoulders and elbows with the bow aimed 45 degrees up and the crossbow aimed 45 degrees down. These samples do not establish grip accuracy throughout the draw.
+
+## Beta 143 · First-person bow
+
+In combat the bow now shares the player's left wrist with the crossbow. Each item uses its own texture array. The bow switches draw stages after 13 and 18 ticks, matching the 0.65 and 0.9 pull thresholds in the Java 1.21.1 item model. The crossbow's loaded ammunition has no effect on the bow. The third-person models still use the item attachment, and build mode uses the vanilla controllers.
+
+A timed draw on the classic skin showed one bow on the right with the crosshair clear. At level pitch the resting bow was outside the combat view. After switching to build mode and starting another timed draw, the bow was missing. Equipping the crossbow, a plain bow and then the Power I bow restored the standard models and purple glint. Switching back and forth without scripted use kept the enchanted bow visible in build mode. Combat glint and the missing model during the timed sequence remain open.
+
+## Beta 144 · First-person timing
+
+The first-person bow now samples elapsed animation seconds. Its longer draw and release tracks no longer accelerate to finish with the third-person tracks. Dedicated ranged poses use standing eye height. The ordinary body retains the 0.05-block lowering from the fallback branch of Java's FirstPersonRenderer.
+
+The 5.3333-second crossbow aim uses elapsed animation time across the shorter 0.4333-second loop. The native rig test checks 13 wraps, repeated frames and a small backward time step. These checks cover playback arithmetic. A direct comparison of release frames and the enchanted bow in combat remains open.
+
+### Java visual reference
+
+In NeoForge 21.17.3.1 at level pitch, the resting bow is below the frame with a small part of the left arm visible. The charged crossbow appears centered below the crosshair. Firing an arrow brings the unloaded crossbow to the lower left. At 45 degrees down, the resting bow, pickaxe and axe remained below the combat view. Switching to build mode showed the axe and bow on the right. These were live checks in a Creative copy with the first-person model enabled. The earlier Bedrock samples agree on the resting bow and crossbow sides. The full draw and release still need matched frames.
+
+### Ranged grip checks
+
+Run `python tools/check_ranged_grips.py <client-zip> <java-1.21.1-client-jar>` with a local Java client. The check reads ten sprite masks and tests each bow or crossbow pose against every matching sprite, including both loaded crossbows. Beta 144 passed 3,644 contact samples per skin width. Moving the bow 32 pixels away in a test copy triggered a failure on the first aim frame. This measures contact with the left palm. The check uses the original Java textures. Third-party silhouettes can differ.
+
+A second check tracks the nock pixel in each of the three bow draw sprites against the right hand. It simulates two seconds of uninterrupted draw at 20, 60 and 120 updates per second. All 400 samples per skin width intersected the hand. This checks the sampled geometry and excludes the transition from idle, partial releases and client rendering.
+
+## Beta 145 · Crossbow reload
+
+The ordinary crossbow took 25 ticks to reload in the Creative test. The 1.1667-second reload clip could finish before the host switched to charged aim. The articulated profile now holds the final reload pose until the host selects the next action. An interrupted reload can still return to the resting stance. Enchanted and plain bows use separate material selections in the first-person player renderer.
+
+The grip check now compares the two camera models in wrist space, including all six faces of each pixel. It also covers the 18 third-person ranged clips. Both skin widths passed 6,780 contact samples each, plus 400 first-person bowstring samples each. The check covers authored keys and does not simulate a whole Bedrock render frame.
+
+In the timed Creative test the host reported an empty crossbow after firing. Reload started at 03:10:29.891 and charged aim resumed 1.25 seconds later. The charged model was visible below the crosshair without re-equipping it. The Power I bow showed no clear glint in the combat sample, even with separate materials. The client had detected the enchantment in the previous test. Glint remains unresolved.
+
+## Beta 147 · Enchanted weapons
+
+First-person combat draws some weapons on the player model. In the Creative test, the player renderer received no item stack and its enchantment flag was off even when the equipped bow had Power I. Enabling the flag for the duration of the player draw restored the purple sheen. At the same draw time, the ordinary bow stayed brown and the visible skin stayed black. This comparison used a timed diagnostic build with the classic skin.
+
+The two wrists now select materials independently. The cosmetic left glove follows the main glove when that hand is empty. A real offhand item uses its own enchantments. Build mode keeps its existing equipment renderer. Third-person combat uses the same bow and crossbow draw thresholds as first person, including the selected arrow or firework on a charged crossbow. The generated pack checks compare both cameras' texture selection and the ordinary and enchanted wrist meshes.
+
+In the installed beta 147 build, an Unbreaking I crossbow showed a loaded arrow and purple glint in the first-person and overhead views. The trident thrust played against a floor block without breaking it. The third-person trident still needs a clearer glint comparison.
+
+## Beta 148 · Climbing
+
+Both Java versions define the same playback rule in the BIPED_CLIMBING speed modifier. The entry transition advances forward. After that, vertical movement below 0.04 blocks per tick holds the current frame. Ascending advances the animation and descending reverses it. The Bedrock player now uses this rule on the looping 0.8-second climb clip. The host asks Bedrock whether the player is on a climbable block, extending detection beyond the previous five block names. Grounded players keep their normal stance.
+
+The native tests exercise both directions at the threshold, small movements, a stationary hold, entry while descending and invalid position data. Wall orientation, the Java weapon stow pose and multiplayer observers remain separate checks.
+
+In EF Check, the player descended 20 blocks on a south-facing ladder. The host selected the climb at 03:30:49.297 with a 160 ms transition and returned to idle at 03:30:54.297. The rear view showed a bent knee and a raised hand. The trident crossed the helmet during the climb. Java moves both tool joints to the chest for this pose. The ladder test did not measure the direction of each rendered frame.
+
+## Beta 149 · Carrying weapons on ladders
+
+The Java climb moves both tool parents to Chest and restores the hands when it ends. In the articulated combat profile, a ladder now switches the wrist meshes to the torso. This uses the two default chest matrices from RenderItemBase and the supplied item skins for the bow, crossbow, trident and katana sheath. Gloves remain worn. Equipment stays in the inventory and the first-person camera hides the stowed mesh.
+
+The package tests compare cube counts, dimensions and face coordinates against the corresponding wrist models on slim and classic skins. They also check that the glove has no back copy. The exporter checks the three basis vectors after converting each chest rotation to Bedrock angles. The attachment tests do not establish clearance against every armour combination.
+
+## Beta 150 · Chestplate clearance
+
+The first ladder comparison showed the middle of the trident shaft passing through a trimmed diamond chestplate. The pack now moves the back mesh outward only as far as needed to clear the torso shell by 0.04 model pixels. This is a Bedrock adjustment for the thickness of the closed meshes. It leaves the Java rotation and the hand position unchanged. The same clearance applies without armour.

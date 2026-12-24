@@ -38,6 +38,15 @@ int main(){
  static_assert(epic::dodge::evades(14,.7333)&&!epic::dodge::evades(15,.7333));
  static_assert(epic::dodge::sampleTime(2,.7333)==0.&&epic::dodge::sampleTime(3,.7333)>.049);
  {
+  epic::movement::Climb climb;
+  assert(climb.tick(0.,false)==0.f);
+  assert(climb.tick(.04,false)==1.f);
+  assert(climb.tick(0.,false)==-1.f);
+  assert(climb.tick(.039,false)==0.f);
+  assert(climb.tick(0.,false)==0.f);
+  assert(climb.tick(-.15,true)==1.f);
+  assert(climb.tick(-.15,false)==0.f);
+  assert(climb.tick(NAN,false)==0.f&&!climb.initialized);
   epic::movement::Stride stride;
   assert(stride.tick(10.,-5.,false)==1.f);
   assert(stride.tick(10.25,-5.,true)==1.f&&stride.speed==.4f);
@@ -102,7 +111,7 @@ int main(){
   };
   assert(event(F::CROSSBOW,true)=="RELOAD");
   assert(event(F::CROSSBOW).empty());
-  assert(event(F::CROSSBOW,true)=="RELOAD");
+  for(int n=0;n<25;++n)assert(event(F::CROSSBOW,true)=="RELOAD");
   for(int n=0;n<40;++n)assert(event(F::CROSSBOW,false,true)=="AIM");
   assert(event(F::CROSSBOW).empty());
   assert(event(F::BOW,true)=="AIM");
@@ -730,7 +739,7 @@ int main(){
  static_assert(transitionSeconds("biped/skill/roll_forward")==.1f);
  static_assert(hostEndpoint("biped/skill/roll_backward")&&hostEndpoint("biped/skill/step_right"));
  static_assert(hostEndpoint("biped/combat/bow_shot_mid")&&hostEndpoint("biped/combat/crossbow_shot_up"));
- static_assert(hostEndpoint("biped/combat/javelin_throw_down")&&!hostEndpoint("biped/combat/crossbow_reload"));
+ static_assert(hostEndpoint("biped/combat/javelin_throw_down")&&hostEndpoint("biped/combat/crossbow_reload"));
  static_assert(!hostEndpoint("biped/skill/guard_sword")&&!hostEndpoint("release"));
  static_assert(transitionSeconds("biped/skill/guard_greatsword_hit")==.05f);
  static_assert(transitionSeconds("biped/skill/guard_greatsword")==.25f);
