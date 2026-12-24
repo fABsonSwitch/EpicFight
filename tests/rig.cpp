@@ -486,6 +486,12 @@ int main(int argc,char** argv){
    };
    assert(std::abs(gap(tachi.front().keys)-.28267)<.001);
    assert(gap(tachi.front().sockets)<.01);
+   for(auto const& w:registry.windows){
+    assert(w.path!="biped/combat/spear_onehand_auto");
+    assert(!w.path.ends_with("_airslash"));
+   }
+   auto shieldThrust=sample("biped/combat/spear_onehand_auto","epicfight:iron_spear","minecraft:shield");
+   assert(shieldThrust.empty()); // Neither reference declares a trail for this thrust.
    auto spear=sample("biped/combat/spear_twohand_auto1","epicfight:iron_spear");
    assert(spear.size()==1&&spear[0].skin.life==6&&spear[0].keys.size()==17);
    assert(near(spear[0].keys.front().time,.3)&&near(spear[0].keys.back().time,.4));

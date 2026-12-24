@@ -150,6 +150,7 @@
 #include "mc/deps/shared_types/legacy/actor/ArmorSlot.h"
 #include "mc/client/game/IClientInstance.h"
 #include "mc/client/renderer/game/ItemInHandRenderer.h"
+#include "mc/world/actor/provider/SynchedActorDataAccess.h"
 #include "mc/client/model/models/DataDrivenModel.h"
 #include "mc/client/renderer/actor/ActorRenderData.h"
 #include "mc/client/renderer/BaseActorRenderContext.h"
@@ -240,7 +241,7 @@ struct FlightOrigin {
 static std::array<FlightOrigin,256> flights;
 static size_t nextFlight{};
 static bool strikeLayer=false;
-static unsigned armLayer=0;
+static std::atomic<unsigned> armLayer{};
 static epic::guard::State guardState;
 static thread_local epic::skills::Bonuses hostTraits{};
 static thread_local std::uint64_t traitOwner{};
@@ -1676,17 +1677,33 @@ static void sampleShield(LocalPlayer& player,std::uint64_t id,bool held){
  shieldSample=now;
  shieldPlayer=id;
 }
-LL_TYPE_INSTANCE_HOOK(ShieldBlocking,ll::memory::HookPriority::Normal,Player,&Player::$isBlocking,bool){
+// Bedrock also drives shield presentation from synchronized flags,
+// independently of the virtual damage check. Keep sneak for locomotion.
+static bool controlsShield(Player const& p){
  auto owner=shieldPlayer.load();
- if(!owner||!enabled||!battle||!hostSwordEnabled||!activeWorld()||!hasRuntimeID()||
-    std::uint64_t(getRuntimeID().rawID)!=owner)return origin();
- auto now=nowMillis();
- if(now-shieldSample>300)return origin();
- int hand=shieldHand(*this);
- if(!hand)return origin();
+ return owner&&enabled&&battle&&hostSwordEnabled&&activeWorld()&&p.hasRuntimeID()&&
+        std::uint64_t(p.getRuntimeID().rawID)==owner&&shieldHand(p)!=0;
+}
+static bool guardRaised(Player const& p){
+ return raisedHand&&nowMillis()-shieldSample<=300&&shieldHand(p)==raisedHand&&
+        (raisedHand==1||p.getItemUseDuration()==0);
+}
+static void syncShield(Player& player){
+ if(!controlsShield(player))return;
+ bool raised=guardRaised(player);
+ bool blocking=raised&&player.isBlocking();
+ auto set=[&](ActorFlags flag,bool value){
+  if(player.getStatusFlag(flag)!=value)
+   SynchedActorDataAccess::setActorFlag(player.getEntityContext(),flag,value);
+ };
+ set(ActorFlags::Blocking,blocking);
+ set(ActorFlags::TransitionBlocking,raised&&!blocking&&nowMillis()-shieldStart<250);
+}
+LL_TYPE_INSTANCE_HOOK(ShieldBlocking,ll::memory::HookPriority::Normal,Player,&Player::$isBlocking,bool){
+ if(!controlsShield(*this))return origin();
  static HashedString const cooldown("shield");
- return hand==raisedHand&&now-shieldStart>=250&&isAlive()&&!isSpectator()&&
-        !isItemOnCooldown(cooldown)&&(hand==1||getItemUseDuration()==0);
+ return guardRaised(*this)&&nowMillis()-shieldStart>=250&&isAlive()&&!isSpectator()&&
+        !isItemOnCooldown(cooldown);
 }
 static void clearFocus(){releaseShield();suspendInput();targetState={};selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;}
 
@@ -2199,7 +2216,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     logger().info("EPIC_INPUT active={} focused={} game={} grabbed={} host={}",accepting,focus==GetCurrentProcessId(),mClient.isInGameInputEnabled(),mClient.getMouseGrabbed(),nowMillis()-lastHostTick.load()<=350);
     lastInput=accepting;previousInputReported=true;
    }
-   try{updateFocus(*this,{id,dim},g,input,grounded);}
+   try{updateFocus(*this,{id,dim},g,input,grounded);syncShield(*this);}
    catch(std::exception const& e){
     clearFocus();
     if(targetEnabled.exchange(false))logger().warn("Targeting unavailable at {} ({})",focusStage,e.what());
@@ -2420,6 +2437,15 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
  // A second screen-space sword arc would detach the grip during attacks.
  if(!battle||!enabled||!poses)return draw();
  if(resourcePlayback&&arms){
+  // A sneaking player can get a separate stock shield draw even with
+  // the attachable hidden. Only suppress it when the wrist pass owns it.
+  if(firstDepth&&jointplay::ready&&activeWorld()&&actor.isLocalPlayer()&&
+     item.getTypeName()=="minecraft:shield"&&!actor.isInvisible()&&!actor.isSleeping()){
+   auto& p=static_cast<Player&>(actor);
+   auto const& main=p.getCarriedItem().getTypeName();
+   if(!p.isSpectator()&&(main=="minecraft:shield"||melee(main)||main=="minecraft:bow"||
+       main=="minecraft:crossbow"||((main.empty()||main=="minecraft:air")&&armLayer==2)))return;
+  }
   // Bedrock keeps a separate stock arm for non-attachable items.
   // Only replace its transform on the local world pass.
   if(!firstDepth&&!(static_cast<unsigned>(flags)&5u)&&jointplay::ready&&activeWorld()&&actor.isLocalPlayer()&&
@@ -3367,7 +3393,7 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   if(auto* m=gear::motion(rangedPose.firing,gear::Style::COMMON,event);m&&rangedPose.variant<m->count)
    return std::string(m->variants[rangedPose.variant]);
  }
- if(player.isBlocking()||(raisedHand&&player.hasRuntimeID()&&std::uint64_t(player.getRuntimeID().rawID)==shieldPlayer&&nowMillis()-shieldSample<=300&&shieldHand(player)==raisedHand)){
+ if(controlsShield(player)?guardRaised(player):player.isBlocking()){
   if(family==F::SHIELD)return "biped/living/shield_mainhand";
   if(player.getOffhandSlot().getTypeName()=="minecraft:shield")return "biped/living/shield_offhand";
   return track("BLOCK");
@@ -3914,6 +3940,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
  if(!enabled.load()||!hostSwordEnabled.load())return;
  try{
   lastHostTick.store(nowMillis());
+  syncShield(*this);
   trace(Trace::hostTick,"ServerPlayer::normalTick reached");
   if(!hasRuntimeID())return;
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
@@ -5506,7 +5533,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.205 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.206 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
