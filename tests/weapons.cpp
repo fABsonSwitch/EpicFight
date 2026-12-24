@@ -73,6 +73,20 @@ static void heldMovement(){
 int main(){
  {
   using epic::tooltip::describe;
+  using epic::tooltip::skill;
+  using epic::tooltip::detail;
+  using F=epic::weapons::Family;
+  assert(skill("minecraft:iron_sword",F::SWORD).name=="Dancing Edge");
+  assert(skill("minecraft:iron_sword",F::unknown).name=="Sweeping Edge");
+  assert(skill("epicfight:iron_spear",F::SHIELD).name=="Heartpiercer");
+  assert(skill("epicfight:iron_spear",F::unknown).name=="Grasping Spire");
+  assert(skill("epicfight:iron_dagger",F::DAGGER).name=="Blade Rush");
+  assert(skill("minecraft:trident",F::unknown).name.empty());
+  assert(skill("minecraft:trident",F::unknown,epic::innate::TridentSkill::tsunami).name=="Tsunami");
+  auto tempo=skill("epicfight:iron_tachi",F::unknown);
+  assert(detail(tempo,"Left Shift",false).find("Left Shift")!=std::string::npos);
+  assert(detail(tempo,"Left Shift",true).find("Rushing Tempo")!=std::string::npos);
+  assert(detail(tempo,"",true).empty()&&detail({},"K",false).empty());
   using F=epic::weapons::Family;
   assert(describe("minecraft:apple",{},0).empty());
   assert(describe("minecraft:air",{},0).empty());

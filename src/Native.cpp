@@ -637,6 +637,8 @@ template<class A> static std::optional<std::size_t> queryLocalActors(A& actor,ep
  }else return {};
 }
 namespace gear=epic::weapons;
+static std::atomic<int> tooltipKey{VK_LSHIFT};
+static std::string_view keyLabel(int);
 static std::atomic<epic::tooltip::Context> hoverContext{};
 LL_TYPE_INSTANCE_HOOK(WeaponTooltip,ll::memory::HookPriority::Normal,ItemStackBase,&ItemStackBase::getFormattedHovertext,
  ::Bedrock::Safety::RedactableString,::Level& level,bool category){
@@ -645,7 +647,22 @@ LL_TYPE_INSTANCE_HOOK(WeaponTooltip,ll::memory::HookPriority::Normal,ItemStackBa
  auto name=getTypeName();
  if(gear::classify(name)==gear::Family::unknown)return text;
  int knockback=isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,*this):0;
- auto suffix=epic::tooltip::describe(name,hoverContext.load(),knockback);
+ auto ctx=hoverContext.load();
+ auto suffix=epic::tooltip::describe(name,ctx,knockback);
+ if(int key=tooltipKey.load();key&&!suffix.empty()){
+  auto power=epic::innate::TridentSkill::none;
+  if(name=="minecraft:trident"&&isEnchanted()){
+   auto lv=[&](::Enchant::Type t){return ::EnchantUtils::getEnchantLevel(t,*this);};
+   using T=::Enchant::Type;
+   power=epic::innate::tridentSkill(lv(T::Riptide),lv(T::Channeling),lv(T::Loyalty));
+  }
+  auto info=epic::tooltip::skill(name,ctx.off,power);
+  if(!info.name.empty()){
+   bool held=(GetAsyncKeyState(key)&0x8000)!=0;
+   if(held)suffix.clear();
+   suffix+=epic::tooltip::detail(info,keyLabel(key),held);
+  }
+ }
  if(!suffix.empty())text+=suffix;
  return text;
 }
@@ -1047,13 +1064,22 @@ struct KeyList {
  }
 };
 static KeyList const keyList;
+static std::string_view keyLabel(int key){
+ std::string_view labels=keyList.labels;
+ for(int n=keyList.index(key);n>0;--n){
+  auto pos=labels.find('\0');
+  if(pos==labels.npos)return {};
+  labels.remove_prefix(pos+1);
+ }
+ return labels.substr(0,labels.find('\0'));
+}
 static std::atomic<int> targetRange{20},healthMode{3};
 static std::atomic<aim::Id> selectedTarget{},highlightTarget{},combatTarget{};
 #include "focus_outline.inl"
 static std::atomic<std::int64_t> lastHostTick{};
 static void resetTargetSettings(){
  for(int i=0;i<epic::emote::count;++i)wheel::slots[i]=i;
- bloodEffects=true;targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
+ tooltipKey=VK_LSHIFT;bloodEffects=true;targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
  for(auto& b:bindings)b.key=b.initial;
 }
 static void loadTargetSettings(std::istream& in,int version){
@@ -1094,8 +1120,12 @@ static void registerTargetSettings(ModMenuApi const* api){
    aim::rebind(values,size_t(&bind-bindings),key);
    for(size_t i=0;i<values.size();++i)bindings[i].key=values[i];
   },&b);
+ api->addEnum(modId,"tooltip_key","Weapon skill tooltip","Hold while inspecting a weapon. Can share a gameplay key.",keyList.labels.c_str(),
+  [](void*)->int64_t{return keyList.index(tooltipKey.load());},
+  [](void*,int64_t v){if(v>=0&&size_t(v)<keyList.codes.size())tooltipKey=keyList.codes[size_t(v)];},nullptr);
  api->addButton(modId,"reset_keys","Reset bindings","Restore the original combat controls.",[](void*){
   suspendInput();
+  tooltipKey=VK_LSHIFT;
   for(auto& b:bindings)b.key=b.initial;
  },nullptr);
  if(wheel::available){
@@ -1124,12 +1154,12 @@ static void saveSettings(void*){
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"14 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
+  std::ofstream out(temp);out<<"15 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
    <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
   for(auto& b:bindings)out<<' '<<b.key.load();
   out<<' '<<healthMode.load()<<' '<<autoPerspective.load();
   for(auto& slot:wheel::slots)out<<' '<<slot.load();
-  out<<' '<<bloodEffects.load();
+  out<<' '<<bloodEffects.load()<<' '<<tooltipKey.load();
   out<<'\n';out.close();
   if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
    logger().warn("Could not save combat.cfg");
@@ -1138,7 +1168,7 @@ static void saveSettings(void*){
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=14&&(version==1||(in>>move>>hands))&&
+ if(in>>version>>mode>>visuals&&version>=1&&version<=15&&(version==1||(in>>move>>hands))&&
     aim::readEveryday(in,version,normal)){
   resetTargetSettings();if(version>=4)loadTargetSettings(in,version);
   int barMode;
@@ -1151,6 +1181,8 @@ static void setupSettings(){
   }
   bool blood;
   if(version>=14&&in>>blood)bloodEffects=blood;
+  int tooltip;
+  if(version>=15&&in>>tooltip&&(!tooltip||keyList.index(tooltip)))tooltipKey=tooltip;
   hostCombat=mode;battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;
  }
  else if(in.is_open()){hostCombat=false;battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
@@ -5339,7 +5371,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.186 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.187 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

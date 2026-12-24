@@ -1,5 +1,6 @@
 #pragma once
 #include "stun.hpp"
+#include "innate.hpp"
 #include <charconv>
 #include <string>
 
@@ -10,6 +11,46 @@ struct Context {
  Family off{};
  bool mounted{},sheathed{},ochs{};
 };
+struct Skill {
+ std::string_view name,description;
+};
+inline Skill skill(std::string_view item,Family off,innate::TridentSkill power=innate::TridentSkill::none){
+ using enum Family;
+ if(item.starts_with("minecraft:copper_"))return {};
+ bool shield=off==SHIELD;
+ switch(weapons::classify(item)){
+ case SWORD:
+  if(arsenal::singleSword(item,off))return {"Sweeping Edge","Slash through nearby enemies."};
+  if(arsenal::dualSword(item,off))return {"Dancing Edge","Cut through enemies with three strikes."};
+  break;
+ case DAGGER:return off==DAGGER?Skill{"Blade Rush","Stack Instability three times within five\nseconds to execute the target."}:
+     Skill{"Eviscerate","Land a stab to tear the dagger free\nfor critical damage."};
+ case GREATSWORD:return {"Steel Whirlwind","Charge the spinning slash to increase\nits reach and speed."};
+ case TACHI:return {"Rushing Tempo","Follow a basic attack with another slash.\nStores up to three charges."};
+ case LONGSWORD:return shield?Skill{"Sharp Stab","Follow up with a guard-piercing thrust."}:
+     Skill{"Liechtenauer","Deflect frontal attacks while striking.\nKills extend the stance."};
+ case UCHIGATANA:return {"Battojutsu","Draw and slash. Sprint to cut forward\nthrough enemies."};
+ case SPEAR:return shield?Skill{"Heartpiercer","Thrust three times in quick succession."}:
+     Skill{"Grasping Spire","Pull targets in with the first thrust.\nThe follow-up knocks them back."};
+ case FIST:if(item=="epicfight:glove")return {"Relentless Combo","Strike repeatedly with both fists."};break;
+ case AXE:return {"The Guillotine","Execute a weakened enemy with a heavy blow."};
+ case TRIDENT:
+  switch(power){
+  case innate::TridentSkill::tsunami:return {"Tsunami","Surge forward through enemies in water."};
+  case innate::TridentSkill::lightning:return {"Wrathful Lightning","Call down lightning on your target."};
+  case innate::TridentSkill::allegiance:return {"Everlasting Allegiance","Recall your thrown trident."};
+  default:break;
+  }
+  break;
+ default:break;
+ }
+ return {};
+}
+inline std::string detail(Skill entry,std::string_view key,bool held){
+ if(entry.name.empty()||key.empty())return {};
+ if(!held)return "\n\xc2\xa7" "8Hold "+std::string(key)+" for weapon skill\xc2\xa7r";
+ return "\n\xc2\xa7" "6"+std::string(entry.name)+"\n\xc2\xa7" "7"+std::string(entry.description)+"\xc2\xa7r";
+}
 inline std::string decimal(float value){
  char buf[32];
  auto [end,err]=std::to_chars(buf,buf+sizeof buf,value,std::chars_format::fixed,2);

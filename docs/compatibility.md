@@ -1001,3 +1001,7 @@ Beta 185 adds the tag to diamond daggers, greatswords, longswords, spears and ta
 Hover over a weapon in battle mode to see its current style. Melee attributes use the base strike count before individual attack bonuses. In Survival the iron spear with a shield showed One Handed, 12% armor negation, 2.8 impact and two targets. The iron tachi showed Two Handed and three targets. Its impact rose from 2.5 to 3.1 with Knockback II. Both enchantments, vanilla damage and durability remained visible.
 
 The extra lines are in English below Bedrock's own tooltip. Bows, crossbows and the bokken show style only. Java's modifier-key skill details and exact tooltip layout remain open.
+
+### Weapon skill information · beta 187
+
+The inventory uses Left Shift by default, independently of the gameplay controls. ModMenuBE can reassign or unbind it. The diamond greatsword displayed the shortcut in Survival alongside 10% armor negation, 4.5 impact and five targets. Tests cover the paired and single sword, paired dagger, both spear styles and Riptide. The descriptions are English summaries. A brief Shift tap did not capture a sustained key hold, so refresh with a stationary pointer remains unverified.

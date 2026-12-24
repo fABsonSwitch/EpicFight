@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.186**
+**Combat test · 0.1.0-beta.187**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -103,6 +103,8 @@ Choose one **Mover** skill in Creative. With Phantom Ascent, jump again in midai
 Press **Left Alt** on the ground to dodge in the direction of movement. Without movement input you dodge forward. Roll uses four stamina and Step uses three before weight adjustments. Step preserves the combo counter. Both share stamina with Guard.
 
 **Mouse 4** switches between combat and vanilla input in a local world. The host melee setting must be enabled. Turn on **Switch perspective** to enter third person for combat and first person for vanilla. This option starts off.
+
+In battle mode, hover over a weapon to compare styles, impact and strike limits. Hold **Left Shift** when hovering to inspect its innate skill. Change **Controls → Weapon skill tooltip** to use a different key. This shortcut can share a gameplay key.
 
 Under **Controls**, set **Attack** and **Weapon innate skill** to the same key to tap for a basic attack or hold for a skill. Both start on Mouse 1. To use different keys, change either action. **Extra attack key** is an optional shortcut for basic attacks. Tools can still mine with Mouse 1. The mod leaves normal controls active outside battle mode.
 
