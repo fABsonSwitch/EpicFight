@@ -11,6 +11,7 @@
 #include "targeted_sword.hpp"
 #include "first_person.hpp"
 #include "weapons.hpp"
+#include "weapon_tooltip.hpp"
 #include "weapon_preview.hpp"
 #include "render_snapshot.hpp"
 #include <cassert>
@@ -70,6 +71,22 @@ static void heldMovement(){
  assert(ran);
 }
 int main(){
+ {
+  using epic::tooltip::describe;
+  using F=epic::weapons::Family;
+  assert(describe("minecraft:apple",{},0).empty());
+  assert(describe("minecraft:air",{},0).empty());
+  auto spear=describe("epicfight:iron_spear",{F::SHIELD},0);
+  assert(spear.find("One Handed")!=spear.npos&&spear.find("12% Armor Negation")!=spear.npos);
+  assert(spear.find("2.8 Impact")!=spear.npos&&spear.find("Hit 2 Enemies")!=spear.npos);
+  auto both=describe("epicfight:iron_spear",{},0);
+  assert(both.find("Two Handed")!=both.npos&&both.find("Hit 4 Enemies")!=both.npos);
+  assert(both.find("Armor Negation")==both.npos);
+  auto tachi=describe("epicfight:iron_tachi",{},2);
+  assert(tachi.find("3.1 Impact")!=tachi.npos);
+  assert(describe("epicfight:iron_dagger",{F::DAGGER},0).find("Hit 2 Enemies")!=tachi.npos);
+  assert(describe("minecraft:bow",{},0).find("Ranged")!=tachi.npos);
+ }
  heldMovement();
  using epic::dodge::sampledDirection;
  using epic::dodge::tap;

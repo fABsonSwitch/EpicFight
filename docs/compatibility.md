@@ -995,3 +995,9 @@ The package check reads all 26 crafting recipes and five smithing upgrades from 
 In beta 184 Survival, the two-by-two grid produced a stone dagger from a stick and cobbled deepslate, and a glove from two iron nuggets and two leather. The crafting table accepted one blackstone, one cobbled deepslate and a stone sword for the stone tachi. The stone greatsword still requires cobblestone. The smithing table rejected the diamond tachi in that build because it lacked the equipment slot tag.
 
 Beta 185 adds the tag to diamond daggers, greatswords, longswords, spears and tachis. In Survival the smithing table accepted a diamond tachi with Sharpness III and Unbreaking II. Taking the result consumed the template and ingot. The equipped netherite tachi retained both enchantments. The other four upgrades have passed package checks only.
+
+### Combat inventory · beta 186
+
+Hover over a weapon in battle mode to see its current style. Melee attributes use the base strike count before individual attack bonuses. In Survival the iron spear with a shield showed One Handed, 12% armor negation, 2.8 impact and two targets. The iron tachi showed Two Handed and three targets. Its impact rose from 2.5 to 3.1 with Knockback II. Both enchantments, vanilla damage and durability remained visible.
+
+The extra lines are in English below Bedrock's own tooltip. Bows, crossbows and the bokken show style only. Java's modifier-key skill details and exact tooltip layout remain open.
