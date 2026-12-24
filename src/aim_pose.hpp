@@ -200,6 +200,22 @@ inline Data mapArm(Data arm,Data const& waist,Data const& chest,float pitch,bool
  arm[3]=float(-a.x/rad);arm[4]=float(a.y/rad);arm[5]=float(-a.z/rad);
  return arm;
 }
+// The trident mesh points along local +Y with a 95.274 degree bind.
+// Solve the socket after gait, pitch and transition blending so the
+// prongs face model -Z at level aim. Preserve the authored wrist origin.
+inline Data tridentSocket(Data socket,std::array<Data,4> const& parents,float pitch){
+ if(!std::isfinite(pitch))return socket;
+ constexpr double rad=std::numbers::pi/180.;
+ auto local=adapter::euler({(5.273887989483-std::clamp(double(pitch),-90.,90.))*rad,0,0});
+ for(auto const& p:parents){
+  auto parent=adapter::euler({-p[3]*rad,p[4]*rad,-p[5]*rad});
+  local=pose::multiply(retarget::transposeRotation(parent),local);
+ }
+ if(auto a=adapter::angles(local)){
+  socket[3]=float(-a->x/rad);socket[4]=float(a->y/rad);socket[5]=float(-a->z/rad);
+ }
+ return socket;
+}
 struct CameraLibrary {
  std::unordered_map<std::string,CameraClip> clips;
  bool load(std::istream& in){

@@ -716,7 +716,7 @@ class PackScope(unittest.TestCase):
         desc = {"textures": {}, "scripts": {"pre_animation": []}, "render_controllers": []}
         equip_player({"minecraft:client_entity": {"description": desc}}, entries)
         scripts = desc["scripts"]["pre_animation"]
-        for flag in ("variable.epicfight_rig", "variable.ef_worn_glove"):
+        for flag in ("variable.epicfight_rig", "variable.ef_worn_glove", "variable.ef_shield_wrist"):
             self.assertEqual(desc["scripts"]["variables"][flag], "public")
         self.assertIn("v.ef_equipment = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator;", scripts)
         self.assertIn("v.ef_fallen = (v.ef_battle ?? 0) && q.is_local_player && !q.is_alive && !q.is_spectator;", scripts)
@@ -801,7 +801,7 @@ class PackScope(unittest.TestCase):
         self.assertEqual(desc["animations"]["wield_first_person_riptide"],
                          "animation.trident.wield_first_person_riptide")
         self.assertEqual(desc["render_controllers"], [{"controller.render.item_default":
-                         "c.is_first_person ? !(c.owning_entity->v.epicfight_rig ?? 0) : "
+                         "c.is_first_person ? !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0)) : "
                          "(q.is_in_ui || !(c.owning_entity->v.ef_equipment ?? 0))"}])
 
     def test_trident(self):

@@ -8,7 +8,7 @@ import zipfile
 DISPLAY = {"bow": ((-80, 260, -40), (-1, -2, 2.5)),
            "crossbow": ((-90, 0, -60), (2, .1, -3))}
 IN_HAND = "!(c.owning_entity->v.ef_back ?? 0)"
-COMBAT = "(c.is_first_person ? (c.owning_entity->v.epicfight_rig ?? 0) : (c.owning_entity->v.ef_local ?? 0))"
+COMBAT = "(c.is_first_person ? ((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0)) : (c.owning_entity->v.ef_local ?? 0))"
 
 
 def grip(kind, tool):

@@ -215,6 +215,24 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
     std::memcpy(std::addressof(bone),value.data(),sizeof(Data));
    }
   }
+  if(!firstDepth&&(clip.starts_with("animation.epicfight.combat.javelin_aim_")||
+                   clip.starts_with("animation.epicfight.combat.javelin_throw_"))){
+   std::array<Data,4> chain{};
+   unsigned socket=unsigned(bones.size()),found=0;
+   for(auto i:track.ids){
+    auto const& name=track.names[i];
+    if(name=="rightitem"){socket=i;continue;}
+    unsigned j=name=="waist"?0:name=="body"?1:name=="rightarm"?2:name=="rightforearm"?3:4;
+    if(j<4){chain[j]=track.last[i];found|=1u<<j;}
+   }
+   if(found==15&&socket<bones.size()){
+    auto& value=track.last[socket];
+    auto target=epic::aimpose::tridentSocket(value,chain,actor.getRotation().x);
+    epic::jointlink::Arc arc;
+    value=epic::jointlink::interpolate(value,target,t,arc);
+    std::memcpy(std::addressof(*bones[socket].mTransform),value.data(),sizeof(Data));
+   }
+  }
   if(!track.start.empty()&&now==track.started&&now!=track.updated){
    static unsigned traces{};
    if(traces<12){++traces;logger().info("EPIC_JOINT_LINK clip={} bones={} clock={} duration={}",clip,track.ids.size(),clock,duration);}

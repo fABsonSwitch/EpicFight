@@ -20,6 +20,24 @@ int main(int argc,char** argv){
  assert(near(dodge::facing(0,90,2),90));
  assert(near(dodge::facing(170,-170,1),180));
  {
+  constexpr double rad=std::numbers::pi/180.;
+  auto rotation=[](jointlink::Data const& p){return adapter::euler({-p[3]*rad,p[4]*rad,-p[5]*rad});};
+  jointlink::Data grip{1,2,3,-42,18,9,1,1,1};
+  std::array<jointlink::Data,4> chain{grip,grip,grip,grip};
+  for(int frame=0;frame<20;++frame){
+   chain[0][4]=frame*5.f;chain[2][3]=-frame*9.f;chain[3][5]=frame*3.f;
+   for(int pitch=-90;pitch<=90;pitch+=5){
+    auto item=aimpose::tridentSocket(grip,chain,float(pitch));
+    for(int i:{0,1,2,6,7,8})assert(item[i]==grip[i]);
+    auto m=pose::multiply(rotation(item),adapter::euler({-95.273887989483*rad,0,0}));
+    for(int i=3;i>=0;--i)m=pose::multiply(rotation(chain[i]),m);
+    auto tip=pose::transformPoint(m,{0,1,0});
+    assert(std::abs(tip.x)<1e-5&&std::abs(tip.y+std::sin(pitch*rad))<1e-5&&
+           std::abs(tip.z+std::cos(pitch*rad))<1e-5);
+   }
+  }
+ }
+ {
   jointlink::Data arm{0,0,0,0,0,0,1,1,1};
   assert(aimpose::mapArm(arm,{},{},50,true)==arm);
   assert(aimpose::mapArm(arm,{},{},90,true)==arm);

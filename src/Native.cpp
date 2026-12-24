@@ -2441,11 +2441,16 @@ static void reportShieldDraw(char const* path){
  static thread_local unsigned reports{};
  if(reports<6){++reports;logger().info("EPIC_SHIELD skipped stock {}",path);}
 }
-static bool stockTridentPass(Actor& actor,ItemStack const& item,ItemContextFlags flags){
+static bool stockWeaponPass(Actor& actor,ItemStack const& item,ItemContextFlags flags){
  if(!enabled||!battle||!poses||!resourcePlayback||!jointplay::ready||!activeWorld()||
     (unsigned(flags)&4u)||!actor.isLocalPlayer()||actor.isSleeping()||actor.isInvisible()||
-    item.getTypeName()!="minecraft:trident"||actor.getCarriedItem().getTypeName()!="minecraft:trident")return false;
- return !static_cast<Player&>(actor).isSpectator()&&!firstDepth&&!(unsigned(flags)&1u);
+    !actor.isAlive()||static_cast<Player&>(actor).isSpectator())return false;
+ auto const& id=item.getTypeName();
+ if(id!=actor.getCarriedItem().getTypeName())return false;
+ // The HUD paper doll can reset the owner's camera variables between
+ // drawing the wrist and drawing the stock item. Use the actual pass.
+ if(firstDepth||(unsigned(flags)&1u))return arms&&melee(id);
+ return id=="minecraft:trident";
 }
 static bool stockShieldPass(Actor& actor,ItemStack const& item,ItemContextFlags flags){
  auto pass=static_cast<unsigned>(flags);
@@ -2454,7 +2459,7 @@ static bool stockShieldPass(Actor& actor,ItemStack const& item,ItemContextFlags 
 }
 LL_TYPE_INSTANCE_HOOK(ShieldItemPass,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderItemNew,void,
  ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,::ItemContextFlags flags,::Brightness light){
- if(stockTridentPass(actor,item,flags))return;
+ if(stockWeaponPass(actor,item,flags))return;
  if(stockShieldPass(actor,item,flags))return reportShieldDraw("itemNew");
  origin(context,actor,item,flags,light);
 }
@@ -2464,6 +2469,12 @@ LL_TYPE_INSTANCE_HOOK(HandGlint,ll::memory::HookPriority::Normal,DataDrivenModel
  if(!enabled||!battle||!poses||!resourcePlayback||!arms||data.mIsInUI)return draw();
  if(shieldWrist&&activeWorld()&&((data.mActor&&data.mActor->isLocalPlayer())||(firstDepth&&!data.mActor))){
   auto const& name=mName->getString();
+  // Attachable weapons bypass ItemInHandRenderer's sprite hooks. Only
+  // skip the stock model, never the player mesh carrying both wrists.
+  if(firstDepth&&data.mItemStack){
+   auto const& heldId=data.mItemStack->getTypeName();
+   if(melee(heldId)||heldId=="minecraft:bow"||heldId=="minecraft:crossbow")return;
+  }
   if(name=="geometry.shield"||name=="shield"||name=="minecraft:shield"||
      (data.mItemStack&&data.mItemStack->getTypeName()=="minecraft:shield"))
    return reportShieldDraw("attachable");
@@ -2530,7 +2541,7 @@ static bool worldItemPose(::Actor& actor,::MatrixStack& stack,bool block,bool ma
 LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderItem,void,
  ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,bool json,::ItemContextFlags flags,bool asIs,bool mainHand){
  if(handContext)sampleHandProjection();
- if(mainHand&&stockTridentPass(actor,item,flags))return;
+ if(mainHand&&stockWeaponPass(actor,item,flags))return;
  auto draw=[&]{origin(context,actor,item,json,flags,asIs,mainHand);};
  // With visible arms the item must inherit the equipped hand transform.
  // A second screen-space sword arc would detach the grip during attacks.
@@ -5670,7 +5681,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.212 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.213 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

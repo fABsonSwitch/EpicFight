@@ -150,7 +150,10 @@ class Glove(unittest.TestCase):
                                   desc["scripts"]["pre_animation"])
                     controllers = json.loads(archive.read(RP+"render_controllers/epicfight.arms.json"))
                     self.assertEqual(desc["scripts"]["variables"]["variable.ef_bolt"], "public")
-                    self.assertEqual(len(controllers["render_controllers"]), 11)
+                    shields = {f"controller.render.epicfight.shield_{hand}{suffix}"
+                               for hand in ("mainhand", "offhand") for suffix in ("", "_enchanted")}
+                    self.assertTrue(shields <= controllers["render_controllers"].keys())
+                    self.assertEqual(len(controllers["render_controllers"].keys() - shields), 11)
                     from viewmodel import CONTROLLER, LEFT
                     for layer in (CONTROLLER, LEFT):
                         base = controllers["render_controllers"][layer]
@@ -208,7 +211,7 @@ class Glove(unittest.TestCase):
                             continue
                         gates = {k: v for rule in desc["scripts"]["animate"] for k,v in rule.items()}
                         for view in ("view", "world"):
-                            self.assertEqual(gates["build_"+view], gates[view].replace("&& (", "&& !("))
+                            self.assertEqual(gates["build_"+view], gates[view].replace("&& (", "&& !(", 1))
                     models = json.loads(archive.read(RP+"models/entity/epicfight.held.geo.json"))
                     glove, = [m for m in models["minecraft:geometry"]
                               if m["description"]["identifier"] == "geometry.epicfight.glove"]
