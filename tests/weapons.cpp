@@ -38,6 +38,10 @@ int main(){
  static_assert(epic::dodge::evades(14,.7333)&&!epic::dodge::evades(15,.7333));
  static_assert(epic::dodge::sampleTime(2,.7333)==0.&&epic::dodge::sampleTime(3,.7333)>.049);
  {
+  using epic::movement::ladderYaw;
+  static_assert(ladderYaw(2)==0.f&&ladderYaw(3)==180.f);
+  static_assert(ladderYaw(4)==-90.f&&ladderYaw(5)==90.f);
+  static_assert(!ladderYaw(0)&&!ladderYaw(1)&&!ladderYaw(6));
   epic::movement::Climb climb;
   assert(climb.tick(0.,false)==0.f);
   assert(climb.tick(.04,false)==1.f);

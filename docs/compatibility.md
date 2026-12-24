@@ -828,3 +828,9 @@ The first ladder comparison showed the middle of the trident shaft passing throu
 ## Beta 151 · Climbing with tools
 
 In the Creative test world, a diamond pickaxe appeared twice during descent in beta 150. The climb pose now hides the handheld copy while the back attachment is visible. With a trimmed diamond chestplate and enchanted netherite leggings, the pickaxe appeared once on the back during descent and returned to the hand on landing. The trident shaft also stayed visible across the chestplate. Camera-independent ladder facing still needs a separate check.
+
+## Beta 152 · Ladder direction
+
+The combat rig uses the ladder facing at the feet or the block above for current and previous body yaw. The camera remains independent. A side view on a south-facing ladder showed the torso facing the rungs while the camera faced west. All four block directions have unit coverage. Vines and other climbable blocks retain the game’s body direction.
+
+In a separate control test on beta 151, a trident click during descent produced no attack playback. A grounded click played trident_auto1 in both views.

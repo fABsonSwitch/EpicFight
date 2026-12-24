@@ -90,6 +90,7 @@
 #include "mc/world/item/ItemInstance.h"
 #include "mc/world/item/components/ComponentItem.h"
 #include "mc/world/level/block/Block.h"
+#include "mc/world/level/block/VanillaStates.h"
 #include "mc/world/gamemode/GameMode.h"
 #include "mc/world/actor/Actor.h"
 #include "mc/world/actor/RenderParams.h"
@@ -1952,7 +1953,21 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
        mMolangVariables->setMolangVariable(slot,::MolangScriptArg(value?1.f:0.f));
      };
      auto const& off=getOffhandSlot();
-     shine("variable.ef_stow",climbing(*this));
+     bool onWall=climbing(*this);
+     shine("variable.ef_stow",onWall);
+     if(onWall){
+      // Match UPDATE_Y_TO_NEARBY_LADDER without rotating movement or aim.
+      auto& region=getDimension().getBlockSourceFromMainChunkSource();
+      auto pos=getFeetBlockPos();
+      for(int height=0;height<2;++height,++pos.y){
+       auto const& block=region.getBlock(pos);
+       if(block.getTypeName()!="minecraft:ladder")continue;
+       auto face=block.getState<int>(VanillaStates::FacingDirection());
+       if(auto yaw=epic::movement::ladderYaw(face.value_or(-1)))
+        setYBodyRotations(*yaw,*yaw);
+       break;
+      }
+     }
      bool mainShine=getCarriedItem().isEnchanted();
      shine("variable.ef_main_glint",mainShine);
      shine("variable.ef_left_glint",off.isEnchanted()||
@@ -5042,7 +5057,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.151 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.152 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

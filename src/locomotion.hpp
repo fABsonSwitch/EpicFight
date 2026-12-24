@@ -3,7 +3,19 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 namespace epic::movement {
+// Bedrock facing_direction points away from the supporting block.
+// The climbing torso looks into the support. Leave non-wall poses alone.
+constexpr std::optional<float> ladderYaw(int facing){
+ switch(facing){
+ case 2:return 0.f;
+ case 3:return 180.f;
+ case 4:return -90.f;
+ case 5:return 90.f;
+ default:return std::nullopt;
+ }
+}
 // Both Java references use the change in Y since the last player tick.
 // The entry link plays forward even if the player is holding the ladder.
 struct Climb {
