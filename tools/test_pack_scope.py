@@ -245,6 +245,24 @@ class PackScope(unittest.TestCase):
                     self.assertGreater(v, 25.25)
                     self.assertLess(v + abs(strip["uv_size"][1]), 25.75)
 
+    def test_mirror_every_left_armor_face_once(self):
+        from armor_rig import plate, chainmail_plate
+        for slim in (False, True):
+            for slot in ("leggings", "boots", "chestplate"):
+                for build in ((plate,) if slot == "boots" else (plate, chainmail_plate)):
+                    pieces = {b["name"]: b["cubes"] for b in build(slot, slim)["bones"]}
+                    for name, cubes in pieces.items():
+                        if not name.startswith("ef_left"):
+                            continue
+                        right = pieces[name.replace("ef_left", "ef_right")]
+                        for i, (a, b) in enumerate(zip(cubes, right, strict=True)):
+                            for side, uv in a["uv"].items():
+                                other = {"east":"west", "west":"east"}.get(side, side)
+                                source = b["uv"][other]
+                                where = (slim, slot, name, i, side)
+                                self.assertAlmostEqual(uv["uv_size"][0], -source["uv_size"][0], msg=where)
+                                self.assertAlmostEqual(uv["uv"][0], source["uv"][0]+source["uv_size"][0], msg=where)
+
     def test_armor_face_clearance(self):
         from armor_rig import plate, LAYERS, PIVOT
         from check_player_gaits import dot, move

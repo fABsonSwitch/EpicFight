@@ -691,3 +691,7 @@ On Normal difficulty in the enclosed Survival lane, a back roll against a wall r
 The helmet could dip 0.18 model pixels through the floor between two back-roll keys even though both keys cleared the floor. The exporter samples the turn in eighths and lifts the adjoining poses together. The largest vertical change is 0.185 model pixels backward and 0.122 forward. Comparing the two packages showed changes only to waist and leg positions in the two roll clips.
 
 The packaged motion check samples each interval in twelfths, including times outside the export samples. The head, helmet and main chest and arm panels stayed above the floor within 0.001 model pixels on both skin widths. This checks the animation data. In-game blending and the boot contact line still need visual comparison.
+
+## Beta 129 · Left armor joints
+
+The strips around the left elbow, knee and hip now follow the same mirrored texture orientation as the main plates. Neighboring joint pieces previously shared a texture table and reversed each other's changes. The regression compares each left face with its right counterpart, including the swapped side faces, on both skin widths. It covers leggings, boots, chestplates and the separate chainmail cuts. Check asymmetric trim details at the bends in game.

@@ -84,11 +84,13 @@ def geometry(slim=False, *, armor=None):
         u, v = uv
         def strip(start, span):
             return {"uv": [start, v+9.98], "uv_size": [span, .04]}
-        faces = {"north": strip(u+4, width), "south": strip(u+8+width, width),
-                 "east": strip(u, 4), "west": strip(u+4+width, 4),
-                 "up": strip(u+4, width), "down": strip(u+8+width, width)}
         for i in range(8):
             edge = width/2 + inflate - .008 - .003*i
+            # Armor mirrors each prism separately. Sharing the UV table
+            # would flip it back on every second prism of the left limb.
+            faces = {"north": strip(u+4, width), "south": strip(u+8+width, width),
+                     "east": strip(u, 4), "west": strip(u+4+width, 4),
+                     "up": strip(u+4, width), "down": strip(u+8+width, width)}
             cube = block([x-edge, y-height, z-depth],
                          [2*edge, 2*height, 2*depth], faces)
             yield dict(cube, pivot=pivot, rotation=[i*22.5, 0, 0])
