@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 28 crafting recipes and 5 smithing upgrades to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.223**
+**Combat test · 0.1.0-beta.225**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -133,7 +133,9 @@ Zombies, husks and drowned carrying a sword, axe, shovel, hoe or pickaxe use a t
 
 A zombie with two swords can lead with the off hand and follow with the main hand. A greatsword wielder can finish a combo with a slam or use the slam on its own. The standalone slam has a five-second cooldown.
 
-In ModMenuBE, **Undead combat** controls these encounters. Turn on **Mob combat log** to record attack choices and contact damage in `logs/latest.log`.
+Vindicators chain axe swings. Spiders and cave spiders can leap, and ravagers attack with their heads. Endermen can kick twice, rush, or teleport into a kick. Below 33% health they switch to a close-range grab. These encounters are experimental and target the local host. Ranged attacks, potion throws and spells still use Bedrock mechanics.
+
+In ModMenuBE, **Mob combat** controls these encounters. Turn on **Mob combat log** to record attack choices and contact damage in `logs/latest.log`.
 
 ## Troubleshooting
 

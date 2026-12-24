@@ -59,7 +59,47 @@ inline constexpr std::array paired{
  reference::SwordPhase{"biped/combat/mob_sword_dual2",0.1,0.3,0.3,0.45,1.15,1.1667,1.},
  reference::SwordPhase{"biped/combat/mob_sword_dual3",0.1,0.25,0.85,0.95,1.4,1.4,1.},
 };
-enum class Pattern{native,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired};
+inline constexpr std::array axes{
+ reference::SwordPhase{"illager/swing_axe1",.2,.2,.3,.4,.9,.95,1.},
+ reference::SwordPhase{"illager/swing_axe2",.1,.2,.3,.4,.9,.95,1.},
+ reference::SwordPhase{"illager/swing_axe3",.1,.15,.45,.55,1.05,1.0667,1.}
+};
+inline constexpr std::array arachnid{
+ reference::SwordPhase{"spider/attack",.15,.31,.31,.36,.44,.5,1.},
+ reference::SwordPhase{"spider/jump_attack",.15,.25,.5,.6,1.,.75,1.}
+};
+inline constexpr std::array beast{
+ reference::SwordPhase{"ravager/attack1",.16,.2,.4,.5,.55,1.3333,1.},
+ reference::SwordPhase{"ravager/attack2",.16,.2,.4,.5,1.3,1.3333,1.},
+ reference::SwordPhase{"ravager/attack3",.16,0.,1.1,1.16,1.6,1.6667,1.}
+};
+inline constexpr std::array kicks{
+ reference::SwordPhase{"enderman/knee",.16,.25,.25,.31,1.,1.,1.},
+ reference::SwordPhase{"enderman/kick_twice",.1,.15,.15,.21,1.6,1.6667,1.},
+ reference::SwordPhase{"enderman/rush_kick",.16,.66,.7,.81,1.6,1.6667,1.},
+ reference::SwordPhase{"enderman/jump_kick",.16,.8,.8,.9,1.3,1.5,1.},
+ reference::SwordPhase{"enderman/tp_kick1",.06,.15,.3,.4,1.,1.,1.},
+ reference::SwordPhase{"enderman/tp_kick2",.16,.15,.25,.45,1.,1.0417,1.},
+ reference::SwordPhase{"enderman/grasp",.06,.5,.45,1.,1.,.75,1.}
+};
+inline constexpr std::array charge{
+ reference::SwordPhase{"vex/charge",.11,.3,.3,.5,1.5,1.2833,1.}
+};
+enum class Body {standard,piglin,zombified,vindicator,pillager,evoker,witch,vex,enderman,spider,ravager};
+inline Body body(std::string_view n){
+ if(n=="minecraft:piglin"||n=="minecraft:piglin_brute")return Body::piglin;
+ if(n=="minecraft:zombie_pigman"||n=="minecraft:zombified_piglin")return Body::zombified;
+ if(n=="minecraft:vindicator")return Body::vindicator;
+ if(n=="minecraft:pillager")return Body::pillager;
+ if(n=="minecraft:evocation_illager"||n=="minecraft:evoker")return Body::evoker;
+ if(n=="minecraft:witch")return Body::witch;
+ if(n=="minecraft:vex")return Body::vex;
+ if(n=="minecraft:enderman")return Body::enderman;
+ if(n=="minecraft:spider"||n=="minecraft:cave_spider")return Body::spider;
+ if(n=="minecraft:ravager")return Body::ravager;
+ return Body::standard;
+}
+enum class Pattern{native,axeChain,spider,ravager,ender,vex,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired};
 inline constexpr std::string_view projected(std::string_view path){
  if(path==greatsword[0].clip)return "biped/combat/mob_greatsword_auto1";
  if(path==greatsword[1].clip)return "biped/combat/mob_greatsword_auto2";
@@ -73,6 +113,11 @@ struct Style{
  bool operator==(Style const&)const=default;
  std::span<reference::SwordPhase const> phases()const{
   switch(pattern){
+   case Pattern::axeChain:return axes;
+   case Pattern::spider:return arachnid;
+   case Pattern::ravager:return beast;
+   case Pattern::ender:return kicks;
+   case Pattern::vex:return charge;
    case Pattern::fist:return combo;
    case Pattern::tool:return oneHand;
    case Pattern::bones:return skeleton;
@@ -98,12 +143,25 @@ struct Style{
 };
 inline Style select(std::string_view name,std::string_view item,std::string_view off={}){
  auto family=weapons::classify(item);
+ auto type=body(name);
+ switch(type){
+ case Body::spider:return {Pattern::spider,Family::FIST};
+ case Body::enderman:return {Pattern::ender,Family::FIST};
+ case Body::ravager:return {Pattern::ravager,Family::FIST};
+ case Body::vex:return {Pattern::vex,family};
+ case Body::vindicator:if(family==Family::AXE)return {Pattern::axeChain,family};break;
+ case Body::witch:case Body::evoker:return {Pattern::archer,family};
+ case Body::piglin:case Body::pillager:
+  if(family==Family::BOW||family==Family::CROSSBOW)return {Pattern::archer,family};
+  break;
+ default:break;
+ }
  if(name=="minecraft:skeleton"||name=="minecraft:stray"||name=="minecraft:wither_skeleton"){
   if(family==Family::BOW&&name!="minecraft:wither_skeleton")return {Pattern::archer,family};
   if(family==Family::SWORD)return {Pattern::bones,family,name=="minecraft:wither_skeleton"};
   return {};
  }
- if(name!="minecraft:zombie_villager"&&name!="minecraft:zombie_villager_v2"&&name!="minecraft:zombie"&&name!="minecraft:husk"&&name!="minecraft:drowned")return {};
+ if(type==Body::standard&&name!="minecraft:zombie_villager"&&name!="minecraft:zombie_villager_v2"&&name!="minecraft:zombie"&&name!="minecraft:husk"&&name!="minecraft:drowned")return {};
  auto other=weapons::classify(off);
  if(family==Family::SWORD&&other==Family::SWORD)return {Pattern::paired,family};
  switch(family){
@@ -140,6 +198,30 @@ inline Gait gait(Style s,Motion kind){
  if(s.wither)return kind==Motion::idle?Gait{"wither_skeleton/idle",53}:Gait{"wither_skeleton/walk",17};
  return kind==Motion::idle?Gait{"undead/idle",53}:Gait{"undead/walk",16};
 }
+inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
+ bool rest=kind==Motion::idle;
+ switch(species){
+ case Body::piglin:
+  if(s.pattern==Pattern::archer)break;
+  return rest?Gait{"piglin/idle",53}:Gait{"piglin/walk",16};
+ case Body::zombified:
+  if(kind==Motion::chase)return {"piglin/zombified_chase",8};
+  return rest?Gait{"piglin/zombified_idle",53}:Gait{"piglin/zombified_walk",16};
+ case Body::vindicator:
+  if(aggressive)return rest?Gait{"illager/idle_aggressive",53}:Gait{"illager/chase",17};
+  return rest?Gait{"illager/idle",53}:Gait{"illager/walk",17};
+ case Body::evoker:case Body::witch:
+  return rest?Gait{"illager/idle",53}:Gait{"illager/walk",17};
+ case Body::vex:return {"vex/idle",53};
+ case Body::spider:return rest?Gait{"spider/idle",53}:Gait{"spider/crawl",7};
+ case Body::ravager:return rest?Gait{"ravager/idle",53}:Gait{"ravager/walk",13};
+ case Body::enderman:
+  if(rage)return rest?Gait{"enderman/rage_idle",53}:Gait{"enderman/rage_walk",16};
+  return rest?Gait{"enderman/idle",53}:Gait{"enderman/walk",16};
+ default:break;
+ }
+ return gait(s,kind);
+}
 struct Branch{
  Pattern pattern;
  unsigned series,index,follow,weight,delay;
@@ -149,7 +231,10 @@ struct Branch{
 };
 #include "mob_profiles.inc"
 struct Series{
- unsigned follow{};
+ unsigned follow{},teleportDelay{},teleportCooldown{},conversion{},gesture{};
+ bool rage{},teleportReady{},aggressive{};
+ std::string_view special{};
+
  bool selected{};
  Style style{Pattern::fist,Family::FIST};
  unsigned next{},index{},age{},cooldown{},alternate{};
@@ -181,6 +266,40 @@ struct Series{
  template<class Chance,class Weight>
  bool pickWith(double distance,Chance chance,Weight weight){
   selected=false;
+  if(style.pattern==Pattern::axeChain){
+   if(distance>=3.){next=0;return false;}
+   return true;
+  }
+  if(style.pattern==Pattern::spider){
+   if(distance>=2.5)return false;
+   next=distance>=2.||weight()>=100.f/130.f;
+   return true;
+  }
+  if(style.pattern==Pattern::ravager){
+   if(next==1&&distance<2.25)return true;
+   next=0;
+   if(distance>=2.4)return false;
+   if(chance()<.1f&&(distance>=2.25||weight()>=.5f))next=2;
+   return next==2||distance<2.25;
+  }
+  if(style.pattern==Pattern::vex)return distance<7.&&chance()<.1f;
+  if(style.pattern==Pattern::ender){
+   if(rage){next=6;return distance<2.;}
+   if(distance>=8.||teleportReady)return teleportReady;
+   unsigned weights[4]={distance<1.6?40u:0u,distance<2.?40u:0u,
+    !cooldown&&distance>=1.6&&distance<5.&&chance()<.16f?10u:0u,
+    !alternate&&distance<4.&&chance()<.16f?10u:0u};
+   unsigned total=weights[0]+weights[1]+weights[2]+weights[3];
+   if(!total)return false;
+   auto roll=std::min(total-1,unsigned(weight()*total));
+   for(next=0;next<4;++next){
+    if(roll<weights[next])break;
+    roll-=weights[next];
+   }
+   if(next==2)cooldown=100;
+   if(next==3)alternate=100;
+   return true;
+  }
   Branch const* pool[3]{};
   unsigned count=0,total=0;
   auto selectBranch=[&](Branch const& b){
@@ -222,7 +341,8 @@ struct Series{
   auto size=style.phases().size();
   if(size==0)return;
   active=true;index=next;next=selected?follow:unsigned((next+1)%size);selected=false;
-  window=0;
+  if(style.pattern==Pattern::ender||style.pattern==Pattern::spider)next=0;
+  teleportReady=false;window=0;
   start=origin.feet;prior=origin;scale=factor;age=0;hit=false;pose=Motion::attack;
  }
  auto const& phase()const{return style.phases()[index];}
@@ -232,6 +352,7 @@ struct Series{
  // Java multi-phase attacks have a separate victim ledger per hand swing.
  reference::SwordPhase strike(double time)const{
   auto p=phase();
+  if(style.pattern==Pattern::ender&&index==1&&time>=.6-1e-7){p.preDelay=.75;p.contact=.81;}
   if(style.pattern==Pattern::longblade||style.pattern==Pattern::tachi){
    if(index==0&&time>=.65-1e-7){p.preDelay=1.;p.contact=1.1;}
   }else if(style.pattern==Pattern::paired&&index<2&&time>=.55-1e-7){

@@ -70,7 +70,7 @@ elseif(Test-Path -LiteralPath $list){throw 'Resource pack list path is not a fil
 if($entries.pack_id -contains $id){throw 'This world already uses EpicFight.'}
 $source="$PSScriptRoot/mods/EpicFightLeviLamina"
 $resource="$PSScriptRoot/resource_packs/EpicFight"
-foreach($file in @("$bpSource/manifest.json","$source/EpicFightLeviLamina.dll","$source/resources/animations.efac","$source/resources/armatures.efrg","$resource/animations/epicfight.animation.json")){
+foreach($file in @("$bpSource/manifest.json","$source/EpicFightLeviLamina.dll","$source/resources/animations.efac","$source/resources/mob.efac","$source/resources/mob.efrg","$resource/animations/epicfight.mobs.json","$source/resources/armatures.efrg","$resource/animations/epicfight.animation.json")){
  if(!(Test-Path -LiteralPath $file -PathType Leaf)){throw "Missing $file"}
 }
 $behaviors=@()
@@ -84,9 +84,9 @@ New-Item -ItemType Directory -Path $backup|Out-Null
 if($hadList){Copy-Item -LiteralPath $list -Destination $backup}
 else{[IO.File]::WriteAllText("$backup/world_resource_packs.absent",'absent')}
 if(Test-Path $bpList){Copy-Item -LiteralPath $bpList -Destination $backup}
-$behaviors+=@{pack_id=$bpId;version=@(0,1,223)}
+$behaviors+=@{pack_id=$bpId;version=@(0,1,225)}
 [IO.File]::WriteAllText("$backup/installed-bp.json",(ConvertTo-Json -InputObject $behaviors -Depth 8))
-$entries+=@{pack_id=$id;version=@(0,1,223)}
+$entries+=@{pack_id=$id;version=@(0,1,225)}
 [IO.File]::WriteAllText("$backup/installed.json",(ConvertTo-Json -InputObject $entries -Depth 8))
 try{
  Copy-Item -LiteralPath $source -Destination $mod -Recurse

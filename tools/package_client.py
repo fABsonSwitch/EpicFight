@@ -742,8 +742,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 223], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 223],
+                "uuid": UUID, "version": [0, 1, 225], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 225],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -999,6 +999,9 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
         files = ["manifest.json", MOD + ".dll", "resources/animations.efac",
                  "resources/armatures.efrg", "resources/upstream-notices.json",
                  "resources/experimental-host-sword.flag"]
+        from mob_pack import bake
+        mob_clips = bake(visuals, stage/"resources", ROOT/"build/core/exportMobs.exe")
+        files.extend(["resources/mob.efrg","resources/mob.efac"])
         prefix = "mods/" + MOD + "/"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(ROOT / "Install.ps1", "Install.ps1")
@@ -1029,6 +1032,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             z.writestr(PACK + "manifest.json", manifest_json)
             z.writestr(PACK + "pack_icon.png", icon)
             z.writestr(PACK + "animations/epicfight.animation.json", clips)
+            z.writestr(PACK + "animations/epicfight.mobs.json",
+                       json.dumps({"format_version":"1.8.0","animations":mob_clips},allow_nan=False))
             z.writestr(prefix + "resources/resource-playback.flag", "Use the EpicFight animation pack.")
             z.writestr(prefix + "icon.png", icon)
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
@@ -1055,7 +1060,10 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
                      for block in MATERIALS for plane in ("xy", "xz", "yz")}
             if not faces.issubset(z.namelist()):
                 raise ValueError("Missing fracture faces")
-            expected_count += len(faces)
+            mob_files={prefix+"resources/mob.efac",prefix+"resources/mob.efrg",PACK+"animations/epicfight.mobs.json"}
+            if not mob_files.issubset(z.namelist()):
+                raise ValueError("Missing mob resources")
+            expected_count += len(faces)+len(mob_files)
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}

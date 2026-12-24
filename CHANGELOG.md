@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.0-beta.225 · Mob combat preview
+
+- Added weapon-dependent attacks for undead and piglins, a three-swing Vindicator axe chain and a Vex charge.
+- Added Enderman kicks and rage, spider leaps and Ravager headbutts.
+- Added separate mob combat and diagnostic switches in ModMenuBE.
+- Corrected the held-item renderer call that crashed the development build at full brightness.
+- Fixed lost damage on the second strike of dual-sword attacks.
+
 ## 0.1.0-beta.115 · Armor and movement
 
 - Split combat leggings and boots at the knees across all seven vanilla armor sets. Bind the helmet, sleeves and torso to their matching joints.
