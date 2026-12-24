@@ -149,6 +149,7 @@
 #include "mc/world/actor/player/Inventory.h"
 #include "mc/deps/shared_types/legacy/actor/ArmorSlot.h"
 #include "mc/client/game/IClientInstance.h"
+#include "mc/client/renderer/game/LevelRenderer.h"
 #include "mc/client/renderer/game/ItemInHandRenderer.h"
 #include "mc/world/actor/provider/SynchedActorDataAccess.h"
 #include "mc/client/model/models/DataDrivenModel.h"
@@ -317,6 +318,7 @@ struct Roll {
  AttackMotion motion{};
  bool backward{},quick{},lateral{};
  float modelYaw{};
+ std::optional<float> initialYaw;
  double previousStep[2]{};
  double refundable{};
  bool locksActions()const{return motion.id.actor&&epic::dodge::locksActions(motion.hostAge,motion.recovery,quick);}
@@ -2061,7 +2063,22 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(targetIndicator)level.addParticleEffect(marker,::Vec3(float(c.x),float(c.y+box->half.y+.45),float(c.z)),*player.mMolangVariables);
 
 }
+// Vanilla adjusts body yaw again after normalTick. Publish the same
+// interpolation pair before rendering so every frame uses the roll heading.
+struct RollFacing { std::uint64_t actor; int dimension; float current,previous; };
+static thread_local std::optional<RollFacing> pendingRoll;
+LL_TYPE_INSTANCE_HOOK(ClientFacing,ll::memory::HookPriority::Normal,LevelRenderer,&LevelRenderer::preRenderUpdate,void,
+ ::ScreenContext& context,::LevelRenderPreRenderUpdateParameters& params){
+ if(pendingRoll&&enabled&&battle){
+  auto* player=mClientInstance.getLocalPlayer();
+  if(player&&player->hasRuntimeID()&&std::uint64_t(player->getRuntimeID().rawID)==pendingRoll->actor&&
+     int(player->getDimensionId())==pendingRoll->dimension)
+   player->setYBodyRotations(pendingRoll->current,pendingRoll->previous);
+ }
+ origin(context,params);
+}
 LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$normalTick,void){
+ pendingRoll.reset();
  priorShape[0].restore(*this);
  bool grounded=enabled&&battle&&isOnGround();
  if(enabled&&hasRuntimeID())localShieldActor=std::uint64_t(getRuntimeID().rawID);
@@ -2161,13 +2178,21 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
       setYBodyRotations(ride->getInterpolatedBodyRot(1.f),ride->getInterpolatedBodyRot(0.f));
      }
      if(!ride&&!onWall){
-      std::optional<float> facing;
+      std::optional<std::pair<float,float>> facing;
       {
        std::lock_guard lock(previewMutex);
        if(dodge.motion.id==localIdentity&&dodge.motion.id.actor==id&&dodge.motion.id.dimension==dim&&
-          epic::dodge::moving(dodge.motion.age,dodge.motion.recovery))facing=dodge.modelYaw;
+          epic::dodge::moving(dodge.motion.age,dodge.motion.recovery)){
+        auto age=dodge.motion.age;
+        if(!dodge.initialYaw)dodge.initialYaw=getInterpolatedBodyRot(0.f);
+        auto yaw=[&](unsigned at){return epic::dodge::facing(*dodge.initialYaw,dodge.modelYaw,at);};
+        facing=std::pair{yaw(age+1),yaw(age)};
+       }
       }
-      if(facing)setYBodyRotations(*facing,*facing);
+      if(facing){
+       pendingRoll=RollFacing{id,dim,facing->first,facing->second};
+       setYBodyRotations(facing->first,facing->second);
+      }
      }
      if(onWall){
       // Match UPDATE_Y_TO_NEARBY_LADDER without rotating movement or aim.
@@ -4632,8 +4657,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      if(whirl.holding&&movementEnabled)name=locomotion.moving()?"skill.steel_whirlwind_charging.walk":"skill.steel_whirlwind_charging";
      if(guarding){
       auto clip=name;
-      if(!guardState.reaction&&locomotion.moving())name+=".walk";
-      if(arms&&(!guardView||name!=activeMotion)){viewTransition=clip;guardView=true;}
+      // Articulated players sample their gait independently of the guard.
+      if(!jointplay::ready&&!guardState.reaction&&locomotion.moving())name+=".walk";
+      if(arms&&(!guardView||(clip!=activeMotion&&clip+".walk"!=activeMotion))){viewTransition=clip;guardView=true;}
      }
      if(!emote.empty())name=emote;
      if(name!=activeMotion||(!emote.empty()&&choice>=0)){transition=name.empty()?"release":name;activeMotion=name;}
@@ -5485,7 +5511,7 @@ class Mod{
  bool fallInstalled=false,protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
  bool shieldItemInstalled=false,shieldFlagsInstalled=false,shieldInstalled=false,startMine=false,continueMine=false,finishMine=false;
  bool impactInstalled=false,shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
- bool tooltipInstalled=false,armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
+ bool facingInstalled=false,tooltipInstalled=false,armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
  bool hostSwingInstalled=false;
  bool legacyController=false;
@@ -5611,10 +5637,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.209 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.210 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -5622,6 +5648,8 @@ public:
       setupSettings();
       if(PlayerTick::hook(true)!=0){logger().error("LocalPlayer tick hook unavailable");clearAssets();return false;}
       tickInstalled=true;
+      if(ClientFacing::hook(true)==0)facingInstalled=true;
+      else logger().warn("Client roll facing correction unavailable");
       if(PlayerSwing::hook(true)!=0){logger().error("LocalPlayer swing hook unavailable; reverting observer");if(!disable())logger().error("Epic Fight: hook rollback incomplete");return false;}
       swingInstalled=true;
       if(TargetAttack::hook(true)!=0){logger().error("GameMode targeted attack hook unavailable; reverting observer");if(!disable())logger().error("Epic Fight: hook rollback incomplete");return false;}
@@ -5746,6 +5774,7 @@ public:
    if(poseInstalled){if(ControllerPose::unhook(true))poseInstalled=false;else ok=false;}
    if(attackInstalled){if(TargetAttack::unhook(true))attackInstalled=false;else ok=false;}
    if(swingInstalled){if(PlayerSwing::unhook(true))swingInstalled=false;else ok=false;}
+   if(facingInstalled){if(ClientFacing::unhook(true))facingInstalled=false;else ok=false;}
    if(tickInstalled){if(PlayerTick::unhook(true))tickInstalled=false;else ok=false;}
    clearAssets();acceptedSwings.store(0);acceptedTargetAttacks.store(0);return ok;
  }
