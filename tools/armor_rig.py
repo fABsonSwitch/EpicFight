@@ -5,6 +5,8 @@ LAYERS = {"helmet": "helmet", "chestplate": "chest", "leggings": "leg", "boots":
 SETS = {"leather": "leather", "copper": "copper", "chainmail": "chain", "iron": "iron",
         "golden": "gold", "diamond": "diamond", "netherite": "netherite", "turtle": "turtle"}
 CONTROL = "controller.render.epicfight.armor"
+BUILD_CONTROL = CONTROL + ".build"
+BUILD = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->q.is_local_player ?? 0) && !(c.owning_entity->v.ef_equipment ?? 0) && !(c.owning_entity->q.is_spectator ?? 0))"
 CHEST_CONTROL = CONTROL + ".chest"
 SLEEVE_CONTROL = CONTROL + ".sleeves"
 SLEEVES = "geometry.epicfight.armor.sleeves"
@@ -220,10 +222,38 @@ def chainmail_plate(slot, slim=False):
     return model
 
 
+def build_plate(slot):
+    """Bind rigid shells to the stock limb pivots without a second offset animation."""
+    pieces = []
+
+    def bind(name, origin, size, uv, inflate):
+        cube = {"origin": [a+b for a,b in zip(PIVOT,origin)], "size": size,
+                "uv": uv, "inflate": inflate}
+        if name.startswith("left"):
+            cube["mirror"] = True
+        pieces.append({"name": "ef_"+name, "binding": "'"+name.lower()+"'",
+                       "pivot": PIVOT, "cubes": [cube]})
+
+    if slot == "helmet":
+        bind("head", [-4, 0, -4], [8,8,8], [0,0], 1)
+        bind("hat", [-4, 0, -4], [8,8,8], [32,0], 1.25)
+    if slot in ("chestplate", "leggings"):
+        bind("body", [-4,-12,-2], [8,12,4], [16,16], 1 if slot=="chestplate" else .5)
+    for side, x in (("right",-3), ("left",-1)):
+        if slot == "chestplate":
+            bind(side+"Arm", [x,-10,-2], [4,12,4], [40,16], 1)
+        if slot in ("boots","leggings"):
+            bind(side+"Leg", [-2,-12,-2], [4,12,4], [0,16], 1 if slot=="boots" else .5)
+    return {"description": {"identifier": "geometry.epicfight.build."+slot, "texture_width": 64,
+                            "texture_height": 32, "visible_bounds_width": 4, "visible_bounds_height": 4,
+                            "visible_bounds_offset": [0,1,0]}, "bones": pieces}
+
+
 def armor_assets(slim=False):
     # WearableItemLayer renders only the chestplate's two arms on the
     # first-person mesh. Reuse their exact bindings, seams and atlas.
     plates = [plate(s) for s in LAYERS if s != "chestplate"]
+    plates.extend(build_plate(slot) for slot in LAYERS)
     mail = chainmail_plate("leggings")
     plates.append(mail)
     for suffix in ("", ".slim"):
@@ -240,7 +270,7 @@ def armor_assets(slim=False):
     result = {"models/entity/epicfight.armor.geo.json": {
         "format_version": "1.16.0", "minecraft:geometry": plates},
         "render_controllers/epicfight.armor.json": {"format_version": "1.8.0",
-            "render_controllers": {CONTROL: controller,
+            "render_controllers": {CONTROL: controller, BUILD_CONTROL: dict(controller, geometry="Geometry.build"),
                 CHEST_CONTROL: dict(controller, geometry=width+" ? Geometry.combat_slim : Geometry.combat"),
                 SLEEVE_CONTROL: dict(controller, geometry=width+" ? Geometry.sleeves_slim : Geometry.sleeves")}}}
     for tier, atlas in SETS.items():
@@ -251,16 +281,17 @@ def armor_assets(slim=False):
             item = f"minecraft:{tier}_{slot}"
             base = "turtle_shell" if tier == "turtle" else tier
             texture = f"textures/models/armor/{atlas}_{2 if slot == 'leggings' else 1}"
-            stock = f"!({ACTIVE} || {VIEW})" if slot == "chestplate" else "!"+ACTIVE
+            stock = f"!({ACTIVE} || {BUILD} || {VIEW})" if slot == "chestplate" else f"!({ACTIVE} || {BUILD})"
             desc = {"identifier": item+".player", "item": {item: "q.owner_identifier == 'minecraft:player'"},
                     "materials": {"default": material, "enchanted": material+"_enchanted"},
                     "textures": {"default": texture, "enchanted": "textures/misc/enchanted_actor_glint"},
                     "geometry": {"default": "geometry.player.armor."+slot,
+                                 "build": "geometry.epicfight.build."+slot,
                                  "combat": "geometry.epicfight.armor."+slot},
                     "scripts": {"parent_setup": f"v.{layer}_layer_visible = 0.0;",
                                 "animate": [{"offset": stock}]},
                     "animations": {"offset": "animation.armor."+slot+".offset"},
-                    "render_controllers": [{"controller.render.armor.player": stock},
+                    "render_controllers": [{"controller.render.armor.player": stock}, {BUILD_CONTROL: BUILD},
                                            {CHEST_CONTROL if slot == "chestplate" else CONTROL: ACTIVE}]}
             if item == "minecraft:chainmail_leggings":
                 desc["geometry"]["combat"] = mail["description"]["identifier"]

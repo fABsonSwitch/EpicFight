@@ -1,13 +1,13 @@
 # Player regression checklist
 
-Beta 189 is the baseline. Beta 190 is under test. A passing export, a gameplay observation and a comparison with the Java client are separate results.
+Beta 189 is the baseline. Beta 191 is under test. A passing export, a gameplay observation and a comparison with the Java client are separate results.
 
 | ID | Issue | Status | Evidence and remaining work |
 |---|---|---|---|
 | 1 | Blocks and ordinary items drop the combat pose | Implemented | 190. Native.cpp gated both skeleton selection and locomotion on the held item. weapons.hpp and tests/rig.cpp now classify everyday poses independently of combat eligibility. First stone switch showed a chest-height block. Repeat settled in hand. Check transitions, both cameras and interactions. |
-| 2 | Build armour detaches | Investigating | 189. Chainmail helmet disappeared in build mode and returned in combat. 190 player_rig.py uses a single local world controller. Diamond helmet, chest and boots plus gold leggings visible in both modes in EF Check. Verify moving pivots, trims, dyes, glint and all materials. |
+| 2 | Build armour detaches | Investigating | 189. Chainmail helmet disappeared in build mode and returned in combat. 190 player_rig.py uses a single local world controller. Diamond helmet, chest and boots plus gold leggings visible in both modes in EF Check. 190 helmet lost head rotation. 191 armor_rig.py binds build pieces directly to stock joints. Diamond helmet followed a 38 degree tilt and shoulder followed a pickaxe swing in EF Check. Visible striping at the shoulder. Check moving legs, trims, dyes, glint and all materials. |
 | 3 | Equipment ownership | Investigating | Trace body, attachable and wrist passes in both modes, including UI and both skin widths. |
-| 4 | Floating work tools | Investigating | 189. Pickaxe overlapped the helmet. 190 viewmodel.py and Native.cpp route tools through the wrist mesh. Verify all tiers in motion and while mining. |
+| 4 | Floating work tools | Investigating | 189. Pickaxe overlapped the helmet. 190 viewmodel.py and Native.cpp route tools through the wrist mesh. 191 build pickaxe stayed in hand during a swing. Verify all tiers in motion and while mining. |
 | 5 | Bow and crossbow grip | Open | Compare hands, draw, aim, release and loaded states with Java. |
 | 6 | Shield placement | Investigating | 189. Shield covered the left side and tilted across the chest. Check Tool_L and offhand eligibility. |
 | 7 | Weapon and item alignment | Open | Check each hand, camera and mode independently. |
