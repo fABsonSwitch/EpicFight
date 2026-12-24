@@ -456,8 +456,10 @@ struct SkillRequest {
 };
 static SkillRequest skillRequest;
 struct AttackHint {
+ // The local swing can reach the host before the sprint update.
  SkillRequest request{};
  std::uint64_t target{};
+ bool greatswordDash{};
 };
 static AttackHint attackHint;
 static epic::innate::Liechtenauer stance;
@@ -2038,7 +2040,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   auto target=aimedMob();
   {
    std::lock_guard lock(previewMutex);
-   attackHint={{owner,gen,nowMillis()},target};
+   attackHint={{owner,gen,nowMillis()},target,greatsword&&player.isOnGround()&&player.isSprinting()};
   }
   if(!player.swing(::ActorSwingSource::Attack,::HandSlot::Mainhand)){
    std::lock_guard lock(previewMutex);
@@ -2912,12 +2914,16 @@ LL_TYPE_INSTANCE_HOOK(HostSwing,ll::memory::HookPriority::Normal,ServerPlayer,&S
   if(enabled&&battle&&hostSwordEnabled&&swordPoses){
    auto slot=hostSlot(id,true);
    std::uint64_t aimed=0;
+   bool sprint=isSprinting();
    if(id==localIdentity&&attackHint.request.id==id){
-    if(inputActive&&attackHint.request.generation==generation.load()&&nowMillis()-attackHint.request.time<=150)
+    if(inputActive&&attackHint.request.generation==generation.load()&&nowMillis()-attackHint.request.time<=150){
      aimed=attackHint.target;
+     if(attackHint.greatswordDash&&isOnGround()&&gear::classify(getCarriedItem().getTypeName())==gear::Family::GREATSWORD)
+      sprint=true;
+    }
     attackHint={};
    }
-   if(slot&&slot->state.begin({id,aimed,getCarriedItem().getTypeName(),*p,aimed==0,isSprinting(),loadout(*this)}))
+   if(slot&&slot->state.begin({id,aimed,getCarriedItem().getTypeName(),*p,aimed==0,sprint,loadout(*this)}))
     logger().info("EPIC_HOST_SWORD_REQUEST host swing");
   }
  }catch(...){}
@@ -5860,7 +5866,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.218 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.219 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
