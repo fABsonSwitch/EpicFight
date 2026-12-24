@@ -185,7 +185,9 @@ void rebind(std::array<int,N>& keys,std::size_t slot,int code){
   if(i!=slot&&keys[i]==code&&!pair(i,slot))keys[i]=old;
 }
 inline bool ownsMouseAttack(bool eligible,bool weapon,bool tile,bool shared,bool primaryMouse){
- return shared||(!primaryMouse&&eligible&&(weapon||!tile));
+ // Bedrock can skip startDestroyBlock entirely on a denied mining
+ // action. Claim that press before mining, but leave tools alone.
+ return shared||(eligible&&(primaryMouse?weapon&&tile:weapon||!tile));
 }
 // Versions 4 and 5 end after the first six bindings. Version 5 appends
 // the health display mode, so never interpret that field as a key.

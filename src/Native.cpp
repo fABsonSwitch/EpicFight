@@ -1877,7 +1877,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   if(rush&&!aimed&&targetEnabled)aimed=state.id;
   if(owner==localIdentity)skillRequest={owner,gen,nowMillis(),single,aimed,greatsword,sword,axe,sharp,tachi,heart,glove,dance,spear&&!heart,batto,rush,lightning,tidal};
  }
- if((extra||(attack&&primary!=VK_LBUTTON&&!tapHold)||intent==Action::attack)&&
+ // A captured mouse edge belongs to the item at press time, even
+ // if the crosshair has moved away from the block by this tick.
+ if((extra||(attack&&!tapHold&&(primary!=VK_LBUTTON||mouseEvents))||intent==Action::attack)&&
     intent!=Action::skill&&eligibleWeapon(player)&&!guardHeld){
   auto target=aimedMob();
   {
@@ -3520,7 +3522,8 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   return gear::jumpingMount(ride->getTypeName())?living("MOUNT","mount"):living("SIT","sit");
  if(jointplay::hasAim&&event=="AIM"&&(player.isSwimming()||player.isGliding()||player.isFlying()))
   return track(event);
- if(player.isGliding()||player.getEntityContext().tryGetComponent<::RiptideTridentSpinAttackComponent>())
+ if(player.isGliding()||player.getStatusFlag(::ActorFlags::Damagenearbymobs)||
+    player.getEntityContext().tryGetComponent<::RiptideTridentSpinAttackComponent>())
   return living("FLY","fly");
  if(player.isSwimming())return living("SWIM","swim");
  if(climbing(player))return "biped/living/climb";
@@ -5667,7 +5670,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.211 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.212 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
