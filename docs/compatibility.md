@@ -657,3 +657,9 @@ Chainmail leggings now use a separate knee mesh. With the boots removed, the che
 The original Java kneel and sneak tracks put the helmet through an upper slab in Bedrock. A local collision check now adjusts the third-person lean when crouching under a low ceiling. This is a Bedrock adaptation. The open-air and first-person angles stay on their original tracks. The packaged rig check sampled 1,872 poses per arm width with the feet grounded, head pitch preserved and helmet below 24 model pixels.
 
 In a Creative copy of EF Range on the classic skin, the chainmail helmet and diamond helmet both cleared the underside of a 1½-block opening at rest. The tachi stayed visible on the weapon side with diamond shoulders, gold leggings and diamond boots. The chainmail sleeve kept its checkered edge in the side and rear views after removing the extra elbow layers. Both gloves were at wrist height with one glove equipped. Moving through the edge of the opening, other skins and observer views still need checking.
+
+## Beta 124 · Armor finishes
+
+A gold Sentry trim applied to a diamond chestplate at the smithing table appeared on the torso and both shoulders in combat, in the inventory and after reloading EF Check. A leather tunic dyed red in a cauldron showed the dye on the chest and both sleeves with the glove equipped. Both checks used a classic skin. The diamond leggings crossed the tunic hem at idle. Check the rotating thigh and the added hip joint against the Java mesh before adjusting the fit.
+
+Protection I diamond leggings showed an enchanted icon. The world views did not establish that the glint was visible on the legs. The pack test checks the trim texture selection, leather materials and enchantment texture across all 29 player armor definitions.

@@ -55,6 +55,25 @@ class PackScope(unittest.TestCase):
                                                pivots[side+"Shin"][1])
                         self.assertEqual(top["uv"]["north"]["uv"][1]+6, bottom["uv"]["north"]["uv"][1])
 
+    def test_armor_finishes(self):
+        from armor_rig import armor_assets, CONTROL, CHEST_CONTROL, SLEEVE_CONTROL
+        assets = armor_assets()
+        controllers = assets["render_controllers/epicfight.armor.json"]["render_controllers"]
+        for name in (CONTROL, CHEST_CONTROL, SLEEVE_CONTROL):
+            with self.subTest(controller=name):
+                rule = controllers[name]
+                self.assertEqual(rule["textures"], ["v.has_trim ? v.trim_path : Texture.default",
+                                                   "Texture.enchanted"])
+                self.assertEqual(rule["materials"], [{"*": "v.is_enchanted ? Material.enchanted : Material.default"}])
+        for path, data in assets.items():
+            if not path.startswith("attachables/"):
+                continue
+            with self.subTest(path=path):
+                desc = data["minecraft:attachable"]["description"]
+                base = "armor_leather" if path.startswith("attachables/leather_") else "armor"
+                self.assertEqual(desc["materials"], {"default": base, "enchanted": base+"_enchanted"})
+                self.assertEqual(desc["textures"]["enchanted"], "textures/misc/enchanted_actor_glint")
+
     def test_chainmail_knee_checker(self):
         from armor_rig import armor_assets, plate, PIVOT
         assets = armor_assets()
