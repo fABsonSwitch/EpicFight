@@ -24,7 +24,8 @@ int main(int argc,char** argv){
   if(src==rigs.end()||clip==lib.clips.end())return 2;
   auto bound=rig::bind(*src,*clip);
   if(!bound){std::cerr<<"bind "<<path;return 3;}
-  auto arms=stockpreview::rigidArms(*src);
+  auto arms=stockpreview::rigidArms(*src,model=="enderman");
+  if(model=="enderman"&&!arms)return 8;
   std::vector<ExportBone> bones;
   auto index=[&](std::string name){
    for(auto& j:src->joints)if(j.name==name)return int(j.sourceId);
@@ -44,7 +45,7 @@ int main(int argc,char** argv){
    if(!rig::evaluate(*src,*bound,float(duration*i/frames),sample)||
       (arms&&!stockpreview::projectRigidArms(*arms,*src,sample))){std::cerr<<"pose "<<path;return 4;}
    auto lift=(sample.model[0].m[7]-src->joints[0].bind.m[7])*16.;
-   if(path=="spider/jump_attack"||path=="enderman/jump_kick"||path=="enderman/rush_kick")
+   if(path=="spider/jump_attack")
     std::cout<<"lift "<<i<<" "<<lift<<"\n";
    for(auto& b:bones){
     auto m=orientation(sample.skin[b.joint]);if(!m){std::cerr<<"rotation "<<path<<" "<<b.name<<" "<<i<<"\n";return 5;}
@@ -54,6 +55,12 @@ int main(int argc,char** argv){
     }
     // Same X reflection and Bedrock Euler convention as the player exporter.
     for(int k:{1,2,4,8})m->m[k]*=-1;
+    if(model=="enderman"&&b.name=="body"){
+     // Bedrock rotates around the neck. Translate the rotated torso so
+     // its lower edge remains on the animated pelvis.
+     auto hip=pose::transformPoint(*m,{0,-12,0});
+     std::cout<<"pelvis "<<i<<" "<<hip.x<<" "<<lift-12-hip.y<<" "<<-hip.z<<"\n";
+    }
     auto a=adapter::angles(*m);if(!a){std::cerr<<path<<b.name;return 7;}
     b.last=adapter::continuousAngles(*a,b.last);
     auto v=b.last*(180./std::numbers::pi);

@@ -225,8 +225,8 @@ struct RigidArms{
  std::size_t pelvis{},waist{},chest{},neck{};
  pose::Vec spineDirection{};
 };
-inline std::optional<RigidArms> rigidArms(rig::Rig const& r){
- if(r.name!="entity/biped")return {};
+inline std::optional<RigidArms> rigidArms(rig::Rig const& r,bool enderman=false){
+ if(r.name!="entity/biped"&&!(enderman&&r.name=="entity/enderman"))return {};
  RigidArms out;
  auto find=[&](std::string_view name){return std::find_if(r.joints.begin(),r.joints.end(),[&](auto const& j){return j.name==name;});};
  auto pelvis=find("Root"),waist=find("Torso"),chest=find("Chest"),neck=find("Head");

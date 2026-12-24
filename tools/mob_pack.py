@@ -70,6 +70,12 @@ def bake(jar, folder, exe):
                     "override_previous_animation":True,"bones":{}}
             result[key] = clip
             continue
+        if row.startswith("pelvis "):
+            _, frame, *offset = row.split()
+            channel = clip["bones"].setdefault("body",{"rotation":{}}).setdefault("position",{})
+            stamp = str(round(lead+float(length)*int(frame)/int(frames),6))
+            channel[stamp] = [round(float(v),4) for v in offset]
+            continue
         if row.startswith("lift "):
             _, frame, y = row.split()
             root = "body0" if path.startswith("spider/") else "body"
@@ -87,4 +93,13 @@ def bake(jar, folder, exe):
         keys[str(round(lead+float(length)*int(frame)/int(frames),6))] = rot
     if len(result)!=len(clips) or not all(a["bones"] for a in result.values()):
         raise ValueError("Incomplete mob animation export")
+    # Preserve the engine's Enderman base-pose offsets and angry jaw.
+    # Replace only rotation channels, leaving the vanilla pivot adjustments in place.
+    for key, clip in result.items():
+        if not key.startswith("animation.epicfight.enderman."):
+            continue
+        clip["override_previous_animation"] = False
+        for bone in clip["bones"].values():
+            for stamp, angles in bone["rotation"].items():
+                bone["rotation"][stamp] = [f"{a} - this" for a in angles]
     return result
