@@ -124,6 +124,7 @@
 #include "mc/network/MinecraftPackets.h"
 #include "mc/network/packet/AnimateEntityPacket.h"
 #include "first_person.hpp"
+#include "held_item.hpp"
 #include "stun.hpp"
 #include "weapon_tooltip.hpp"
 #include "mc/safety/RedactableString.h"
@@ -2372,6 +2373,7 @@ LL_TYPE_INSTANCE_HOOK(FirstPass,ll::memory::HookPriority::Normal,ItemInHandRende
   logger().info("EPIC_HAND_LENS world={} pass={} used={}",sy,handY,lens[1]);
  }
 }
+static bool worldItemPose(::Actor& actor,::MatrixStack& stack,bool block);
 LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderItem,void,
  ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,bool json,::ItemContextFlags flags,bool asIs,bool mainHand){
  if(handContext)sampleHandProjection();
@@ -2380,6 +2382,18 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
  // A second screen-space sword arc would detach the grip during attacks.
  if(!battle||!enabled||!poses)return draw();
  if(resourcePlayback&&arms){
+  // Bedrock keeps a separate stock arm for non-attachable items.
+  // Only replace its transform on the local world pass.
+  if(!firstDepth&&!(static_cast<unsigned>(flags)&5u)&&mainHand&&jointplay::ready&&activeWorld()&&actor.isLocalPlayer()&&
+     !actor.isInvisible()&&gear::classify(item.getTypeName())==gear::Family::unknown&&
+     !actor.isSleeping()&&!static_cast<Player&>(actor).isSpectator()){
+   auto& stack=*context.mScreenContext.camera.worldMatrixStack;
+   if(stack.stack->size()>=3){
+    auto scope=stack.push(false);
+    worldItemPose(actor,stack,item.mBlock!=nullptr);
+    return draw();
+   }
+  }
   // Both combat cameras carry tools on the articulated wrist or chest.
   if(mainHand&&activeWorld()&&actor.isLocalPlayer()&&!actor.isInvisible()&&jointplay::ready&&
      epic::firstperson::tool(item.getTypeName())){
@@ -3051,6 +3065,45 @@ static void summonThunder(ServerPlayer& player,std::uint64_t selected){
 }
 using BoneMap=std::unordered_map<::SkeletalHierarchyIndex,std::vector<::BoneOrientation>>;
 #include "joint_link.inl"
+
+static bool worldItemPose(::Actor& actor,::MatrixStack& stack,bool block){
+ if(!actor.hasRuntimeID()||!actor.mAnimationComponent.get())return false;
+ auto const& sets=*actor.mAnimationComponent.get()->mBoneOrientations;
+ int rig=-1;
+ {
+  std::lock_guard guard(jointplay::lock);
+  if(jointplay::owner!=actor.getRuntimeID().rawID||jointplay::world!=generation.load())return false;
+  rig=jointplay::players[0].hierarchy;
+ }
+ auto read=[](auto const& src){
+  epic::pose::Matrix out;
+  for(int i=0;i<3;++i)for(int j=0;j<4;++j)out.m[i*4+j]=src[j][i];
+  return out;
+ };
+ std::optional<epic::pose::Matrix> live,stock;
+ for(auto const& [index,bones]:sets){
+  bool current=static_cast<int>(index)==rig;
+  if(!current&&bones.size()>=40)continue;
+  for(auto const& bone:bones){
+   auto const& name=bone.mName->getString();
+   if(name!="rightItem"&&name!="rightitem")continue;
+   (current?live:stock)=read(*bone.mMatrix->_m);
+   break;
+  }
+ }
+ static thread_local unsigned sampled{};
+ if(sampled<3){
+  ++sampled;
+  logger().info("EPIC_HELD rig={} sets={} live={} stock={} block={}",rig,sets.size(),bool(live),bool(stock),block);
+ }
+ if(!live||!stock)return false;
+ auto const& frames=*stack.stack;
+ auto& out=*stack.getTop()._m;
+ auto result=epic::held::rebase(read(*frames[frames.size()-3]._m),read(out),*stock,*live,block);
+ if(!result)return false;
+ for(int i=0;i<3;++i)for(int j=0;j<4;++j)out[j][i]=float(result->m[i*4+j]);
+ return true;
+}
 static void playTrack(ServerPlayer& player,std::string_view path,bool action=false,double rate=1.,bool view=false,bool quick=false){
  if(!resourcePlayback||(!poses&&path!="release"&&path!="arms_off"&&path!="grip.reset"))return;
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
@@ -5388,7 +5441,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.192 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.193 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

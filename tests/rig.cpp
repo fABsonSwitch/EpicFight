@@ -1,4 +1,5 @@
 #include "first_person.hpp"
+#include "held_item.hpp"
 #include "dodge.hpp"
 #include "joint_link.hpp"
 #include "aim_pose.hpp"
@@ -14,6 +15,28 @@
 using namespace epic;
 bool near(double a,double b){return std::abs(a-b)<1e-5;}
 int main(int argc,char** argv){
+ {
+  // EF Check: same stone from a cold start and after a build-mode turn.
+  pose::Matrix actor{{0,0,-.9375,-1.5,0,-.9375,0,.3136,-.9375,0,0,-2.1,0,0,0,1}};
+  pose::Matrix stock{{0,-1,0,-6,1,0,0,9,0,0,1,-1,0,0,0,1}};
+  pose::Matrix wrist{{1,0,0,-6,0,0,-1,11,0,1,0,1,0,0,0,1}};
+  pose::Matrix display{{-.2652,0,-.2651,0,.0907,-.3524,-.0907,3./16,-.2492,-.1283,.2492,-5./16,0,0,0,1}};
+  auto frame=stock;
+  for(int i:{3,7,11})frame.m[i]/=16;
+  auto item=pose::multiply(actor,display);
+  auto cold=held::rebase(actor,item,{},wrist,true);
+  auto warm=held::rebase(actor,pose::multiply(actor,pose::multiply(frame,display)),stock,wrist,true);
+  assert(cold&&warm);
+  for(int i=0;i<16;++i)assert(near(cold->m[i],warm->m[i]));
+  auto inv=held::inverse(actor);
+  assert(inv);
+  auto hand=pose::multiply(*inv,*warm);
+  assert(near(hand.m[3],-6./16)&&near(hand.m[7],11./16+.285038)&&near(hand.m[11],1./16+.026311));
+  auto flat=held::rebase(actor,item,{},wrist,false);
+  assert(flat&&near(pose::multiply(*inv,*flat).m[7],1));
+  wrist.m[0]=0;
+  assert(!held::rebase(actor,item,{},wrist,true));
+ }
  {
   using namespace epic::trail;
   using jointlink::shareIdle;
