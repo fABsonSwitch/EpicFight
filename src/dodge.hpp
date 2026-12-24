@@ -97,6 +97,18 @@ inline bool spend(guard::State& state,double weight,bool creative,bool quick=fal
  }
  return true;
 }
+// A wake-up can start flush against a wall. Widening into the wall
+// would leave the native solver with an already intersecting box.
+template<class Box,class Blocked>
+Dimensions fit(Dimensions from,Dimensions requested,Box box,Blocked blocked){
+ if(requested.width>from.width){
+  resize(box,requested);
+  box.min.y+=.001f;
+  box.max.y-=.001f;
+  if(blocked(box))requested.width=from.width;
+ }
+ return requested;
+}
 // On a double integration the client has already travelled the preceding
 // sample plus one ground-drag remainder. Only reconcile this specific
 // signature on the final moving frame. Leave collisions and pushes alone.

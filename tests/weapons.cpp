@@ -74,6 +74,10 @@ int main(){
   static_assert(wakeBox.width==.8f&&wakeBox.height==.6f);
   struct Point{float x,y,z;};
   struct {Point min,max;} box{{-.3f,1,-.3f},{.3f,2.8f,.3f}};
+  auto againstWall=epic::dodge::fit({.6f,1.8f},wakeBox,box,[](auto b){return b.max.x>.3f;});
+  assert(againstWall.width==.6f&&againstWall.height==.6f);
+  auto clearSpace=epic::dodge::fit({.6f,1.8f},wakeBox,box,[](auto b){return b.min.y<=1.f||b.max.z>.41f;});
+  assert(clearSpace.width==.8f&&clearSpace.height==.6f);
   epic::dodge::resize(box,wakeBox);
   assert(box.min.x==-.4f&&box.max.y==1.6f);
   box.min.z+=2;box.max.z+=2;box.min.y+=1;

@@ -1444,7 +1444,17 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
   epic::dodge::Dimensions original{shape.mBBDim->x,shape.mBBDim->y};
   auto size=tidal.bounds;
   bool resize=size.height>0.f&&original.height>size.height&&std::abs(original.width-.6f)<.001f;
-  if(resize)DodgeShape::set(player,size);
+  if(resize){
+   size=epic::dodge::fit(original,size,*shape.mAABB,[&](::AABB const& probe){
+    std::vector<::AABB> blocks;
+    player.getDimension().getBlockSourceFromMainChunkSource().fetchAABBs(blocks,probe,false);
+    for(auto const& block:blocks)if(probe.intersects(block))return true;
+    return false;
+   });
+   if(size.width!=tidal.bounds.width&&tidal.travel.tick==3)
+    logger().info("EPIC_DODGE_WALL side={} retainedWidth={}",host?"host":"client",size.width);
+   DodgeShape::set(player,size);
+  }
   run();
   bool maintain=resize&&tidal.travel.tick&&!tidal.travel.last&&player.hasRuntimeID()&&player.isAlive();
   if(maintain){
@@ -5179,7 +5189,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.168 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.169 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

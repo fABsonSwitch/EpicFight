@@ -908,3 +908,13 @@ The first EF Check trial stopped at the glass after 1.216757 blocks on both side
 The dodge box now lasts until the following player tick. The host and client track their own dimensions and restore only an unchanged dodge box on the same actor. No component pointer survives the tick.
 
 In EF Check both simulation sides used a 0.6 × 0.8 box at tick 3 and returned to 0.6 × 1.8 at tick 15. Both cleared the one-block opening in both directions. Forward travel was 3.514200 blocks and backward travel was 3.486077. Filling the opening with stone stopped the roll at 1.188634 blocks. Step, wake-up, ending underneath a low ceiling and interruption still require individual checks.
+
+In a second trial, finishing under the glass retained the native 0.6-block crawl height. Backward recovery into open space returned the player to 1.8 blocks. Step used 1.65 blocks of height. Open travel measured 1.342 forward, 1.344 backward, 1.518 left and 1.437 right. The one-block opening stopped forward Step after 0.188 blocks.
+
+A natural slam allowed right recovery with Step equipped. The 0.8 × 0.6 box activated, but the player left the platform after 2.097 blocks. Both sides recorded the fall. This exposed a risk when the wider wake-up box starts against a wall.
+
+### Beta 169 · Recovery beside walls
+
+Wake-up checks the proposed box against native block collision shapes. It retains the player's current width when expanding would overlap a solid block. The height still follows the recovery clip. Tests cover a wall flush against the player and clear space over a floor.
+
+In EF Check three right recoveries started against glass after natural slams. Both simulation sides retained 0.6 width, stayed grounded and reported zero travel into the wall to six decimal places. An ordinary strike missed on wake-up tick 14, which needs an endpoint timing check. Forward rolls avoided actual contacts on ticks 4, 7 and 8.
