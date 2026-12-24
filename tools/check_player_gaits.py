@@ -175,8 +175,21 @@ def check_gloves(animations, rig):
                             raise ValueError(f"{part} protrudes from glove")
 
 
-def check_dodge(animations, rig):
+def check_dodge(animations, rig, armor):
     from itertools import product
+    shells = {}
+    for model in armor:
+        if not model["description"]["identifier"].endswith((".helmet", ".chestplate", ".chestplate.slim")):
+            continue
+        for part in model["bones"]:
+            name = part["name"][3:].lower()
+            if name.endswith("elbow"):
+                continue
+            center, size = bounds(part["cubes"][0])
+            center = move(move(center, part["pivot"], -1), rig[name]["pivot"])
+            shells.setdefault(name, []).extend(product(*[(c-d,c+d) for c,d in zip(center,size)]))
+    if not {"hat", "rightforearm", "leftforearm"} <= shells.keys():
+        raise ValueError("Missing roll contact surfaces")
     for direction in ("forward", "backward"):
         clip = animations["skill.roll_"+direction]
         tracks = clip["bones"]
@@ -185,6 +198,11 @@ def check_dodge(animations, rig):
             raise ValueError((direction, "missing head tuck or link"))
         inverted = False
         for t in times:
+            for name, points in shells.items():
+                chain = transform(rig, tracks, name, t, False)
+                lowest = min(apply(p, chain)[1] for p in points)
+                if lowest < -.001:
+                    raise ValueError((direction, t, name, "armor through floor", lowest))
             head = transform(rig, tracks, "head", t, False)
             cube = rig["head"]["cubes"][0]
             for p in product(*[(x, x+w) for x, w in zip(cube["origin"], cube["size"])]):
@@ -347,10 +365,10 @@ def main(path):
             print("Checking", width)
             rig = {b["name"].lower(): b for b in shape["bones"]}
             check_idle_hips(animations["animation.epicfight.living.idle"]["bones"], rig, armor["minecraft:geometry"])
-            check_width(shape, surface.decode().splitlines(), animations, models, helmet)
+            check_width(shape, surface.decode().splitlines(), animations, models, helmet, armor["minecraft:geometry"])
 
 
-def check_width(shape, bounds, animations, models, helmet):
+def check_width(shape, bounds, animations, models, helmet, armor):
     rig = {b["name"].lower(): b for b in shape["bones"]}
     if bounds[0] != "EF_BODY_1" or len({row.split()[0] for row in bounds[1:]}) != 11:
         raise ValueError("Missing trail surfaces")
@@ -366,7 +384,7 @@ def check_width(shape, bounds, animations, models, helmet):
     tracks = {name: clip["bones"] for name, clip in clips.items()}
     check_attachments(tracks, rig, models["minecraft:geometry"])
     check_gloves(clips, rig)
-    check_dodge(clips, rig)
+    check_dodge(clips, rig, armor)
     check_ceiling(clips, rig, helmet)
     for first in (False, True):
         check_crouch(clips, rig, first)

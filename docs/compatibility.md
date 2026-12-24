@@ -669,3 +669,9 @@ Protection I diamond leggings showed an enchanted icon. The world views did not 
 The hip inserts now sit inside the belt as the thigh turns. Across the sampled idle pose the smallest clearance on either player model was 0.0586 model pixels. The earlier insert failed the same check on the left side.
 
 In EF Check the iron chestplate and dyed leather tunic both showed diamond leggings through the stepped hem on the classic skin. The Java 1.21.1 chest textures leave six, four and zero opaque pixels across the last three front rows. The waistband is visible by design. The clearance check covers the added inserts only. Thigh corners can still cross the plane of the chestplate when the leg turns. Check the opaque panels in motion.
+
+## Beta 126 · Roll clearance
+
+In a second launch on beta 125, two backward rolls covered 3.486076 blocks each and two forward rolls covered 3.514199 each. The host and client agreed at recovery. Three pairs of readings also reached the six-tick follow-up. The first backward roll went straight into a forward roll before that follow-up.
+
+In the beta 125 animation data the outer helmet reached 1.93 model pixels below floor level and the forearm reached 3.18 pixels below. Beta 126 raises the rendered pose during the tuck using the helmet, torso and arm panels on both widths. The packaged checks sample each key in both directions with a tolerance of 0.001 model pixels. The boot soles keep their usual overlap with the floor. The movement trace now compares recovery to the last applied sample at 0.60 seconds. Travel, collision and camera timing are unchanged.

@@ -372,6 +372,21 @@ def ground_roll(bones):
                  "leftleg", "rightleg", "leftshin", "rightshin"):
         cube = rig[name]["cubes"][0]
         corners[name] = list(product(*[(x, x+w) for x, w in zip(cube["origin"], cube["size"])]))
+    # During inversion the head and wrists can be the lowest points.
+    # Bound the outer shells on both skin widths. Keep the shin contact
+    # plane at the sole so the link starts and ends at standing height.
+    from armor_rig import plate
+    for slim in (False, True):
+        for slot in ("helmet", "chestplate"):
+            for part in plate(slot, slim)["bones"]:
+                name = part["name"][3:].lower()
+                if name.endswith("elbow"):
+                    continue
+                cube = part["cubes"][0]
+                pad = cube.get("inflate", 0)
+                origin = [v-p+b for v,p,b in zip(cube["origin"], part["pivot"], rig[name]["pivot"])]
+                corners.setdefault(name, []).extend(product(*[
+                    (v-pad, v+w+pad) for v,w in zip(origin, cube["size"])]))
     for stamp in bones["waist"]["position"]:
         floor = 0
         for name, points in corners.items():
