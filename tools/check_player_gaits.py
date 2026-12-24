@@ -197,7 +197,10 @@ def check_dodge(animations, rig, armor):
         if "head" not in tracks or abs(float(times[-1])-.7333) > .0002:
             raise ValueError((direction, "missing head tuck or link"))
         inverted = False
-        for t in times:
+        # Check the in-between frames independently of the exporter's
+        # eighth-interval probes, including the middle of each interval.
+        samples = times + [(a,b,i/12) for a,b in zip(times,times[1:]) for i in range(1,12)]
+        for t in samples:
             for name, points in shells.items():
                 chain = transform(rig, tracks, name, t, False)
                 lowest = min(apply(p, chain)[1] for p in points)

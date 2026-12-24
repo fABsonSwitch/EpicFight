@@ -683,3 +683,11 @@ In Normal Survival a husk hit during back-roll tick 12 with 3 incoming damage. H
 ## Beta 127 · Dodge sources
 
 Forge 20.15.2 DodgeAnimation checks for a causing entity and excludes magic, explosions and damage marked to bypass armor, invulnerability or dodge. The integrated host now resolves the attacker before awarding a dodge, stamina refund or passive credit. The Bedrock mapping includes melee, projectiles, rams, charges, mace smashes and thorns. Source tests cover these causes with and without an attacker and reject magic, explosions, fireworks, fall damage, sonic booms and void damage. Custom Java damage tags have no automatic mapping.
+
+On Normal difficulty in the enclosed Survival lane, a back roll against a wall registered a husk miss at tick 2 (3 incoming damage, 20 HP before and after contact). The next unprotected hit left 18.937143 HP. A second encounter registered a skeleton projectile miss at tick 4 (5 incoming damage). The projectile trace records the defense decision only. The wall held travel at zero on the client and host in both encounters.
+
+## Beta 128 · Between roll frames
+
+The helmet could dip 0.18 model pixels through the floor between two back-roll keys even though both keys cleared the floor. The exporter samples the turn in eighths and lifts the adjoining poses together. The largest vertical change is 0.185 model pixels backward and 0.122 forward. Comparing the two packages showed changes only to waist and leg positions in the two roll clips.
+
+The packaged motion check samples each interval in twelfths, including times outside the export samples. The head, helmet and main chest and arm panels stayed above the floor within 0.001 model pixels on both skin widths. This checks the animation data. In-game blending and the boot contact line still need visual comparison.

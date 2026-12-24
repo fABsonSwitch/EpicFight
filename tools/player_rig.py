@@ -387,14 +387,31 @@ def ground_roll(bones):
                 origin = [v-p+b for v,p,b in zip(cube["origin"], part["pivot"], rig[name]["pivot"])]
                 corners.setdefault(name, []).extend(product(*[
                     (v-pad, v+w+pad) for v,w in zip(origin, cube["size"])]))
-    for stamp in bones["waist"]["position"]:
+    def lift_at(stamp):
         floor = 0
         for name, points in corners.items():
             chain = transform(rig, bones, name, stamp, False)
             floor = min(floor, *(apply(point, chain)[1] for point in points))
+        return -floor
+
+    stamps = list(bones["waist"]["position"])
+    lift = {t: lift_at(t) for t in stamps}
+    # Linear rotation channels sweep the helmet along an arc between
+    # samples. Raise both ends by the missing clearance so interpolation
+    # keeps the same slope. Use the larger correction at shared keys.
+    extra = dict.fromkeys(stamps, 0.)
+    for a, b in zip(stamps, stamps[1:]):
+        for i in range(1, 8):
+            f = i/8
+            gap = lift_at((a, b, f)) - (lift[a]*(1-f) + lift[b]*f)
+            if gap > 0:
+                # Allow for the subpixel minimum between probe times.
+                for t in (a, b):
+                    extra[t] = max(extra[t], gap+.005)
+    for stamp in stamps:
         for name in ("waist", "rightleg", "leftleg"):
             point = bones[name]["position"][stamp]
-            point[1] = round(point[1]-floor, 4)
+            point[1] = round(point[1]+lift[stamp]+extra[stamp], 4)
 
 
 def link_view(scripts):

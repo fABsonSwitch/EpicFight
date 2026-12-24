@@ -18,6 +18,10 @@ def move(point, delta, sign=1):
 
 
 def channel(values, time, first):
+    if isinstance(time, tuple) and isinstance(values, dict):
+        start, end, fraction = time
+        a, b = vector(values[start], first), vector(values[end], first)
+        return tuple(x+(y-x)*fraction for x,y in zip(a,b,strict=True))
     return vector(values[time] if isinstance(values, dict) else values, first)
 
 
