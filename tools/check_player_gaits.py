@@ -489,6 +489,10 @@ def check_width(shape, bounds, animations, models, helmet, armor):
         if list(map(float, values)) != [x, -y-h, z, x+w, -y, z+d]:
             raise ValueError(f"Trail surface disagrees with {name}")
     clips = {k.removeprefix("animation.epicfight."): a for k, a in animations.items()}
+    dig = clips["living.dig_mainhand"]
+    if (dig["loop"] is not True or abs(dig["animation_length"] - .25) > .0001
+            or "anim_time_update" in dig or any(key.startswith("layer.dig.") for key in clips)):
+        raise ValueError("Mining must keep its own quarter-second clock")
     tracks = {name: clip["bones"] for name, clip in clips.items()}
     check_attachments(tracks, rig, models["minecraft:geometry"])
     check_gloves(clips, rig)

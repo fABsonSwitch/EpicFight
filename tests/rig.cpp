@@ -209,6 +209,14 @@ int main(int argc,char** argv){
   assert(stride.advance(.05,0,true,false,gaits)&&stride.index==3);
   assert(stride.advance(.05,0,false,false,gaits)&&stride.index==4);
   using aimpose::Motion;
+  auto digging="animation.epicfight.living.dig_mainhand";
+  auto diggingMask=aimpose::overlay(digging,false);
+  assert(diggingMask==Overlay::upper);
+  for(auto motion:{Motion::swim,Motion::glide})
+   assert(aimpose::itemMask(digging,motion,diggingMask)==Overlay::arms);
+  for(auto motion:{Motion::ground,Motion::jump,Motion::fall,Motion::hover})
+   assert(aimpose::itemMask(digging,motion,diggingMask)==Overlay::upper);
+  assert(aimpose::itemMask("animation.epicfight.living.spyglass_mainhand",Motion::swim,Overlay::upper)==Overlay::rightBody);
   for(int i=0;i<30;++i)stride.advance(.05,0,false,false,gaits,Motion::jump);
   assert(!stride.looping()&&stride.phase==1.);
   assert(stride.advance(.05,0,false,false,gaits,Motion::fall)&&near(stride.phase,.05));

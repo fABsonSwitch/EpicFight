@@ -57,11 +57,15 @@ def gait_samples(animations, jar):
             kind = "arms" if move == "crossbow_reload" else "root_upper_joints"
             if mask["layer"] != "COMPOSITE_LAYER" or mask["masks"] != [{"livingmotion": "ALL", "type": kind}]:
                 raise ValueError("Review ranged layer "+move)
-        for use in ("eat_mainhand", "drink_mainhand", "spyglass_mainhand"):
+        for use in ("eat_mainhand", "drink_mainhand", "spyglass_mainhand", "dig_mainhand"):
             mask = json.loads(source.read("assets/epicfight/animmodels/animations/biped/living/data/"+use+".json"))
-            expected = "root_upper_joints" if use == "spyglass_mainhand" else "right_arms_body"
+            expected = {"ALL": "right_arms_body"}
+            if use == "spyglass_mainhand":
+                expected = {"ALL": "root_upper_joints", "SWIM": "right_arms_body"}
+            elif use == "dig_mainhand":
+                expected = {"ALL": "root_upper_joints", "SWIM": "arms", "FLY": "arms"}
             masks = {row["livingmotion"]: row["type"] for row in mask["masks"]}
-            if mask["layer"] != "COMPOSITE_LAYER" or masks.get("ALL") != expected:
+            if mask["layer"] != "COMPOSITE_LAYER" or masks != expected:
                 raise ValueError("Review item use layer "+use)
     rows = ["EF_GAIT_3"]
     for name in ("walk", "run", "living.sneak", "living.kneel", "living.idle",
@@ -167,7 +171,7 @@ def arm_motion(path, side, x, y, z, pitch, yaw, roll):
     return ((7*x, 6.5*y, -4*z), (.27*pitch, .23*yaw, .26*roll))
 
 
-def mix_stance(base, upper, repeats=1, sides=('right', 'left')):
+def mix_stance(base, upper, sides=('right', 'left')):
     """Resample arm tracks onto the exact clock used by the legs."""
     result = dict(base, bones=base["bones"].copy())
     for joint in ("rightarm", "rightforearm", "rightelbow", "rightitem", "leftarm", "leftforearm", "leftelbow", "leftitem"):
@@ -179,7 +183,7 @@ def mix_stance(base, upper, repeats=1, sides=('right', 'left')):
             frames = list(keys.values())
             curve = {}
             for i, stamp in enumerate(times):
-                phase = i*repeats/(len(times)-1)
+                phase = i/(len(times)-1)
                 t = (1 if i == len(times)-1 else phase % 1)*(len(frames)-1)
                 a = int(t)
                 b = min(a+1, len(frames)-1)
@@ -455,11 +459,6 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
                 arms = animations["animation.epicfight.living."+motion]
                 animations["animation.epicfight.layer.map_"+hand+"."+state] = mix_stance(
                     base, arms, sides=stance_sides(masks, state))
-    dig = animations["animation.epicfight.living.dig_mainhand"]
-    for state, key in (("idle", "living.idle"), ("walk", "walk")):
-        base = animations["animation.epicfight."+key]
-        repeats = max(1, round(base["animation_length"]/dig["animation_length"]))
-        animations["animation.epicfight.layer.dig."+state] = mix_stance(base, dig, repeats)
     for name, clip in animations.items():
         if ".layer." not in name:
             continue
@@ -707,8 +706,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 202], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 202],
+                "uuid": UUID, "version": [0, 1, 203], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 203],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

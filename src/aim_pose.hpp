@@ -93,7 +93,8 @@ inline Overlay overlay(std::string_view clip,bool aiming){
  if(clip=="animation.epicfight.combat.crossbow_reload")return Overlay::arms;
  if(clip=="animation.epicfight.living.eat_mainhand"||clip=="animation.epicfight.living.drink_mainhand")
   return Overlay::rightBody;
- if(aiming||clip=="animation.epicfight.living.spyglass_mainhand")return Overlay::upper;
+ if(aiming||clip=="animation.epicfight.living.spyglass_mainhand"||
+    clip=="animation.epicfight.living.dig_mainhand")return Overlay::upper;
  return Overlay::none;
 }
 inline bool gaitJoint(Overlay mask,std::string_view name){
@@ -104,6 +105,12 @@ inline bool gaitJoint(Overlay mask,std::string_view name){
  return name=="waist"||name.ends_with("leg")||name.ends_with("shin")||name.find("knee")!=name.npos;
 }
 enum class Motion : unsigned { ground=4, jump, fall, floating, swim, glide, hover, forward, backward, mount, sit };
+inline Overlay itemMask(std::string_view clip,Motion motion,Overlay mask){
+ if(clip=="animation.epicfight.living.dig_mainhand"&&(motion==Motion::swim||motion==Motion::glide))
+  return Overlay::arms;
+ if(clip=="animation.epicfight.living.spyglass_mainhand"&&motion==Motion::swim)return Overlay::rightBody;
+ return mask;
+}
 struct Gaits {
  std::array<CameraClip,15> clips;
  bool load(std::istream& in){
