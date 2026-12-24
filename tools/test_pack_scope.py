@@ -802,7 +802,7 @@ class PackScope(unittest.TestCase):
                          "animation.trident.wield_first_person_riptide")
         self.assertEqual(desc["render_controllers"], [{"controller.render.item_default":
                          "c.is_first_person ? !(c.owning_entity->v.epicfight_rig ?? 0) : "
-                         "!(c.owning_entity->v.ef_local ?? 0)"}])
+                         "(q.is_in_ui || !(c.owning_entity->v.ef_equipment ?? 0))"}])
 
     def test_trident(self):
         from viewmodel import index_items

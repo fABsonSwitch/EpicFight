@@ -458,7 +458,7 @@ def check_trident_layers(archive, base):
     stock, = item["render_controllers"]
     if (item["geometry"]["default"] != "geometry.trident" or
             stock["controller.render.item_default"] !=
-            "c.is_first_person ? !(c.owning_entity->v.epicfight_rig ?? 0) : !(c.owning_entity->v.ef_local ?? 0)"):
+            "c.is_first_person ? !(c.owning_entity->v.epicfight_rig ?? 0) : (q.is_in_ui || !(c.owning_entity->v.ef_equipment ?? 0))"):
         raise ValueError("Stock trident may overlap the combat wrist")
 
 
@@ -498,6 +498,11 @@ def main(path, reference=None):
     with zipfile.ZipFile(path) as archive:
         check_trident_layers(archive, base)
         animations = json.loads(archive.read(base+"animations/epicfight.animation.json"))["animations"]
+        for name in ("combat.trident_auto1", "combat.trident_auto2", "combat.trident_auto3",
+                     "skill.tsunami", "skill.tsunami_reinforced"):
+            head = animations["animation.epicfight."+name]["bones"]["head"]["rotation"]
+            if len({tuple(pose) for pose in head.values()}) < 2:
+                raise ValueError(f"Missing authored trident head motion in {name}")
         check_equipment_size(archive, base, animations)
         model = json.loads(archive.read(base+"models/entity/epicfight.player.geo.json"))
         models = json.loads(archive.read(base+"models/entity/epicfight.held.geo.json"))

@@ -120,6 +120,7 @@
 #include "mc/world/actor/ActorCategory.h"
 #include "mc/world/actor/ActorType.h"
 #include "mc/world/actor/projectile/ThrownTrident.h"
+#include "mc/entity/components/RiptideTridentSpinAttackComponent.h"
 #include "mc/world/level/Spawner.h"
 #include "mc/network/MinecraftPackets.h"
 #include "mc/network/packet/AnimateEntityPacket.h"
@@ -1774,13 +1775,14 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   mouseTravel=0;
   return;
  }
+ bool pole=player.getCarriedItem().getTypeName()=="minecraft:trident";
  if(!battle){
-  sampleShield(player,owner.actor,!holdingBook&&bindings[4].down());
+  sampleShield(player,owner.actor,!pole&&!holdingBook&&bindings[4].down());
   for(unsigned i=0;i<std::size(bindings);++i)if(i!=4&&i!=6&&i!=7)bindings[i].button.clear();
   mouseTravel=0;walkRequested=false;guardHeld=false;selectedTarget=0;highlightTarget=0;combatTarget=0;state.gesture={};interceptAttack=false;claimedMouse=false;
   return;
  }
- bool guardInput=!climbing(player)&&!holdingBook&&bindings[4].down();
+ bool guardInput=!pole&&!climbing(player)&&!holdingBook&&bindings[4].down();
  sampleShield(player,owner.actor,guardInput);
  guardHeld=guardInput&&!shieldHand(player)&&guardAvailable&&learnedGuard!=epic::skills::Id::none;
  int forward=0,left=0;
@@ -2437,6 +2439,12 @@ static void reportShieldDraw(char const* path){
  static thread_local unsigned reports{};
  if(reports<6){++reports;logger().info("EPIC_SHIELD skipped stock {}",path);}
 }
+static bool stockTridentPass(Actor& actor,ItemStack const& item,ItemContextFlags flags){
+ if(!enabled||!battle||!poses||!resourcePlayback||!jointplay::ready||!activeWorld()||
+    (unsigned(flags)&4u)||!actor.isLocalPlayer()||actor.isSleeping()||actor.isInvisible()||
+    item.getTypeName()!="minecraft:trident"||actor.getCarriedItem().getTypeName()!="minecraft:trident")return false;
+ return !static_cast<Player&>(actor).isSpectator()&&!firstDepth&&!(unsigned(flags)&1u);
+}
 static bool stockShieldPass(Actor& actor,ItemStack const& item,ItemContextFlags flags){
  auto pass=static_cast<unsigned>(flags);
  return enabled&&battle&&shieldWrist&&activeWorld()&&!(pass&4u)&&(firstDepth||(pass&1u))&&
@@ -2444,6 +2452,7 @@ static bool stockShieldPass(Actor& actor,ItemStack const& item,ItemContextFlags 
 }
 LL_TYPE_INSTANCE_HOOK(ShieldItemPass,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderItemNew,void,
  ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,::ItemContextFlags flags,::Brightness light){
+ if(stockTridentPass(actor,item,flags))return;
  if(stockShieldPass(actor,item,flags))return reportShieldDraw("itemNew");
  origin(context,actor,item,flags,light);
 }
@@ -2519,6 +2528,7 @@ static bool worldItemPose(::Actor& actor,::MatrixStack& stack,bool block,bool ma
 LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderItem,void,
  ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,bool json,::ItemContextFlags flags,bool asIs,bool mainHand){
  if(handContext)sampleHandProjection();
+ if(mainHand&&stockTridentPass(actor,item,flags))return;
  auto draw=[&]{origin(context,actor,item,json,flags,asIs,mainHand);};
  // With visible arms the item must inherit the equipped hand transform.
  // A second screen-space sword arc would detach the grip during attacks.
@@ -3510,7 +3520,8 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   return gear::jumpingMount(ride->getTypeName())?living("MOUNT","mount"):living("SIT","sit");
  if(jointplay::hasAim&&event=="AIM"&&(player.isSwimming()||player.isGliding()||player.isFlying()))
   return track(event);
- if(player.isGliding())return living("FLY","fly");
+ if(player.isGliding()||player.getEntityContext().tryGetComponent<::RiptideTridentSpinAttackComponent>())
+  return living("FLY","fly");
  if(player.isSwimming())return living("SWIM","swim");
  if(climbing(player))return "biped/living/climb";
  if(player.isFlying()){
@@ -3781,6 +3792,24 @@ static Loadout read(Player& player){
  for(auto& tag:player.getTags())if(tag.starts_with("epicfight."))out.read(tag);
  return out;
 }
+// GreatswordItem.createGreatswordAttributes applies ADD_VALUE to the
+// main hand in either mode. Leave armor weight and attack speed separate.
+static void movementSpeed(Player& player){
+ static auto const key=::mce::UUID::fromString("4566f2db-b97b-482a-a461-cc6fdac3ff92");
+ auto ref=player.getMutableAttribute(::SharedAttributes::MOVEMENT_SPEED());
+ auto* speed=ref.mInstance->mPtr;
+ if(!speed)return;
+ auto const& mods=*speed->mModifierList;
+ auto it=std::find_if(mods.begin(),mods.end(),[&](auto const& m){return *m.mId==key;});
+ bool heavy=player.isAlive()&&!player.isSpectator()&&gear::classify(player.getCarriedItem().getTypeName())==gear::Family::GREATSWORD;
+ if(heavy==(it!=mods.end()))return;
+ if(heavy){
+  auto mod=std::make_shared<::AttributeModifier>(key,"epicfight.greatsword",-0.02f,
+    ::AttributeModifierOperation::OperationAddition,::AttributeOperands::OperandCurrent,false);
+  speed->addModifier(mod,*ref.mContext);
+ }else speed->removeModifier(key,*ref.mContext);
+ logger().info("EPIC_SPEED heavy={} current={}",heavy,float(speed->mCurrentValue));
+}
 static void maxHealth(Player& player,float amount){
  // This modifier belongs to the equipped skills. Keep potion, armor and
  // other mods' modifiers separate, and rebuild ours from the saved slots.
@@ -4021,6 +4050,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
  if(!enabled.load()||!hostSwordEnabled.load())return;
  try{
   lastHostTick.store(nowMillis());
+  skillmenu::movementSpeed(*this);
   syncShield(*this);
   trace(Trace::hostTick,"ServerPlayer::normalTick reached");
   if(!hasRuntimeID())return;
@@ -5637,7 +5667,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.210 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.211 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
