@@ -656,6 +656,12 @@ int main(int argc,char** argv){
    }
    for(int i=0;i<=20;i++){
     auto t=float(phase.recovery*i*.05);
+    if(name.ends_with("_airslash")){
+     auto dy=rig::airDelta(*b,*bound,t,t+.05f);
+     assert(dy&&std::isfinite(*dy));
+     assert(rig::airDelta(*b,*bound,t,t).value()==0);
+     if(name=="biped/combat/greatsword_airslash"&&i==0)assert(*dy>0);
+    }
     if(name.starts_with("biped/skill/blade_rush_combo")){
      auto cut=unsigned(name.back()-'1');
      auto window=rush::cuts[cut];

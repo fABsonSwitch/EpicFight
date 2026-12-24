@@ -278,6 +278,43 @@ static std::string_view activeGrip;
 static std::atomic<unsigned> localAudio{};
 static std::mutex slamAudioMutex;
 static ::Vec3 slamPosition{};
+static float slamRadius{};
+static void fractureVisual(LocalPlayer& player,::Vec3 center,float radius){
+ auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
+ auto& vars=*player.mMolangVariables;
+ static const HashedString bounce("variable.ef_bounce"),rise("variable.ef_rise"),life("variable.ef_life");
+ static constexpr std::string_view supported[]={"stone","dirt","coarse_dirt","grass_block","cobblestone","stone_bricks","smooth_stone","andesite","granite","diorite","sand","red_sand","gravel","bedrock","sandstone","obsidian","netherrack","end_stone","snow","iron_block","gold_block","diamond_block","bricks","oak_planks","spruce_planks","birch_planks","jungle_planks","acacia_planks","dark_oak_planks","deepslate","cobbled_deepslate"};
+ int reach=int(std::ceil(radius)),count=0;
+ static thread_local std::minstd_rand rng(std::random_device{}());
+ for(int x=-reach;x<=reach;++x)for(int z=-reach;z<=reach;++z){
+  float dx=x+.5f,dz=z+.5f,d=std::hypot(dx,dz);
+  if(d>radius)continue;
+  BlockPos pos{int(center.x)+x,int(std::floor(center.y-.01f)),int(center.z)+z};
+  if(!region.isSolidBlockingBlock(pos)||region.isSolidBlockingBlock(pos.x,pos.y+1,pos.z))continue;
+  auto block=std::string_view(region.getBlock(pos).getTypeName());
+  if(!block.starts_with("minecraft:"))continue;
+  block.remove_prefix(10);
+  if(block=="grass")block="grass_block";
+  if(std::find(std::begin(supported),std::end(supported),block)==std::end(supported))continue;
+  float height=d*d*std::min(.1f,1.f/(radius*radius));
+  float shift=std::max(0.f,d/radius-.5f)*.5f;
+  float seconds=(30+int(rng()%(80*std::max(1,int(radius)))))*.05f;
+  vars.setMolangVariable(bounce,::MolangScriptArg(height));
+  vars.setMolangVariable(rise,::MolangScriptArg(shift));
+  vars.setMolangVariable(life,::MolangScriptArg(seconds));
+  auto face=[&](char const* plane,float a,float b,float c){
+   HashedString effect(std::string("epicfight:fracture_")+std::string(block)+plane);
+   player.getLevel().addParticleEffect(effect,center+::Vec3(dx+a,b,dz+c),vars);
+  };
+  face("_xz",0,.002f,0);
+  for(float sign:{-.498f,.498f}){
+   face("_yz",sign,-.498f,0);
+   face("_xy",0,-.498f,sign);
+  }
+  ++count;
+ }
+ logger().info("EPIC_FRACTURE radius={} blocks={}",radius,count);
+}
 static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate","epicfight.sword.sharp","epicfight.sword.sheath","item.trident.thunder","item.trident.riptide_3","item.trident.return","epicfight.sword.rod","epicfight.sword.swordmaster","epicfight.sword.technician","epicfight.sword.neutralize","epicfight.sword.tumble","epicfight.sword.rocket_jump","epicfight.sword.entity_move","epicfight.sword.hypervitality","epicfight.sword.forbidden_strength","epicfight.sword.adrenaline","epicfight.sword.vengeance",
  "epicfight.sword.adaptive_skin_increase","epicfight.sword.adaptive_skin_decrease","epicfight.sword.catharsis","epicfight.sword.emergency_escape","mob.wither.ambient","epicfight.sword.endurance",
  "epicfight.sword.small","epicfight.sword.hard","epicfight.sword.slam_light","epicfight.sword.slam_heavy"};
@@ -301,6 +338,7 @@ struct AttackMotion{
  bool attached{},failedGrab{},tidal{},wet{};
  double pitch{};
  epic::meteor::Plan meteor{};
+ unsigned phase{};
  double clockAt(unsigned tick)const{return meteor?epic::meteor::time(tick,rate):offset+epic::innate::attackTime(tick,rate,link,spinTicks!=0);}
  bool locked()const{return id.actor&&clockAt(age)+1e-8<recovery;}
 };
@@ -1227,6 +1265,7 @@ static bool versionOK(){
 static bool localSword(Player& p);
 struct TidalMotion{
  bool attackLock{};
+ std::optional<float> airDy;
  epic::dodge::Dimensions bounds{};
  bool splash{};
  struct Travel{
@@ -1287,6 +1326,15 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
  auto actor=worldPose(player);
  if(!actor)return {};
  auto const& clip=swordPoses->catalog.entries()[dash.index].pose;
+ if(epic::arsenal::phases[dash.phase].clip.ends_with("_airslash")){
+  double from=dash.clockAt(age),to=dash.clockAt(age+1);
+  ++age;
+  if(player.isOnGround()||player.isFlying()||player.isGliding()||player.isInWater()){
+   age=1000;return {};
+  }
+  tidal.airDy=epic::rig::airDelta(swordPoses->rig,clip,float(from),float(to));
+  return {};
+ }
  tidal.attackLock=true;
  if(dash.meteor){
   // Preserve native collision. The corrected Java track ends five
@@ -1453,6 +1501,13 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
  std::optional<float> lift;
  TidalMotion tidal;
  auto step=attackStep(player,host,lift,tidal);
+ if(tidal.airDy){
+  auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+  // ActionAnimation cancels one gravity step only on ascending keys.
+  float dy=*tidal.airDy;
+  if(dy>0)v.y=v.y<0?v.y+.08f:0.f;
+  v.y+=dy;
+ }
  if(player.hasRuntimeID()&&(host||player.isLocalPlayer()))attackSpeedLock(player,tidal.attackLock&&step.has_value());
  // The movement hook can precede integration by one tick. Sample again
  // after recovery without holding input, correcting positions or velocities.
@@ -2115,9 +2170,14 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    auto engine=getLevel().getSoundPlayer();
    for(unsigned i=0;i<swordAudio.size();++i)if(audio&(1u<<i)){
     auto source=getPosition();
-    if(i==30||i==31){std::lock_guard lock(slamAudioMutex);source=slamPosition;}
+    float radius=0;
+    if(i==30||i==31){
+     std::lock_guard lock(slamAudioMutex);
+     source=slamPosition;radius=slamRadius;
+    }
     auto handle=engine->play(swordAudio[i],source,i==8?5.f:i==26?.3f:1.f,i==26?1.25f:1.f,std::nullopt);
     logger().info("EPIC_LOCAL_AUDIO {} handle={} playing={}",swordAudio[i],handle,engine->isPlayingSound(handle));
+    if(radius>0)fractureVisual(*this,source,radius);
    }
   }catch(...){logger().warn("Client audio unavailable");}
  }
@@ -3142,13 +3202,19 @@ static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double ra
  auto edge=clip(feet+::Vec3(0,.1f,0),end);
  auto point=edge.mType==HitResultType::Tile?edge.mPos:end;
  auto floor=clip(point+::Vec3(0,1.f,0),point-::Vec3(0,1.5f,0));
- if(floor.mType!=HitResultType::Tile)return;
+ // A steep view or an early contact can put the sampled tip below
+ // the surface. Probe from above the feet before discarding the impact.
+ if(floor.mType!=HitResultType::Tile){
+  ::Vec3 above(point.x,feet.y+1.f,point.z);
+  floor=clip(above,above-::Vec3(0,3.f,0));
+  if(floor.mType!=HitResultType::Tile)return;
+ }
  auto center=floor.mPos;
  center.x=std::floor(center.x);center.z=std::floor(center.z);
  // LevelUtil chooses the landing sound by fracture radius.
  {
   std::lock_guard lock(slamAudioMutex);
-  slamPosition=center;
+  slamPosition=center;slamRadius=float(radius);
   localAudio.fetch_or(1u<<(radius<1.5?30:31));
  }
  // FRACTURE_GROUND_SIMPLE is client-only. Its 1.1 radius skips the air burst.
@@ -4392,8 +4458,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      auto& phase=epic::arsenal::phases[*starting];
      auto motionIndex=swordPoses->catalog.find(phase.clip);
      bool attached=*starting==epic::arsenal::execute;
-     if(motionIndex&&(isOnGround()||slam||epic::arsenal::tsunami(*starting)||epic::arsenal::grapple(*starting))&&!getVehicle()){
+     if(motionIndex&&(isOnGround()||phase.clip.ends_with("_airslash")||slam||epic::arsenal::tsunami(*starting)||epic::arsenal::grapple(*starting))&&!getVehicle()){
       dash={id,weapon,0,p->yawDegrees,1.,p->feet,*motionIndex,rate,phase.recovery};
+      dash.phase=*starting;
       dash.meteor=slam;
       dash.tidal=epic::arsenal::tsunami(*starting);
       dash.wet=*starting==epic::arsenal::tidalWet;
@@ -4431,7 +4498,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
        if(target&&actor&&travel)if(auto box=actorBounds(*target))
         dash.scale=epic::targetedsword::dashScale(*p,*box,2*actor->half.x,*travel);
       }
-      attackSpeedLock(*this,true);
+      if(!phase.clip.ends_with("_airslash"))attackSpeedLock(*this,true);
       logger().info("EPIC_TRAVEL scale={} recovery={} rate={}",dash.scale,phase.recovery,rate);
      }
     }
@@ -5703,7 +5770,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.215 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.216 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
