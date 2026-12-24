@@ -4,6 +4,7 @@ from copy import deepcopy
 CONTROLLER = "controller.render.epicfight.wrist"
 
 
+CROSSBOW = "controller.render.epicfight.crossbow_view"
 LEFT = "controller.render.epicfight.left_wrist"
 SHEATH = "controller.render.epicfight.sheath"
 
@@ -113,6 +114,19 @@ def add_mesh(avatar, models, poses, jar=None):
         from weapon_pack import sheath_mesh
         left = next(b for b in bones if b["name"] == "leftItem")["pivot"]
         bones.append(sheath_mesh(jar, left))
+        from ranged_items import ranged_assets
+        frames = ranged_assets(jar)["models/entity/epicfight.ranged.geo.json"]["minecraft:geometry"]
+        model, = [m for m in frames if m["description"]["identifier"] == "geometry.epicfight.crossbow"]
+        socket, crossbow = model["bones"]
+        delta = [a-b for a, b in zip(left, socket["pivot"])]
+        crossbow.update(name="efCrossbow", parent="leftItem",
+                        pivot=[a+b for a, b in zip(crossbow["pivot"], delta)])
+        for cube in crossbow["cubes"]:
+            cube["origin"] = [a+b for a, b in zip(cube["origin"], delta)]
+            for face in cube["uv"].values():
+                for key in ("uv", "uv_size"):
+                    face[key] = [v*4 for v in face[key]]
+        bones.append(crossbow)
     return avatar
 
 
@@ -140,7 +154,9 @@ def equip_player(player, entries, slim=False):
     wear = "(v.ef_local || (!v.is_first_person && !q.is_spectator))"
     for i, (item, (texture, family)) in enumerate(entries):
         desc["textures"]["ef_weapon_"+str(i)] = texture
-        select = wear if family == "glove" else "v.ef_select"
+        # The stock pole has a different grip distance. Both combat
+        # cameras use the Tool_R mesh, including during a thrust.
+        select = {"glove": wear, "trident": "v.ef_local"}.get(family, "v.ef_select")
         scripts.append(f"v.ef_slot = {select} && v.ef_slot < 0 && q.is_item_name_any('slot.weapon.mainhand',0,'{item}') ? {i} : v.ef_slot;")
     scripts.append("v.ef_off = -1;")
     for i, item, family in paired(entries):
@@ -157,13 +173,23 @@ def equip_player(player, entries, slim=False):
     scripts.append(f"v.ef_off = v.ef_slot == {glove_index} && v.ef_off < 0 && "
                    f"q.get_equipped_item_name('off_hand') == '' ? {glove_index} : v.ef_off;")
     scripts.append(f"v.ef_worn_glove = v.ef_slot == {glove_index} || v.ef_off == {glove_index};")
+    from ranged_items import frame_names
+    for i, texture in enumerate(frame_names("crossbow")):
+        desc["textures"]["ef_crossbow_"+str(i)] = texture
+    desc.setdefault("materials", {})["ef_glint"] = "entity_alphatest_glint"
+    desc["textures"]["ef_glint"] = "textures/misc/enchanted_item_glint"
+    desc["render_controllers"].append({CROSSBOW: (
+        "v.is_first_person && v.epicfight_rig && !q.is_invisible && "
+        "q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:crossbow')")})
     desc["textures"]["ef_sheath"] = "textures/items/epicfight/uchigatana_sheath"
     desc["render_controllers"].append({SHEATH: (
         "v.ef_local && !q.is_invisible && "
         "(!v.is_first_person || v.epicfight_rig) && q.is_item_name_any('slot.weapon.mainhand',0,'epicfight:uchigatana')")})
+    trident = next(i for i, (item, _) in enumerate(entries) if item == "minecraft:trident")
     for layer, slot in ((LEFT, "v.ef_off"), (CONTROLLER, "v.ef_slot")):
+        pole = f" || v.ef_slot == {trident}" if layer == CONTROLLER else ""
         desc["render_controllers"].append({layer: (
-            f"{slot} >= 0 && (v.is_first_person || ({slot} == {glove_index} && !q.is_invisible))")})
+            f"{slot} >= 0 && (v.is_first_person || (({slot} == {glove_index}{pole}) && !q.is_invisible))")})
     return player
 
 
@@ -204,6 +230,18 @@ def add_pass(controllers, entries):
             "Texture.ef_weapon_"+str(i) for i in range(len(entries))]}},
         "textures": ["Array.ef_offhand[math.max(0,v.ef_off)]"],
         "part_visibility": off}
+    # Java 1.21.1 crossbow.json changes draw sprites at 0.58 and 1.
+    charge = "(1.0-(q.main_hand_item_use_duration-q.frame_alpha)/math.max(1,q.main_hand_item_max_duration))"
+    frame = (f"(v.ef_bolt ?? 0) > 0 ? v.ef_bolt : q.main_hand_item_use_duration <= 0 ? 0 : "
+             f"{charge} >= 1 ? 3 : {charge} >= 0.58 ? 2 : 1")
+    third.append({"efCrossbow": False})
+    hands.append({"efCrossbow": False})
+    rules[CROSSBOW] = {
+        "geometry": PLAYER_MODEL,
+        "materials": [{"*": "(v.ef_crossbow_glint ?? 0) ? Material.ef_glint : Material.default"}],
+        "arrays": {"textures": {"Array.ef_crossbow": ["Texture.ef_crossbow_"+str(i) for i in range(6)]}},
+        "textures": ["Array.ef_crossbow["+frame+"]", "Texture.ef_glint"],
+        "part_visibility": [{"*": False}, {"efCrossbow": True}]}
     third.append({"efSheath": False})
     rules[SHEATH] = {"geometry": PLAYER_MODEL, "materials": [{"*": "Material.default"}],
                      "textures": ["Texture.ef_sheath"], "part_visibility": [{"*": False}, {"efSheath": True}]}

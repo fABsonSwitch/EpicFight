@@ -346,9 +346,29 @@ def check(animations, rig, first):
         raise ValueError("Incomplete gait set or unsafe sprint pose")
 
 
+def check_trident_layers(archive, base):
+    # Mesh checks alone cannot tell whether the stock pole is also visible.
+    player = json.loads(archive.read(base+"entity/player.entity.json"))["minecraft:client_entity"]["description"]
+    item = json.loads(archive.read(base+"attachables/epicfight.trident.json"))["minecraft:attachable"]["description"]
+    select, = (s for s in player["scripts"]["pre_animation"] if "'minecraft:trident'" in s)
+    index = int(select.split(" ? ")[1].split(" : ")[0])
+    gate, = (r["controller.render.epicfight.wrist"] for r in player["render_controllers"]
+             if "controller.render.epicfight.wrist" in r)
+    if (not select.startswith("v.ef_slot = v.ef_local && ") or
+            f"|| v.ef_slot == {index}) && !q.is_invisible" not in gate or
+            player["textures"][f"ef_weapon_{index}"] != "textures/entity/trident"):
+        raise ValueError("Combat trident missing from a camera")
+    stock, = item["render_controllers"]
+    if (item["geometry"]["default"] != "geometry.trident" or
+            stock["controller.render.item_default"] !=
+            "c.is_first_person ? !(c.owning_entity->v.epicfight_rig ?? 0) : !(c.owning_entity->v.ef_local ?? 0)"):
+        raise ValueError("Stock trident may overlap the combat wrist")
+
+
 def main(path):
     base = "resource_packs/EpicFight/"
     with zipfile.ZipFile(path) as archive:
+        check_trident_layers(archive, base)
         animations = json.loads(archive.read(base+"animations/epicfight.animation.json"))["animations"]
         model = json.loads(archive.read(base+"models/entity/epicfight.player.geo.json"))
         models = json.loads(archive.read(base+"models/entity/epicfight.held.geo.json"))

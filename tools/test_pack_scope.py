@@ -25,7 +25,7 @@ class PackScope(unittest.TestCase):
             desc = data["minecraft:attachable"]["description"]
             chest = path.endswith("_chestplate.player.json")
             stock = f"!({ACTIVE} || {VIEW})" if chest else "!"+ACTIVE
-            expected = [{"controller.render.armor": stock}, {CHEST_CONTROL if chest else CONTROL: ACTIVE}]
+            expected = [{"controller.render.armor.player": stock}, {CHEST_CONTROL if chest else CONTROL: ACTIVE}]
             if chest:
                 expected.append({SLEEVE_CONTROL: VIEW})
             self.assertEqual(desc["render_controllers"], expected)
@@ -687,6 +687,10 @@ class PackScope(unittest.TestCase):
         blades = {k: v for part in rules[CONTROLLER]["part_visibility"] for k, v in part.items()}
         trident = [key for key, _ in entries].index("minecraft:trident")
         self.assertEqual(blades["efBlade_trident"], f"v.ef_slot == {trident}")
+        select, = (s for s in scripts if "'minecraft:trident'" in s)
+        self.assertTrue(select.startswith("v.ef_slot = v.ef_local && "))
+        gate, = (r[CONTROLLER] for r in desc["render_controllers"] if CONTROLLER in r)
+        self.assertIn(f"|| v.ef_slot == {trident}) && !q.is_invisible", gate)
 
     def test_tool_grips(self):
         from viewmodel import index_items, vanilla_items
@@ -709,6 +713,44 @@ class PackScope(unittest.TestCase):
                                 "geometry": {"default": "geometry.epicfight.sword"},
                                 "textures": {"default": "textures/items/iron_axe"}}}})
 
+    def test_ranged_item_space(self):
+        from ranged_items import grip
+        from pose_math import apply
+        # Verify the order of the Tool_L and right display transforms.
+        for kind, correction, offset, angles, display in (
+            ("bow", [-90, -8, 0], [.07, 0, -.15], [-80, 260, -40], [-1, -2, 2.5]),
+            ("crossbow", [0]*3, [0]*3, [-90, 0, -60], [2, .1, -3])):
+            tool = {"rotation": correction, "translation": offset, "scale": [1]*3}
+            (x,y,z), shift = grip(kind, tool)
+            origin = [0]*3
+            for u, v in ((0,0), (7.2,7.2), (7.2,-7.2), (-7.2,7.2)):
+                point = [u, v, 0]
+                # PoseStack applies the display axes from Z to X.
+                expected = apply(point, [(origin, origin, [angles[j] if j == i else 0 for j in range(3)])
+                                         for i in (2,1,0)])
+                expected = [a+b for a,b in zip(expected, display)]
+                expected = apply(expected, [(origin, [a*16 for a in offset], correction),
+                                             (origin, origin, [-5.2738879894829935,0,0])])
+                expected[0] *= -1
+                actual = apply(point, [(origin, shift, [-x,y,-z])])
+                self.assertLess(math.dist(expected, actual), .000002, kind)
+
+    def test_stock_trident_poses(self):
+        from weapon_pack import trident_attachment
+        desc = trident_attachment()
+        self.assertEqual(desc["item"], {"minecraft:trident": "q.is_owner_identifier_any('minecraft:player')"})
+        self.assertEqual(desc["scripts"]["animate"], ["wield"])
+        self.assertEqual(desc["animations"]["wield"], "controller.animation.trident.wield")
+        for view in ("first_person", "third_person"):
+            for suffix in ("", "_raise"):
+                key = "wield_" + view + suffix
+                self.assertEqual(desc["animations"][key], "animation.trident." + key)
+        self.assertEqual(desc["animations"]["wield_first_person_riptide"],
+                         "animation.trident.wield_first_person_riptide")
+        self.assertEqual(desc["render_controllers"], [{"controller.render.item_default":
+                         "c.is_first_person ? !(c.owning_entity->v.epicfight_rig ?? 0) : "
+                         "!(c.owning_entity->v.ef_local ?? 0)"}])
+
     def test_trident(self):
         from viewmodel import index_items
         from weapon_pack import trident_model, weapon_items, TIERS
@@ -719,6 +761,11 @@ class PackScope(unittest.TestCase):
         cubes = grip["cubes"]
         self.assertEqual(max(c["origin"][1]+c["size"][1] for c in cubes), 44)
         self.assertEqual(sum(c["origin"][1] == 39 for c in cubes), 3)
+        from itertools import combinations
+        for a, b in combinations(cubes, 2):
+            overlap = [min(x+w, y+h)-max(x, y) for x, w, y, h in zip(
+                a["origin"], a["size"], b["origin"], b["size"], strict=True)]
+            self.assertLessEqual(min(overlap), 0, (a["origin"], b["origin"]))
         self.assertTrue(all(len(c["uv"]) == 6 for c in cubes))
 
     def test_wrist_mesh(self):

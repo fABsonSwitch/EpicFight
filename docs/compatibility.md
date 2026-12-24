@@ -711,3 +711,41 @@ The knee inserts, shins, jacket and shoulder seams now have separate surfaces wh
 The previous face check skipped most skin and clothing pairs. Removing that exclusion exposed 126 combinations of overlapping face names and directions at the original four angles. The revised meshes passed the same test in five-degree increments from 0° through 155° on classic and slim. This checks coplanar faces at the sampled bends. It cannot rule out depth flicker at a distance or clipping during independent hip rotations.
 
 The packaged gait check covered 28 movement clips per view and skin width. The slim spear draw still follows the Java tool transform at 0.404167 seconds, where the shaft briefly leaves the sleeve.
+
+In beta 131 the same extra drag appeared on three back rolls. Each applied 0.018320 blocks of correction on the final moving frame. The host still read 3.422467 blocks at the end of the roll and reached 3.486076 one tick later. The client and host held that distance through six ticks of recovery. Three forward rolls reached 3.514199. A side view on classic showed the leggings following the tucked legs and the gloves at the wrists. Glint on the worn leggings was inconclusive.
+
+## Beta 132 · Trident and stock armor
+
+Removing the old attachment restored the upright build pose. In combat the side view showed a held shaft moving with the swing, but switching modes left a second trident fixed on the right in first person. The beta 134 follow-through showed both models at once. Changing the cached hand item failed to remove the duplicate and was discarded.
+
+Build mode and the inventory preview use the installed player's armor render controller. The stock item, material, texture, parent setup and offset entries matched all 29 player definitions in the 1.26.10 resource layer shipped with Bedrock 1.26.60. The generic and player controllers use the same enchantment condition. The change alone does not establish glint visibility.
+
+## Beta 135 · Trident poses
+
+The player attachment uses Bedrock's trident geometry and wield controller for the normal grip, raised throw and Riptide. During a local first-person combat pose it yields to the animated wrist. The thrown entity, inventory and native hand cache are unchanged.
+
+In Creative on Bedrock 1.26.60, switching to build mode showed the upright trident at the right. Switching back cleared that model. A first strike sampled after a 635 ms delay showed one moving trident in line with the arm. A side camera showed the shaft in the hand at rest and during extension. The first-person idle weapon was out of frame. Java idle framing, charged throws and Riptide still need comparison.
+
+## Beta 137 · Shared trident grip
+
+Beta 136 moved the third-person combat trident to the same wrist mesh as first person. With the classic skin and trimmed diamond chestplate, the side camera showed one shaft at idle and one in line with the extended hand during the first thrust. The build and combat views both showed gloves on the hands. Protection IV netherite leggings were equipped for a darker comparison with chainmail boots. The enchantment was visible on the held item. Its intensity on the worn leggings remains inconclusive.
+
+Beta 137 ends the shaft at the collar to remove an overlap with the crosspiece. The forward reach stays at 20 model pixels. The archive test now checks which mesh the player and item actually select. It rejected the previous mixed setup in beta 135 and passed on both newer packages. The seam correction still needs a close moving view.
+
+## Beta 139 · Bow and crossbow grips
+
+The combat bow and crossbow follow the left wrist. The Java renderer uses the offhand joint with the right-hand display transform. The pack checks both transforms against the item skins. A first attempt with texture meshes left both weapons invisible in combat. Closed pixel models restored the bow in a side view and the crossbow in first person and a front view.
+
+Switching to build mode with the crossbow moved it to the right hand. The trimmed diamond shoulders returned to neutral after resetting the full pose. Check the draw and loaded frames in motion, including enchanted equipment, before signing off on ranged rendering.
+
+A timed Creative test exercised the item methods on the local host. The interval from shot to idle was 149–151 ms for six bow shots. Seven crossbow shots returned to the hold pose in 349–351 ms. Eight crossbow reloads reached aim in 1,249–1,250 ms. These are host log intervals. They do not measure client frame timing or physical trigger response.
+
+The side and overhead cameras showed the raised bow with a drawn string and arrow, and a level crossbow at aim. The bow filled the left edge of the first-person view. The crossbow stock was difficult to see behind the arms in first person. The temporary host test did not visibly update the loaded bolt on the client.
+
+The charged crossbow persisted after a full restart with the normal beta 139 DLL. One right click fired the bolt. The host returned from the firing pose to the hold pose in 351 ms.
+
+## Beta 140 · First-person crossbow
+
+The first-person combat crossbow now shares the player's left wrist mesh. The third-person grip and stock build-mode controllers remain separate. The draw uses the Java 1.21.1 item model thresholds at 58% and full charge. Charged ammunition and enchantment state come from the client stack. Pack checks compare the grip pivot and rotation on both arm widths.
+
+A timed Creative reload with an inventory update raised the stock across the forearms and left the crosshair clear. The weapon lowered after firing. Switching to build mode showed one crossbow on the right. The lowered combat pose fills much of the bottom of the screen. Direct Java framing, distinct bolt and firework textures, Quick Charge and glint still need comparison.
