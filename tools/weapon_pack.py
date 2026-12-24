@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 183]
+VERSION = [0, 1, 185]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -57,6 +57,54 @@ def weapon_items():
              for tier, (bonus, durability) in TIERS.items() for family, base in DAMAGE.items()}
     items.update(uchigatana=(6, 1625), glove=(2, 255), bokken=(3, 59))
     return items
+
+
+def crafting_grid(rows):
+    """Discard empty borders like Java ShapedRecipe.shrink, keeping interior spaces."""
+    cells = [(x, y) for y, row in enumerate(rows) for x, c in enumerate(row) if c != " "]
+    if not cells or len(set(map(len, rows))) != 1:
+        raise ValueError("Empty or ragged recipe")
+    xs, ys = zip(*cells)
+    return [row[min(xs):max(xs)+1] for row in rows[min(ys):max(ys)+1]]
+
+
+def check_recipes(jar, archive):
+    folder = BP + "recipes/"
+    source = "data/epicfight/recipes/"
+    outputs = [path[len(folder):] for path in archive.namelist()
+               if path.startswith(folder) and path.endswith(".json")]
+    with zipfile.ZipFile(jar) as java:
+        expected = {path[len(source):] for path in java.namelist()
+                    if path.startswith(source) and path.endswith(".json")}
+        if len(outputs) != len(expected) or set(outputs) != expected:
+            raise ValueError("Weapon recipe list differs from Forge")
+        bases = set()
+        for name in sorted(expected):
+            original = json.loads(java.read(source + name))
+            shaped = original["type"] == "minecraft:crafting_shaped"
+            kind = "minecraft:recipe_shaped" if shaped else "minecraft:recipe_smithing_transform"
+            recipe = json.loads(archive.read(folder + name))[kind]
+            fields = ("key", "result") if shaped else ("base", "template", "addition", "result")
+            if any(original[field] != recipe[field] for field in fields):
+                raise ValueError(f"Changed ingredients or result in {name}")
+            if recipe["description"]["identifier"] != original["result"]["item"]:
+                raise ValueError(f"Wrong recipe identifier in {name}")
+            if not shaped:
+                bases.add(recipe["base"]["item"])
+            if shaped:
+                if recipe["pattern"] != crafting_grid(original["pattern"]):
+                    raise ValueError(f"Changed crafting layout in {name}")
+                if recipe["unlock"] not in ([v] for v in original["key"].values()):
+                    raise ValueError(f"Invalid recipe unlock in {name}")
+        tagged = set()
+        for path in archive.namelist():
+            if path.startswith(BP + "items/") and path.endswith(".json"):
+                item = json.loads(archive.read(path))["minecraft:item"]
+                tags = item["components"].get("minecraft:tags", {}).get("tags", [])
+                if "minecraft:transformable_items" in tags:
+                    tagged.add(item["description"]["identifier"])
+        if tagged != bases:
+            raise ValueError(f"Wrong smithing base tags on {sorted(tagged ^ bases)}")
 
 
 def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None):
@@ -109,6 +157,8 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
                           "minecraft:enchantable": enchantable(key),
                           "minecraft:durability": {"max_durability": durability},
                           "minecraft:tags": {"tags": ["epicfight:weapon"]}}
+            if key.startswith("diamond_"):
+                components["minecraft:tags"]["tags"].append("minecraft:transformable_items")
             if key.endswith("_dagger") or key == "glove":
                 components["minecraft:allow_off_hand"] = True
             item = {"format_version": "1.21.90", "minecraft:item": {
@@ -121,16 +171,11 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
             raw = json.loads(source.read(path))
             recipe = {"description": {"identifier": identifier}, "result": raw["result"]}
             if raw["type"] == "minecraft:crafting_shaped":
-                recipe.update(tags=["crafting_table"], pattern=raw["pattern"], key=raw["key"])
-                for entry in recipe["key"].values():
-                    if entry.get("tag") == "minecraft:stone_tool_materials":
-                        entry.clear()
-                        entry["item"] = "minecraft:cobblestone"
-                unlock = next((v for v in recipe["key"].values() if "item" in v and
-                               v["item"] != "minecraft:stick"), None)
-                # Bedrock takes a single object for context unlocks and
-                # an array for ingredient unlocks.
-                recipe["unlock"] = [unlock] if unlock else {"context": "AlwaysUnlocked"}
+                recipe.update(tags=["crafting_table"], pattern=crafting_grid(raw["pattern"]), key=raw["key"])
+                # Both planks and stone_tool_materials are vanilla Bedrock ingredient tags.
+                ingredients = list(raw["key"].values())
+                recipe["unlock"] = [next((v for v in ingredients if v.get("item") != "minecraft:stick"),
+                                          ingredients[0])]
                 kind = "minecraft:recipe_shaped"
             elif raw["type"] == "minecraft:smithing_transform":
                 recipe.update(tags=["smithing_table"], base=raw["base"], template=raw["template"],

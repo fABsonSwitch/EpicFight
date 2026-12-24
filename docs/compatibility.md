@@ -987,3 +987,11 @@ A wet husk no longer gets the aquatic damage bonus. The host reads Impaling from
 In a Creative test with timed release, an Impaling V throw at a husk in water changed from 20.5 to 8 before armour. The iron chestplate and natural armour left 6.7712 damage, matching the plain throw. A dry guardian gets 20.5 in the calculation test. The separate in-game throw at an elder guardian produced no confirmed contact.
 
 At 70° field of view in NeoForge 21.17.3.1, the diamond greatsword blade sits outside the frame at rest with a level camera, as it does in the Bedrock test. This comparison only covers the resting pose.
+
+### Weapon crafting and upgrades
+
+The package check reads all 26 crafting recipes and five smithing upgrades from Forge 20.15.2. It compares the finished pack's patterns, ingredient tags, smithing inputs and results. It also checks that only the five weapons used as upgrade bases carry the [Bedrock smithing tag](https://mojang.github.io/bedrock-samples/Recipes.html).
+
+In beta 184 Survival, the two-by-two grid produced a stone dagger from a stick and cobbled deepslate, and a glove from two iron nuggets and two leather. The crafting table accepted one blackstone, one cobbled deepslate and a stone sword for the stone tachi. The stone greatsword still requires cobblestone. The smithing table rejected the diamond tachi in that build because it lacked the equipment slot tag.
+
+Beta 185 adds the tag to diamond daggers, greatswords, longswords, spears and tachis. In Survival the smithing table accepted a diamond tachi with Sharpness III and Unbreaking II. Taking the result consumed the template and ingot. The equipped netherite tachi retained both enchantments. The other four upgrades have passed package checks only.

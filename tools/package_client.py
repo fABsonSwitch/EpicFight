@@ -8,7 +8,7 @@ import sys
 import tempfile
 import zipfile
 from prepare_local import prepare
-from weapon_pack import BINDING, HANDLES, OWNER, TIERS, add_weapons, grip_animations
+from weapon_pack import BINDING, HANDLES, OWNER, TIERS, add_weapons, check_recipes, grip_animations
 
 ROOT = Path(__file__).resolve().parents[1]
 MOD = "EpicFightLeviLamina"
@@ -652,8 +652,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 183], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 183],
+                "uuid": UUID, "version": [0, 1, 185], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 185],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -932,6 +932,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             z.writestr(prefix + "icon.png", icon)
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
+            check_recipes(jar, z)
             check_player_scope(z, player, slim, visuals or jar)
             if (prefix+"resources/aim.txt" in z.namelist()) != bool(player):
                 raise ValueError("Unexpected pitch data for this profile")
