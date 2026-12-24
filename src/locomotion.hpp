@@ -5,6 +5,23 @@
 #include <cstdint>
 #include <optional>
 namespace epic::movement {
+// Tsunami raises AIRBORNE on its server timeline. A grounded cast
+// must never turn the player's next ordinary jump into a hard landing.
+struct TidalLanding {
+ bool armed{}, departed{};
+ void advance(double from,double to,bool grounded){
+  if(from<.35-1e-8&&to>=.35-1e-8){armed=true;departed=!grounded;}
+ }
+ bool tick(bool eligible,bool grounded,bool casting){
+  if(!eligible){*this={};return false;}
+  if(!armed)return false;
+  if(!grounded){departed=true;return false;}
+  bool landed=departed;
+  if(landed||!casting)*this={};
+  return landed;
+ }
+ static constexpr unsigned recoveryTicks=17; // 0.8333 seconds at 20 Hz
+};
 // Bedrock facing_direction points away from the supporting block.
 // The climbing torso looks into the support. Leave non-wall poses alone.
 constexpr std::optional<float> ladderYaw(int facing){

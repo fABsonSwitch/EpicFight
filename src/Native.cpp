@@ -284,6 +284,7 @@ struct AttackMotion{
  bool locked()const{return id.actor&&clockAt(age)+1e-8<recovery;}
 };
 static AttackMotion dash;
+static epic::movement::TidalLanding tidalLanding;
 // Only the movement direction crosses from the local input tick. The host
 // chooses the action, cost, timeline, source clip and distance.
 struct Roll {
@@ -363,6 +364,7 @@ static thread_local float extraDamage{};
 static std::atomic<bool> interceptAttack{},claimedMouse{},suppressSprint{};
 static thread_local float measuredDamage{};
 static void clearInnate(){
+ tidalLanding={};
  meteorLanding={};
  mover={};captureJump=false;
  recallAvailable=false;recallPressed=0;recallLock=0;loyaltyCharge={};
@@ -1211,6 +1213,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   auto step=epic::rig::waterStep(swordPoses->rig,clip,float(t),float(end),dash.pitch);
   if(!step){dash={};return {};}
   auto angle=dash.yaw*std::numbers::pi/180.;
+  if(host)tidalLanding.advance(t,end,player.isOnGround());
   tidal.resize=end>0.;
   tidal.splash=!host&&end>=.35-1e-8&&end<1.-1e-8;
   if(!host&&t<.35-1e-8&&end>=.35-1e-8)localAudio.fetch_or(1u<<9);
@@ -3591,7 +3594,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    return true;
   };
   unsigned hitTicks=0;
-  bool recallLocal=false,canRecall=false;
+  bool recallLocal=false,canRecall=false,landedTidal=false;
   if(isAlive()&&!isSpectator()&&!getOffhandSlot().isNull()&&gear::classify(getCarriedItem().getTypeName())==gear::Family::GREATSWORD){
    bool local;
    {std::lock_guard lock(previewMutex);local=id==localIdentity;}
@@ -3618,6 +3621,14 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(isOnGround()||!isAlive()||!battle||getVehicle()||!canSlam)meteorLanding={};
     vitality.tick(hostTraits,stance.active());
     auto* current=hostSlot(id,false);
+    landedTidal=tidalLanding.tick(battle&&isAlive()&&!isSleeping()&&!isSpectator()&&!getVehicle()&&
+       !onClimb&&!isSwimming()&&!isInWater()&&!isGliding()&&!isFlying(),isOnGround(),dash.tidal&&dash.locked());
+    if(landedTidal){
+     if(current)current->state.clear();
+     dash={};skillRequest={};activeMotion="refresh";
+     // The guard clock advances once below, before the clip is sent.
+     guardState.stagger=std::max(guardState.stagger,tidalLanding.recoveryTicks+1u);
+    }
     canRecall=!onClimb&&inputActive&&!mover.state.busy()&&!recallLock&&!guardHeld&&!guardState.interrupted()&&!dodge.active()&&!dash.locked()&&
      (!current||!current->state.recovering(id,getCarriedItem().getTypeName()))&&ready(loyaltyCharge);
    }
@@ -4167,7 +4178,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     logger().info("EPIC_SPIRE hit={} moved={}",pull.count,moved);
    }
    if(stopSprint&&isSprinting())setSprinting(false);
-   if(hitTicks&&battle){
+   if(landedTidal&&battle){
+    playReaction(*this,*this,"biped/living/landing",.03f);
+    logger().info("EPIC_TSUNAMI_LANDING ticks={}",epic::movement::TidalLanding::recoveryTicks);
+   }
+   else if(hitTicks&&battle){
     if(getVehicle()){
      playReaction(*this,*this,"biped/combat/hit_on_mount",.08f);
      logger().info("EPIC_MOUNT_HIT ticks={}",hitTicks);
@@ -5090,7 +5105,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.156 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.157 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

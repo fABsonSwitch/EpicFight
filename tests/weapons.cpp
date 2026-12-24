@@ -42,6 +42,18 @@ int main(){
   static_assert(ladderYaw(2)==0.f&&ladderYaw(3)==180.f);
   static_assert(ladderYaw(4)==-90.f&&ladderYaw(5)==90.f);
   static_assert(!ladderYaw(0)&&!ladderYaw(1)&&!ladderYaw(6));
+  epic::movement::TidalLanding fall;
+  assert(!fall.tick(true,false,false)&&!fall.tick(true,true,false));
+  fall.advance(.25,.34,false);
+  assert(!fall.tick(true,true,true));
+  fall.advance(.34,.39,true);
+  assert(!fall.tick(true,true,true)&&!fall.tick(true,false,true));
+  assert(!fall.tick(true,false,false)&&fall.tick(true,true,false));
+  assert(!fall.tick(true,true,false));
+  fall.advance(.30,.35,true);
+  assert(!fall.tick(true,true,false)&&!fall.armed);
+  fall.advance(.30,.35,false);
+  assert(!fall.tick(false,false,true)&&!fall.tick(true,true,false));
   epic::movement::Climb climb;
   assert(climb.tick(0.,false)==0.f);
   assert(climb.tick(.04,false)==1.f);

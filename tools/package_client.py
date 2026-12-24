@@ -302,17 +302,20 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             anim = animations["animation.epicfight.emote."+name]
             if abs(anim["animation_length"]-duration) > .0001 or anim["loop"] != (name == "hopak"):
                 raise ValueError("Unexpected emote timing for "+name)
-    # Mounted hits use the whole player skeleton, including knees and wrists.
+    # Player reactions use the whole skeleton, including knees and wrists.
+    landing = animations["animation.epicfight.living.landing"]
+    if landing["loop"] or abs(landing["animation_length"] - .8333) > .0001:
+        raise ValueError("Unexpected Tsunami landing recovery")
     mounted_hit = animations["animation.epicfight.combat.hit_on_mount"]
     if mounted_hit["loop"] or mounted_hit["animation_length"] != .6:
         raise ValueError("Invalid mounted hit timeline")
-    if len(animations) != attacks + 107 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
+    if len(animations) != attacks + 108 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     # The trident recall also has a lead but uses the original sample rate.
     refined = {key for key in links if joints and ".everlasting_allegiance_" not in key}
     for key,data in animations.items():
         if len(data["bones"]) != (17 if joints else 9):
-            raise ValueError("Missing joints")
+            raise ValueError(f"Missing joints in {key}")
         for name, bone in data["bones"].items():
             keys = bone["rotation"]
             back = ".emote." in key and name in ("leftitem", "rightitem")
@@ -608,8 +611,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 156], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 156],
+                "uuid": UUID, "version": [0, 1, 157], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 157],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

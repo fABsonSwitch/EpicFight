@@ -841,4 +841,10 @@ Boats and minecarts use the seated clip. Horse-family mounts and camels use the 
 
 - In beta 153 the host selected the seated clip for a boat and the mount clip for a horse. An overhead check showed both boots inside the boat and the trident in hand. The greatsword returned to the hands after dismounting.
 - In beta 155 the rider faced along the horse, with the greatsword on the back. Selecting a trident restored the handheld model. Two clicks on a saddled horse triggered the spear mount attack in the body and first-person tracks at 0.861 speed. The greatsword click produced no attack track.
-- The reference mounted hit animation lasts 600 ms. Live damage, contact during turns, rider reactions and support for other vehicle types need further verification. Custom vehicles default to the seated pose.
+- In beta 156 a mounted trident strike reduced a husk from 20 to 11.144 health at tick 13. The host dispatched 11 mounted reactions during incoming attacks. The 600 ms recoil still needs a clear visual check, as do strikes during turns and other vehicle types. Custom vehicles default to the seated pose.
+
+## Beta 157 · Tsunami recovery
+
+The normal and reinforced trident skills arm landing recovery 350 ms into the Java attack timeline. Leaving the ground and touching down triggers the 833 ms player animation once. Swimming, mounting and leaving combat cancel the pending recovery.
+
+On the integrated host in Creative, the dry cast entered recovery after 1.65 seconds and the rain cast after 1.55 seconds. Each of three casts started one 17-tick recovery. A separate three-block drop played the ordinary fall animation without that lock. Third-person dry casts showed the bent knees and raised trident during recovery. Underwater exits and multiplayer timing still need comparison.
