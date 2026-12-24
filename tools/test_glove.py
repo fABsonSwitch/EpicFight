@@ -93,7 +93,7 @@ class Glove(unittest.TestCase):
                 self.assertEqual(rule, [{"controller.render.item_default": GLOVE_ATTACHABLE}]
                                  if source else ["controller.render.item_default"])
                 if source:
-                    from ranged_items import COMBAT
+                    from ranged_items import COMBAT, IN_HAND
                     frames = json.loads(archive.read(RP+"models/entity/epicfight.ranged.geo.json"))["minecraft:geometry"]
                     self.assertEqual(len(frames), 2)
                     for frame in frames:
@@ -105,13 +105,35 @@ class Glove(unittest.TestCase):
                         ranged = data["minecraft:attachable"]["description"]
                         stock, combat = ranged["render_controllers"]
                         self.assertEqual(stock["controller.render."+kind], "!"+COMBAT)
-                        condition = "!c.is_first_person && " + COMBAT
+                        condition = "!c.is_first_person && " + COMBAT + " && " + IN_HAND
                         self.assertEqual(combat["controller.render.epicfight."+kind], condition)
                         self.assertIn(ranged["geometry"]["combat"], [m["description"]["identifier"] for m in frames])
                         self.assertEqual(len(ranged["textures"]), 5 if kind == "bow" else 7)
                     rigs = json.loads(archive.read(RP+"models/entity/epicfight.player.geo.json"))["minecraft:geometry"]
                     for rig in rigs:
                         by_name = {b["name"]: b for b in rig["bones"]}
+                        for key, mesh in by_name.items():
+                            if key.endswith("Back"):
+                                original = by_name[key[:-4]]
+                                from pose_math import apply, transform, move
+                                from itertools import product
+                                rig_map = {k.lower(): v for k, v in by_name.items()}
+                                chain = transform(rig_map, {}, key.lower(), "", False, "body")
+                                for cube in mesh["cubes"]:
+                                    corners = product(*((0, side) for side in cube["size"]))
+                                    for delta in corners:
+                                        x, y, z = apply(move(cube["origin"], delta), chain)
+                                        if abs(x) <= 4.41 and 11.3857 <= y <= 24.6157:
+                                            self.assertGreaterEqual(z, 2.34999, key)
+                                self.assertEqual(mesh["parent"], "body")
+                                self.assertEqual(len(mesh["cubes"]), len(original["cubes"]))
+                                for new, old in zip(mesh["cubes"], original["cubes"]):
+                                    self.assertEqual(new["size"], old["size"])
+                                    self.assertEqual(new["uv"], old["uv"])
+                        for key in ("efBlade_trident", "efBlade_sword", "efOff_sword", "efOff_dagger",
+                                    "efBow", "efCrossbow", "efSheath"):
+                            self.assertIn(key+"Back", by_name)
+                        self.assertNotIn("efBlade_gloveBack", by_name)
                         for model in frames:
                             socket, grip = model["bones"]
                             name = "efBow" if model["description"]["identifier"].endswith(".bow") else "efCrossbow"

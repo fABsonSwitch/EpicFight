@@ -1952,6 +1952,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
        mMolangVariables->setMolangVariable(slot,::MolangScriptArg(value?1.f:0.f));
      };
      auto const& off=getOffhandSlot();
+     shine("variable.ef_stow",climbing(*this));
      bool mainShine=getCarriedItem().isEnchanted();
      shine("variable.ef_main_glint",mainShine);
      shine("variable.ef_left_glint",off.isEnchanted()||
@@ -2165,9 +2166,9 @@ LL_TYPE_INSTANCE_HOOK(HandGlint,ll::memory::HookPriority::Normal,DataDrivenModel
  bool main=held.isEnchanted(),left=other.isEnchanted();
  if(!main&&!left)return draw();
  auto id=held.getTypeName();
- bool weapon=firstDepth?(melee(id)||id=="minecraft:bow"||id=="minecraft:crossbow"):
+ bool weapon=(firstDepth||climbing(player))?(melee(id)||id=="minecraft:bow"||id=="minecraft:crossbow"):
   (id=="minecraft:trident"||id=="epicfight:glove");
- bool paired=left&&(other.getTypeName()=="epicfight:glove"||(firstDepth&&melee(id)));
+ bool paired=left&&(other.getTypeName()=="epicfight:glove"||((firstDepth||climbing(player))&&melee(id)));
  if(!(main&&weapon)&&!paired)return draw();
  // Wrist-mounted equipment is part of the player mesh. Bedrock
  // supplies no item stack to this pass, so its glint starts disabled.
@@ -5039,7 +5040,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.148 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.150 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

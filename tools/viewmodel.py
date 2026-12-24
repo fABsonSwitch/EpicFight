@@ -128,6 +128,8 @@ def add_mesh(avatar, models, poses, jar=None):
                     for key in ("uv", "uv_size"):
                         face[key] = [v*4 for v in face[key]]
             bones.append(grip)
+        from back_items import back_meshes
+        back_meshes(bones, jar)
     return avatar
 
 
@@ -136,7 +138,7 @@ def equip_player(player, entries, slim=False):
     # Attachable render controllers read these flags on their owner.
     desc["scripts"].setdefault("variables", {}).update({
         "variable.ef_local": "public", "variable.ef_narrow": "public",
-        "variable.ef_equipment": "public", "variable.ef_bolt": "public",
+        "variable.ef_equipment": "public", "variable.ef_bolt": "public", "variable.ef_back": "public",
         "variable.epicfight_rig": "public", "variable.ef_worn_glove": "public"})
     scripts = desc["scripts"]["pre_animation"]
     # Pre-animation is local to the client entity. Keep the additional
@@ -149,7 +151,8 @@ def equip_player(player, entries, slim=False):
     # armor is drawn. Keep the draw context out of the equipment flag.
     scripts.append("v.ef_equipment = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator;")
     scripts.append("v.ef_local = v.ef_equipment && !q.is_in_ui && !(v.is_paperdoll ?? 0);")
-    scripts.append("v.ef_select = v.ef_local && v.is_first_person;")
+    scripts.append("v.ef_back = v.ef_local && (v.ef_stow ?? 0);")
+    scripts.append("v.ef_select = v.ef_local && (v.is_first_person || v.ef_back);")
     # In build mode the stock player animates both shoulders. Draw the
     # cuffs on those same arm tracks, outside the item renderer.
     wear = "(v.ef_local || (!v.is_first_person && !q.is_spectator))"
@@ -180,7 +183,7 @@ def equip_player(player, entries, slim=False):
     for kind in RANGED:
         for i, texture in enumerate(frame_names(kind)):
             desc["textures"][f"ef_{kind}_{i}"] = texture
-        gate = ("v.is_first_person && v.epicfight_rig && !q.is_invisible && "
+        gate = ("((v.is_first_person && v.epicfight_rig && !v.ef_back) || (!v.is_first_person && v.ef_back)) && !q.is_invisible && "
                 f"q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:{kind}')")
         view = f"controller.render.epicfight.{kind}_view"
         desc["render_controllers"].extend([
@@ -194,6 +197,7 @@ def equip_player(player, entries, slim=False):
     for layer, slot in ((LEFT, "v.ef_off"), (CONTROLLER, "v.ef_slot")):
         pole = f" || v.ef_slot == {trident}" if layer == CONTROLLER else ""
         gate = f"{slot} >= 0 && (v.is_first_person || (({slot} == {glove_index}{pole}) && !q.is_invisible))"
+        gate = f"({gate} || ({slot} >= 0 && v.ef_back && !v.is_first_person && !q.is_invisible))"
         flag = "v.ef_left_glint" if layer == LEFT else "v.ef_main_glint"
         shine = f"(v.ef_local && ({flag} ?? 0))"
         desc["render_controllers"].extend([{layer: gate+" && !"+shine},
@@ -238,6 +242,17 @@ def add_pass(controllers, entries):
             "Texture.ef_weapon_"+str(i) for i in range(len(entries))]}},
         "textures": ["Array.ef_offhand[math.max(0,v.ef_off)]"],
         "part_visibility": off}
+    # A climb changes the joint of the same equipped item. Keep its texture
+    # and enchantment selection while drawing exactly one copy in the world.
+    for parts in (visible, off):
+        for part in list(parts)[1:]:
+            name, condition = next(iter(part.items()))
+            if name.endswith("_glove"):
+                continue
+            part[name] = f"!v.ef_back && ({condition})"
+            parts.append({name+"Back": f"v.ef_back && !v.is_first_person && ({condition})"})
+            third.append({name+"Back": False})
+            hands.append({name+"Back": False})
     for layer in (CONTROLLER, LEFT):
         base = rules[layer]
         rules[layer+"_enchanted"] = dict(base, materials=[{"*": "Material.ef_glint"}],
@@ -246,6 +261,8 @@ def add_pass(controllers, entries):
     for kind, bone in RANGED.items():
         third.append({bone: False})
         hands.append({bone: False})
+        third.append({bone+"Back": False})
+        hands.append({bone+"Back": False})
         index = draw_frame(kind)
         images = [f"Texture.ef_{kind}_{i}" for i in range(4 if kind == "bow" else 6)]
         view = f"controller.render.epicfight.{kind}_view"
@@ -254,10 +271,11 @@ def add_pass(controllers, entries):
             "materials": [{"*": "Material.default"}],
             "arrays": {"textures": {f"Array.ef_{kind}": images}},
             "textures": [f"Array.ef_{kind}[{index}]", "Texture.ef_glint"],
-            "part_visibility": [{"*": False}, {bone: True}]}
+            "part_visibility": [{"*": False}, {bone: "!v.ef_back"}, {bone+"Back": "v.ef_back && !v.is_first_person"}]}
         # Keep each material fixed for the lifetime of its player pass.
         rules[view+"_enchanted"] = dict(rules[view], materials=[{"*": "Material.ef_glint"}])
-    third.append({"efSheath": False})
+    third.extend([{"efSheath": False}, {"efSheathBack": False}])
+    hands.append({"efSheathBack": False})
     rules[SHEATH] = {"geometry": PLAYER_MODEL, "materials": [{"*": "Material.default"}],
-                     "textures": ["Texture.ef_sheath"], "part_visibility": [{"*": False}, {"efSheath": True}]}
+                     "textures": ["Texture.ef_sheath"], "part_visibility": [{"*": False}, {"efSheath": "!v.ef_back"}, {"efSheathBack": "v.ef_back && !v.is_first_person"}]}
     return controllers

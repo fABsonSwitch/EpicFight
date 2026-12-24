@@ -7,6 +7,7 @@ import zipfile
 # selects OFF_HAND for the joint but still requests the right display.
 DISPLAY = {"bow": ((-80, 260, -40), (-1, -2, 2.5)),
            "crossbow": ((-90, 0, -60), (2, .1, -3))}
+IN_HAND = "!(c.owning_entity->v.ef_back ?? 0)"
 COMBAT = "(c.is_first_person ? (c.owning_entity->v.epicfight_rig ?? 0) : (c.owning_entity->v.ef_local ?? 0))"
 
 
@@ -110,7 +111,7 @@ def ranged_assets(jar):
                         "v.charge_amount = math.clamp((q.main_hand_item_max_duration - q.main_hand_item_use_duration + q.frame_alpha - 1.0) / "+duration+", 0, 1);"],
                         "animate": [{"hold": "!"+COMBAT},
                                     {"draw": "!"+COMBAT+" && c.is_first_person && q.main_hand_item_use_duration > 0"}]},
-                    "render_controllers": [{stock: "!"+COMBAT}, {combat: "!c.is_first_person && "+COMBAT}]}
+                    "render_controllers": [{stock: "!"+COMBAT}, {combat: "!c.is_first_person && "+COMBAT+" && "+IN_HAND}]}
             assets["attachables/"+kind+".player.json"] = {
                 "format_version": "1.10.0", "minecraft:attachable": {"description": desc}}
     assets["models/entity/epicfight.ranged.geo.json"] = {"format_version": "1.16.0", "minecraft:geometry": models}

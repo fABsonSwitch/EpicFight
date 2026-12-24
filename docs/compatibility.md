@@ -814,3 +814,13 @@ Both Java versions define the same playback rule in the BIPED_CLIMBING speed mod
 The native tests exercise both directions at the threshold, small movements, a stationary hold, entry while descending and invalid position data. Wall orientation, the Java weapon stow pose and multiplayer observers remain separate checks.
 
 In EF Check, the player descended 20 blocks on a south-facing ladder. The host selected the climb at 03:30:49.297 with a 160 ms transition and returned to idle at 03:30:54.297. The rear view showed a bent knee and a raised hand. The trident crossed the helmet during the climb. Java moves both tool joints to the chest for this pose. The ladder test did not measure the direction of each rendered frame.
+
+## Beta 149 · Carrying weapons on ladders
+
+The Java climb moves both tool parents to Chest and restores the hands when it ends. In the articulated combat profile, a ladder now switches the wrist meshes to the torso. This uses the two default chest matrices from RenderItemBase and the supplied item skins for the bow, crossbow, trident and katana sheath. Gloves remain worn. Equipment stays in the inventory and the first-person camera hides the stowed mesh.
+
+The package tests compare cube counts, dimensions and face coordinates against the corresponding wrist models on slim and classic skins. They also check that the glove has no back copy. The exporter checks the three basis vectors after converting each chest rotation to Bedrock angles. The attachment tests do not establish clearance against every armour combination.
+
+## Beta 150 · Chestplate clearance
+
+The first ladder comparison showed the middle of the trident shaft passing through a trimmed diamond chestplate. The pack now moves the back mesh outward only as far as needed to clear the torso shell by 0.04 model pixels. This is a Bedrock adjustment for the thickness of the closed meshes. It leaves the Java rotation and the hand position unchanged. The same clearance applies without armour.

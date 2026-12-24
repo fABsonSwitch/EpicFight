@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 148]
+VERSION = [0, 1, 150]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -300,7 +300,7 @@ def held_poses(jar):
 
 
 OWNER = "q.is_owner_identifier_any('minecraft:player')"
-HELD_ATTACHABLE = "!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)"
+HELD_ATTACHABLE = "(!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)) && !(c.owning_entity->v.ef_back ?? 0)"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
 GLOVE_ATTACHABLE = "c.is_first_person && !(c.owning_entity->v.ef_local ?? 0)"
 GLOVE_BINDING = "c.item_slot == 'off_hand' ? 'leftarm' : 'rightarm'"
