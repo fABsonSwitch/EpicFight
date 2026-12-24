@@ -876,3 +876,7 @@ In EF Check, a command dealing two points of entity damage attributed to a husk 
 Incoming humanoid hits now read Knockback from the attacking weapon. A long stun on foot uses the 0.75 s player hit_long clip with an 80 ms transition. Mounted reactions still use hit_on_mount. The unarmoured host test distinguishes Knockback I and II on a netherite greatsword.
 
 EF Check confirmed the husk held the enchanted netherite greatsword. A controlled damage command attributed to it logged 6.076 impact and 17 ticks. The client linked 21 bones with an 80 ms transition. The next host movement packet arrived 846 ms after the hit animation started. The captured frame shows recovery. Natural contact, peak recoil and the effect of wearing armour before the first hit still need comparison.
+
+### Beta 163 · Armour before the first hit
+
+The host updates worn stun armour on each living tick so resistance can build before combat. Death clears the accumulated state. In EF Check the same 6.076 impact now found 10.5 stun armour and a 0.5833333 reduction before damage. It selected short recoil for seven ticks. The host test gives eight ticks with zero knockback resistance and seven with 0.1. This supersedes the first-hit behaviour observed in beta 162.

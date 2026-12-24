@@ -49,6 +49,18 @@ int main(){
   auto incoming=[](int level){return State{}.apply({Kind::shortHit,impact("epicfight:netherite_greatsword",false,level)});};
   assert(incoming(1).kind==Kind::shortHit);
   assert(incoming(2).kind==Kind::longHit&&incoming(2).ticks()==17);
+  State worn;
+  float mixed=armorValue("minecraft:chainmail_helmet")+armorValue("minecraft:diamond_chestplate")
+             +armorValue("minecraft:netherite_leggings")+armorValue("minecraft:chainmail_boots");
+  assert(near(mixed,10.5f));
+  for(int i=0;i<60;++i){worn.equip(mixed);worn.tick();}
+  assert(near(worn.reduction,10.5f/18.f));
+  auto netherite=worn;
+  assert(netherite.apply({Kind::shortHit,impact("epicfight:netherite_greatsword",false,2)},.1f).ticks()==7);
+  auto reduced=worn.apply({Kind::shortHit,impact("epicfight:netherite_greatsword",false,2)});
+  assert(reduced.kind==Kind::shortHit&&reduced.ticks()==8);
+  for(int i=0;i<60;++i){worn.equip(0);worn.tick();}
+  assert(worn.reduction==0.f);
  }
  assert(targetedsword::spentImpulse(0,1.675,0,.914));
  assert(targetedsword::spentImpulse(-.3,.4,-.15,.2));

@@ -3176,6 +3176,12 @@ static void recordDefense(::Actor* attacker,epic::skills::Revelation::Defense ac
  if(revelation.defend(std::uint64_t(attacker->getRuntimeID().rawID),attacker->getTypeName(),action))
   logger().info("EPIC_REVELATION defense={} target={} stacks={} active={}",int(action),revelation.focus,revelation.stacks,revelation.active);
 }
+static float wornStunArmor(Player const& player){
+ float total=0;
+ for(int i=0;i<4;++i)
+  total+=epic::stun::armorValue(player.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName());
+ return total;
+}
 // Roll only bypasses validated melee and projectile hits. Guard checks
 // frontal melee separately. Environmental damage remains with Bedrock.
 LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Player::$_hurt,::ActorHurtResult,
@@ -3289,9 +3295,8 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
       auto const& weapon=mob.getCarriedItem();
       int knockback=weapon.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon):0;
       auto impact=epic::stun::impact(weapon.getTypeName(),mob.getOffhandSlot().getTypeName()=="minecraft:shield",knockback);
-      float armor=0;
-      for(int i=0;i<4;++i)armor+=epic::stun::armorValue(getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName());
-      playerStun.equip(armor);
+      playerStun.equip(wornStunArmor(*this));
+      auto reduction=playerStun.reduction;
       auto resistance=getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
       float resist=resistance.mPtr?float(resistance.mPtr->mCurrentValue):0.f;
       auto prior=enduranceShield.absorb(impact);
@@ -3302,8 +3307,8 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
        dash={};skillRequest={};whirl.holding=false;
        mover.state.holding=false;activeMotion="refresh";
       }
-      logger().info("EPIC_PLAYER_HIT winding={} impact={} shield={} remaining={} stagger={}",
-       winding,impact,prior,enduranceShield.shield,reaction.ticks());
+      logger().info("EPIC_PLAYER_HIT winding={} impact={} shield={} remaining={} stagger={} armor={} reduction={}",
+       winding,impact,prior,enduranceShield.shield,reaction.ticks(),playerStun.armor,reduction);
      }
     }
    }
@@ -3648,7 +3653,15 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    adaptation.tick();
    escapeSkill.tick(hostTraits);
    enduranceShield.tick(hostTraits);
-   playerStun.tick();
+   // Stun resistance builds while armour is worn, including before
+   // the first strike. A damage callback alone misses equipment changes.
+   if(isAlive()){
+    playerStun.equip(wornStunArmor(*this));
+    playerStun.tick();
+   }else{
+    playerStun={};
+    pendingStagger=0;
+   }
    revenge.tick();
    auto present=[&](std::uint64_t target){
     auto* entity=getLevel().getRuntimeEntity(::ActorRuntimeID{target},false);
@@ -5121,7 +5134,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.162 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.163 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
