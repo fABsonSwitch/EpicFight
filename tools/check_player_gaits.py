@@ -206,7 +206,14 @@ def check_rest(animations, rig):
             raise ValueError(("Death pose head intersects floor", t))
     if apply([0, 28, 0], chain)[1] > 8:
         raise ValueError("Death pose did not settle on the ground")
-    for name in ("living.landing", "combat.hit_on_mount", "living.death"):
+    recoil = animations["combat.player_hit"]
+    for joint in ("head", "body", "leftforearm", "rightforearm", "leftshin", "rightshin"):
+        curve = recoil["bones"][joint]["rotation"]
+        if list(map(float, curve)) != [0., .05, .083] or curve["0.0"] != curve["0.05"]:
+            raise ValueError(("Unexpected stagger link", joint))
+        if max(map(abs, curve["0.083"])) < 1:
+            raise ValueError(("Missing joint recoil", joint))
+    for name in ("living.landing", "combat.hit_on_mount", "living.death", "combat.player_hit"):
         clip = animations[name]
         if clip["loop"] != "hold_on_last_frame" or "head" not in clip["bones"]:
             raise ValueError(("Incomplete player reaction", name))

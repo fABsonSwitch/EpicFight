@@ -131,7 +131,7 @@ int main(int argc,char** argv){
  std::set<std::string_view> names{"biped/living/walk","biped/living/run","biped/living/fall","biped/living/jump"};
  for(auto path:{"biped/living/idle","biped/living/sneak","biped/living/kneel","biped/living/swim",
                 "biped/living/float","biped/living/creative_idle","biped/living/creative_fly_forward",
-                "biped/living/creative_fly_backward","biped/living/climb","biped/living/fly","biped/living/mount","biped/living/sit","biped/combat/hit_on_mount","biped/living/landing","biped/living/sleep","biped/living/death",
+                "biped/living/creative_fly_backward","biped/living/climb","biped/living/fly","biped/living/mount","biped/living/sit","biped/combat/hit_on_mount","biped/combat/player_hit","biped/living/landing","biped/living/sleep","biped/living/death",
                 "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
@@ -194,7 +194,8 @@ int main(int argc,char** argv){
  for(auto const& layer:layers)std::cout<<"layer "<<layer<<"\n";
  for(auto path:names){
   if(path.empty())continue;
-  auto sourceName=path=="biped/interact/neutralized"?"biped/skill/guard_break1":
+  auto sourceName=path=="biped/combat/player_hit"?"biped/combat/hit_short":
+                  path=="biped/interact/neutralized"?"biped/skill/guard_break1":
                   path=="undead/idle"?"biped/living/idle":path=="undead/walk"?"biped/living/walk":path;
   auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==weapons::asset(sourceName);});
   if(clip==lib.clips.end()){std::cerr<<"Missing "<<path<<"\n";return 7;}

@@ -864,3 +864,9 @@ Both model widths passed the pillow and breathing checks. In Creative on Bedrock
 ### Beta 160 · Death and respawn
 
 The combat rig switches to the 1.3333 s biped death clip when health reaches zero, retaining combat mode independently of the selected slot. Sleep, emotes and attack poses yield to it. Both arm widths passed exported floor clearance checks. EF Check on 1.26.60 returned to a standing armoured sword pose after a Survival death and respawn with inventory retention enabled. The first captured death screen already showed particles and no body. Full playback and Java’s 0.16 s transition remain unverified. Bedrock’s removal clock is unchanged.
+
+### Beta 161 · Short hit reactions
+
+On foot, an active combat locomotion track now yields to the player projection of biped/combat/hit_short. The mob projection remains separate. The player uses the original head, arm, shin and wrist motion, with a 50 ms entry and a 33 ms follow-through. Stagger duration comes from the host. Both rig widths passed the recoil curve, gait and grip checks.
+
+In EF Check, a command dealing two points of entity damage attributed to a husk produced impact 0.5 and six ticks of stagger. The host started player_hit at 04:49:50.960 and returned to fall at 04:49:51.260. The client linked 21 bones at 04:49:50.988. The camera caught recovery, leaving peak recoil and natural mob contact to check separately.

@@ -52,6 +52,14 @@ int main(){
   assert(!body.next(true,true,false,true).empty());
   assert(body.next(false,true,false,false).empty());
   assert(body.next(true,true,false,false).empty());
+  for(unsigned i=0;i<6;++i)assert(body.next(true,false,false,i?0:6)=="biped/combat/player_hit");
+  assert(body.next(true,false,false,0).empty());
+  assert(body.next(true,false,false,7)=="biped/combat/player_hit");
+  assert(body.next(true,false,false,1)=="biped/combat/player_hit");
+  assert(body.next(true,false,false,0).empty());
+  assert(body.next(true,false,true,5)=="biped/living/landing");
+  assert(body.next(true,false,false,5)=="biped/combat/player_hit");
+  assert(body.next(true,true,false,0).empty());
   epic::movement::TidalLanding fall;
   assert(!fall.tick(true,false,false)&&!fall.tick(true,true,false));
   fall.advance(.25,.34,false);
@@ -728,6 +736,7 @@ int main(){
  assert(std::abs(attackTime(12,2.,.15,true)-1.05)<1.e-8);
  assert(std::abs(attackTime(13,2.,.15,true)-1.10)<1.e-8);
  static_assert(hostEndpoint("biped/living/landing")&&transitionSeconds("biped/living/landing")==.03f);
+ static_assert(hostEndpoint("biped/combat/player_hit")&&transitionSeconds("biped/combat/player_hit")==.05f);
  static_assert(hostEndpoint("biped/combat/hit_on_mount")&&transitionSeconds("biped/combat/hit_on_mount")==.08f);
  static_assert(transitionSeconds("biped/living/idle")==.15f);
  static_assert(transitionSeconds("biped/living/walk")==.15f);

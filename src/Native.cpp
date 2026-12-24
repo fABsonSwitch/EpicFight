@@ -4152,7 +4152,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      rangedPose={};
     if(starting||!rollClip.empty()||guarding)stance.ready=0;
     auto recovery=bodyRecovery.next(movementEnabled&&!starting&&rollClip.empty()&&!attacking&&!guarding,
-                                    getVehicle()!=nullptr,landedTidal,hitTicks!=0);
+                                    getVehicle()!=nullptr,landedTidal,hitTicks);
     if(!recovery.empty()){
      if(recovery!=activeMotion||landedTidal||hitTicks){transition=recovery;activeMotion=recovery;}
     }
@@ -4196,7 +4196,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(getVehicle()){
      logger().info("EPIC_MOUNT_HIT ticks={}",hitTicks);
     }
-    else playReaction(*this,*this,"biped/combat/hit_short",.05f,hitTicks);
+    else if(transition=="biped/combat/player_hit")
+     logger().info("EPIC_PLAYER_HIT ticks={}",hitTicks);
+    else if(isAlive())playReaction(*this,*this,"biped/combat/hit_short",.05f,hitTicks);
    }
    if(sheathing&&battle){
     playTrack(*this,"biped/living/uchigatana_scrap",true);
@@ -5114,7 +5116,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.160 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.161 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
