@@ -291,6 +291,7 @@ struct Roll {
  } request;
  AttackMotion motion{};
  bool backward{},quick{},lateral{};
+ double previousStep[2]{};
  double refundable{};
  bool interruptible()const{return quick&&motion.hostAge>=6;}
  bool locksActions()const{return active()&&!interruptible();}
@@ -1148,6 +1149,12 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   auto distance=delta.z*std::cos(angle)-delta.x*std::sin(angle);
   bool last=++tick*.05+1e-8>=m.recovery;
   auto step=player.isOnGround()?epic::dodge::step(*from,*to,distance,dodge.backward,last,dodge.quick):0.;
+  auto& previous=dodge.previousStep[host?1:0];
+  if(!last&&!step&&player.isOnGround()&&!dodge.quick&&!epic::dodge::moving(tick+1,m.recovery)){
+   auto lateral=delta.x*std::cos(angle)+delta.z*std::sin(angle);
+   step=epic::dodge::settle(previous,*from,*to,distance,lateral);
+  }
+  previous=step;
   // The recovery tick has no displacement. Compare against the last
   // applied Java sample, not the unused fractional end of the curve.
   tidal.travel={m.start,std::sin(angle),std::cos(angle),last?*from:*to,tick,last};
@@ -4975,7 +4982,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.129 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.130 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

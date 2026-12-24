@@ -71,6 +71,16 @@ inline bool spend(guard::State& state,double weight,bool creative,bool quick=fal
  }
  return true;
 }
+// On a double integration the client has already travelled the preceding
+// sample plus one ground-drag remainder. Only reconcile this specific
+// signature on the final moving frame. Leave collisions and pushes alone.
+inline double settle(double previous,double before,double after,double actual,double lateral){
+ constexpr double drag=.91*.6;
+ auto excess=actual-after;
+ if(!std::isfinite(excess)||std::abs(excess)>.02||std::abs(lateral)>.0001||
+    excess*(after-before)<=0.||previous*(after-before)<=0.)return 0.;
+ return std::abs(actual-before-previous*drag)<.0001?-excess:0.;
+}
 // Consume only this frame's planned travel. Collision stops movement and
 // cannot build up displacement to apply later on a clear path.
 inline double step(double before,double after,double actual,bool backward,bool last,bool quick=false){

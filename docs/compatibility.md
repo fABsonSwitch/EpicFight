@@ -695,3 +695,11 @@ The packaged motion check samples each interval in twelfths, including times out
 ## Beta 129 · Left armor joints
 
 The strips around the left elbow, knee and hip now follow the same mirrored texture orientation as the main plates. Neighboring joint pieces previously shared a texture table and reversed each other's changes. The regression compares each left face with its right counterpart, including the swapped side faces, on both skin widths. It covers leggings, boots, chestplates and the separate chainmail cuts. Check asymmetric trim details at the bends in game.
+
+## Beta 130 · Back roll recovery
+
+After a glove attack, two back rolls in beta 129 reached 3.504396 blocks instead of the expected 3.486076. The extra movement matched one tick of ground drag on the previous step. The host caught up one tick after recovery. Separate trials at 35° and 0.011° finished within 0.0001 blocks of the reference.
+
+The final moving frame now checks for that drag pattern on each side. It can correct at most 0.02 blocks through normal collision handling. It skips lateral movement, larger pushes, airborne movement and Step. The regression replays the recorded values and checks that unrelated movement stays untouched.
+
+Two back rolls on beta 130 reached 3.486076 blocks on the client and host through six ticks of recovery. The first followed a glove punch. Both used the normal last step. The correction itself has only been exercised by replaying the beta 129 trace offline.

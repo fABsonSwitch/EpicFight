@@ -607,6 +607,14 @@ int main(){
   assert(direction(0,1).stepPath()=="biped/skill/step_left"&&direction(0,-1).stepPath()=="biped/skill/step_right");
   assert(direction(1,1).stepPath()=="biped/skill/step_forward"&&direction(-1,-1).stepPath()=="biped/skill/step_backward");
   assert(cost(40.,100.,true)==3.&&cost(60.,100.,true)==4.5);
+  auto settle=epic::dodge::settle;
+  constexpr double previous=-.15005371,from=-3.422467,to=-3.486076;
+  assert(std::abs(settle(previous,from,to,-3.504396,0.)-.018320)<1.e-6);
+  assert(settle(previous,from,to,-3.504396,.01)==0.);
+  assert(settle(previous,from,to,-3.50,0.)==0.);
+  assert(settle(previous,from,to,from,0.)==0.);
+  assert(settle(previous,from,to,to,0.)==0.);
+  assert(settle(previous,from,to,-3.60,0.)==0.);
   assert(step(0.,.86,0.,false,false,true)==.86);
   assert(step(0.,.4,.5,false,false)==0.&&step(0.,-.4,0.,true,false)==-.4);
   assert(step(3.,3.5,0.,false,false)<.65&&step(3.,3.5,2.,false,true)==0.);
