@@ -42,6 +42,16 @@ int main(){
   static_assert(ladderYaw(2)==0.f&&ladderYaw(3)==180.f);
   static_assert(ladderYaw(4)==-90.f&&ladderYaw(5)==90.f);
   static_assert(!ladderYaw(0)&&!ladderYaw(1)&&!ladderYaw(6));
+  epic::movement::BodyRecovery body;
+  for(int i=0;i<12;++i)assert(body.next(true,true,false,i==0)=="biped/combat/hit_on_mount");
+  assert(body.next(true,true,false,false).empty());
+  assert(!body.next(true,true,false,true).empty());
+  assert(body.next(true,false,false,false).empty());
+  for(int i=0;i<17;++i)assert(body.next(true,false,i==0,false)=="biped/living/landing");
+  assert(body.next(true,false,false,false).empty());
+  assert(!body.next(true,true,false,true).empty());
+  assert(body.next(false,true,false,false).empty());
+  assert(body.next(true,true,false,false).empty());
   epic::movement::TidalLanding fall;
   assert(!fall.tick(true,false,false)&&!fall.tick(true,true,false));
   fall.advance(.25,.34,false);
@@ -717,6 +727,8 @@ int main(){
  assert(std::abs(attackTime(2,1.25,.08,false)-.045)<1.e-8);
  assert(std::abs(attackTime(12,2.,.15,true)-1.05)<1.e-8);
  assert(std::abs(attackTime(13,2.,.15,true)-1.10)<1.e-8);
+ static_assert(hostEndpoint("biped/living/landing")&&transitionSeconds("biped/living/landing")==.03f);
+ static_assert(hostEndpoint("biped/combat/hit_on_mount")&&transitionSeconds("biped/combat/hit_on_mount")==.08f);
  static_assert(transitionSeconds("biped/living/idle")==.15f);
  static_assert(transitionSeconds("biped/living/walk")==.15f);
  static_assert(transitionSeconds("biped/living/run")==.15f);

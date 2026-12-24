@@ -285,6 +285,7 @@ struct AttackMotion{
 };
 static AttackMotion dash;
 static epic::movement::TidalLanding tidalLanding;
+static epic::movement::BodyRecovery bodyRecovery;
 // Only the movement direction crosses from the local input tick. The host
 // chooses the action, cost, timeline, source clip and distance.
 struct Roll {
@@ -364,7 +365,7 @@ static thread_local float extraDamage{};
 static std::atomic<bool> interceptAttack{},claimedMouse{},suppressSprint{};
 static thread_local float measuredDamage{};
 static void clearInnate(){
- tidalLanding={};
+ tidalLanding={};bodyRecovery={};
  meteorLanding={};
  mover={};captureJump=false;
  recallAvailable=false;recallPressed=0;recallLock=0;loyaltyCharge={};
@@ -4145,7 +4146,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(!movementEnabled||starting||attacking||finishing||!rollClip.empty()||guarding||stance.ready||katana.remaining)
      rangedPose={};
     if(starting||!rollClip.empty()||guarding)stance.ready=0;
-    if(!rollClip.empty())activeMotion="refresh";
+    auto recovery=bodyRecovery.next(movementEnabled&&!starting&&rollClip.empty()&&!attacking&&!guarding,
+                                    getVehicle()!=nullptr,landedTidal,hitTicks!=0);
+    if(!recovery.empty()){
+     if(recovery!=activeMotion||landedTidal||hitTicks){transition=recovery;activeMotion=recovery;}
+    }
+    else if(!rollClip.empty())activeMotion="refresh";
     else if(starting||stance.ready||katana.remaining)activeMotion={};
     else if(!attacking&&!finishing){
      auto name=guarding?guardState.clip():movementEnabled?livingTrack(*this,family,style,locomotion.moving()):std::string{};
@@ -4179,12 +4185,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    }
    if(stopSprint&&isSprinting())setSprinting(false);
    if(landedTidal&&battle){
-    playReaction(*this,*this,"biped/living/landing",.03f);
     logger().info("EPIC_TSUNAMI_LANDING ticks={}",epic::movement::TidalLanding::recoveryTicks);
    }
    else if(hitTicks&&battle){
     if(getVehicle()){
-     playReaction(*this,*this,"biped/combat/hit_on_mount",.08f);
      logger().info("EPIC_MOUNT_HIT ticks={}",hitTicks);
     }
     else playReaction(*this,*this,"biped/combat/hit_short",.05f,hitTicks);
@@ -5105,7 +5109,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.157 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.158 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

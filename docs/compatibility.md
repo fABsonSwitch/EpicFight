@@ -848,3 +848,9 @@ Boats and minecarts use the seated clip. Horse-family mounts and camels use the 
 The normal and reinforced trident skills arm landing recovery 350 ms into the Java attack timeline. Leaving the ground and touching down triggers the 833 ms player animation once. Swimming, mounting and leaving combat cancel the pending recovery.
 
 On the integrated host in Creative, the dry cast entered recovery after 1.65 seconds and the rain cast after 1.55 seconds. Each of three casts started one 17-tick recovery. A separate three-block drop played the ordinary fall animation without that lock. Third-person dry casts showed the bent knees and raised trident during recovery. Underwater exits and multiplayer timing still need comparison.
+
+## Beta 158 · Rider and trident reactions
+
+A mounted hit used to resend the riding pose on the same tick as the recoil. Both mounted hits and Tsunami landings now use the player's main animation track. The host holds the final pose until movement resumes.
+
+In a controlled mounted hit the client linked the 21-bone pose over 80 ms. The host resumed the riding animation 601 ms after the hit track started. The captured frame did not clearly show peak recoil. A dry Tsunami still showed the low landing pose after dismounting.
