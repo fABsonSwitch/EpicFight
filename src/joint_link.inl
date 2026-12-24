@@ -5,14 +5,20 @@ static std::mutex lock;
 static std::string clip;
 static unsigned serial{},world{};
 static epic::aimpose::Library aim;
+static epic::aimpose::CameraLibrary cameras;
+static epic::aimpose::CameraClip const* camera{};
 static epic::aimpose::Clip const* aiming{};
 static std::atomic<bool> hasAim{};
 static void loadAim(std::filesystem::path const& file){
  std::lock_guard guard(lock);
  aiming=nullptr;hasAim=false;aim.clips.clear();
+ camera=nullptr;cameras.clips.clear();
  if(!ready)return;
  std::ifstream stream(file);
  hasAim=aim.load(stream);
+ std::ifstream views(file.parent_path()/L"ranged.txt");
+ if(!cameras.load(views))logger().warn("Missing ranged first-person tracks");
+ else logger().info("EPIC_CAMERA ranged={}",cameras.clips.size());
  if(!hasAim)logger().warn("Missing pitch samples, using discrete aim poses");
 }
 static double duration{},lead{};
@@ -24,6 +30,7 @@ static void start(std::uint64_t id,std::string_view name,double seconds,double h
  world=gen;
  owner=id;
  clip=name;
+ camera=cameras.find(clip);
  auto it=aim.clips.find(clip);
  aiming=it==aim.clips.end()?nullptr:&it->second;
  duration=seconds;
@@ -34,6 +41,7 @@ struct Track {
  int hierarchy=-1;
  unsigned gen{},sequence{};
  std::int64_t started{},updated{};
+ double cameraClock{},previousClock{};
  std::vector<Data> start,last;
  std::vector<epic::jointlink::Arc> arcs;
  std::vector<unsigned> ids;
@@ -81,6 +89,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
   if(track.sequence!=serial){
    track.sequence=serial;
    track.started=now;
+   track.cameraClock=track.previousClock=clock;
    track.arcs.assign(bones.size(),{});
    track.start.clear();
    if(track.updated&&now-track.updated<250&&duration>0)track.start=track.last;
@@ -97,13 +106,33 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
   // can loop before its blend finishes, so use elapsed time there.
   double t=track.start.empty()?1.:lead>0?clock/lead:double(now-track.started)/1000./duration;
   if(t>=1.)track.start.clear();
+  bool pov=firstDepth&&camera;
+  bool cycle=false;
+  double viewTime=clock;
+  if(pov){
+   cycle=clip.find("crossbow_aim")!=clip.npos||clip.find("hold_crossbow")!=clip.npos||
+         clip.starts_with("animation.epicfight.layer.crossbow.");
+   if(cycle){
+    // A charged crossbow breathes over 5.3333 seconds while the world
+    // loop lasts 0.4333. Accumulate only time spent animating the player.
+    if(now>=track.updated&&now-track.updated<250&&now>track.started&&clock!=track.previousClock)
+     track.cameraClock+=double(now-track.updated)/1000.;
+    track.previousClock=clock;
+    viewTime=track.cameraClock;
+   }else if(aiming&&aiming->length>0)viewTime*=camera->length/aiming->length;
+  }
   static_assert(sizeof(::BoneOrientationTransform)==sizeof(Data));
   for(auto i:track.ids){
    auto& bone=*bones[i].mTransform;
    Data incoming;
    std::memcpy(incoming.data(),std::addressof(bone),sizeof(Data));
-   if(pitch.weight){
-    incoming=aiming->sample(incoming,track.names[i],pitch,clock);
+   if(pov||pitch.weight){
+    Data rest;
+    std::memcpy(rest.data(),std::addressof(*bones[i].mDefaultTransform),sizeof(Data));
+    auto offset=epic::aimpose::relativeTo(incoming,rest);
+    auto sampled=pov?camera->sample(offset,track.names[i],viewTime,cycle):
+                     aiming->sample(offset,track.names[i],pitch,clock);
+    incoming=epic::aimpose::onSkeleton(sampled,rest);
     if(track.start.empty())std::memcpy(std::addressof(bone),incoming.data(),sizeof(Data));
    }
    if(track.start.empty())track.last[i]=incoming;

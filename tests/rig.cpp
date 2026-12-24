@@ -59,6 +59,24 @@ int main(int argc,char** argv){
    assert(aim.sample(base,"arm",aimpose::select(p,true,true),1.)==base);
    assert(near(aim.sample(base,"arm",aimpose::select(p,false,true),.5)[3],15));
   }
+  aimpose::CameraLibrary cameras;
+  std::istringstream missingFrames("EF_RANGED_1 hold_crossbow 2.6667 161 waist 1");
+  assert(!cameras.load(missingFrames));
+  auto& camera=cameras.clips["crossbow_aim"];
+  camera.length=5.3333;
+  auto targetFrame=base;targetFrame[0]=16;
+  camera.joints["leftitem"]={base,targetFrame};
+  assert(cameras.find("animation.epicfight.combat.crossbow_aim_mid")==&camera);
+  assert(cameras.find("animation.epicfight.combat.javelin_aim_mid")==nullptr);
+  assert(camera.sample(base,"rightleg",1.,true)==base);
+  assert(near(camera.sample(base,"leftitem",camera.length*1.5,true)[0],(base[0]+16)*.5));
+  assert(camera.sample(base,"leftitem",camera.length*1.5,false)==targetFrame);
+  jointlink::Data shoulder{5,-2,1,0,0,0,1,1,1};
+  auto delta=aimpose::relativeTo(shoulder,shoulder);
+  assert(delta[0]==0&&delta[1]==0&&delta[2]==0&&delta[6]==1);
+  auto held=aimpose::onSkeleton(camera.sample(delta,"leftitem",camera.length,false),shoulder);
+  assert(held[0]==21&&held[1]==targetFrame[1]-2&&held[2]==targetFrame[2]+1);
+  assert(aimpose::onSkeleton(camera.sample(delta,"leftleg",1.,true),shoulder)==shoulder);
   aimpose::Library samples;
   std::istringstream partialAim("EF_AIM_1 animation.epicfight.combat.bow_aim_mid 0.4333 27");
   assert(!samples.load(partialAim)&&samples.clips.empty());

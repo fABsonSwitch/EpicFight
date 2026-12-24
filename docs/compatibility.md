@@ -749,3 +749,22 @@ The charged crossbow persisted after a full restart with the normal beta 139 DLL
 The first-person combat crossbow now shares the player's left wrist mesh. The third-person grip and stock build-mode controllers remain separate. The draw uses the Java 1.21.1 item model thresholds at 58% and full charge. Charged ammunition and enchantment state come from the client stack. Pack checks compare the grip pivot and rotation on both arm widths.
 
 A timed Creative reload with an inventory update raised the stock across the forearms and left the crosshair clear. The weapon lowered after firing. Switching to build mode showed one crossbow on the right. The lowered combat pose fills much of the bottom of the screen. Direct Java framing, distinct bolt and firework textures, Quick Charge and glint still need comparison.
+
+## Beta 142 · Ranged camera animations
+
+Both supplied Java versions contain the same six dedicated first-person ranged animations. The client loads ten upper-body joint tracks per clip. The camera preserves the Root translation from the source animation. Third-person pitch and prone poses still use their own data.
+
+| First-person clip | Java duration | Samples per joint |
+| --- | ---: | ---: |
+| Hold crossbow | 2.6667 s | 161 |
+| Reload crossbow | 1.1667 s | 71 |
+| Aim crossbow | 5.3333 s | 321 |
+| Fire crossbow | 0.3333 s | 21 |
+| Draw bow | 0.6 s | 37 |
+| Release bow | 0.2 s | 13 |
+
+The crossbow aim cycle continues across shorter world loops. The bow draw and release sample the corresponding first-person pose at the same fraction of the host action. That keeps the existing combat timing. This timing choice still needs a side-by-side comparison with Java.
+
+Beta 141 applied offsets directly to the bone positions. Both hands disappeared in the first-person crossbow test. Beta 142 preserves each joint's parent-relative origin when applying camera tracks or blending third-person pitch. The regression test includes an offset shoulder and checks that unrelated joints stay in place.
+
+In a Creative test with timed item use, the loaded crossbow and bolt appeared below the crosshair. The drawn bow filled much of the left edge. A side camera showed connected shoulders and elbows with the bow aimed 45 degrees up and the crossbow aimed 45 degrees down. These samples do not establish grip accuracy throughout the draw.

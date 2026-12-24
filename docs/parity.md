@@ -126,3 +126,7 @@ Run `python tools/inventory.py <forge.jar> <neoforge.jar>` from the root. Both i
 - The newer release has 43 skill parameter files. It adds air_slash (cost 2) and combo_attacks and removes the basic_attack path. Changed records include berserker, death_harvest, emergency_escape, endurance, forbidden_strength, hypervitality, stamina_pillager, swordmaster and technician. The CSV lists both sets of values. No NeoForge overrides ship in the Forge profile.
 
 The [pinned Java revision](https://github.com/Antikythera-Studios/epicfight/tree/5c7f6e796a9ee239ffc59b812e15368a1038c34c) agrees with the extracted sword phases. Whole-release source equivalence is unverified.
+
+### Ranged camera
+
+The articulated profile includes six dedicated first-person tracks for bows and crossbows. See [compatibility checks](compatibility.md) for the tested angles. Bow framing, release timing and enchanted variants still need comparison with Java.

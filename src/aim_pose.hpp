@@ -8,6 +8,16 @@
 namespace epic::aimpose {
 using jointlink::Data;
 using Curve=std::vector<Data>;
+// Animation channels contain offsets, but BoneOrientation holds the full
+// parent-relative position. Interpolate deltas and preserve the joint origin.
+inline Data relativeTo(Data value,Data const& rest){
+ for(unsigned i=0;i<3;++i)value[i]-=rest[i];
+ return value;
+}
+inline Data onSkeleton(Data value,Data const& rest){
+ for(unsigned i=0;i<3;++i)value[i]+=rest[i];
+ return value;
+}
 struct Selection {
  unsigned index{};
  double weight{};
@@ -36,6 +46,58 @@ struct Clip {
   // sample to the high or low sample at the same playback time.
   jointlink::Arc arc;
   return jointlink::interpolate(forward,value,choice.weight,arc);
+ }
+};
+struct CameraClip {
+ double length{};
+ std::unordered_map<std::string,Curve> joints;
+ Data sample(Data fallback,std::string const& joint,double seconds,bool loop)const{
+  auto it=joints.find(joint);
+  if(it==joints.end()||it->second.empty()||!(length>0)||!std::isfinite(seconds))return fallback;
+  auto const& keys=it->second;
+  double phase=std::max(0.,seconds)/length;
+  phase=loop?phase-std::floor(phase):std::min(1.,phase);
+  double frame=phase*(keys.size()-1);
+  auto i=std::min(std::size_t(frame),keys.size()-1);
+  if(i+1==keys.size())return keys[i];
+  jointlink::Arc arc;
+  return jointlink::interpolate(keys[i],keys[i+1],frame-i,arc);
+ }
+};
+struct CameraLibrary {
+ std::unordered_map<std::string,CameraClip> clips;
+ bool load(std::istream& in){
+  decltype(clips) next;
+  std::string name;
+  if(!(in>>name)||name!="EF_RANGED_1")return false;
+  for(auto expected:{"hold_crossbow","crossbow_reload","crossbow_aim","crossbow_shot","bow_aim","bow_shot"}){
+   double length;unsigned count;
+   if(!(in>>name>>length>>count)||name!=expected||!(length>0&&length<=6)||
+      count!=1+std::lround(length*60)||count<2)return false;
+   auto& clip=next[name];clip.length=length;
+   for(auto bone:{"waist","body","leftarm","leftforearm","leftitem","leftelbow",
+                  "rightarm","rightforearm","rightitem","rightelbow"}){
+    if(!(in>>name)||name!=bone)return false;
+    auto& keys=clip.joints[name];keys.resize(count);
+    for(auto& frame:keys)for(auto& v:frame)
+     if(!(in>>v)||!std::isfinite(v)||std::abs(v)>3600)return false;
+   }
+  }
+  if(in>>name)return false;
+  clips.swap(next);
+  return true;
+ }
+ CameraClip const* find(std::string_view key)const{
+  if(!key.starts_with("animation.epicfight."))return nullptr;
+  key.remove_prefix(sizeof("animation.epicfight.")-1);
+  if(key.starts_with("layer.crossbow.")||key=="living.hold_crossbow")key="hold_crossbow";
+  else if(key.starts_with("combat.")){
+   key.remove_prefix(7);
+   for(std::string_view suffix:{"_mid","_up","_down","_lying"})
+    if(key.ends_with(suffix)){key.remove_suffix(suffix.size());break;}
+  }else return nullptr;
+  auto it=clips.find(std::string(key));
+  return it==clips.end()?nullptr:&it->second;
  }
 };
 struct Library {
