@@ -938,3 +938,9 @@ Forge DodgeAnimation sets the projectile impact result to SKIP_ENTITY. Cancellin
 The local dodge hook clears the matching contact and advances the projectile for that tick. It checks the segment against block collision and nearby actor bounds before moving. The native projectile retains ownership, velocity and subsequent impact handling. Segment tests include reverse travel, parallel axes, zero speed, grazing a corner and starting inside a box.
 
 In the Survival dispenser lane, five distinct arrows triggered the skip once each on roll ticks 0, 2, 3, 11 and 13. The counter 2.5 blocks behind the player recorded three separate arrows, up from zero with the previous implementation. One travel segment was shortened by a collision check. The counter does not identify individual arrows. The other two endpoints, further targets, other projectile types and multiplayer remain unverified.
+
+### Step recovery (beta 176)
+
+The four Step registrations replace the attack and skill restrictions with a body interval ending at 0.2 s. With the 0.1 s link, the server publishes this threshold at tick 5. A fresh Step can now interrupt recovery after that threshold. Payment must succeed before replacing the current move. Movement and damage checks also agree on tick 14 as the end of knockdown recovery despite the float duration rounding upward.
+
+In EF Check six alternating Creative Steps chained at host ages 6, 7, 6, 6 and 7. The last Step settled at 1.518150 blocks on host and client through six more ticks. At a faster cadence, eight taps produced four separate Steps. In Survival two of six alternating inputs started Steps, leaving 8.325003 and 1.650006 stamina with the same gear. The tick 5 boundary is covered by a clock test. The earliest live chain recorded was tick 6.

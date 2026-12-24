@@ -94,7 +94,13 @@ constexpr Direction sampledDirection(int forward,int left,unsigned taps){
 // A completed roll may still have a matching actor identity. Each
 // simulation side must yield to the next attack after its last tick.
 constexpr bool moving(unsigned ticks,double duration){
- return ticks*.05+1e-8<duration;
+ return evades(ticks,duration);
+}
+// Step replaces CAN_BASIC_ATTACK and CAN_SKILL_EXECUTION with a
+// [0, .2) body interval. At tick 2 the link ends and putOnPlayer
+// advances the new clip once. Tick 5 publishes .2 for the first time.
+constexpr bool locksActions(unsigned tick,double duration,bool quick){
+ return moving(tick,duration)&&(!quick||tick<5);
 }
 // KnockdownWakeupSkill reads the body animation clock after the
 // 80 ms link. The first permitted 20 Hz sample is tick 16.

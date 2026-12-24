@@ -47,6 +47,15 @@ int main(){
   unsigned protectedTicks=javaTicks(.1f)-1+javaTicks(clip);
   for(unsigned t=0;t<20;++t)assert(epic::dodge::evades(t,.1+clip)==(t<protectedTicks));
  }
+ {
+  float body=0;
+  for(unsigned t=0;t<16;++t){
+   if(t>=javaTicks(.1f)-1)body+=.05f;
+   assert(epic::dodge::locksActions(t,.1+.35f,true)==(body<.2f));
+   assert(epic::dodge::locksActions(t,.1+.6333f,false)==(t<15));
+   assert(epic::dodge::locksActions(t,.1+.6f,false)==(t<14));
+  }
+ }
  static_assert(epic::dodge::evades(0,.7333)&&epic::dodge::evades(1,.7333));
  static_assert(epic::dodge::evades(13,.1+.6f)&&!epic::dodge::evades(14,.1+.6f));
  static_assert(epic::dodge::evades(8,.1+.35f)&&!epic::dodge::evades(9,.1+.35f));

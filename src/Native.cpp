@@ -301,8 +301,7 @@ struct Roll {
  float modelYaw{};
  double previousStep[2]{};
  double refundable{};
- bool interruptible()const{return quick&&motion.hostAge>=6;}
- bool locksActions()const{return active()&&!interruptible();}
+ bool locksActions()const{return motion.id.actor&&epic::dodge::locksActions(motion.hostAge,motion.recovery,quick);}
  bool active()const{return motion.id.actor&&epic::dodge::moving(motion.hostAge,motion.recovery);}
 };
 static Roll dodge;
@@ -1175,7 +1174,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   auto angle=m.yaw*std::numbers::pi/180.;
   auto delta=p->feet-m.start;
   auto distance=delta.z*std::cos(angle)-delta.x*std::sin(angle);
-  bool last=++tick*.05+1e-8>=m.recovery;
+  bool last=!epic::dodge::moving(++tick,m.recovery);
   auto step=player.isOnGround()?epic::dodge::step(*from,*to,distance,dodge.backward,last,dodge.quick):0.;
   auto& previous=dodge.previousStep[host?1:0];
   if(!last&&!step&&player.isOnGround()&&!dodge.quick&&!epic::dodge::moving(tick+1,m.recovery)){
@@ -1682,7 +1681,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  if(bindings[8].press()&&guardAvailable&&!guardHeld&&rollAllowed(player)&&player.isOnGround()){
   std::lock_guard lock(previewMutex);
-  if(!recallLock&&!dodge.active()&&owner==localIdentity)dodge.request={owner,epic::dodge::sampledDirection(forward,left,movementTaps),nowMillis(),gen};
+  if(!recallLock&&!dodge.locksActions()&&owner==localIdentity)dodge.request={owner,epic::dodge::sampledDirection(forward,left,movementTaps),nowMillis(),gen};
  }
  bool longsword=gear::classify(player.getCarriedItem().getTypeName())==gear::Family::LONGSWORD&&
                  eligibleWeapon(player)&&!player.getVehicle();
@@ -4108,7 +4107,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     bool escapeBreak=guardState.interrupted()&&escapeSkill.ready();
     if(!battle||!pose||!rollAllowed(*this)||!swordPoses)dodge={};
     else if(request.id==id&&request.generation==gen&&nowMillis()-request.time<=150&&inputActive&&
-            isOnGround()&&!guardHeld&&!starting&&(!attacking||cancel)&&!mover.state.busy()&&!dodge.active()&&guardAvailable){
+            isOnGround()&&!guardHeld&&!starting&&(!attacking||cancel)&&!mover.state.busy()&&!dodge.locksActions()&&guardAvailable){
      auto selected=learnedDodge.load();
      bool wake=playerStun.down()&&epic::dodge::canWake(playerStun.remaining);
      if(wake)request.direction=epic::dodge::wakeDirection(request.direction);
@@ -4133,6 +4132,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
         logger().info("EPIC_SKILL emergency_escape free={} break={}",free,escapeBreak);
        }
        if(cancel){contact.reset();pull={};thunder=false;strikeLayer=false;}
+       if(dodge.active())logger().info("EPIC_STEP_CHAIN tick={} stamina={}",dodge.motion.hostAge,guardState.stamina);
+       // A paid Step may replace another Step during its recovery.
+       // Drop the previous displacement and passive refund only on success.
+       dodge={};
        dodge.refundable=before-guardState.stamina;
        dodge.quick=quick;dodge.lateral=wake||(quick&&request.direction.side);
        duration+=epic::dodge::link;
@@ -5262,7 +5265,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.175 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.176 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
