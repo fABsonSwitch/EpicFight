@@ -1,5 +1,6 @@
 #pragma once
 #include "guard.hpp"
+#include "collision.hpp"
 #include <cmath>
 
 namespace epic::dodge {
@@ -39,6 +40,22 @@ constexpr bool accepts(Cause cause,bool hasAttacker){
   return true;
  default:return false;
  }
+}
+// Seek the first entry into another target during the skipped tick.
+// Contacts already containing the origin are not new entries.
+inline double entry(collision::Vec start,collision::Vec velocity,collision::Box box){
+ double enter=0.,leave=1.;
+ auto slab=[&](double p,double d,double half){
+  if(std::abs(d)<1.e-10)return std::abs(p)<=half;
+  auto a=(-half-p)/d,b=(half-p)/d;
+  enter=std::max(enter,std::min(a,b));
+  leave=std::min(leave,std::max(a,b));
+  return leave>=enter;
+ };
+ auto p=start-box.center;
+ if(slab(p.x,velocity.x,box.half.x)&&slab(p.y,velocity.y,box.half.y)&&
+    slab(p.z,velocity.z,box.half.z)&&enter>0.)return enter;
+ return 1.;
 }
 // Forge DodgeSkill chooses the backward clip only for negative vertical
 // input. A positive horizontal component means left, as in Java's Input.

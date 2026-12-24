@@ -695,6 +695,16 @@ int main(){
    assert(input.modelOffset(input.side!=0)==-45*f*l);
    assert(wakeDirection(input).modelOffset(true)==0);
   }
+  {
+   epic::collision::Box target{{0.,0.,-2.},{.5,.5,.5}};
+   assert(entry({},{0,0,-3},target)==.5);
+   assert(entry({0,0,-4},{0,0,3},target)==.5);
+   assert(entry({1,0,0},{0,0,-3},target)==1.);
+   assert(entry({},{0,0,-1},target)==1.);
+   assert(entry({0,0,-2},{0,0,-3},target)==1.);
+   assert(entry({},{},target)==1.);
+   assert(entry({1,1,0},{-1,-1,-3},target)==.5);
+  }
   assert(cost(40)==4.&&cost(60)==6.&&cost(60,0)==4.);
   assert(direction(0,1).stepPath()=="biped/skill/step_left"&&direction(0,-1).stepPath()=="biped/skill/step_right");
   assert(direction(1,1).stepPath()=="biped/skill/step_forward"&&direction(-1,-1).stepPath()=="biped/skill/step_backward");

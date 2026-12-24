@@ -930,3 +930,11 @@ The host test advances both clocks in 0.05 s float increments and compares the r
 Roll turns the body along the selected axis. Side Steps and lateral wake-ups keep the original facing while travelling at right angles. Forward and backward diagonal Steps retain their 45° offset. The local body override leaves aim, ladder and mounted orientation alone. Direction tests cover all nine input pairs. Live appearance still needs review.
 
 In beta 170 the same equipped player started each Survival trial at 15 stamina and finished the spend at 6.100004 for Roll and 8.325003 for Step. At weight 89 the Forge multiplier is 89/40, giving costs of 8.9 and 6.675. Across beta 168 and 170 backward travel settled at 3.486076 blocks on both sides in four runs. The age-six probe in the unobstructed trial still reported that endpoint. Further hits after protection ends can move the player.
+
+### Projectile passage during a dodge (beta 175)
+
+Forge DodgeAnimation sets the projectile impact result to SKIP_ENTITY. Cancelling damage alone left no arrows behind the player. Suppressing impact alone left one arrow at the same Z coordinate for eight ticks while drag continued to reduce its velocity.
+
+The local dodge hook clears the matching contact and advances the projectile for that tick. It checks the segment against block collision and nearby actor bounds before moving. The native projectile retains ownership, velocity and subsequent impact handling. Segment tests include reverse travel, parallel axes, zero speed, grazing a corner and starting inside a box.
+
+In the Survival dispenser lane, five distinct arrows triggered the skip once each on roll ticks 0, 2, 3, 11 and 13. The counter 2.5 blocks behind the player recorded three separate arrows, up from zero with the previous implementation. One travel segment was shortened by a collision check. The counter does not identify individual arrows. The other two endpoints, further targets, other projectile types and multiplayer remain unverified.

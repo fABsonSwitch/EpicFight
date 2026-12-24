@@ -158,6 +158,7 @@
 #include "mc/util/MolangScriptArg.h"
 #include "health.hpp"
 #include "mc/world/phys/HitResult.h"
+#include "mc/entity/components_json_legacy/ProjectileComponent.h"
 #include "targeting.hpp"
 #include "emote.hpp"
 #include <fstream>
@@ -3044,6 +3045,67 @@ static std::string_view gripFor(gear::Family f){
  default:return {};
  }
 }
+// Java SKIP_ENTITY leaves the projectile in flight. Invalidate only
+// contacts with the protected player, never another actor or a tile.
+LL_TYPE_INSTANCE_HOOK(DodgeImpact,ll::memory::HookPriority::Normal,ProjectileComponent,&ProjectileComponent::onHit,void,
+ ::Actor& projectile,::HitResult const& hit){
+ if(enabled&&battle&&hostSwordEnabled&&hit.mType==HitResultType::Entity&&activeWorld()){
+  auto* actor=hit.getEntity();
+  if(actor&&actor->isPlayer()&&actor->hasRuntimeID()&&rollAllowed(static_cast<Player&>(*actor))){
+   auto id=epic::preview::Identity{std::uint64_t(actor->getRuntimeID().rawID),int(actor->getDimensionId())};
+   bool client=actor->isClientSide(),skip=false;
+   unsigned age{};
+   {
+    std::lock_guard lock(previewMutex);
+    auto const& motion=dodge.motion;
+    age=client?motion.age:motion.hostAge;
+    skip=id==localIdentity&&id==motion.id&&epic::dodge::evades(age,motion.recovery);
+   }
+   if(skip){
+    auto clear=[actor](HitResult& result){
+     if(result.mType!=HitResultType::Entity||result.getEntity()!=actor)return false;
+     result.mType=HitResultType::NoHit;
+     result.mPos=result.mStartPos+result.mRayDir;
+     return true;
+    };
+    auto current=clear(*mHitResult),cached=clear(*mCachedHitResult);
+    if(current||cached){
+     mHitActor=false;
+     mHitState->mDelayedHandlingNeeded=false;
+    }
+    auto pos=projectile.getPosition(),v=projectile.getPosDelta();
+    // Bedrock already integrates drag, but does not advance position on
+    // the impact path. Stop short of any subsequent native collision.
+    auto length=std::hypot(v.x,v.y,v.z);
+    if(current&&std::isfinite(length)&&length>0.f&&length<=64.f){
+     auto& region=projectile.getDimension().getBlockSourceFromMainChunkSource();
+     auto wall=region.clip(pos,pos+v,false,::ShapeType::Collision,128,false,false,&projectile,
+      [](::BlockSource const&,::Block const&,bool){return true;},false);
+     double fraction=1.;
+     if(wall.mType==HitResultType::Tile){
+      auto d=wall.mPos-pos;
+      fraction=std::min(1.,double(std::hypot(d.x,d.y,d.z)/length));
+     }
+     auto mid=pos+v*.5f;
+     Vec3 extent{std::abs(v.x)*.5f+1,std::abs(v.y)*.5f+1,std::abs(v.z)*.5f+1};
+     for(auto other:region.fetchEntities(&projectile,AABB(mid-extent,mid+extent),true,false)){
+      if(!other||other==actor||!other->isAlive())continue;
+      if(auto bounds=actorBounds(*other)){
+       bounds->half=bounds->half+epic::collision::Vec{.3,.3,.3};
+       fraction=std::min(fraction,epic::dodge::entry({pos.x,pos.y,pos.z},{v.x,v.y,v.z},*bounds));
+      }
+     }
+     if(fraction<1.)fraction=std::max(0.,fraction-.001/length);
+     projectile._setPos(pos+v*float(fraction));
+     logger().info("EPIC_PROJECTILE skip={} tick={} travel={} fraction={}",
+      projectile.hasRuntimeID()?projectile.getRuntimeID().rawID:0,age,length,fraction);
+    }
+    return;
+   }
+  }
+ }
+ origin(projectile,hit);
+}
 LL_TYPE_INSTANCE_HOOK(ProjectileShot,ll::memory::HookPriority::Normal,Spawner,&Spawner::$spawnProjectile,Actor*,
  ::BlockSource& region,::ActorDefinitionIdentifier const& definition,::Actor* actor,::Vec3 const& position,::Vec3 const& direction){
  auto* result=origin(region,definition,actor,position,direction);
@@ -5073,7 +5135,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
 class Mod{
  bool fallInstalled=false,protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
  bool startMine=false,continueMine=false,finishMine=false;
- bool shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
+ bool impactInstalled=false,shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
  bool armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
  bool hostSwingInstalled=false;
@@ -5200,10 +5262,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.171 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.175 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -5233,6 +5295,8 @@ public:
         logger().info("EPIC_CHEST hook={}",chestInstalled);
         bookDropInstalled=SkillDrop::hook(true)==0;
         if(!bookDropInstalled)logger().warn("Skill book loot hook unavailable");
+        impactInstalled=DodgeImpact::hook(true)==0;
+        logger().info("EPIC_PROJECTILE impact={}",impactInstalled);
         shotInstalled=ProjectileShot::hook(true)==0;
         logger().info("EPIC_PROJECTILE hook={}",shotInstalled);
         pickupInstalled=TridentPickup::hook(true)==0;
@@ -5311,6 +5375,7 @@ public:
    if(hostAttackInstalled){if(HostTargetAttack::unhook(true))hostAttackInstalled=false;else ok=false;}
    if(chestInstalled){if(SkillChest::unhook(true))chestInstalled=false;else ok=false;}
    if(bookDropInstalled){if(SkillDrop::unhook(true))bookDropInstalled=false;else ok=false;}
+   if(impactInstalled){if(DodgeImpact::unhook(true))impactInstalled=false;else ok=false;}
    if(shotInstalled){if(ProjectileShot::unhook(true))shotInstalled=false;else ok=false;}
    if(pickupInstalled){if(TridentPickup::unhook(true))pickupInstalled=false;else ok=false;}
    if(hostTickInstalled){if(HostPlayerTick::unhook(true))hostTickInstalled=false;else ok=false;}
