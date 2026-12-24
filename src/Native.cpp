@@ -3842,7 +3842,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }
     auto grip=poses&&battle&&itemName.starts_with("epicfight:")?gripFor(family):std::string_view{};
     if(grip!=activeGrip){activeGrip=grip;gripTransition=grip.empty()?"grip.reset":grip;}
-    bool showArms=battle&&poses&&arms&&melee(item)&&isAlive()&&!isSleeping()&&!isSpectator()&&!isInvisible();
+    // Ranged weapons use the articulated left tool joint. Keep this
+    // presentation decision separate from melee input and damage.
+    bool rangedArms=jointplay::ready&&movementEnabled&&
+      (family==gear::Family::BOW||family==gear::Family::CROSSBOW);
+    bool showArms=battle&&poses&&arms&&(melee(item)||rangedArms)&&isAlive()&&!isSleeping()&&!isSpectator()&&!isInvisible();
     bool body=battle&&poses&&arms&&isAlive()&&!isSleeping()&&!isSpectator()&&!isInvisible()&&
       (itemName.empty()||itemName=="minecraft:air")&&!isSwimming()&&!isGliding()&&!getVehicle();
     bool fists=body&&everyday&&epic::movement::fistView(jointplay::ready,movementEnabled,
@@ -4982,7 +4986,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.137 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.139 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

@@ -93,6 +93,21 @@ class Glove(unittest.TestCase):
                 self.assertEqual(rule, [{"controller.render.item_default": GLOVE_ATTACHABLE}]
                                  if source else ["controller.render.item_default"])
                 if source:
+                    from ranged_items import COMBAT
+                    frames = json.loads(archive.read(RP+"models/entity/epicfight.ranged.geo.json"))["minecraft:geometry"]
+                    self.assertEqual(len(frames), 2)
+                    for frame in frames:
+                        socket, grip = frame["bones"]
+                        self.assertEqual(socket["binding"], "'leftitem'")
+                        self.assertEqual(grip["parent"], socket["name"])
+                    for kind in ("bow", "crossbow"):
+                        data = json.loads(archive.read(RP+"attachables/"+kind+".player.json"))
+                        ranged = data["minecraft:attachable"]["description"]
+                        stock, combat = ranged["render_controllers"]
+                        self.assertEqual(stock["controller.render."+kind], "!"+COMBAT)
+                        self.assertEqual(combat["controller.render.epicfight."+kind], COMBAT)
+                        self.assertIn(ranged["geometry"]["combat"], [m["description"]["identifier"] for m in frames])
+                        self.assertEqual(len(ranged["textures"]), 5 if kind == "bow" else 7)
                     player_data = json.loads(archive.read(RP+"entity/player.entity.json"))
                     desc = player_data["minecraft:client_entity"]["description"]
                     self.assertEqual(desc["scripts"]["variables"]["variable.ef_narrow"], "public")

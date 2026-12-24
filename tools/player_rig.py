@@ -478,7 +478,8 @@ def link_view(scripts):
     scripts["pre_animation"].append(
         "v.epicfight_rig = v.ef_local && !q.is_spectator "
         "&& !(v.is_paperdoll ?? 0) && !(v.epicfight_hide_arms ?? 0) && "
-        "(v.ef_slot >= 0 || (q.get_equipped_item_name(0,1)=='' && "
+        "(v.ef_slot >= 0 || q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:bow','minecraft:crossbow') || "
+        "(q.get_equipped_item_name(0,1)=='' && "
         "((v.epicfight_body ?? 0) || v.ef_off >= 0)));")
     scripts["animate"] = [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking)"},
                           {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}]

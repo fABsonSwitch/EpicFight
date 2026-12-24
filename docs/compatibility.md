@@ -731,3 +731,9 @@ In Creative on Bedrock 1.26.60, switching to build mode showed the upright tride
 Beta 136 moved the third-person combat trident to the same wrist mesh as first person. With the classic skin and trimmed diamond chestplate, the side camera showed one shaft at idle and one in line with the extended hand during the first thrust. The build and combat views both showed gloves on the hands. Protection IV netherite leggings were equipped for a darker comparison with chainmail boots. The enchantment was visible on the held item. Its intensity on the worn leggings remains inconclusive.
 
 Beta 137 ends the shaft at the collar to remove an overlap with the crosspiece. The forward reach stays at 20 model pixels. The archive test now checks which mesh the player and item actually select. It rejected the previous mixed setup in beta 135 and passed on both newer packages. The seam correction still needs a close moving view.
+
+## Beta 139 · Bow and crossbow grips
+
+The combat bow and crossbow follow the left wrist. The Java renderer uses the offhand joint with the right-hand display transform. The pack checks both transforms against the item skins. A first attempt with texture meshes left both weapons invisible in combat. Closed pixel models restored the bow in a side view and the crossbow in first person and a front view.
+
+Switching to build mode with the crossbow moved it to the right hand. The trimmed diamond shoulders returned to neutral after resetting the full pose. Check the draw and loaded frames in motion, including enchanted equipment, before signing off on ranged rendering.

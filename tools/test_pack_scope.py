@@ -713,6 +713,28 @@ class PackScope(unittest.TestCase):
                                 "geometry": {"default": "geometry.epicfight.sword"},
                                 "textures": {"default": "textures/items/iron_axe"}}}})
 
+    def test_ranged_item_space(self):
+        from ranged_items import grip
+        from pose_math import apply
+        # Verify the order of the Tool_L and right display transforms.
+        for kind, correction, offset, angles, display in (
+            ("bow", [-90, -8, 0], [.07, 0, -.15], [-80, 260, -40], [-1, -2, 2.5]),
+            ("crossbow", [0]*3, [0]*3, [-90, 0, -60], [2, .1, -3])):
+            tool = {"rotation": correction, "translation": offset, "scale": [1]*3}
+            (x,y,z), shift = grip(kind, tool)
+            origin = [0]*3
+            for u, v in ((0,0), (7.2,7.2), (7.2,-7.2), (-7.2,7.2)):
+                point = [u, v, 0]
+                # PoseStack applies the display axes from Z to X.
+                expected = apply(point, [(origin, origin, [angles[j] if j == i else 0 for j in range(3)])
+                                         for i in (2,1,0)])
+                expected = [a+b for a,b in zip(expected, display)]
+                expected = apply(expected, [(origin, [a*16 for a in offset], correction),
+                                             (origin, origin, [-5.2738879894829935,0,0])])
+                expected[0] *= -1
+                actual = apply(point, [(origin, shift, [-x,y,-z])])
+                self.assertLess(math.dist(expected, actual), .000002, kind)
+
     def test_stock_trident_poses(self):
         from weapon_pack import trident_attachment
         desc = trident_attachment()

@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 137]
+VERSION = [0, 1, 139]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -157,6 +157,9 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
     if player:
         from player_rig import player_meshes, controllers, adapt_player
         from armor_rig import armor_assets
+        from ranged_items import ranged_assets
+        for name, data in ranged_assets(visuals or jar).items():
+            archive.writestr(RP+name, encode(data))
         for name, data in armor_assets(slim).items():
             archive.writestr(RP+name, encode(data))
         from viewmodel import index_items, add_pass
