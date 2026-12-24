@@ -93,6 +93,25 @@ def geometry(slim=False, *, armor=None):
                          [2*edge, 2*height, 2*depth], faces)
             yield dict(cube, pivot=pivot, rotation=[i*22.5, 0, 0])
 
+    def hip_core(pivot, uv, inflate):
+        # The thigh can yaw relative to the belt as well as flex. A full
+        # knee cylinder sweeps its end corners through the lower jacket.
+        # Inscribe three overlapping octagonal sections in a single ball.
+        radius = 2 + inflate - .09
+        for ring in (1, 2, 3):
+            edge = radius * math.sin(ring * math.pi / 8)
+            # The first ring's narrow faces otherwise coincide with
+            # the last ring's wide faces after a quarter turn.
+            radial = radius * math.cos(ring * math.pi / 8) - (ring-1)*.005
+            for i, cube in enumerate(hinge(pivot, 4, uv, inflate)):
+                if i == 4:
+                    break
+                half = [edge - i*.003, radial*math.sin(math.pi/8), radial*math.cos(math.pi/8)]
+                cube["origin"] = [p-h for p, h in zip(pivot, half)]
+                cube["size"] = [2*h for h in half]
+                cube["rotation"] = [i*45, 0, 0]
+                yield cube
+
     bone("root", None, [0, 0, 0])
     bone("waist", "root", [0, 13.02355, -.01514])
     # Chest is 0.3 blocks above Torso. The lower hem belongs to the
@@ -169,7 +188,7 @@ def geometry(slim=False, *, armor=None):
                 for name, owner, coords, inflation in (("Hip", upper, uv, armor or 0),
                                                        ("HipPants", side+layer, outer, .21)):
                     u, v = coords
-                    bone(side+name, owner, top, hinge(top, w, (u,v-5), inflation))
+                    bone(side+name, owner, top, hip_core(top, (u,v-5), inflation))
             if arm:
                 # Tool_R/L in the biped bind, converted to model pixels.
                 bone(side+"Item", lower, [top[0],13.15758,.46486])

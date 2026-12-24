@@ -660,6 +660,12 @@ In a Creative copy of EF Range on the classic skin, the chainmail helmet and dia
 
 ## Beta 124 · Armor finishes
 
-A gold Sentry trim applied to a diamond chestplate at the smithing table appeared on the torso and both shoulders in combat, in the inventory and after reloading EF Check. A leather tunic dyed red in a cauldron showed the dye on the chest and both sleeves with the glove equipped. Both checks used a classic skin. The diamond leggings crossed the tunic hem at idle. Check the rotating thigh and the added hip joint against the Java mesh before adjusting the fit.
+A gold Sentry trim applied to a diamond chestplate at the smithing table appeared on the torso and both shoulders in combat, in the inventory and after reloading EF Check. A leather tunic dyed red in a cauldron showed the dye on the chest and both sleeves with the glove equipped. Both checks used a classic skin. Diamond leggings were visible at the corners of the tunic hem at idle. See the texture comparison below.
 
 Protection I diamond leggings showed an enchanted icon. The world views did not establish that the glint was visible on the legs. The pack test checks the trim texture selection, leather materials and enchantment texture across all 29 player armor definitions.
+
+## Beta 125 · Waist and hip joints
+
+The hip inserts now sit inside the belt as the thigh turns. Across the sampled idle pose the smallest clearance on either player model was 0.0586 model pixels. The earlier insert failed the same check on the left side.
+
+In EF Check the iron chestplate and dyed leather tunic both showed diamond leggings through the stepped hem on the classic skin. The Java 1.21.1 chest textures leave six, four and zero opaque pixels across the last three front rows. The waistband is visible by design. The clearance check covers the added inserts only. Thigh corners can still cross the plane of the chestplate when the leg turns. Check the opaque panels in motion.

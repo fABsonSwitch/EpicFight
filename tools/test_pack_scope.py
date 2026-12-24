@@ -495,6 +495,31 @@ class PackScope(unittest.TestCase):
             self.assertEqual(bones[side+"Hip"]["pivot"], bones[side+"Leg"]["pivot"])
             self.assertEqual(bones[side+"HipPants"]["parent"], side+"Pants")
 
+    def test_hip_reinforcement_stays_inside_waist(self):
+        from armor_rig import plate
+        # The upper thigh can rotate independently of the belt. Each
+        # reinforcement must fit in the waist even at arbitrary yaw.
+        for slim in (False, True):
+            bones = {b["name"]: b for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
+            legs = {b["name"][3:]: b for b in plate("leggings", slim)["bones"]}
+            for side in ("left", "right"):
+                joint = side+"Hip"
+                layers = (bones[joint], bones[joint+"Pants"], legs[joint])
+                previous = 0
+                for layer in layers:
+                    radii = []
+                    for cube in layer["cubes"]:
+                        self.assertEqual(cube["pivot"], layer["pivot"])
+                        for p, o, size in zip(layer["pivot"], cube["origin"], cube["size"]):
+                            self.assertAlmostEqual(o+size/2, p)
+                        radii.append(math.hypot(*cube["size"])/2)
+                    # The jacket extends 2.25 pixels from center. Reserve
+                    # .07 for the offset of the thigh pivot in the idle pose.
+                    self.assertLess(max(radii), 2.18)
+                    self.assertGreater(min(radii), previous)
+                    previous = max(radii)
+                self.assertGreater(previous, 2.13)
+
     def test_combo_winding(self):
         from player_rig import align_combo
         def arm(*keys):

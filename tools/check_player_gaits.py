@@ -197,6 +197,29 @@ def check_dodge(animations, rig):
             raise ValueError((direction, "incomplete roll"))
 
 
+def check_idle_hips(clip, rig, armor):
+    # Test the added joint separately from the thigh itself, whose upper
+    # edge rotates with the leg in both source meshes.
+    plates = {m["description"]["identifier"].split(".")[-1]:
+              {b["name"][3:].lower(): b for b in m["bones"]} for m in armor}
+    hem = plates["chestplate"]["abdomen"]
+    center, extent = bounds(hem["cubes"][0])
+    center = move(move(center, hem["pivot"], -1), rig["abdomen"]["pivot"])
+    minimum = math.inf
+    for side in ("left", "right"):
+        name = side+"hip"
+        hip = plates["leggings"][name]
+        radius = max(math.hypot(*bounds(c)[1]) for c in hip["cubes"])
+        for stamp in clip["waist"]["position"]:
+            pivot = apply(rig[name]["pivot"], transform(rig, clip, name, stamp, False))
+            local = apply(pivot, transform(rig, clip, "abdomen", stamp, False), True)
+            gap = min(extent[i]-abs(local[i]-center[i])-radius for i in (0, 2))
+            if gap <= 0:
+                raise ValueError((side, stamp, "hip core outside chestplate", gap))
+            minimum = min(minimum, gap)
+    print("Idle hip clearance in pixels", round(minimum, 4))
+
+
 def check_ceiling(animations, rig, helmet):
     from itertools import product
     from player_rig import support_height
@@ -322,6 +345,8 @@ def main(path):
             if index == 0 and surface != default:
                 raise ValueError("Default trail surfaces disagree with the fallback model")
             print("Checking", width)
+            rig = {b["name"].lower(): b for b in shape["bones"]}
+            check_idle_hips(animations["animation.epicfight.living.idle"]["bones"], rig, armor["minecraft:geometry"])
             check_width(shape, surface.decode().splitlines(), animations, models, helmet)
 
 
