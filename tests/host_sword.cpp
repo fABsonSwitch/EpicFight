@@ -2,10 +2,18 @@
 #include "world_sword.hpp"
 #include "targeted_sword.hpp"
 #include "stun.hpp"
+#include "undead.hpp"
 #include <cassert>
 using namespace epic;
 int main(){
  {
+  epic::undead::Series mob;
+  mob.equip(epic::undead::select("minecraft:husk","epicfight:netherite_greatsword"));
+  assert(mob.style.range()==3.&&mob.style.phases().size()==3);
+  mob.choose(.31f);assert(mob.next==2&&mob.cooldown==100);
+  mob.next=0;mob.choose(.1f);assert(mob.next==0);
+  mob.next=2;mob.choose(.3f);assert(mob.next==0);
+  mob.next=2;mob.choose(.29f);assert(mob.next==2);
   using namespace stun;
   auto near=[](float a,float b){return std::abs(a-b)<1.e-5f;};
   static_assert(finisher("biped/combat/greatsword_dash")&&finisher("biped/combat/spear_twohand_airslash"));

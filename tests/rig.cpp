@@ -204,6 +204,19 @@ int main(int argc,char** argv){
   assert(rigs.size()==14);std::size_t total=0;for(auto const& r:rigs)total+=r.joints.size();assert(total==250);
   auto lib=cache::load(argv[2]);auto b=std::find_if(rigs.begin(),rigs.end(),[](auto const& r){return r.name=="entity/biped";});assert(b!=rigs.end());
   auto tool=std::find_if(b->joints.begin(),b->joints.end(),[](auto const& j){return j.name=="Tool_R";});assert(tool!=b->joints.end());
+  for(auto side:{"left","right"}){
+   auto path=std::string("biped/skill/knockdown_wakeup_")+side;
+   auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==path;});
+   assert(c!=lib.clips.end());
+   auto bound=rig::bind(*b,*c);assert(bound&&bound->separateTravel);
+   double last=0.;
+   for(int tick=0;tick<=12;++tick){
+    auto d=rig::sideTravel(*b,*bound,tick*.05f);
+    assert(d&&std::abs(*d-last)<.75);
+    last=*d;
+   }
+   assert(near(last,path.ends_with("left")?2.491051:2.500757));
+  }
   for(auto key:{"forward","backward","left","right"}){
    auto path=std::string("biped/skill/step_")+key;
    auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==path;});
@@ -369,12 +382,12 @@ int main(int argc,char** argv){
   assert(select("minecraft:stray","minecraft:iron_sword").pattern==Pattern::bones);
   assert(select("minecraft:husk","minecraft:iron_hoe").pattern==Pattern::tool);
   assert(select("minecraft:drowned","minecraft:iron_pickaxe").pattern==Pattern::tool);
-  for(auto style:{select("minecraft:husk",""),select("minecraft:zombie","minecraft:iron_sword"),
+  for(auto style:{select("minecraft:husk","epicfight:netherite_greatsword"),select("minecraft:husk",""),select("minecraft:zombie","minecraft:iron_sword"),
                   select("minecraft:drowned","minecraft:iron_shovel"),select("minecraft:husk","minecraft:iron_axe"),
                   select("minecraft:skeleton","minecraft:stone_sword"),select("minecraft:wither_skeleton","minecraft:stone_sword")}){
    assert(!style.phases().empty());
    assert(!undead::canStart({0,0,style.range()},1.62,style.range()));
-   for(double range:{1.,1.5,style.range()-.01,4.}){
+   for(double range:{1.,1.5,style.range()-.01,4.,5.}){
    undead::Series series;
    series.equip(style);
    for(auto phase:style.phases()){
@@ -407,7 +420,10 @@ int main(int argc,char** argv){
      }
     }
     std::cout<<"Undead "<<phase.clip<<" range="<<range<<" hits="<<hits<<std::endl;
-    assert(swings==1&&hits==(range<2.));
+    // The second sweep and slam reach targets that retreat after the
+    // start check. This does not allow starting the action at four.
+    bool extended=range==4.&&style.pattern==Pattern::great&&phase.clip!="biped/combat/greatsword_auto1";
+    assert(swings==1&&hits==(range<style.range()||extended));
    }
    assert(!series.next);
    series.begin({{},0},1);

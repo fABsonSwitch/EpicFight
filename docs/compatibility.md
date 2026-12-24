@@ -880,3 +880,13 @@ EF Check confirmed the husk held the enchanted netherite greatsword. A controlle
 ### Beta 163 · Armour before the first hit
 
 The host updates worn stun armour on each living tick so resistance can build before combat. Death clears the accumulated state. In EF Check the same 6.076 impact now found 10.5 stun armour and a 0.5833333 reduction before damage. It selected short recoil for seven ticks. The host test gives eight ticks with zero knockback resistance and seven with 0.1. This supersedes the first-hit behaviour observed in beta 162.
+
+### Beta 164 · Greatsword knockdown
+
+Greatsword-equipped zombies, husks and drowned can initiate a two-swing chain or the heavy strike within three blocks. The heavy strike uses a separate 100-tick cooldown when selected independently. The chain offers a 30% follow-up. The dedicated impact starts the player knockdown. Once grounded past the Java wake-up threshold, the dodge input can spend six base stamina for a left or right recovery.
+
+The source rig tests measured 2.491 and 2.501 blocks of lateral root movement. Both swings and the slam contacted the fixture at 2.99 blocks. An already active second swing or slam could reach the four-block fixture. None reached five. In EF Check the husk's natural slam connected on tick 21. The next ordinary strike left health unchanged during the 49-tick knockdown. A renderer refresh after respawn restarted the clip 100 ms in. The follow-up build defers that refresh until recovery ends. Live directional recovery, damage and pose alignment remain under review.
+
+### Beta 165 · Reaction playback
+
+The renderer waits for the active body reaction to finish before refreshing the stance on input activation. The first live trial recorded a normal forward roll and a fall from the platform. It did not exercise the wake-up or establish that the duplicated playback is gone. The disposable world was restored after the trial.

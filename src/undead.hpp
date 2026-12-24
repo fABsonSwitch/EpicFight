@@ -1,5 +1,6 @@
 #pragma once
 #include "targeted_sword.hpp"
+#include "arsenal.hpp"
 
 namespace epic::undead {
 // MobCombatBehaviors.HUMANOID_FIST. Java loops the series, allowing
@@ -18,7 +19,17 @@ inline constexpr std::array skeleton{
  reference::SwordPhase{"wither_skeleton/sword_attack2",.16,.25,.25,.36,.70,.75,1.},
  reference::SwordPhase{"wither_skeleton/sword_attack3",.16,.25,.25,.36,.70,.75,1.}
 };
-enum class Pattern{native,fist,tool,bones};
+inline constexpr std::array greatsword{
+ arsenal::phases[25],arsenal::phases[26],
+ reference::SwordPhase{"biped/combat/mob_greatsword1",.15,.45,.85,.95,2.2,2.2,1.}
+};
+static_assert(greatsword[0].clip=="biped/combat/greatsword_auto1"&&greatsword[1].clip=="biped/combat/greatsword_auto2");
+enum class Pattern{native,fist,tool,bones,great};
+inline constexpr std::string_view projected(std::string_view path){
+ if(path==greatsword[0].clip)return "biped/combat/mob_greatsword_auto1";
+ if(path==greatsword[1].clip)return "biped/combat/mob_greatsword_auto2";
+ return path;
+}
 using Family=weapons::Family;
 struct Style{
  Pattern pattern{Pattern::native};
@@ -30,10 +41,11 @@ struct Style{
    case Pattern::fist:return combo;
    case Pattern::tool:return oneHand;
    case Pattern::bones:return skeleton;
+   case Pattern::great:return greatsword;
    default:return {};
   }
  }
- double range()const{return pattern==Pattern::fist?1.8:2.;}
+ double range()const{return pattern==Pattern::great?3.:pattern==Pattern::fist?1.8:2.;}
 };
 inline Style select(std::string_view name,std::string_view item){
  auto family=weapons::classify(item);
@@ -43,6 +55,7 @@ inline Style select(std::string_view name,std::string_view item){
  }
  if(name!="minecraft:zombie"&&name!="minecraft:husk"&&name!="minecraft:drowned")return {};
  switch(family){
+ case Family::GREATSWORD:return {Pattern::great,family};
  case Family::FIST:return {Pattern::fist,family};
  case Family::SWORD:case Family::AXE:case Family::PICKAXE:case Family::HOE:case Family::SHOVEL:
   return {Pattern::tool,family};
@@ -67,7 +80,14 @@ inline Gait gait(Style s,Motion kind){
 }
 struct Series{
  Style style{Pattern::fist,Family::FIST};
- unsigned next{},index{},age{};
+ unsigned next{},index{},age{},cooldown{};
+ // HUMANOID_GREATSWORD has a weight-100 chain and a weight-50
+ // standalone slam. Only the standalone series has a cooldown.
+ void choose(float roll){
+  if(style.pattern!=Pattern::great)return;
+  if(next==2&&roll>=.3f)next=0;
+  else if(next==0&&!cooldown&&roll<1.f/3.f){next=2;cooldown=100;}
+ }
  bool hit{},active{};
  Motion pose{};
  worldsword::ActorPose prior{};
@@ -77,7 +97,7 @@ struct Series{
  void cancel(){active=false;pose=Motion::none;refresh=0;}
  void equip(Style value){
   if(value==style)return;
-  cancel();style=value;index=next=0;
+  cancel();style=value;index=next=cooldown=0;
  }
  void begin(worldsword::ActorPose origin,double factor){
   auto size=style.phases().size();

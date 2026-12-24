@@ -135,6 +135,8 @@ int main(int argc,char** argv){
                 "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
+ for(auto path:{"biped/combat/player_knockdown","biped/skill/knockdown_wakeup_left","biped/skill/knockdown_wakeup_right",
+                "biped/combat/mob_greatsword_auto1","biped/combat/mob_greatsword_auto2","biped/combat/mob_greatsword1"})names.insert(path);
  for(auto p:{"undead/idle","undead/walk","biped/combat/mob_onehand1","biped/combat/mob_onehand2",
              "wither_skeleton/idle","wither_skeleton/walk","wither_skeleton/chase",
              "wither_skeleton/sword_attack1","wither_skeleton/sword_attack2","wither_skeleton/sword_attack3",
@@ -194,7 +196,10 @@ int main(int argc,char** argv){
  for(auto const& layer:layers)std::cout<<"layer "<<layer<<"\n";
  for(auto path:names){
   if(path.empty())continue;
-  auto sourceName=path=="biped/combat/player_hit_long"?"biped/combat/hit_long":
+  auto sourceName=path=="biped/combat/player_knockdown"?"biped/combat/knockdown":
+                  path=="biped/combat/mob_greatsword_auto1"?"biped/combat/greatsword_auto1":
+                  path=="biped/combat/mob_greatsword_auto2"?"biped/combat/greatsword_auto2":
+                  path=="biped/combat/player_hit_long"?"biped/combat/hit_long":
                   path=="biped/combat/player_hit"?"biped/combat/hit_short":
                   path=="biped/interact/neutralized"?"biped/skill/guard_break1":
                   path=="undead/idle"?"biped/living/idle":path=="undead/walk"?"biped/living/walk":path;
@@ -208,7 +213,7 @@ int main(int argc,char** argv){
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
   bool recall=path.starts_with("biped/skill/everlasting_allegiance_");
   bool mover=path.starts_with("biped/skill/phantom_ascent_")||path.starts_with("biped/skill/demolition_leap");
-  if(path=="biped/living/death"||path=="biped/living/landing"||recall||mover||melee||path.starts_with("zombie/attack")||path.starts_with("wither_skeleton/sword_attack")||path=="biped/interact/neutralized"||
+  if(path.starts_with("biped/skill/knockdown_wakeup_")||path=="biped/living/death"||path=="biped/living/landing"||recall||mover||melee||path.starts_with("zombie/attack")||path.starts_with("wither_skeleton/sword_attack")||path=="biped/interact/neutralized"||
      path.ends_with("uchigatana_scrap")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.find("/step_")!=path.npos||path.ends_with("_hit")||path.find("_hit_active")!=path.npos||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;

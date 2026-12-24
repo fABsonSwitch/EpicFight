@@ -677,7 +677,7 @@ struct UndeadGroup{
  std::unordered_map<std::uint64_t,epic::undead::Series> nearby;
  epic::preview::Identity owner{};
  unsigned gen{},tick{};
- std::uint64_t striking{};
+ std::uint64_t striking{},knockdown{};
  bool controls(::Mob const& mob)const{
   if(!undeadEnabled||!enabled||!hostSwordEnabled||!battle||gen!=generation.load()||!activeWorld()||
      mob.isClientSide()||mob.isPlayer()||!mob.hasRuntimeID()||int(mob.getDimensionId())!=owner.dimension)return false;
@@ -1642,7 +1642,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   }
  }
  }
- if(bindings[8].press()&&learnedDodge!=epic::skills::Id::none&&guardAvailable&&!guardHeld&&rollAllowed(player)&&player.isOnGround()){
+ if(bindings[8].press()&&guardAvailable&&!guardHeld&&rollAllowed(player)&&player.isOnGround()){
   std::lock_guard lock(previewMutex);
   if(!recallLock&&!dodge.active()&&owner==localIdentity)dodge.request={owner,epic::dodge::sampledDirection(forward,left,movementTaps),nowMillis(),gen};
  }
@@ -2529,6 +2529,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   ++it;
   auto& mob=static_cast<::Mob&>(*entity);
   action.equip(epic::undead::select(mob.getTypeName(),mob.getCarriedItem().getTypeName()));
+  if(action.cooldown)--action.cooldown;
   if(reactions.held(id)){action.cancel();continue;}
   auto now=worldPose(mob);
   auto box=actorBounds(mob);
@@ -2543,6 +2544,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    action.active=false;
    if(goal&&epic::undead::canStart({d.x,d.y,d.z},mob.getEyePos().y-pos.y,action.style.range())&&
       mob.canSee(player.getHeadPos(),::ShapeType::Collision)){
+    if(action.style.pattern==epic::undead::Pattern::great&&action.next!=1)
+     action.choose(level.getRandom().nextFloat());
     auto const& phase=action.style.phases()[action.next];
     auto index=cat.find(phase.clip);
     if(!index)continue;
@@ -2550,7 +2553,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     if(!travel)continue;
     now->yawDegrees=yaw;
     action.begin(*now,epic::targetedsword::dashScale(*now,*target,2*box->half.x,*travel));
-    playReaction(player,mob,phase.clip,float(phase.blend));
+    playReaction(player,mob,epic::undead::projected(phase.clip),float(phase.blend));
     logger().info("EPIC_UNDEAD id={} attack={} range={} scale={}",id,phase.clip,std::hypot(d.x,d.z),action.scale);
    }else{
     auto v=mob.getPosDelta();
@@ -2585,7 +2588,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      !mob.canSee(player.getHeadPos(),::ShapeType::Collision))continue;
   auto hp=preciseHealth(player);
   auto tick=action.age;
-  struct End {~End(){undead.striking=0;}} end;
+  struct End {~End(){undead.striking=undead.knockdown=0;}} end;
+  if(action.phase().clip==epic::undead::greatsword[2].clip)undead.knockdown=id;
   undead.striking=id;
   mob.attack(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
   logger().info("EPIC_UNDEAD contact={} tick={} before={} after={}",id,tick,hp,preciseHealth(player));
@@ -2967,7 +2971,7 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
  }
  bool jointed=timed&&!view&&jointplay::ready;
  if(jointed){
-  bool dodge=path.starts_with("biped/skill/roll_")||path.starts_with("biped/skill/step_");
+  bool dodge=path.starts_with("biped/skill/knockdown_wakeup_")||path.starts_with("biped/skill/roll_")||path.starts_with("biped/skill/step_");
   jointplay::start(player.getRuntimeID().rawID,name,blend,strike?phase->blend:dodge?epic::dodge::link:0.);
  }
  payload.mBlendOutTime=jointed?0.f:timed?epic::movement::curveDuration:blend;
@@ -3203,6 +3207,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
     epic::dodge::accepts<Cause>(source.mCause,source.isEntitySource())&&rollAllowed(*this)){
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   std::lock_guard lock(previewMutex);
+  if(id==localIdentity&&playerStun.down())return noHostHit();
   if(id==localIdentity&&id==dodge.motion.id&&epic::dodge::evades(dodge.motion.hostAge,dodge.motion.recovery)){
    if(auto* attacker=getLevel().fetchEntity(source.getEntityUniqueID(),false)){
     if(dodge.refundable>0.&&traitsOf(*this).has(epic::skills::Id::technician)){
@@ -3300,7 +3305,9 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
       auto resistance=getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
       float resist=resistance.mPtr?float(resistance.mPtr->mCurrentValue):0.f;
       auto prior=enduranceShield.absorb(impact);
-      auto reaction=playerStun.apply({epic::stun::Kind::shortHit,impact},resist,false,prior);
+      bool slam=undead.knockdown&&undead.knockdown==std::uint64_t(mob.getRuntimeID().rawID);
+      auto kind=slam?epic::stun::Kind::knockdown:epic::stun::Kind::shortHit;
+      auto reaction=playerStun.apply({kind,impact},resist,false,prior);
       if(reaction.kind!=epic::stun::Kind::none){
        pendingStagger=guardState.stagger=playerStun.remaining;
        if(slot)slot->state.clear();
@@ -3966,7 +3973,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     std::string_view itemName=item;
     // The renderer can drop animation packets while the world loads.
     // Re-send only the presentation layers when input first becomes live.
-    if(poseStart.refresh(id,inputActive&&movementEnabled&&!starting&&!dodge.active())){
+    if(poseStart.refresh(id,inputActive&&movementEnabled&&!starting&&!dodge.active()&&!bodyRecovery.remaining)){
      armLayer=0;activeGrip={};activeMotion="refresh";
      logger().info("EPIC_POSE_READY");
     }
@@ -3992,16 +3999,22 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     else if(request.id==id&&request.generation==gen&&nowMillis()-request.time<=150&&inputActive&&
             isOnGround()&&!guardHeld&&!starting&&(!attacking||cancel)&&!mover.state.busy()&&!dodge.active()&&guardAvailable){
      auto selected=learnedDodge.load();
-     bool quick=selected==epic::skills::Id::step;
-     auto path=quick?request.direction.stepPath():request.direction.path();
+     bool wake=playerStun.down()&&epic::dodge::canWake(playerStun.remaining);
+     if(wake)request.direction=epic::dodge::wakeDirection(request.direction);
+     bool quick=!wake&&selected==epic::skills::Id::step;
+     auto path=wake?epic::dodge::wakePath(request.direction):quick?request.direction.stepPath():request.direction.path();
      auto index=swordPoses->catalog.find(path);
-     if(selected!=epic::skills::Id::none&&index){
+     if((wake||(!playerStun.down()&&selected!=epic::skills::Id::none))&&index){
       auto duration=swordPoses->catalog.entries()[*index].duration;
       auto before=guardState.stamina;
-      auto cost=epic::dodge::cost(loadout(*this).weight,100.,quick);
-      bool free=escapeSkill.free(quick,before);
-      if(std::abs(duration-(quick?.35:.6333))<.0001&&(!guardState.interrupted()||escapeBreak)&&!guardState.blocking()&&
+      auto cost=epic::dodge::cost(loadout(*this).weight,100.,quick)*(wake?1.5:1.);
+      bool free=!wake&&escapeSkill.free(quick,before);
+      if(std::abs(duration-(wake?.6:quick?.35:.6333))<.0001&&(wake||!guardState.interrupted()||escapeBreak)&&!guardState.blocking()&&
          (isCreative()||free||pay(epic::skills::price(cost,before,preciseHealth(*this),hostTraits)))){
+       if(wake){
+        guardState.stagger=playerStun.remaining=pendingStagger=0;
+        bodyRecovery={};escapeBreak=false;
+       }
        if(escapeBreak)guardState.broken=guardState.stagger=0;
        if(!isCreative()&&(free||escapeBreak)){
         escapeSkill.spend();
@@ -4010,7 +4023,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
        }
        if(cancel){contact.reset();pull={};thunder=false;strikeLayer=false;}
        dodge.refundable=before-guardState.stamina;
-       dodge.quick=quick;dodge.lateral=quick&&request.direction.side;
+       dodge.quick=quick;dodge.lateral=wake||(quick&&request.direction.side);
        duration+=epic::dodge::link;
        dodge.backward=request.direction.backward;
        dodge.motion={id,{},0,pose->yawDegrees+request.direction.offset,1.,pose->feet,*index,1.,duration};
@@ -4167,7 +4180,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      rangedPose={};
     if(starting||!rollClip.empty()||guarding)stance.ready=0;
     auto recovery=bodyRecovery.next(movementEnabled&&!starting&&rollClip.empty()&&!attacking&&!guarding,
-                                    getVehicle()!=nullptr,landedTidal,hitTicks,playerStun.heavy);
+                                    getVehicle()!=nullptr,landedTidal,hitTicks,playerStun.heavy,playerStun.down());
     if(!recovery.empty()){
      if(recovery!=activeMotion||landedTidal||hitTicks){transition=recovery;activeMotion=recovery;}
     }
@@ -4211,10 +4224,13 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(getVehicle()){
      logger().info("EPIC_MOUNT_HIT ticks={}",hitTicks);
     }
+    else if(transition=="biped/combat/player_knockdown")
+     logger().info("EPIC_PLAYER_DOWN ticks={}",hitTicks);
     else if(transition=="biped/combat/player_hit_long")
      logger().info("EPIC_PLAYER_LONG_HIT ticks={}",hitTicks);
     else if(transition=="biped/combat/player_hit")
      logger().info("EPIC_PLAYER_HIT ticks={}",hitTicks);
+    else if(isAlive()&&playerStun.down())playReaction(*this,*this,"biped/combat/knockdown",.08f);
     else if(isAlive()&&playerStun.heavy)playReaction(*this,*this,"biped/combat/hit_long",.08f);
     else if(isAlive())playReaction(*this,*this,"biped/combat/hit_short",.05f,hitTicks);
    }
@@ -5134,7 +5150,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.163 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.165 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
@@ -5196,7 +5212,7 @@ public:
         return std::all_of(series.begin(),series.end(),[](auto const& p){return swordPoses->catalog.find(p.clip).has_value();});
        };
        undeadEnabled=stunMovementInstalled&&stunAttackInstalled&&resourcePlayback&&swordPoses&&
-        available(epic::undead::combo)&&available(epic::undead::oneHand)&&available(epic::undead::skeleton);
+        available(epic::undead::combo)&&available(epic::undead::oneHand)&&available(epic::undead::skeleton)&&available(epic::undead::greatsword);
        logger().info("EPIC_STUN_HOOK move={} attack={}",stunMovementInstalled,stunAttackInstalled);
        startMine=StartMine::hook(true)==0;
        continueMine=ContinueMine::hook(true)==0;
