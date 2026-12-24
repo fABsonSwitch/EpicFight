@@ -131,7 +131,7 @@ int main(int argc,char** argv){
  std::set<std::string_view> names{"biped/living/walk","biped/living/run","biped/living/fall","biped/living/jump"};
  for(auto path:{"biped/living/idle","biped/living/sneak","biped/living/kneel","biped/living/swim",
                 "biped/living/float","biped/living/creative_idle","biped/living/creative_fly_forward",
-                "biped/living/creative_fly_backward","biped/living/climb","biped/living/fly","biped/living/mount",
+                "biped/living/creative_fly_backward","biped/living/climb","biped/living/fly","biped/living/mount","biped/living/sit","biped/combat/hit_on_mount","biped/living/landing","biped/living/sleep",
                 "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
@@ -206,7 +206,7 @@ int main(int argc,char** argv){
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
   bool recall=path.starts_with("biped/skill/everlasting_allegiance_");
   bool mover=path.starts_with("biped/skill/phantom_ascent_")||path.starts_with("biped/skill/demolition_leap");
-  if(recall||mover||melee||path.starts_with("zombie/attack")||path.starts_with("wither_skeleton/sword_attack")||path=="biped/interact/neutralized"||
+  if(path=="biped/living/landing"||recall||mover||melee||path.starts_with("zombie/attack")||path.starts_with("wither_skeleton/sword_attack")||path=="biped/interact/neutralized"||
      path.ends_with("uchigatana_scrap")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.find("/step_")!=path.npos||path.ends_with("_hit")||path.find("_hit_active")!=path.npos||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
@@ -219,7 +219,7 @@ int main(int argc,char** argv){
   if(gesture)moving=path=="biped/emote/hopak";
   // Jointed actions blend directly from the previous pose. Baking a
   // second fade through rest twists the wrists during short reactions.
-  bool preserve=joints||gesture||mover||moving||melee||reaction||recall;
+  bool preserve=path=="biped/living/landing"||joints||gesture||mover||moving||melee||reaction||recall;
   int frames=std::max(1,int(std::round(60*duration)));
   // Evaluate quarter frames from the original joint transforms. The pack
   // builder drops redundant samples before writing the animation JSON.

@@ -3,7 +3,53 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 namespace epic::movement {
+// Tsunami raises AIRBORNE on its server timeline. A grounded cast
+// must never turn the player's next ordinary jump into a hard landing.
+struct TidalLanding {
+ bool armed{}, departed{};
+ void advance(double from,double to,bool grounded){
+  if(from<.35-1e-8&&to>=.35-1e-8){armed=true;departed=!grounded;}
+ }
+ bool tick(bool eligible,bool grounded,bool casting){
+  if(!eligible){*this={};return false;}
+  if(!armed)return false;
+  if(!grounded){departed=true;return false;}
+  bool landed=departed;
+  if(landed||!casting)*this={};
+  return landed;
+ }
+ static constexpr unsigned recoveryTicks=17; // 0.8333 seconds at 20 Hz
+};
+// Full-body reactions occupy the same track as the pose they interrupt.
+// Their visual length is independent of short-hit stamina stagger.
+struct BodyRecovery {
+ unsigned remaining{};
+ bool seated{};
+ constexpr std::string_view next(bool enabled,bool riding,bool landed,bool hit){
+  if(!enabled||riding!=seated)*this={};
+  if(!enabled)return {};
+  if(landed||(hit&&riding)){
+   seated=riding;
+   remaining=riding?12u:TidalLanding::recoveryTicks;
+  }else if(hit)remaining=0;
+  if(!remaining)return {};
+  --remaining;
+  return seated?"biped/combat/hit_on_mount":"biped/living/landing";
+ }
+};
+// Bedrock facing_direction points away from the supporting block.
+// The climbing torso looks into the support. Leave non-wall poses alone.
+constexpr std::optional<float> ladderYaw(int facing){
+ switch(facing){
+ case 2:return 0.f;
+ case 3:return 180.f;
+ case 4:return -90.f;
+ case 5:return 90.f;
+ default:return std::nullopt;
+ }
+}
 // Both Java references use the change in Y since the last player tick.
 // The entry link plays forward even if the player is holding the ladder.
 struct Climb {
@@ -45,6 +91,8 @@ inline float attackTransition(double link,double rate){
 // StaticAnimation and MovementAnimation default to .15 s in Forge 20.15.2.
 // Use the explicit constructor values where a particular clip overrides it.
 constexpr float transitionSeconds(std::string_view path){
+ if(path=="biped/combat/hit_on_mount")return .08f;
+ if(path=="biped/living/landing")return .03f;
  if(path.starts_with("biped/skill/phantom_ascent_")||path.ends_with("demolition_leap"))return .05f;
  if(path.starts_with("biped/combat/bow_shot_"))return .05f;
  if(path.starts_with("biped/combat/javelin_throw_"))return .08f;
@@ -62,6 +110,7 @@ constexpr float transitionSeconds(std::string_view path){
 // These finite body poses have explicit host transitions. A render frame
 // can cross the last source key before the next 20 Hz update arrives.
 constexpr bool hostEndpoint(std::string_view path){
+ if(path=="biped/combat/hit_on_mount"||path=="biped/living/landing")return true;
  return path.starts_with("biped/skill/roll_")||path.starts_with("biped/skill/step_")||
         path.starts_with("biped/combat/bow_shot_")||path.starts_with("biped/combat/crossbow_shot_")||
         path.starts_with("biped/combat/javelin_throw_")||path=="biped/combat/crossbow_reload";

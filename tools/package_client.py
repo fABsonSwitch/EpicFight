@@ -302,13 +302,23 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             anim = animations["animation.epicfight.emote."+name]
             if abs(anim["animation_length"]-duration) > .0001 or anim["loop"] != (name == "hopak"):
                 raise ValueError("Unexpected emote timing for "+name)
-    if len(animations) != attacks + 105 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
+    # Player reactions use the whole skeleton, including knees and wrists.
+    sleep = animations["animation.epicfight.living.sleep"]
+    if not sleep["loop"] or abs(sleep["animation_length"] - 2.6667) > .0001:
+        raise ValueError("Unexpected sleeping cycle")
+    landing = animations["animation.epicfight.living.landing"]
+    if landing["loop"] or abs(landing["animation_length"] - .8333) > .0001:
+        raise ValueError("Unexpected Tsunami landing recovery")
+    mounted_hit = animations["animation.epicfight.combat.hit_on_mount"]
+    if mounted_hit["loop"] or mounted_hit["animation_length"] != .6:
+        raise ValueError("Invalid mounted hit timeline")
+    if len(animations) != attacks + 109 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     # The trident recall also has a lead but uses the original sample rate.
     refined = {key for key in links if joints and ".everlasting_allegiance_" not in key}
     for key,data in animations.items():
         if len(data["bones"]) != (17 if joints else 9):
-            raise ValueError("Missing joints")
+            raise ValueError(f"Missing joints in {key}")
         for name, bone in data["bones"].items():
             keys = bone["rotation"]
             back = ".emote." in key and name in ("leftitem", "rightitem")
@@ -437,7 +447,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         # Let the current skin and look controller own the head. The
         # rotation track on the parent torso still follows the source.
         authored = joints and (key.startswith("animation.epicfight.skill.roll_") or
-                               key.endswith((".kneel", ".sneak")))
+                               key.endswith((".kneel", ".sneak", ".hit_on_mount", ".landing", ".sleep")))
         if not authored and key not in ("animation.epicfight.emote.frustrated", "animation.epicfight.emote.slit_throat"):
             clip["bones"].pop("head", None)
         clip["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
@@ -446,6 +456,11 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             clip["blend_weight"] = "(!(v.is_first_person ?? 0) || (v.epicfight_rig ?? 0))"
             if ".emote." not in key:
                 clip["blend_weight"] += " && (v.ef_local ?? 0)"
+        from player_rig import align_sleep
+        align_sleep(sleep)
+        for reaction in (landing, mounted_hit):
+            if len({tuple(angle) for angle in reaction["bones"]["head"]["rotation"].values()}) < 4:
+                raise ValueError("Player reaction lost the authored neck motion")
         for clip in views.values():
             clip["blend_weight"] += " && !(v.epicfight_rig ?? 0)"
     for kind, length, directions in (("roll", .6333, ("forward", "backward")),
@@ -483,11 +498,11 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
     if joints:
         # The host changes these poses at tick boundaries. A finite clip
         # would otherwise return to bind pose on the last partial tick.
-        endpoints = ("skill.roll_", "skill.step_", "combat.bow_shot_",
+        endpoints = ("living.landing", "combat.hit_on_mount", "skill.roll_", "skill.step_", "combat.bow_shot_",
                      "combat.crossbow_shot_", "combat.javelin_throw_", "combat.crossbow_reload")
         held = [clip for key, clip in animations.items()
                 if key.removeprefix("animation.epicfight.").startswith(endpoints)]
-        if len(held) != 19 or any(clip["loop"] for clip in held):
+        if len(held) != 21 or any(clip["loop"] for clip in held):
             raise ValueError("Unexpected host-controlled endpoints")
         for clip in held:
             clip["loop"] = "hold_on_last_frame"
@@ -524,6 +539,10 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             duration = clip["animation_length"]
             if duration <= 0 or clip["loop"] is not True or "anim_time_update" in clip:
                 raise ValueError("Unexpected climbing timeline")
+            if joints:
+                # Bedrock renders vanilla work tools outside the attachable
+                # controllers. The chest mesh owns the item during a climb.
+                clip["bones"]["rightitem"]["scale"] = ["(v.ef_back ?? 0) ? 0.0 : 1.0"] * 3
             # Wrap at zero when descending. Keep time continuous across a stop or reversal.
             clip["anim_time_update"] = (
                 f"math.mod(q.anim_time + q.delta_time * (v.ef_climb ?? 0.0) + {duration}, {duration})")
@@ -600,8 +619,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 150], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 150],
+                "uuid": UUID, "version": [0, 1, 159], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 159],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

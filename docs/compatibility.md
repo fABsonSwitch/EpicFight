@@ -824,3 +824,39 @@ The package tests compare cube counts, dimensions and face coordinates against t
 ## Beta 150 · Chestplate clearance
 
 The first ladder comparison showed the middle of the trident shaft passing through a trimmed diamond chestplate. The pack now moves the back mesh outward only as far as needed to clear the torso shell by 0.04 model pixels. This is a Bedrock adjustment for the thickness of the closed meshes. It leaves the Java rotation and the hand position unchanged. The same clearance applies without armour.
+
+## Beta 151 · Climbing with tools
+
+In the Creative test world, a diamond pickaxe appeared twice during descent in beta 150. The climb pose now hides the handheld copy while the back attachment is visible. With a trimmed diamond chestplate and enchanted netherite leggings, the pickaxe appeared once on the back during descent and returned to the hand on landing. The trident shaft also stayed visible across the chestplate. Camera-independent ladder facing still needs a separate check.
+
+## Beta 152 · Ladder direction
+
+The combat rig uses the ladder facing at the feet or the block above for current and previous body yaw. The camera remains independent. A side view on a south-facing ladder showed the torso facing the rungs while the camera faced west. All four block directions have unit coverage. Vines and other climbable blocks retain the game’s body direction.
+
+In a separate control test on beta 151, a trident click during descent produced no attack playback. A grounded click played trident_auto1 in both views.
+
+## Beta 156 · Riding and seated travel
+
+Boats and minecarts use the seated clip. Horse-family mounts and camels use the riding clip. Greatswords and longswords move to the back on those mounts. A supported mounted strike requires a saddle and a mounted combo. The collision sweep follows the living mount’s heading and excludes the mount itself.
+
+- In beta 153 the host selected the seated clip for a boat and the mount clip for a horse. An overhead check showed both boots inside the boat and the trident in hand. The greatsword returned to the hands after dismounting.
+- In beta 155 the rider faced along the horse, with the greatsword on the back. Selecting a trident restored the handheld model. Two clicks on a saddled horse triggered the spear mount attack in the body and first-person tracks at 0.861 speed. The greatsword click produced no attack track.
+- In beta 156 a mounted trident strike reduced a husk from 20 to 11.144 health at tick 13. The host dispatched 11 mounted reactions during incoming attacks. The 600 ms recoil still needs a clear visual check, as do strikes during turns and other vehicle types. Custom vehicles default to the seated pose.
+
+## Beta 157 · Tsunami recovery
+
+The normal and reinforced trident skills arm landing recovery 350 ms into the Java attack timeline. Leaving the ground and touching down triggers the 833 ms player animation once. Swimming, mounting and leaving combat cancel the pending recovery.
+
+On the integrated host in Creative, the dry cast entered recovery after 1.65 seconds and the rain cast after 1.55 seconds. Each of three casts started one 17-tick recovery. A separate three-block drop played the ordinary fall animation without that lock. Third-person dry casts showed the bent knees and raised trident during recovery. Underwater exits and multiplayer timing still need comparison.
+
+## Beta 158 · Rider and trident reactions
+
+A mounted hit used to resend the riding pose on the same tick as the recoil. Both mounted hits and Tsunami landings now use the player's main animation track. The host holds the final pose until movement resumes.
+
+In a controlled mounted hit the client linked the 21-bone pose over 80 ms. The host resumed the riding animation 601 ms after the hit track started. The captured frame did not clearly show peak recoil. A dry Tsunami still showed the low landing pose after dismounting.
+
+## Beta 159 · Sleeping and head movement
+
+Combat mode uses the Java sleeping cycle on the local third-person player. The neck is aligned to Bedrock's pillow position while the shoulders follow the 2.6667-second breathing cycle. Build mode keeps the stock sleep pose. The mounted hit and Tsunami recovery also retain their source head rotations.
+
+Both model widths passed the pillow and breathing checks. In Creative on Bedrock 1.26.60 the armoured player lay along the bed with the boots at its foot. CinematicSleep 1.0.4 completed its orbit and returned to the normal camera. The camera distance obscured fine details around the helmet and held item.

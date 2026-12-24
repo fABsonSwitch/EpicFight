@@ -178,6 +178,27 @@ def check_gloves(animations, rig):
                             raise ValueError(f"{part} protrudes from glove")
 
 
+def check_rest(animations, rig):
+    bones = animations["living.sleep"]["bones"]
+    neck = rig["head"]["pivot"]
+    shift = bones["root"]["position"]
+    distance = float(shift[0].split()[0])
+    if shift[2].split()[0] != shift[0].split()[0] or bones["root"]["rotation"][0] != 0:
+        raise ValueError("Sleep applied a second pitch or inconsistent bed offset")
+    breathing = []
+    for t in bones["waist"]["position"]:
+        point = apply(neck, transform(rig, bones, "head", t, False))
+        breathing.append(point[1]+shift[1])
+        if abs(point[0]) > .15 or abs(point[2]+distance-neck[1]) > .1:
+            raise ValueError(("Sleeping neck moved off pillow", t, point))
+    if abs(breathing[0]) > .01 or not .01 < max(breathing)-min(breathing) < .5:
+        raise ValueError("Unexpected bed height or missing breathing cycle")
+    for name in ("living.landing", "combat.hit_on_mount"):
+        clip = animations[name]
+        if clip["loop"] != "hold_on_last_frame" or "head" not in clip["bones"]:
+            raise ValueError(("Incomplete player reaction", name))
+
+
 def check_dodge(animations, rig, armor):
     from itertools import product
     shells = {}
@@ -410,6 +431,7 @@ def check_width(shape, bounds, animations, models, helmet, armor):
     tracks = {name: clip["bones"] for name, clip in clips.items()}
     check_attachments(tracks, rig, models["minecraft:geometry"])
     check_gloves(clips, rig)
+    check_rest(clips, rig)
     check_dodge(clips, rig, armor)
     check_ceiling(clips, rig, helmet)
     for first in (False, True):
