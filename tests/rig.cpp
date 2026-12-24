@@ -34,6 +34,33 @@ int main(int argc,char** argv){
   assert(near(hand.m[3],-6./16)&&near(hand.m[7],11./16+.285038)&&near(hand.m[11],1./16+.026311));
   auto flat=held::rebase(actor,item,{},wrist,false);
   assert(flat&&near(pose::multiply(*inv,*flat).m[7],1));
+  auto single=held::mapDisplay(held::MapGrip::single);
+  auto two=held::mapDisplay(held::MapGrip::both);
+  assert(near(single.m[0],.40375)&&near(two.m[0],.8075));
+  for(int row=0;row<3;++row){
+   assert(near(single.m[4*row+3],two.m[4*row+3]));
+   for(int col=0;col<3;++col)assert(near(two.m[4*row+col],2*single.m[4*row+col]));
+  }
+  auto left=wrist;
+  left.m[3]=6;
+  auto sprite=pose::multiply(actor,pose::multiply(frame,display));
+  auto off=held::rebase(actor,sprite,stock,left,false);
+  auto map=held::rebase(actor,sprite,stock,left,false,held::MapGrip::single);
+  assert(off&&map);
+  assert(near(pose::multiply(*inv,*off).m[3],6./16));
+  auto centre=[](pose::Matrix const& m,int row){
+   auto a=m.m.data()+4*row;
+   return 8*a[0]+.5*a[1]+8*a[2]+a[3];
+  };
+  assert(near(centre(pose::multiply(*inv,*map),0),6./16));
+  for(auto const& sheet:{single,two}){
+   auto raw=held::mapSprite(sheet);
+   for(int r=0;r<3;++r){
+    assert(near(centre(raw,r),sheet.m[4*r+3]));
+    assert(near(16*raw.m[4*r+2],sheet.m[4*r]));
+    assert(near(16*raw.m[4*r],sheet.m[4*r+1]));
+   }
+  }
   wrist.m[0]=0;
   assert(!held::rebase(actor,item,{},wrist,true));
  }

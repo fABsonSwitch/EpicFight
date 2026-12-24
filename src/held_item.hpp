@@ -20,8 +20,27 @@ inline std::optional<Matrix> inverse(Matrix const& a){
  }
  return result;
 }
+enum class MapGrip { none, single, both };
+
+// RenderFilledMap scales the same 128-pixel sheet and four-pixel border
+// twice when both hands are free to carry it. The tool bind is shared
+// with the block renderer.
+inline Matrix mapDisplay(MapGrip grip){
+ constexpr double bind=-5.2738879894829935*3.141592653589793/180.;
+ double c=std::cos(bind),s=std::sin(bind);
+ double k=.38*136./128.*(grip==MapGrip::both?2.:1.);
+ return Matrix{{k,0,0,0, 0,-s*k,c*k,-s*.13, 0,-c*k,-s*k,-c*.13, 0,0,0,1}};
+}
+
+// Bedrock's raw extruded sprite spans sixteen model pixels in X and Z.
+// Centre its one-pixel thickness on the Java sheet before applying the grip.
+inline Matrix mapSprite(Matrix const& sheet){
+ constexpr Matrix pixels{{0,0,1./16,-.5, 1./16,0,0,-.5, 0,1./16,0,-.5/16, 0,0,0,1}};
+ return pose::multiply(sheet,pixels);
+}
+
 inline std::optional<Matrix> rebase(Matrix const& actor,Matrix const& item,
-                                   Matrix stock,Matrix wrist,bool block){
+                                   Matrix stock,Matrix wrist,bool block,MapGrip map=MapGrip::none){
  // Bone matrices use model pixels and the render stack uses blocks.
  for(int i:{3,7,11}){
   stock.m[i]/=16;
@@ -29,7 +48,7 @@ inline std::optional<Matrix> rebase(Matrix const& actor,Matrix const& item,
  }
  auto inv=inverse(pose::multiply(actor,stock));
  if(!inv||!pose::rigidSocket(wrist))return {};
- auto display=pose::multiply(*inv,item);
+ auto display=map==MapGrip::none?pose::multiply(*inv,item):mapSprite(mapDisplay(map));
  // The stock cube transform is centred 3 pixels below the skin socket
  // and 5 pixels in front. Preserve special and data-driven block poses.
  auto close=[](double a,double b){return std::abs(a-b)<.001;};
