@@ -279,37 +279,109 @@ static std::atomic<unsigned> localAudio{};
 static std::mutex slamAudioMutex;
 static ::Vec3 slamPosition{};
 static float slamRadius{};
+namespace fracture {
+using Name=std::string_view;
+static Name material(Name block){
+ static constexpr Name names[]={
+#define EF_TILE(id,top,side) id,
+#include "fracture_tiles.inc"
+#undef EF_TILE
+ };
+ if(!block.starts_with("minecraft:"))return {};
+ block.remove_prefix(10);
+ if(block=="grass")return "grass_block";
+ if(block=="brick_block")return "bricks";
+ if(block=="stonebrick")return "stone_bricks";
+ if(block=="end_brick")return "end_bricks";
+ if(block=="snow_block")return "snow";
+ if(block=="dirt_path")return "grass_path";
+ if(block=="terracotta")return "hardened_clay";
+ if(block=="normal_stone_stairs"||block=="normal_stone_slab")return "stone";
+ if(block=="stone_stairs")return "cobblestone";
+ if(block.ends_with("_stairs")||block.ends_with("_slab")){
+  block=block.substr(0,block.rfind('_'));
+  if(block=="quartz"||block=="smooth_quartz")return "quartz_block";
+  if(block=="purpur")return "purpur_block";
+  for(Name n:names){
+   if(n.ends_with("_planks")&&n.substr(0,n.size()-7)==block)return n;
+   if(n.ends_with("s")&&n.substr(0,n.size()-1)==block)return n;
+  }
+ }
+ return std::binary_search(std::begin(names),std::end(names),block)?block:Name{};
+}
+struct V{float x,y,z;};
+static V rotate(V p,V a,float degrees){
+ float r=degrees*.01745329252f,c=std::cos(r),s=std::sin(r);
+ float k=(1-c)*(a.x*p.x+a.y*p.y+a.z*p.z);
+ return {p.x*c+a.x*k+s*(a.y*p.z-a.z*p.y),
+         p.y*c+a.y*k+s*(a.z*p.x-a.x*p.z),
+         p.z*c+a.z*k+s*(a.x*p.y-a.y*p.x)};
+}
+}
 static void fractureVisual(LocalPlayer& player,::Vec3 center,float radius){
+ using fracture::V;
  auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
  auto& vars=*player.mMolangVariables;
- static const HashedString bounce("variable.ef_bounce"),rise("variable.ef_rise"),life("variable.ef_life");
- static constexpr std::string_view supported[]={"stone","dirt","coarse_dirt","grass_block","cobblestone","stone_bricks","smooth_stone","andesite","granite","diorite","sand","red_sand","gravel","bedrock","sandstone","obsidian","netherrack","end_stone","snow","iron_block","gold_block","diamond_block","bricks","oak_planks","spruce_planks","birch_planks","jungle_planks","acacia_planks","dark_oak_planks","deepslate","cobbled_deepslate"};
- int reach=int(std::ceil(radius)),count=0;
  static thread_local std::minstd_rand rng(std::random_device{}());
+ std::uniform_real_distribution<float> jitter(-7.5f,7.5f),spread(-5.f,5.f);
+ int reach=int(std::ceil(radius)),count=0;
+ // Sample the exposed surface independently. Never bridge a cliff or lift a ceiling.
+ auto surface=[&](float x,float z){
+  return region.clip({x,center.y+1.49f,z},{x,center.y-1.51f,z},false,::ShapeType::Collision,
+    16,false,false,&player,[](::BlockSource const&,::Block const&,bool){return true;},false);
+ };
  for(int x=-reach;x<=reach;++x)for(int z=-reach;z<=reach;++z){
   float dx=x+.5f,dz=z+.5f,d=std::hypot(dx,dz);
   if(d>radius)continue;
-  BlockPos pos{int(center.x)+x,int(std::floor(center.y-.01f)),int(center.z)+z};
-  if(!region.isSolidBlockingBlock(pos)||region.isSolidBlockingBlock(pos.x,pos.y+1,pos.z))continue;
-  auto block=std::string_view(region.getBlock(pos).getTypeName());
-  if(!block.starts_with("minecraft:"))continue;
-  block.remove_prefix(10);
-  if(block=="grass")block="grass_block";
-  if(std::find(std::begin(supported),std::end(supported),block)==std::end(supported))continue;
+  float wx=center.x+dx,wz=center.z+dz;
+  auto hit=surface(wx,wz);
+  if(hit.mType!=HitResultType::Tile||std::abs(hit.mPos.y-center.y)>1.01f)continue;
+  BlockPos pos{int(center.x)+x,int(std::floor(hit.mPos.y-.01f)),int(center.z)+z};
+  auto const& type=region.getBlock(pos).getTypeName();
+  auto tile=fracture::material(type);
+  if(tile.empty()||region.isSolidBlockingBlock(pos.x,pos.y+1,pos.z))continue;
   float height=d*d*std::min(.1f,1.f/(radius*radius));
   float shift=std::max(0.f,d/radius-.5f)*.5f;
   float seconds=(30+int(rng()%(80*std::max(1,int(radius)))))*.05f;
-  vars.setMolangVariable(bounce,::MolangScriptArg(height));
-  vars.setMolangVariable(rise,::MolangScriptArg(shift));
-  vars.setMolangVariable(life,::MolangScriptArg(seconds));
-  auto face=[&](char const* plane,float a,float b,float c){
-   HashedString effect(std::string("epicfight:fracture_")+std::string(block)+plane);
-   player.getLevel().addParticleEffect(effect,center+::Vec3(dx+a,b,dz+c),vars);
+  // LevelUtil composes a radial rotation with three independent local rotations.
+  float angle=15.f*d/radius+spread(rng),rx=jitter(rng),ry=jitter(rng),rz=jitter(rng);
+  auto turn=[&](V p){
+   p=fracture::rotate(p,{0,0,1},rz);
+   p=fracture::rotate(p,{0,1,0},ry);
+   p=fracture::rotate(p,{1,0,0},rx);
+   return fracture::rotate(p,{-dz/d,0,dx/d},angle);
   };
-  face("_xz",0,.002f,0);
-  for(float sign:{-.498f,.498f}){
-   face("_yz",sign,-.498f,0);
-   face("_xy",0,-.498f,sign);
+  auto set=[&](char const* key,float value){vars.setMolangVariable(HashedString(key),::MolangScriptArg(value));};
+  set("variable.ef_bounce",height);set("variable.ef_rise",shift);set("variable.ef_life",seconds);
+  auto face=[&](char const* plane,V offset,V normal,V right,V up,float width,float tall,float u,float v){
+   auto q=turn(offset),n=turn(normal);
+   set("variable.ef_x",q.x-offset.x);set("variable.ef_y",q.y-offset.y);set("variable.ef_z",q.z-offset.z);
+   set("variable.ef_nx",n.x);set("variable.ef_ny",n.y);set("variable.ef_nz",n.z);
+   set("variable.ef_roll",std::atan2(turn(right).y,turn(up).y)*57.2957795f);
+   set("variable.ef_w",width);set("variable.ef_h",tall);
+   set("variable.ef_u",u);set("variable.ef_v",v);
+   HashedString effect(std::string("epicfight:fracture_")+std::string(tile)+plane);
+   player.getLevel().addParticleEffect(effect,{wx+offset.x,pos.y+.5f+offset.y,wz+offset.z},vars);
+  };
+  bool stairs=std::string_view(type).ends_with("_stairs");
+  int parts=stairs?2:1;
+  float w=1.f/parts;
+  for(int i=0;i<parts;++i)for(int j=0;j<parts;++j){
+   float a=(i+.5f)*w-.5f,b=(j+.5f)*w-.5f,top=hit.mPos.y;
+   if(stairs){
+    auto quarter=surface(wx+a,wz+b);
+    if(quarter.mType!=HitResultType::Tile)continue;
+    top=quarter.mPos.y;
+   }
+   float h=top-pos.y;
+   if(h<=0||h>1.001f)continue;
+   face("_xz",{a,h-.498f,b},{0,1,0},{1,0,0},{0,0,-1},w,w,i*w,j*w);
+   for(float s:{-1.f,1.f}){
+    if(!stairs||s*a>0||h>.51f)
+     face("_yz",{a+s*w*.5f,(h-1)*.5f,b},{s,0,0},{0,0,-s},{0,1,0},w,h,j*w,0);
+    if(!stairs||s*b>0||h>.51f)
+     face("_xy",{a,(h-1)*.5f,b+s*w*.5f},{0,0,s},{s,0,0},{0,1,0},w,h,i*w,0);
+   }
   }
   ++count;
  }
@@ -5770,7 +5842,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.216 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.217 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
