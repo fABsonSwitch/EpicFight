@@ -639,7 +639,9 @@ template<class A> static std::optional<std::size_t> queryLocalActors(A& actor,ep
 namespace gear=epic::weapons;
 static std::atomic<int> tooltipKey{VK_LSHIFT};
 static std::string_view keyLabel(int);
-static std::atomic<epic::tooltip::Context> hoverContext{};
+static std::mutex hoverMutex;
+static epic::tooltip::Context hoverContext{};
+static epic::tooltip::Passives hoverPassives{};
 LL_TYPE_INSTANCE_HOOK(WeaponTooltip,ll::memory::HookPriority::Normal,ItemStackBase,&ItemStackBase::getFormattedHovertext,
  ::Bedrock::Safety::RedactableString,::Level& level,bool category){
  auto text=origin(level,category);
@@ -647,7 +649,7 @@ LL_TYPE_INSTANCE_HOOK(WeaponTooltip,ll::memory::HookPriority::Normal,ItemStackBa
  auto name=getTypeName();
  if(gear::classify(name)==gear::Family::unknown)return text;
  int knockback=isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,*this):0;
- auto ctx=hoverContext.load();
+ auto ctx=[](){std::lock_guard guard(hoverMutex);return hoverContext;}();
  auto suffix=epic::tooltip::describe(name,ctx,knockback);
  if(int key=tooltipKey.load();key&&!suffix.empty()){
   auto power=epic::innate::TridentSkill::none;
@@ -2171,7 +2173,16 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    std::lock_guard lock(previewMutex);
    if(localIdentity!=epic::preview::Identity{id,dim}){dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};wheel::playback={};}
    localIdentity={id,dim};
-   hoverContext.store({gear::classify(getOffhandSlot().getTypeName()),getVehicle()!=nullptr,katana.sheathed(),stance.active()});
+   if(battle&&enabled){
+    auto snapshot=loadout(*this);
+    std::lock_guard guard(hoverMutex);
+    snapshot.traits=hoverPassives.forPlayer(id,dim,g);
+    if(snapshot.traits.has(epic::skills::Id::berserker)){
+     snapshot.hp=preciseHealth(*this);
+     snapshot.maxHp=getMaxHealth();
+    }
+    hoverContext=snapshot;
+   }
    if(!battle||!enabled.load()||g!=generation.load()||!swordPoses||!previewClock.active()){renderMailbox.clear();return;}
    auto currentWorld=worldProbe?worldPose(*this):std::nullopt;
    auto oldWorld=previousWorldIdentity==epic::preview::Identity{id,dim}?previousWorldPose:std::nullopt;
@@ -3576,6 +3587,11 @@ static void refresh(Player& player,Loadout const& state){
  if(reset||!hostTraits.has(Id::emergency_escape))escapeSkill={};
  maxHealth(player,hostTraits.health());
  traitOwner=player.hasRuntimeID()?std::uint64_t(player.getRuntimeID().rawID):0;
+ {
+  auto dim=static_cast<int>(player.getDimensionId());
+  std::lock_guard guard(hoverMutex);
+  hoverPassives={traitOwner,dim,generation.load(),hostTraits};
+ }
  killCredits=0;
  canCounter=state.equipped(Slot::identity)==Id::revelation;
  canSlam=state.equipped(Slot::identity)==Id::meteor_slam;
@@ -5371,7 +5387,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.187 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.188 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

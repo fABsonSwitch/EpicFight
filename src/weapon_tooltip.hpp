@@ -7,9 +7,15 @@
 namespace epic::tooltip {
 using weapons::Family;
 using weapons::Style;
-struct Context {
- Family off{};
- bool mounted{},sheathed{},ochs{};
+using Context=arsenal::Loadout;
+struct Passives {
+ std::uint64_t actor{};
+ int dimension{};
+ unsigned generation{};
+ skills::Bonuses traits{};
+ skills::Bonuses forPlayer(std::uint64_t id,int dim,unsigned gen)const{
+  return id&&actor==id&&dimension==dim&&generation==gen?traits:skills::Bonuses{};
+ }
 };
 struct Skill {
  std::string_view name,description;
@@ -51,11 +57,11 @@ inline std::string detail(Skill entry,std::string_view key,bool held){
  if(!held)return "\n\xc2\xa7" "8Hold "+std::string(key)+" for weapon skill\xc2\xa7r";
  return "\n\xc2\xa7" "6"+std::string(entry.name)+"\n\xc2\xa7" "7"+std::string(entry.description)+"\xc2\xa7r";
 }
-inline std::string decimal(float value){
+inline std::string decimal(float value,bool fixed=false){
  char buf[32];
  auto [end,err]=std::to_chars(buf,buf+sizeof buf,value,std::chars_format::fixed,2);
  if(err!=std::errc{})return {};
- while(end>buf&&end[-1]=='0')--end;
+ if(!fixed)while(end>buf&&end[-1]=='0')--end;
  if(end>buf&&end[-1]=='.')--end;
  return {buf,end};
 }
@@ -76,6 +82,7 @@ inline std::string describe(std::string_view item,Context ctx,int knockback){
  auto impact=stun::impact(item,shield,knockback);
  auto count=arsenal::baseTargets(item,ctx.off);
  out+="\n\n\xc2\xa7r\xc2\xa7" "7Epic Fight Attributes:";
+ out+="\n "+decimal(float(arsenal::equippedSpeed(item,ctx)),true)+" Attack Speed";
  if(negation>0)out+="\n "+std::to_string(negation)+"% Armor Negation";
  if(impact>0)out+="\n "+decimal(impact)+" Impact";
  if(count>1||f==Family::DAGGER)out+="\n Hit "+std::to_string(count)+(count==1?" Enemy":" Enemies")+" per Swing";

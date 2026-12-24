@@ -94,6 +94,14 @@ int main(){
   assert(spear.find("One Handed")!=spear.npos&&spear.find("12% Armor Negation")!=spear.npos);
   assert(spear.find("2.8 Impact")!=spear.npos&&spear.find("Hit 2 Enemies")!=spear.npos);
   auto both=describe("epicfight:iron_spear",{},0);
+  assert(both.find("1.20 Attack Speed")!=both.npos);
+  epic::tooltip::Passives bonuses{45,1,9,{epic::skills::bit(epic::skills::Id::berserker)}};
+  assert(!bonuses.forPlayer(46,1,9).mask&&!bonuses.forPlayer(45,2,9).mask&&!bonuses.forPlayer(45,1,10).mask);
+  auto wounded=describe("minecraft:diamond_sword",{.traits=bonuses.forPlayer(45,1,9),.hp=10,.maxHp=20},0);
+  assert(wounded.find("2.00 Attack Speed")!=both.npos);
+  auto weighted=describe("epicfight:diamond_greatsword",{.weight=85},0);
+  assert(weighted.find("0.96 Attack Speed")!=weighted.npos);
+  assert(describe("minecraft:wooden_axe",{.weight=90},0).find("0.80 Attack Speed")!=both.npos);
   assert(both.find("Two Handed")!=both.npos&&both.find("Hit 4 Enemies")!=both.npos);
   assert(both.find("Armor Negation")==both.npos);
   auto tachi=describe("epicfight:iron_tachi",{},2);

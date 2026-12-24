@@ -1004,4 +1004,10 @@ The extra lines are in English below Bedrock's own tooltip. Bows, crossbows and 
 
 ### Weapon skill information · beta 187
 
-The inventory uses Left Shift by default, independently of the gameplay controls. ModMenuBE can reassign or unbind it. The diamond greatsword displayed the shortcut in Survival alongside 10% armor negation, 4.5 impact and five targets. Tests cover the paired and single sword, paired dagger, both spear styles and Riptide. The descriptions are English summaries. A brief Shift tap did not capture a sustained key hold, so refresh with a stationary pointer remains unverified.
+The inventory uses Left Shift by default, independently of the gameplay controls. ModMenuBE can reassign or unbind it. The diamond greatsword displayed the shortcut in Survival alongside 10% armor negation, 4.5 impact and five targets. Tests cover the paired and single sword, paired dagger, both spear styles and Riptide. The descriptions are English summaries. A timed diagnostic simulated a held key. Steel Whirlwind appeared and the stats returned on simulated release without moving the pointer. Physical hold duration and rebinding still need live confirmation.
+
+### Equipped attack speed · beta 188
+
+Melee tooltips calculate attack speed using the combat loadout, including armor weight and passive skills. The value uses two decimal places as in the Forge inventory. A weapon's individual attacks can have different playback rates.
+
+Native tests cover a spear at 1.20, a diamond greatsword at 0.96 with total weight 85, a wooden axe at 0.80 with weight 90 and a diamond sword at 2.00 with Berserker and half health. The inventory ignores bonuses from a different player, dimension or world session. Bedrock's damage line remains unchanged.
