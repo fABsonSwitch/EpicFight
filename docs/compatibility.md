@@ -824,3 +824,7 @@ The package tests compare cube counts, dimensions and face coordinates against t
 ## Beta 150 · Chestplate clearance
 
 The first ladder comparison showed the middle of the trident shaft passing through a trimmed diamond chestplate. The pack now moves the back mesh outward only as far as needed to clear the torso shell by 0.04 model pixels. This is a Bedrock adjustment for the thickness of the closed meshes. It leaves the Java rotation and the hand position unchanged. The same clearance applies without armour.
+
+## Beta 151 · Climbing with tools
+
+In the Creative test world, a diamond pickaxe appeared twice during descent in beta 150. The climb pose now hides the handheld copy while the back attachment is visible. With a trimmed diamond chestplate and enchanted netherite leggings, the pickaxe appeared once on the back during descent and returned to the hand on landing. The trident shaft also stayed visible across the chestplate. Camera-independent ladder facing still needs a separate check.

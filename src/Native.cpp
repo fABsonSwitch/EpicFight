@@ -2221,11 +2221,13 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
  // A second screen-space sword arc would detach the grip during attacks.
  if(!battle||!enabled||!poses)return draw();
  if(resourcePlayback&&arms){
-  // Vanilla tools have no pack attachable. Only the jointed combat
-  // camera draws its own tool, directly on the wrist.
-  if(firstDepth&&mainHand&&activeWorld()&&actor.isLocalPlayer()&&!actor.isInvisible()&&
-     !static_cast<Player&>(actor).isSpectator()&&
-     !static_cast<Player&>(actor).isSleeping()&&jointplay::ready&&epic::firstperson::tool(item.getTypeName()))return;
+  // The combat camera carries the work tool on its wrist. On ladders
+  // both cameras share the chest attachment instead of a held sprite.
+  if(mainHand&&activeWorld()&&actor.isLocalPlayer()&&!actor.isInvisible()&&jointplay::ready&&
+     epic::firstperson::tool(item.getTypeName())){
+   auto& player=static_cast<Player&>(actor);
+   if(!player.isSpectator()&&!player.isSleeping()&&(firstDepth||climbing(player)))return;
+  }
   return draw();
  }
  if(!mainHand||(!firstDepth&&!(static_cast<unsigned>(flags)&1u))||
@@ -5040,7 +5042,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.150 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.151 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

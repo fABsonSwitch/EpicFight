@@ -524,6 +524,10 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             duration = clip["animation_length"]
             if duration <= 0 or clip["loop"] is not True or "anim_time_update" in clip:
                 raise ValueError("Unexpected climbing timeline")
+            if joints:
+                # Bedrock renders vanilla work tools outside the attachable
+                # controllers. The chest mesh owns the item during a climb.
+                clip["bones"]["rightitem"]["scale"] = ["(v.ef_back ?? 0) ? 0.0 : 1.0"] * 3
             # Wrap at zero when descending. Keep time continuous across a stop or reversal.
             clip["anim_time_update"] = (
                 f"math.mod(q.anim_time + q.delta_time * (v.ef_climb ?? 0.0) + {duration}, {duration})")
@@ -600,8 +604,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 150], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 150],
+                "uuid": UUID, "version": [0, 1, 151], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 151],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
