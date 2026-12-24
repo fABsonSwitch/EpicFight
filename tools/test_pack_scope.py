@@ -687,6 +687,10 @@ class PackScope(unittest.TestCase):
         blades = {k: v for part in rules[CONTROLLER]["part_visibility"] for k, v in part.items()}
         trident = [key for key, _ in entries].index("minecraft:trident")
         self.assertEqual(blades["efBlade_trident"], f"v.ef_slot == {trident}")
+        select, = (s for s in scripts if "'minecraft:trident'" in s)
+        self.assertTrue(select.startswith("v.ef_slot = v.ef_local && "))
+        gate, = (r[CONTROLLER] for r in desc["render_controllers"] if CONTROLLER in r)
+        self.assertIn(f"|| v.ef_slot == {trident}) && !q.is_invisible", gate)
 
     def test_tool_grips(self):
         from viewmodel import index_items, vanilla_items
@@ -722,7 +726,8 @@ class PackScope(unittest.TestCase):
         self.assertEqual(desc["animations"]["wield_first_person_riptide"],
                          "animation.trident.wield_first_person_riptide")
         self.assertEqual(desc["render_controllers"], [{"controller.render.item_default":
-                         "!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)"}])
+                         "c.is_first_person ? !(c.owning_entity->v.epicfight_rig ?? 0) : "
+                         "!(c.owning_entity->v.ef_local ?? 0)"}])
 
     def test_trident(self):
         from viewmodel import index_items
@@ -734,6 +739,11 @@ class PackScope(unittest.TestCase):
         cubes = grip["cubes"]
         self.assertEqual(max(c["origin"][1]+c["size"][1] for c in cubes), 44)
         self.assertEqual(sum(c["origin"][1] == 39 for c in cubes), 3)
+        from itertools import combinations
+        for a, b in combinations(cubes, 2):
+            overlap = [min(x+w, y+h)-max(x, y) for x, w, y, h in zip(
+                a["origin"], a["size"], b["origin"], b["size"], strict=True)]
+            self.assertLessEqual(min(overlap), 0, (a["origin"], b["origin"]))
         self.assertTrue(all(len(c["uv"]) == 6 for c in cubes))
 
     def test_wrist_mesh(self):

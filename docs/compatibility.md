@@ -725,3 +725,9 @@ Build mode and the inventory preview use the installed player's armor render con
 The player attachment uses Bedrock's trident geometry and wield controller for the normal grip, raised throw and Riptide. During a local first-person combat pose it yields to the animated wrist. The thrown entity, inventory and native hand cache are unchanged.
 
 In Creative on Bedrock 1.26.60, switching to build mode showed the upright trident at the right. Switching back cleared that model. A first strike sampled after a 635 ms delay showed one moving trident in line with the arm. A side camera showed the shaft in the hand at rest and during extension. The first-person idle weapon was out of frame. Java idle framing, charged throws and Riptide still need comparison.
+
+## Beta 137 · Shared trident grip
+
+Beta 136 moved the third-person combat trident to the same wrist mesh as first person. With the classic skin and trimmed diamond chestplate, the side camera showed one shaft at idle and one in line with the extended hand during the first thrust. The build and combat views both showed gloves on the hands. Protection IV netherite leggings were equipped for a darker comparison with chainmail boots. The enchantment was visible on the held item. Its intensity on the worn leggings remains inconclusive.
+
+Beta 137 ends the shaft at the collar to remove an overlap with the crosspiece. The forward reach stays at 20 model pixels. The archive test now checks which mesh the player and item actually select. It rejected the previous mixed setup in beta 135 and passed on both newer packages. The seam correction still needs a close moving view.

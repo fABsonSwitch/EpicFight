@@ -140,7 +140,9 @@ def equip_player(player, entries, slim=False):
     wear = "(v.ef_local || (!v.is_first_person && !q.is_spectator))"
     for i, (item, (texture, family)) in enumerate(entries):
         desc["textures"]["ef_weapon_"+str(i)] = texture
-        select = wear if family == "glove" else "v.ef_select"
+        # The stock pole has a different grip distance. Both combat
+        # cameras use the Tool_R mesh, including during a thrust.
+        select = {"glove": wear, "trident": "v.ef_local"}.get(family, "v.ef_select")
         scripts.append(f"v.ef_slot = {select} && v.ef_slot < 0 && q.is_item_name_any('slot.weapon.mainhand',0,'{item}') ? {i} : v.ef_slot;")
     scripts.append("v.ef_off = -1;")
     for i, item, family in paired(entries):
@@ -161,9 +163,11 @@ def equip_player(player, entries, slim=False):
     desc["render_controllers"].append({SHEATH: (
         "v.ef_local && !q.is_invisible && "
         "(!v.is_first_person || v.epicfight_rig) && q.is_item_name_any('slot.weapon.mainhand',0,'epicfight:uchigatana')")})
+    trident = next(i for i, (item, _) in enumerate(entries) if item == "minecraft:trident")
     for layer, slot in ((LEFT, "v.ef_off"), (CONTROLLER, "v.ef_slot")):
+        pole = f" || v.ef_slot == {trident}" if layer == CONTROLLER else ""
         desc["render_controllers"].append({layer: (
-            f"{slot} >= 0 && (v.is_first_person || ({slot} == {glove_index} && !q.is_invisible))")})
+            f"{slot} >= 0 && (v.is_first_person || (({slot} == {glove_index}{pole}) && !q.is_invisible))")})
     return player
 
 

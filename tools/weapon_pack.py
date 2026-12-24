@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 135]
+VERSION = [0, 1, 137]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -492,7 +492,9 @@ def trident_model():
                  for face in ("north", "south", "west", "east", "up", "down")}
         return {"origin": [x-width/2, 24+y, -depth/2], "size": [width, height, depth], "uv": faces}
 
-    shaft = part(0, -9, 1, 24, 1, (1, 1), (1, 24))
+    # End the shaft at the collar. Extending it through the crosspiece
+    # puts both broad faces on the same plane and flickers during thrusts.
+    shaft = part(0, -9, 1, 22, 1, (1, 3), (1, 22))
     collar = part(0, 13, 2, 1, 1.5, (5, 1), (2, 1))
     cross = part(0, 14, 5, 1, 1, (5, 1), (5, 1))
     teeth = [part(x, 15, 1, 5 if x == 0 else 4, 1, (5, 4), (1, 4))
@@ -607,7 +609,7 @@ def held_geometry(models, jointed, *, restore=False):
 
 def trident_attachment():
     # Bind the stock pole and all five states to Bedrock's own controller.
-    # The local first-person combat layer already draws a wrist mesh.
+    # Both local combat cameras already draw a wrist mesh.
     states = ("first_person", "first_person_raise", "first_person_riptide",
               "third_person", "third_person_raise")
     animations = {"wield_"+state: "animation.trident.wield_"+state for state in states}
@@ -618,4 +620,6 @@ def trident_attachment():
                          "enchanted": "textures/misc/enchanted_item_glint"},
             "geometry": {"default": "geometry.trident"},
             "animations": animations, "scripts": {"animate": ["wield"]},
-            "render_controllers": [{"controller.render.item_default": HELD_ATTACHABLE}]}
+            "render_controllers": [{"controller.render.item_default":
+                                    "c.is_first_person ? !(c.owning_entity->v.epicfight_rig ?? 0) : "
+                                    "!(c.owning_entity->v.ef_local ?? 0)"}]}
