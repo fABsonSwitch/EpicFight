@@ -10,7 +10,7 @@ SLEEVE_CONTROL = CONTROL + ".sleeves"
 SLEEVES = "geometry.epicfight.armor.sleeves"
 # Inventory previews have no world-pose joint bindings. Check the render
 # context as well as the owner, which can still carry the last world pose.
-ACTIVE = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_local ?? 0))"
+ACTIVE = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
 VIEW = "(c.is_first_person && !q.is_in_ui && (c.owning_entity->v.epicfight_rig ?? 0))"
 PIVOT = [0, 24, 0]
 

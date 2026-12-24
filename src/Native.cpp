@@ -1286,6 +1286,32 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
  std::optional<float> lift;
  TidalMotion tidal;
  auto step=attackStep(player,host,lift,tidal);
+ // The movement hook can precede integration by one tick. Sample again
+ // after recovery without holding input, correcting positions or velocities.
+ struct FollowUp{
+  TidalMotion::Travel travel{};
+  std::uint64_t actor{};
+  unsigned gen{},age{};
+  int dimension{};
+ };
+ static thread_local FollowUp samples[2];
+ auto& sample=samples[host?1:0];
+ if(sample.actor&&player.hasRuntimeID()&&sample.actor==std::uint64_t(player.getRuntimeID().rawID)){
+  if(step||sample.gen!=generation.load()||sample.dimension!=int(player.getDimensionId())||!player.isAlive())sample={};
+  else{
+   ++sample.age;
+   if(sample.age==1||sample.age==3||sample.age==6){
+    if(auto pose=worldPose(player)){
+     auto const& t=sample.travel;
+     auto d=pose->feet-t.start;
+     logger().info("EPIC_ROLL_AFTER side={} age={} forward={} lateral={} grounded={}",
+      host?"host":"client",sample.age,d.z*t.cosine-d.x*t.sine,d.x*t.cosine+d.z*t.sine,player.isOnGround());
+    }
+    if(sample.age==6)sample={};
+   }
+  }
+ }
+ if(tidal.travel.last)sample={tidal.travel,std::uint64_t(player.getRuntimeID().rawID),generation.load(),0,int(player.getDimensionId())};
  if(!step&&enabled&&battle&&hostSwordEnabled&&player.hasRuntimeID()&&learnedMover!=epic::skills::Id::none){
   epic::mover::Event event{};
   {
@@ -4923,7 +4949,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.121 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.122 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

@@ -14,7 +14,7 @@ from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HEL
 class PackScope(unittest.TestCase):
     def test_player_armor(self):
         from armor_rig import armor_assets, ACTIVE, CONTROL, CHEST_CONTROL, PIVOT, SLEEVE_CONTROL, VIEW
-        self.assertIn("!q.is_in_ui", ACTIVE)
+        self.assertEqual(ACTIVE, "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))")
         assets = armor_assets()
         armor = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
         self.assertEqual(len(assets), 31)
@@ -540,7 +540,8 @@ class PackScope(unittest.TestCase):
         scripts = desc["scripts"]["pre_animation"]
         for flag in ("variable.epicfight_rig", "variable.ef_worn_glove"):
             self.assertEqual(desc["scripts"]["variables"][flag], "public")
-        self.assertIn("v.ef_local = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_in_ui && !q.is_spectator && !(v.is_paperdoll ?? 0);", scripts)
+        self.assertIn("v.ef_equipment = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator;", scripts)
+        self.assertIn("v.ef_local = v.ef_equipment && !q.is_in_ui && !(v.is_paperdoll ?? 0);", scripts)
         for slot, (item, _) in enumerate(entries):
             self.assertTrue(any(f"'slot.weapon.mainhand',0,'{item}') ? {slot} :" in s for s in scripts))
         self.assertFalse(any(s.startswith(("v.ef_dagger =", "v.ef_greatsword =")) for s in scripts))

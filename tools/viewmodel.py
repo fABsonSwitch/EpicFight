@@ -121,6 +121,7 @@ def equip_player(player, entries, slim=False):
     # Attachable render controllers read these flags on their owner.
     desc["scripts"].setdefault("variables", {}).update({
         "variable.ef_local": "public", "variable.ef_narrow": "public",
+        "variable.ef_equipment": "public",
         "variable.epicfight_rig": "public", "variable.ef_worn_glove": "public"})
     scripts = desc["scripts"]["pre_animation"]
     # Pre-animation is local to the client entity. Keep the additional
@@ -129,7 +130,10 @@ def equip_player(player, entries, slim=False):
     # resolved width with armor so every pass uses the same frame's model.
     scripts.append(f"v.ef_narrow = (v.ef_slim ?? -1) < 0 ? {int(slim)} : v.ef_slim == 1;")
     scripts.append("v.ef_slot = -1;")
-    scripts.append("v.ef_local = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_in_ui && !q.is_spectator && !(v.is_paperdoll ?? 0);")
+    # The HUD paper doll can evaluate this owner again before its world
+    # armor is drawn. Keep the draw context out of the equipment flag.
+    scripts.append("v.ef_equipment = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator;")
+    scripts.append("v.ef_local = v.ef_equipment && !q.is_in_ui && !(v.is_paperdoll ?? 0);")
     scripts.append("v.ef_select = v.ef_local && v.is_first_person;")
     # In build mode the stock player animates both shoulders. Draw the
     # cuffs on those same arm tracks, outside the item renderer.
