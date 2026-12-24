@@ -944,3 +944,9 @@ In the Survival dispenser lane, five distinct arrows triggered the skip once eac
 The four Step registrations replace the attack and skill restrictions with a body interval ending at 0.2 s. With the 0.1 s link, the server publishes this threshold at tick 5. A fresh Step can now interrupt recovery after that threshold. Payment must succeed before replacing the current move. Movement and damage checks also agree on tick 14 as the end of knockdown recovery despite the float duration rounding upward.
 
 In EF Check six alternating Creative Steps chained at host ages 6, 7, 6, 6 and 7. The last Step settled at 1.518150 blocks on host and client through six more ticks. At a faster cadence, eight taps produced four separate Steps. In Survival two of six alternating inputs started Steps, leaving 8.325003 and 1.650006 stamina with the same gear. The tick 5 boundary is covered by a clock test. The earliest live chain recorded was tick 6.
+
+### Held directions and turtle shells (beta 177)
+
+The movement hook now restores the original input lock and directional values even when simulation exits with an exception. The component test holds each of eight directions for 15 updates with an analog vector, changing jump state, an existing lock, missing input and a replacement component. This checks the same masking routine as the client. Continuous hardware input still needs a live check.
+
+The pinned Forge pack has overrides for 24 armour pieces. Turtle shells use ArmorCapability.Builder's fallback of 2.5 weight and 0.375 stun armour per defence point. The two-point shell now contributes 5 and 0.75 respectively. The host tests also check namespace isolation. The jointed archive passed 96 attack registry comparisons and 192 view timing checks.

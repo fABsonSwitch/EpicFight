@@ -159,6 +159,9 @@ inline bool combatOnly(std::string_view item){
   f==Family::DAGGER||f==Family::UCHIGATANA||f==Family::TACHI||item=="epicfight:glove";
 }
 inline double armor(std::string_view name){
+ // No turtle override in the Forge datapack. ArmorCapability.Builder
+ // supplies 2.5 weight per vanilla defence point.
+ if(name=="minecraft:turtle_helmet")return 5.;
  if(name=="minecraft:chainmail_boots")return 2.0;
  if(name=="minecraft:chainmail_chestplate")return 10.0;
  if(name=="minecraft:chainmail_helmet")return 4.0;

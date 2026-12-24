@@ -1434,7 +1434,6 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
   }
   run();return;
  }
- auto input=player.getEntityContext().tryGetComponent<::MoveInputComponent>();
  auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
  v.x=step->x;v.z=step->z;
  if(lift)v.y=*lift;
@@ -1478,38 +1477,9 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
   if(epic::targetedsword::spentImpulse(step->x,step->z,residual.x,residual.z))
    residual.x=residual.z=0.f;
  };
- if(!input){simulate();return;}
- auto move=*input->mMove;
- constexpr auto lockBit=unsigned(::MoveInputComponent::Flag::MoveInputStateLocked);
- bool locked=input->mFlagValues->test(lockBit);
- input->mFlagValues->set(lockBit,true);
- auto processed=*input->mInputState,raw=*input->mRawInputState;
- auto directions=[](MoveInputState& dest,MoveInputState const* source){
-  *dest.mAnalogMoveVector=source?*source->mAnalogMoveVector:Vec2{0.f,0.f};
-  for(unsigned i=unsigned(::MoveInputState::Flag::UpLeft);i<=unsigned(::MoveInputState::Flag::Right);++i)
-   dest.mFlagValues->set(i,source&&source->mFlagValues->test(i));
- };
- *input->mMove=Vec2{0.f,0.f};
- directions(*input->mInputState,nullptr);
- directions(*input->mRawInputState,nullptr);
- auto physical=player.getEntityContext().tryGetComponent<::RawMoveInputComponent>();
- std::optional<::RawMoveInputComponent> savedRaw;
- if(physical){
-  savedRaw.emplace(*physical);
-  *physical->mRawMove=Vec2{0.f,0.f};
-  directions(*physical->mRawInput,nullptr);
- }
- simulate();
- if(savedRaw&&player.getEntityContext().tryGetComponent<::RawMoveInputComponent>()==physical){
-  *physical->mRawMove=*savedRaw->mRawMove;
-  directions(*physical->mRawInput,&*savedRaw->mRawInput);
- }
- if(auto live=player.getEntityContext().tryGetComponent<::MoveInputComponent>();live&&live==input){
-  *live->mMove=move;
-  live->mFlagValues->set(lockBit,locked);
-  directions(*live->mInputState,&processed);
-  directions(*live->mRawInputState,&raw);
- }
+ epic::movement::maskedTravel(
+  [&]{return player.getEntityContext().tryGetComponent<::MoveInputComponent>();},
+  [&]{return player.getEntityContext().tryGetComponent<::RawMoveInputComponent>();},simulate);
 }
 // Client replicas do not reliably carry mob HP. Pass value copies only
 // from the local host, keyed by world generation and player identity.
@@ -5265,7 +5235,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.176 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.177 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

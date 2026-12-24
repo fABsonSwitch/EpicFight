@@ -14,8 +14,63 @@
 #include "weapon_preview.hpp"
 #include "render_snapshot.hpp"
 #include <cassert>
+#include <bitset>
+#include <utility>
 using namespace epic::weapons;
+static void heldMovement(){
+ using Vector=std::pair<float,float>;
+ using Flags=std::bitset<27>;
+ struct State {
+  enum class Flag{UpLeft=9,Right=16};
+  std::optional<Vector> mAnalogMoveVector{Vector{.25f,1.f}};
+  std::optional<Flags> mFlagValues{Flags{}};
+ };
+ struct Input {
+  enum class Flag{MoveInputStateLocked=6};
+  std::optional<Vector> mMove{Vector{.25f,1.f}};
+  std::optional<Flags> mFlagValues{Flags{}};
+  std::optional<State> mInputState{State{}},mRawInputState{State{}};
+ } input,replacement;
+ struct Physical {
+  std::optional<Vector> mRawMove{Vector{.25f,1.f}};
+  std::optional<State> mRawInput{State{}};
+ } physical;
+ auto* live=&input;
+ auto* raw=&physical;
+ auto travel=[&](auto tick){
+  epic::movement::maskedTravel([&]{return live;},[&]{return raw;},tick);
+ };
+ for(unsigned bit=9;bit<=16;++bit){
+  for(auto* s:{&*input.mInputState,&*input.mRawInputState,&*physical.mRawInput})
+   s->mFlagValues->reset().set(bit).set(0);
+  input.mFlagValues->set(6,bit%2);
+  for(int t=0;t<15;++t){
+   travel([&]{
+    assert(input.mFlagValues->test(6)&&*input.mMove==Vector{}&&*physical.mRawMove==Vector{});
+    for(auto* s:{&*input.mInputState,&*input.mRawInputState,&*physical.mRawInput}){
+     assert(!s->mFlagValues->test(bit)&&s->mFlagValues->test(0)&&*s->mAnalogMoveVector==Vector{});
+     s->mFlagValues->set(7);
+    }
+   });
+   assert(input.mFlagValues->test(6)==bool(bit%2));
+   assert(*input.mMove==Vector(.25f,1.f)&&*physical.mRawMove==*input.mMove);
+   for(auto* s:{&*input.mInputState,&*input.mRawInputState,&*physical.mRawInput})
+    assert(s->mFlagValues->test(bit)&&s->mFlagValues->test(7)&&*s->mAnalogMoveVector==*input.mMove);
+  }
+ }
+ raw=nullptr;
+ try{travel([]{throw 1;});}catch(int){}
+ assert(*input.mMove==Vector(.25f,1.f)&&!input.mFlagValues->test(6));
+ *replacement.mMove=Vector{};
+ travel([&]{live=&replacement;});
+ assert(*replacement.mMove==Vector{}&&!replacement.mRawInputState->mFlagValues->any());
+ live=nullptr;
+ bool ran=false;
+ travel([&]{ran=true;});
+ assert(ran);
+}
 int main(){
+ heldMovement();
  using epic::dodge::sampledDirection;
  using epic::dodge::tap;
  enum class Cause { EntityAttack, Projectile, RamAttack, Charging, MaceSmash, Thorns,
