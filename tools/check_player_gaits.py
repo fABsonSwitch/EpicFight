@@ -70,6 +70,53 @@ def check_attachments(clips, rig, models):
                     raise ValueError((family, side, "world mesh differs"))
 
 
+def check_equipment_size(archive, base, animations):
+    # A HUD paper doll can overwrite ef_local just before the world pass.
+    # Check each tier and both cameras against the equipment owner flag.
+    families = set()
+    count = 0
+    for path in archive.namelist():
+        if not path.startswith(base+"attachables/epicfight.") or not path.endswith(".json"):
+            continue
+        desc = json.loads(archive.read(path))["minecraft:attachable"]["description"]
+        family = desc["geometry"]["default"].split(".")[-1]
+        if family in ("glove", "trident"):
+            continue
+        gates = {k: v for row in desc["scripts"]["animate"] for k, v in row.items()}
+        owner = "(!q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
+        for camera, condition in (("world", "!c.is_first_person"), ("view", "c.is_first_person")):
+            for prefix, mode in (("", owner), ("build_", "!"+owner)):
+                key = prefix+camera
+                if gates.get(key) != condition+" && "+mode:
+                    raise ValueError((path, key, "unstable equipment mode"))
+                track = animations[desc["animations"][key]]["bones"]["epicfight_grip"]
+                scale = track.get("scale", [1]*3)
+                if not prefix and scale != [1]*3:
+                    raise ValueError((path, key, "combat mesh scaled twice"))
+                if not all(math.isfinite(v) and v > 0 for v in scale):
+                    raise ValueError((path, key, "invalid scale"))
+            count += 1
+        families.add(family)
+    if not {"greatsword", "spear", "tachi", "bokken", "longsword", "sword", "dagger", "uchigatana"} <= families:
+        raise ValueError(("Missing weapon families", families))
+    # A scale on a parent changes the rendered length even if the item is rigid.
+    chain = {"root", "waist", "body"}
+    chain.update(side+part for side in ("left", "right") for part in ("arm", "forearm", "item"))
+    for name, clip in animations.items():
+        for joint, channel in clip.get("bones", {}).items():
+            if joint.lower() not in chain or "scale" not in channel:
+                continue
+            if name == "animation.epicfight.living.climb" and joint == "rightitem":
+                # Climbing moves the item to the back and hides the wrist copy.
+                if channel["scale"] == ["((v.ef_back ?? 0) && (v.ef_slot ?? -1) >= 0) ? 0.0 : 1.0"] * 3:
+                    continue
+            values = channel["scale"]
+            for scale in values.values() if isinstance(values, dict) else (values,):
+                if scale != [1]*3:
+                    raise ValueError((name, joint, "weapon parent scales during playback", scale))
+    print("Equipment camera checks", count, "families", len(families))
+
+
 def loadouts():
     moves = {"uchigatana": ("battojutsu", "battojutsu_dash", "battojutsu.draw", "battojutsu_dash.draw"),
              "tachi": ("rushing_tempo1", "rushing_tempo2", "rushing_tempo3"),
@@ -409,13 +456,47 @@ def check_trident_layers(archive, base):
         raise ValueError("Stock trident may overlap the combat wrist")
 
 
-def main(path):
+def check_java_dimensions(models, animations, reference):
+    # Epic Fight's FirstPersonRenderer installs PatchedItemInHandLayer.
+    # RenderItemBase uses THIRD_PERSON_RIGHT_HAND even in that layer.
+    count = 0
+    with zipfile.ZipFile(reference) as jar:
+        for model in models:
+            desc = model["description"]
+            family = desc["identifier"].split(".")[-1]
+            if family in ("glove", "trident"):
+                continue
+            display = [.85]*3
+            if family != "sword":
+                obj = json.loads(jar.read("assets/epicfight/models/item/"+family+".json"))
+                display = obj.get("base", obj)["display"]["thirdperson_righthand"]["scale"]
+            for cube in model["bones"][0]["cubes"]:
+                du, dv = cube["uv"]["north"]["uv_size"]
+                x, y, z = cube["size"]
+                actual = [x*desc["texture_width"]/(16*du), y*desc["texture_height"]/(16*dv), z]
+                if math.dist(display, actual) > .00001:
+                    raise ValueError((family, "combat dimensions", display, actual))
+                count += 1
+            for camera in ("world", "view"):
+                key = "animation.epicfight.held."+family+".build_"+camera
+                correction = animations[key]["bones"]["epicfight_grip"]["scale"]
+                if math.dist([a*b for a,b in zip(display, correction, strict=True)], [.85]*3) > .00001:
+                    raise ValueError((family, camera, "build correction"))
+    if count == 0:
+        raise ValueError("No held meshes compared")
+    print("Java weapon columns", count)
+
+
+def main(path, reference=None):
     base = "resource_packs/EpicFight/"
     with zipfile.ZipFile(path) as archive:
         check_trident_layers(archive, base)
         animations = json.loads(archive.read(base+"animations/epicfight.animation.json"))["animations"]
+        check_equipment_size(archive, base, animations)
         model = json.loads(archive.read(base+"models/entity/epicfight.player.geo.json"))
         models = json.loads(archive.read(base+"models/entity/epicfight.held.geo.json"))
+        if reference:
+            check_java_dimensions(models["minecraft:geometry"], animations, reference)
         armor = json.loads(archive.read(base+"models/entity/epicfight.armor.geo.json"))
         # Only the combat meshes use the jointed rig. Build armour binds to vanilla bones.
         combat = [m for m in armor["minecraft:geometry"]
@@ -507,4 +588,4 @@ def check_width(shape, bounds, animations, models, helmet, armor):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

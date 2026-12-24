@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 203]
+VERSION = [0, 1, 204]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -617,7 +617,9 @@ def held_models(archive, items, jar, handles, jointed=False):
         if jointed and family == "glove":
             del desc["animations"]
         elif jointed:
-            combat = "(c.owning_entity->v.ef_local ?? 0)"
+            # The HUD can evaluate the owner between its world and attachment
+            # passes. Only the attachment's own UI context selects UI sizing.
+            combat = "(!q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
             rules = []
             for view, camera in (("view", "c.is_first_person"), ("world", "!c.is_first_person")):
                 desc["animations"]["build_"+view] = f"animation.epicfight.held.{family}.build_{view}"

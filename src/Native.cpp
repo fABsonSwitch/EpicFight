@@ -2006,7 +2006,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
   }catch(...){logger().warn("Client audio unavailable");}
  }
  try{impacts::play(*this);}catch(...){logger().warn("Client hit effects unavailable");}
- struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};epic::movement::Climb climb{};bool rig{},low{};int width{-2};};
+ struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};epic::movement::Climb climb{};bool rig{},low{};int width{-2};unsigned modeIndex{~0u},strideIndex{~0u};};
  static thread_local Observation previous;
  try{
    auto g=generation.load();
@@ -2133,7 +2133,9 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
       logger().debug("EPIC_CLEARANCE low={} index={}",low,unsigned(lowIndex));
      }
     }
-    if(useRig&&stride!=MolangVariableIndex::Unknown){
+    // The native overlay clock also runs before the pack registers its
+    // stride variable. Only the write to Molang needs a valid index.
+    if(useRig){
      auto feet=getFeetPos();
      bool linking=bodyLink.actor==id&&nowMillis()<bodyLink.until.load();
      auto speed=previous.stride.tick(feet.x,feet.z,linking);
@@ -2141,9 +2143,11 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      auto climb=index("variable.ef_climb");
      if(climb!=MolangVariableIndex::Unknown)
       mMolangVariables->setMolangVariable(climb,::MolangScriptArg(previous.climb.tick(feet.y,linking)));
-     mMolangVariables->setMolangVariable(stride,::MolangScriptArg(speed));
+     if(stride!=MolangVariableIndex::Unknown)
+      mMolangVariables->setMolangVariable(stride,::MolangScriptArg(speed));
     }else {previous.stride={};previous.climb={};jointplay::gaitSpeed.store(0.f);}
-    if(previous.rig!=useRig){
+    if(previous.rig!=useRig||previous.modeIndex!=unsigned(combat)||previous.strideIndex!=unsigned(stride)){
+     previous.modeIndex=unsigned(combat);previous.strideIndex=unsigned(stride);
      previous.rig=useRig;
      logger().info("EPIC_RIG combat={} modeIndex={} strideIndex={}",useRig,unsigned(combat),unsigned(stride));
     }
@@ -5468,7 +5472,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.203 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.204 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
