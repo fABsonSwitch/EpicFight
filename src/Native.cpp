@@ -3323,6 +3323,24 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   if(player.getOffhandSlot().getTypeName()=="minecraft:shield")return "biped/living/shield_offhand";
   return track("BLOCK");
  }
+ if(everyday&&event.empty()&&!player.getItemUseDuration()){
+  auto const& off=player.getOffhandSlot();
+  bool mainMap=held.getTypeName()=="minecraft:filled_map";
+  if(mainMap||off.getTypeName()=="minecraft:filled_map"){
+   auto hand=mainMap?(off.isNull()?"twohand":"mainhand"):"offhand";
+   auto* ride=player.getVehicle();
+   auto layer=[&](char const* state){return std::string("layer.map_")+hand+"."+state;};
+   if(ride)return layer(gear::jumpingMount(ride->getTypeName())?"mount":"sit");
+   if(player.isSwimming())return layer("swim");
+   if(!player.isGliding()&&!player.isFlying()&&!climbing(player)){
+    if(player.isOnGround()){
+     if(player.isSneaking())return layer(moving?"sneak":"kneel");
+     return layer(!moving?"idle":player.isSprinting()?"run":"walk");
+    }
+    if(player.isInWater())return layer("float");
+   }
+  }
+ }
  if(auto* ride=player.getVehicle())
   return gear::jumpingMount(ride->getTypeName())?living("MOUNT","mount"):living("SIT","sit");
  if(jointplay::hasAim&&event=="AIM"&&(player.isSwimming()||player.isGliding()||player.isFlying()))
@@ -3344,8 +3362,6 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   if(action==A::Eat||held.mItem->isFood())return "biped/living/eat_mainhand";
   if(action==A::Spyglass)return "biped/living/spyglass_mainhand";
  }
- if(everyday&&held.getTypeName()=="minecraft:filled_map")
-  return moving?"biped/living/hold_map_twohand_move":"biped/living/hold_map_twohand";
  if(everyday&&nowMillis()<digUntil&&!epic::arsenal::combatOnly(held.getTypeName()))
   return moving?"layer.dig.walk":"layer.dig.idle";
  if(!event.empty())return track(event,rangedPose.variant);
@@ -5441,7 +5457,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.193 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.194 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

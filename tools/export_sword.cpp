@@ -133,6 +133,8 @@ int main(int argc,char** argv){
                 "biped/living/float","biped/living/creative_idle","biped/living/creative_fly_forward",
                 "biped/living/creative_fly_backward","biped/living/climb","biped/living/fly","biped/living/mount","biped/living/sit","biped/combat/hit_on_mount","biped/combat/player_hit","biped/combat/player_hit_long","biped/living/landing","biped/living/sleep","biped/living/death",
                 "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
+                "biped/living/hold_map_mainhand","biped/living/hold_map_mainhand_move",
+                "biped/living/hold_map_offhand","biped/living/hold_map_offhand_move",
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
  for(auto path:{"biped/combat/player_knockdown","biped/skill/knockdown_wakeup_left","biped/skill/knockdown_wakeup_right",
@@ -256,7 +258,7 @@ int main(int argc,char** argv){
     }
     continue;
    }
-   if(gesture&&joints)for(unsigned side=0;side<2;++side){
+   if((gesture||path=="biped/living/climb")&&joints)for(unsigned side=0;side<2;++side){
     auto const& joint=source.joints[side?offIndex:toolIndex];
     auto back=pose::multiply(sample.model[arms->chest],backs[side]);
     sample.skin[joint.sourceId]=pose::multiply(back,joint.inverseGlobalBind);

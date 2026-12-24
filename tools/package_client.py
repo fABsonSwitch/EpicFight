@@ -346,7 +346,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
     mounted_hit = animations["animation.epicfight.combat.hit_on_mount"]
     if mounted_hit["loop"] or mounted_hit["animation_length"] != .6:
         raise ValueError("Invalid mounted hit timeline")
-    if len(animations) != attacks + 115 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
+    if len(animations) != attacks + 119 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     # The trident recall also has a lead but uses the original sample rate.
     refined = {key for key in links if joints and ".everlasting_allegiance_" not in key}
@@ -435,6 +435,16 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
                 data = json.loads(source.read(path))
             sides = stance_sides(data["masks"], event)
             animations["animation.epicfight."+name] = mix_stance(base, upper, sides=sides)
+        # MapCapability changes the arm mask with the occupied hand.
+        for hand in ("mainhand", "offhand", "twohand"):
+            for state in ("idle", "kneel", "walk", "run", "sneak", "swim", "float", "sit", "mount"):
+                motion = "hold_map_"+hand+("" if state in ("idle", "kneel") else "_move")
+                path = "assets/epicfight/animmodels/animations/biped/living/data/"+motion+".json"
+                masks = json.loads(source.read(path))["masks"]
+                base = animations["animation.epicfight."+(state if state in ("walk", "run") else "living."+state)]
+                arms = animations["animation.epicfight.living."+motion]
+                animations["animation.epicfight.layer.map_"+hand+"."+state] = mix_stance(
+                    base, arms, sides=stance_sides(masks, state))
     dig = animations["animation.epicfight.living.dig_mainhand"]
     for state, key in (("idle", "living.idle"), ("walk", "walk")):
         base = animations["animation.epicfight."+key]
@@ -607,9 +617,10 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             if duration <= 0 or clip["loop"] is not True or "anim_time_update" in clip:
                 raise ValueError("Unexpected climbing timeline")
             if joints:
-                # Bedrock renders vanilla work tools outside the attachable
-                # controllers. The chest mesh owns the item during a climb.
-                clip["bones"]["rightitem"]["scale"] = ["(v.ef_back ?? 0) ? 0.0 : 1.0"] * 3
+                # Only hide a wrist with a replacement equipment mesh.
+                # Ordinary items use the exported chest socket directly.
+                clip["bones"]["rightitem"]["scale"] = [
+                    "((v.ef_back ?? 0) && (v.ef_slot ?? -1) >= 0) ? 0.0 : 1.0"] * 3
             # Wrap at zero when descending. Keep time continuous across a stop or reversal.
             clip["anim_time_update"] = (
                 f"math.mod(q.anim_time + q.delta_time * (v.ef_climb ?? 0.0) + {duration}, {duration})")
@@ -686,8 +697,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 193], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 193],
+                "uuid": UUID, "version": [0, 1, 194], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 194],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

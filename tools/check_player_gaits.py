@@ -330,7 +330,7 @@ def check_crouch(animations, rig, first):
                  "tachi": ("tachi",), "uchigatana": ("uchigatana",),
                  "uchigatana_sheath": ("uchigatana",), "walk_uchigatana": ("uchigatana",)}
         families = hands.get(family, ("sword", "dagger", "bokken", "spear", "trident"))
-        if family == "crossbow":
+        if family == "crossbow" or family in ("map_mainhand", "map_twohand"):
             continue
         tracks = clip["bones"]
         for part in families:
@@ -417,7 +417,10 @@ def main(path):
         model = json.loads(archive.read(base+"models/entity/epicfight.player.geo.json"))
         models = json.loads(archive.read(base+"models/entity/epicfight.held.geo.json"))
         armor = json.loads(archive.read(base+"models/entity/epicfight.armor.geo.json"))
-        helmet, = [m for m in armor["minecraft:geometry"] if m["description"]["identifier"].endswith(".helmet")]
+        # Only the combat meshes use the jointed rig. Build armour binds to vanilla bones.
+        combat = [m for m in armor["minecraft:geometry"]
+                  if m["description"]["identifier"].startswith("geometry.epicfight.armor.")]
+        helmet, = [m for m in combat if m["description"]["identifier"].endswith(".helmet")]
         resources = "mods/EpicFightLeviLamina/resources/"
         default = archive.read(resources+"jointed.flag")
         shapes = model["minecraft:geometry"]
@@ -431,8 +434,46 @@ def main(path):
                 raise ValueError("Default trail surfaces disagree with the fallback model")
             print("Checking", width)
             rig = {b["name"].lower(): b for b in shape["bones"]}
-            check_idle_hips(animations["animation.epicfight.living.idle"]["bones"], rig, armor["minecraft:geometry"])
-            check_width(shape, surface.decode().splitlines(), animations, models, helmet, armor["minecraft:geometry"])
+            check_idle_hips(animations["animation.epicfight.living.idle"]["bones"], rig, combat)
+            check_width(shape, surface.decode().splitlines(), animations, models, helmet, combat)
+
+
+def check_item_socket(tracks, rig):
+    # Check the stock renderer's target in forearm space. Two-handed maps
+    # intentionally put the socket between both palms.
+    climb = tracks["living.climb"]
+    for side, sign in (("right", -1), ("left", 1)):
+        item = side+"item"
+        pivot = rig[item]["pivot"]
+        positions = [apply(pivot, transform(rig, climb, item, stamp, False, "body"))
+                     for stamp in climb[item]["rotation"]]
+        if not positions or positions[0][2] < 2 or sign*positions[0][0] < 4:
+            raise ValueError((side, "missing back socket"))
+        if any(math.dist(point, positions[0]) > .001 for point in positions):
+            raise ValueError((side, "back socket slipping during climb"))
+    for hand, free in (("mainhand", "left"), ("offhand", "right"), ("twohand", None)):
+        for state in ("idle", "kneel", "walk", "run", "sneak", "swim", "float", "sit", "mount"):
+            key = "layer.map_"+hand+"."+state
+            base = tracks[state if state in ("walk", "run") else "living."+state]
+            for bone in ("leftleg", "rightleg", "leftshin", "rightshin", "waist", "body"):
+                if tracks[key][bone] != base[bone]:
+                    raise ValueError((key, "overrode movement", bone))
+            if free and tracks[key][free+"arm"] != base[free+"arm"]:
+                raise ValueError((key, "overrode free arm"))
+    palm = rig["rightforearm"]["cubes"][0]
+    pivot = rig["rightitem"]["pivot"]
+    motions = ("idle", "sneak", "kneel", "swim", "jump", "fall", "landing",
+               "eat_mainhand", "dig_mainhand", "drink_mainhand", "creative_idle")
+    for name in ("walk", "run", *("living."+motion for motion in motions)):
+        bones = tracks[name]
+        times = sorted(bones["rightitem"]["rotation"], key=float)
+        if not times:
+            raise ValueError((name, "missing wrist keys"))
+        for t in times + [(a, b, .5) for a, b in zip(times, times[1:])]:
+            chain = transform(rig, bones, "rightitem", t, False, "rightforearm")
+            gap = distance(apply(pivot, chain), palm)
+            if gap > .01:
+                raise ValueError((name, t, "item socket outside hand", gap))
 
 
 def check_width(shape, bounds, animations, models, helmet, armor):
@@ -452,6 +493,7 @@ def check_width(shape, bounds, animations, models, helmet, armor):
     check_attachments(tracks, rig, models["minecraft:geometry"])
     check_gloves(clips, rig)
     check_rest(clips, rig)
+    check_item_socket(tracks, rig)
     check_dodge(clips, rig, armor)
     check_ceiling(clips, rig, helmet)
     for first in (False, True):
