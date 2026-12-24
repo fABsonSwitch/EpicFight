@@ -591,6 +591,28 @@ int main(int argc,char** argv){
      phase.clip=="biped/combat/tachi_auto1"?6u:tempo||combo.family==weapons::Family::UCHIGATANA?5u:edge?4u:3u;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,0,identity,sample,boxes,combo.family));
     assert(boxes.count==(sweep::paired(phase.clip)?2:1)*expected);
+    if(phase.clip=="biped/combat/greatsword_dash"){
+     // EF Check loadout. Sweep the installed Tool_R track through the actual
+     // root displacement and check both tall and short targets.
+     targetedsword::State attack;
+     preview::Identity actor{99,0};
+     worldsword::ActorPose pose{{0,0,0},0};
+     std::string item="epicfight:diamond_greatsword";
+     assert(attack.begin({actor,0,item,pose,true,true,{.weight=89}}));
+     unsigned close=0,low=0,events=0;
+     for(unsigned tick=1;tick<=34;++tick){
+      double time=std::max(0.,tick*attack.rate()*.05-phase.blend);
+      pose.feet.z=rig::attackTravel(*b,*bound,float(time)).value();
+      auto hit=attack.tick(actor,item,pose);
+      if(attack.fracturesGround()){assert(tick==13);++events;}
+      if(!hit)continue;
+      assert(targetedsword::sample(*hit,*b,*bound,tool-b->joints.begin(),sample,boxes));
+      if(!close&&targetedsword::overlaps(boxes,{{0,.975,2},{.3,.975,.3}}))close=tick;
+      if(!low&&targetedsword::overlaps(boxes,{{0,.7,3},{.45,.7,.45}}))low=tick;
+      assert(!targetedsword::overlaps(boxes,{{0,.975,4.5},{.3,.975,.3}}));
+     }
+     assert(events==1&&close==13&&low==13);
+    }
     if(tempo||one){
      // Compare moving and fixed poses over a partially active tick.
      // MultiCollider spans both feet positions. A lone Collider samples the end.

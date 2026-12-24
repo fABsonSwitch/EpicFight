@@ -4399,7 +4399,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
       swordPoses->toolIndex,collisionPoseScratch,samples))return;
   }
   auto eligible=[&](::Actor* a){
-   if(!a||a==this||a==getVehicle()||!a->isAlive()||!a->hasRuntimeID()||a->isPlayer()||a->getDimensionId()!=getDimensionId())return false;
+   if(!a||a==this||!a->isAlive()||!a->hasRuntimeID()||a->isPlayer()||a->getDimensionId()!=getDimensionId())return false;
+   if(epic::targetedsword::sameVehicle<::Actor>(this,a))return false;
    auto box=actorBounds(*a);
    if(!box||!canAttack(*a)||!canSee(a->getHeadPos(),::ShapeType::Collision))return false;
    if(grabbing||executing){
@@ -4673,28 +4674,25 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   };
   if(executing){applyContact(contact->target);return;}
   auto targetId=contact->target;
-  auto preferred=selectedTarget.load();
-  if(finisher&&(!targetId||!eligible(getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false))))return;
-  if(!finisher&&!epic::arsenal::bladeRush(contact->clip)&&preferred&&targetEnabled&&enabled&&gen==generation.load()){
-   bool local;
-   {std::lock_guard lock(previewMutex);local=id==localIdentity;}
-   if(local&&eligible(getLevel().getRuntimeEntity(::ActorRuntimeID{preferred},false)))targetId=preferred;
+  // Eviscerate follows its first victim. Only Blade Rush explicitly selects
+  // HitEntityList.TARGET. Camera focus does not grant ordinary swings priority.
+  if(finisher){if(targetId)applyContact(targetId);return;}
+  if(targetId&&epic::arsenal::bladeRush(contact->clip)&&
+     eligible(getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false))){
+   applyContact(targetId);return;
   }
-  // The aimed mob can leave the arc during wind-up. Keep Java's blade test
-  // and allow another eligible monster in the sweep to take that contact.
-  if(targetId&&!eligible(getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false)))targetId=0;
-  if(!targetId||multiple){
+  {
    auto area=epic::host::SwordCombat::bounds(samples.view());if(!area)return;
    auto vec=[](epic::collision::Vec v){return ::Vec3(float(v.x),float(v.y),float(v.z));};
    ::AABB bounds(vec(area->center-area->half),vec(area->center+area->half));
    auto nearby=getDimension().getBlockSourceFromMainChunkSource().fetchEntities(this,bounds,true,false);
    std::array<std::uint64_t,128> ids{};
    size_t n=0;
-   // Keep a directly aimed entity eligible even when it is passive.
+   // The aimed entity still has to overlap the blade and compete by distance.
    if(targetId)ids[n++]=targetId;
    for(auto entry:nearby){
     if(n==ids.size())break;
-    if(!entry||!entry->hasRuntimeID()||!entry->hasCategory(::ActorCategory::Monster))continue;
+    if(!entry||!entry->hasRuntimeID()||!entry->hasCategory(::ActorCategory::Mob))continue;
     auto other=static_cast<std::uint64_t>(entry->getRuntimeID().rawID);
     if(other!=targetId)ids[n++]=other;
    }
@@ -4704,10 +4702,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    for(size_t i=0;i<n;++i){
     auto* a=getLevel().getRuntimeEntity(::ActorRuntimeID{ids[i]},false);
     if(eligible(a))if(auto box=actorBounds(*a)){
-     auto offset=box->center-contact->after.feet;
+     auto offset=epic::targetedsword::sweepOffset(*box,contact->after.feet);
      if(multiple){
       auto dist=epic::collision::dot(offset,offset);
-      if(std::isfinite(dist))order[count++]={targetId==ids[i]?-1.:dist,ids[i]};
+      if(std::isfinite(dist))order[count++]={dist,ids[i]};
      }else nearest.consider(ids[i],offset);
     }
    }
@@ -5251,7 +5249,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.179 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.180 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

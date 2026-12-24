@@ -962,3 +962,9 @@ In a Creative world the diamond greatsword's first strike changed from weight 85
 Beta 179 selects the mounted swing before airborne or sprint variants. Sword, spear and trident tests hold the rider's rate constant through all four combinations of sprint and airborne flags. A moving mount still needs direct comparison.
 
 A separate local test supplied sprint intent to the diamond greatsword in Creative. Six dashes on stone each dispatched one light impact. The sound engine reported active playback immediately on five. One husk at two blocks took one hit on tick 13 (20 to 3.74 health). A cow at three blocks and a husk at 4.5 were missed. Reach, audible output and physical sprint controls still need verification.
+
+### Blade contact with passive mobs
+
+Beta 180 allows an attack to catch passive mobs inside its path without pointing directly at them. Take care around animals. Ordinary strikes check distance from the attacker’s feet. Blade Rush retains target priority. Riders sharing a vehicle are excluded. Player damage remains excluded from this host path.
+
+A diamond greatsword opener caught a cow three blocks away on tick 10. Against two aligned cows, one click produced two contacts on ticks 9 and 10. The installed rig test also checks a dash against a low box at three blocks, a husk at two and a miss at 4.5. The passive target dash case still needs live confirmation. First-person idle greatsword framing remains open.

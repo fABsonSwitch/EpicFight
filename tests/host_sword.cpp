@@ -897,6 +897,16 @@ int main(){
   }
   assert(hits==(attack==3?2u:1u));
  }
+ struct Rider {Rider* ride{};Rider* getVehicle(){return ride;}};
+ Rider camel,first{&camel},second{&camel},nested{&first},other;
+ assert(targetedsword::sameVehicle(&first,&camel));
+ assert(targetedsword::sameVehicle(&first,&second));
+ assert(targetedsword::sameVehicle(&nested,&second));
+ assert(!targetedsword::sameVehicle(&first,&other));
+ targetedsword::Nearest byFeet;
+ byFeet.consider(1,targetedsword::sweepOffset({{0,.25,2.1},{.3,.25,.3}},{}));
+ byFeet.consider(2,targetedsword::sweepOffset({{0,1.5,2},{.3,1.5,.3}},{}));
+ assert(byFeet.id==2);
  targetedsword::Nearest selected;
  selected.consider(5,{2,0,0});selected.consider(3,{1,0,0});selected.consider(2,{1,0,0});
  selected.consider(1,{NAN,0,0});selected.consider(0,{0,0,0});

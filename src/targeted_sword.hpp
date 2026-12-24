@@ -556,6 +556,24 @@ inline bool spentImpulse(double x,double z,double vx,double vz){
  return step2>1e-8&&velocity2<step2&&vx*x+vz*z>0.&&
         std::abs(vx*z-vz*x)<step2*1e-4;
 }
+// HitEntityList.DISTANCE compares entity positions, regardless of eye or box height.
+inline collision::Vec sweepOffset(collision::Box box,collision::Vec feet){
+ auto delta=box.center-feet;
+ delta.y-=box.half.y;
+ return delta;
+}
+template<class Actor> bool sameVehicle(Actor* actor,Actor* other){
+ auto root=[](Actor* a){
+  for(unsigned depth=0;depth<32;++depth){
+   auto* next=a->getVehicle();
+   if(!next)return a;
+   a=next;
+  }
+  return static_cast<Actor*>(nullptr);
+ };
+ auto* a=root(actor);auto* b=root(other);
+ return !a||!b||a==b;
+}
 struct Nearest {
  std::uint64_t id{};
  double distance{};
