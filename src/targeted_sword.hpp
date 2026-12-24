@@ -533,6 +533,9 @@ constexpr unsigned initialMovementAge(unsigned clip,double rate){
  if((clip>=arsenal::tidal&&!arsenal::revelation(clip))||rate<=0.)return 0;
  return rate*.05<=arsenal::phases[clip].blend+1e-8?1:0;
 }
+constexpr bool drawTickReady(bool host,unsigned age,unsigned hostAge){
+ return host||age<hostAge;
+}
 // Only supply the part of this step that normal player movement has
 // not already delivered. Never drag an actor back to an earlier position.
 inline double forwardStep(double planned,double previous,double actual,bool finalTick,bool thrust=false,bool spin=false,bool drawDash=false){
@@ -541,7 +544,7 @@ inline double forwardStep(double planned,double previous,double actual,bool fina
  // travel against a wall or apply a correction on the release tick.
  // Use raw coordinates for the uchigatana. Never reapply a distance
  // that was consumed by a wall on an earlier tick.
- if(drawDash)return std::clamp(planned-previous,0.,5.9);
+ if(drawDash)return std::clamp(planned-std::max(previous,actual),0.,5.9);
  double remaining=planned-actual;
  double allowance=std::max(0.,planned-previous)+.14;
  // Both reference clips move 1.674514 blocks during the first 50 ms.

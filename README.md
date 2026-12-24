@@ -2,13 +2,20 @@
 
 # EpicFight
 
-Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
+Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 28 crafting recipes and 5 smithing upgrades to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.219**
+**Combat test · 0.1.0-beta.220**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
 [Releases](https://github.com/fABsonSwitch/EpicFight/releases) · [Changes](CHANGELOG.md) · [Compatibility](docs/compatibility.md) · [Java comparison](docs/parity.md)
+
+## Crafting
+
+Open a crafting table and select **All** to see all 28 recipes. Upgrade diamond weapons at a smithing table with a Netherite Upgrade template and a Netherite ingot.
+
+- **Uchigatana** — Fill the top and bottom rows with leather. Place a lava bucket, an Iron Tachi and an Iron Dagger across the middle, from left to right. The weapon can also appear in desert pyramid and jungle temple chests.
+- **Bokken** — Stack two planks above a stick in the middle column. Put white wool to the left of the stick.
 
 ## Install
 

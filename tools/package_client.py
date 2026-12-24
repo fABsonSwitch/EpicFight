@@ -707,8 +707,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 219], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 219],
+                "uuid": UUID, "version": [0, 1, 220], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 220],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -998,7 +998,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             z.writestr(prefix + "icon.png", icon)
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
         with zipfile.ZipFile(archive) as z:
-            check_recipes(jar, z)
+            check_recipes(visuals or jar, z)
             check_player_scope(z, player, slim, visuals or jar)
             for filename in ("aim.txt", "ranged.txt", "gait.txt"):
                 if (prefix+"resources/"+filename in z.namelist()) != bool(player):
@@ -1013,7 +1013,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if ({path for path in z.namelist() if path.endswith(".bounds")} != widths.keys()
                     or any(z.read(path) != data for path, data in widths.items())):
                 raise ValueError("Trail bounds do not match player meshes")
-            expected_count = ((269 if player else 225) + len(widths) + audio_count + 8
+            expected_count = ((271 if player else 227) + len(widths) + audio_count + 8
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0))
             from fracture_pack import MATERIALS
             faces = {PACK+f"particles/fracture_{block}_{plane}.particle.json"

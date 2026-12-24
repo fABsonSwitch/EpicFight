@@ -117,6 +117,40 @@ int main(){
  targetedsword::ThrustHit thrust{12,100};
  assert(thrust.matches(12,100,2)&&!thrust.matches(12,101,2));
  assert(!thrust.matches(11,100,2)&&!thrust.matches(12,100,0)&&!thrust.matches(12,100,11));
+ // A local tick before the host must not consume a Battojutsu sample.
+ static_assert(!targetedsword::drawTickReady(false,16,16));
+ static_assert(targetedsword::drawTickReady(true,16,16));
+ static_assert(targetedsword::drawTickReady(false,16,17));
+ static_assert(!targetedsword::drawTickReady(false,17,16));
+ // Replay the two observed client leads and a host-first schedule.
+ for(int lead:{7,23,-5}){
+  unsigned hostAge=0,clientAge=0;
+  double hostPosition=0.,clientPosition=0.;
+  auto tick=[&](bool host){
+   auto& age=host?hostAge:clientAge;
+   auto& position=host?hostPosition:clientPosition;
+   if(!targetedsword::drawTickReady(host,age,hostAge))return;
+   auto sample=[](unsigned i){return i<=16?0.:i==17?.17794:i==18?5.910486:7.820061;};
+   position+=targetedsword::forwardStep(sample(age+1),sample(age),position,false,false,false,true);
+   ++age;
+   if(!host)assert(clientAge<=hostAge&&clientPosition<=hostPosition);
+  };
+  for(int ms=-25;ms<1250;++ms){
+   if(ms>=0&&ms%50==0)tick(true);
+   if(ms+lead>=0&&(ms+lead)%50==0)tick(false);
+  }
+  assert(std::abs(clientPosition-7.820061)<1e-6&&clientPosition==hostPosition);
+ }
+ for(double actual:{0.,.155}){
+  double previous=0.;
+  for(double planned:{.17794,5.910486,7.820061}){
+   auto step=targetedsword::forwardStep(planned,previous,actual,false,false,false,true);
+   assert(step>0.&&step<5.9);
+   actual+=step;previous=planned;
+   assert(std::abs(actual-planned)<1e-6);
+  }
+ }
+ assert(targetedsword::forwardStep(7.82,7.82,1.,false,false,false,true)==0.);
  assert(targetedsword::forwardStep(1.,0.,0.,false)==.65);
  assert(targetedsword::forwardStep(1.674514,0.,0.,false,true)==1.674514);
  assert(targetedsword::forwardStep(2.,0.,0.,false,true)==1.675);
