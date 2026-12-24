@@ -139,6 +139,7 @@ def equip_player(player, entries, slim=False):
     desc = player["minecraft:client_entity"]["description"]
     # Attachable render controllers read these flags on their owner.
     desc["scripts"].setdefault("variables", {}).update({
+        "variable.ef_shield_wrist": "public",
         "variable.ef_local": "public", "variable.ef_narrow": "public",
         "variable.ef_equipment": "public", "variable.ef_bolt": "public", "variable.ef_back": "public",
         "variable.epicfight_rig": "public", "variable.ef_worn_glove": "public"})

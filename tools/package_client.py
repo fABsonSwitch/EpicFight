@@ -507,7 +507,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
     for key, clip in animations.items():
         # Let the current skin and look controller own the head. The
         # rotation track on the parent torso still follows the source.
-        authored = joints and (key.startswith(("animation.epicfight.skill.roll_", "animation.epicfight.skill.knockdown_wakeup_")) or
+        authored = joints and (key.startswith(("animation.epicfight.combat.trident_auto", "animation.epicfight.skill.tsunami",
+                                                   "animation.epicfight.skill.roll_", "animation.epicfight.skill.knockdown_wakeup_")) or
                                key.endswith((".kneel", ".sneak", ".player_knockdown", ".player_hit_long", ".player_hit", ".hit_on_mount", ".landing", ".sleep", ".death")))
         if not authored and key not in ("animation.epicfight.emote.frustrated", "animation.epicfight.emote.slit_throat"):
             clip["bones"].pop("head", None)
@@ -706,8 +707,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 210], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 210],
+                "uuid": UUID, "version": [0, 1, 214], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 214],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

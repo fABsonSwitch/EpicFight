@@ -446,6 +446,24 @@ def check(animations, rig, first):
 def check_trident_layers(archive, base):
     # Mesh checks alone cannot tell whether the stock pole is also visible.
     player = json.loads(archive.read(base+"entity/player.entity.json"))["minecraft:client_entity"]["description"]
+    if player["scripts"]["variables"].get("variable.ef_shield_wrist") != "public":
+        raise ValueError("Held items cannot read the combat camera state")
+    # Validate each attachable separately, including material variants.
+    # The 28 vanilla tools use Bedrock's native sprite pass instead.
+    held = set()
+    for path in archive.namelist():
+        if not path.startswith(base+"attachables/"):
+            continue
+        desc = json.loads(archive.read(path))["minecraft:attachable"]["description"]
+        name = desc["identifier"]
+        if name.endswith(".player"):
+            continue
+        stock = next(iter(desc["render_controllers"][0].values()))
+        if "c.owning_entity->v.ef_shield_wrist" not in stock:
+            raise ValueError(("Stock weapon can overlap the first-person wrist", name))
+        held.add(name)
+    if len(held) != 44:
+        raise ValueError(("Unexpected weapon attachables", sorted(held)))
     item = json.loads(archive.read(base+"attachables/epicfight.trident.json"))["minecraft:attachable"]["description"]
     select, = (s for s in player["scripts"]["pre_animation"] if "'minecraft:trident'" in s)
     index = int(select.split(" ? ")[1].split(" : ")[0])
@@ -458,7 +476,7 @@ def check_trident_layers(archive, base):
     stock, = item["render_controllers"]
     if (item["geometry"]["default"] != "geometry.trident" or
             stock["controller.render.item_default"] !=
-            "c.is_first_person ? !(c.owning_entity->v.epicfight_rig ?? 0) : !(c.owning_entity->v.ef_local ?? 0)"):
+            "c.is_first_person ? !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0)) : (q.is_in_ui || !(c.owning_entity->v.ef_equipment ?? 0))"):
         raise ValueError("Stock trident may overlap the combat wrist")
 
 
@@ -498,6 +516,11 @@ def main(path, reference=None):
     with zipfile.ZipFile(path) as archive:
         check_trident_layers(archive, base)
         animations = json.loads(archive.read(base+"animations/epicfight.animation.json"))["animations"]
+        for name in ("combat.trident_auto1", "combat.trident_auto2", "combat.trident_auto3",
+                     "skill.tsunami", "skill.tsunami_reinforced"):
+            head = animations["animation.epicfight."+name]["bones"]["head"]["rotation"]
+            if len({tuple(pose) for pose in head.values()}) < 2:
+                raise ValueError(f"Missing authored trident head motion in {name}")
         check_equipment_size(archive, base, animations)
         model = json.loads(archive.read(base+"models/entity/epicfight.player.geo.json"))
         models = json.loads(archive.read(base+"models/entity/epicfight.held.geo.json"))

@@ -316,7 +316,10 @@ int main(){
  assert(ownsMouseAttack(true,false,false,false,false));
  assert(!ownsMouseAttack(true,false,true,false,false));
  assert(!ownsMouseAttack(false,true,false,false,false));
- assert(!ownsMouseAttack(true,true,true,false,true));
+ assert(ownsMouseAttack(true,true,true,false,true));
+ assert(!ownsMouseAttack(true,false,true,false,true));
+ assert(!ownsMouseAttack(true,true,false,false,true));
+ assert(!ownsMouseAttack(false,true,true,false,true));
  assert(ownsMouseAttack(true,true,true,true,true));
  std::array<int,11> expanded{};expanded[10]=75;
  std::array<int,12> controls{};controls[11]=32;
