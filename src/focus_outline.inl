@@ -84,13 +84,29 @@ static std::size_t ribbons::targetDepth(View const& view,std::vector<Shadow>& sh
  return bystanders;
 }
 
-static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vector<::BoneOrientation> const& bones,bool body=false){
+static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vector<::BoneOrientation> const& bones,bool body=false,::Actor const* actor=nullptr){
  static thread_local std::vector<ol::Corners> model;
  model.clear();
+ bool const skeletal=actor&&ol::skeleton(actor->getTypeName());
+ bool const shield=actor&&(actor->getOffhandSlot().getTypeName()=="minecraft:shield"||
+                            actor->getCarriedItem().getTypeName()=="minecraft:shield");
+ auto const& geometry=geo.mGeoName->getString();
+ if(actor&&!shield&&ol::shieldPart(geometry))return;
+ bool trace=false;
+ if(actor&&mobCapture.load()&&id==geometryTarget()&&!bones.empty()&&
+    ol::actorPart(bones.front().mName->getString(),shield)){
+  static thread_local std::vector<std::pair<aim::Id,std::string>> seen;
+  if(seen.size()<48&&std::none_of(seen.begin(),seen.end(),[&](auto const& e){return e.first==id&&e.second==geometry;})){
+   seen.emplace_back(id,geometry);trace=true;
+   logger().info("EPIC_CONTOUR id={} type={} geometry={} main={} off={}",id,actor->getTypeName(),geometry,
+                 actor->getCarriedItem().getTypeName(),actor->getOffhandSlot().getTypeName());
+  }
+ }
  for(auto const& part:*geo.mModelParts){
   int i=part.mBoneOrientationIndex;
   if(i<0||size_t(i)>=bones.size())continue;
   auto const& m=*bones[i].mMatrix->_m;
+  if(actor&&!ol::actorPart(bones[i].mName->getString(),shield))continue;
   if(body){
    auto name=bones[i].mName->getString();
    for(char& c:name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
@@ -109,10 +125,14 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
    // Multi-cube origins are in model space with Y pointing upwards.
    auto const& b=*part.mAABB;
    auto const& pivot=*bones[i].mPivot;
+   if(trace)logger().info("EPIC_CUBE id={} bone={} size={},{},{} bounds={},{},{} pivot={},{},{}",id,
+    bones[i].mName->getString(),size.x,size.y,size.z,b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z,pivot.x,pivot.y,pivot.z);
    auto& corners=model.emplace_back();
    for(unsigned n=0;n<8;++n){
     float x,y,z;
-    if(part.mCubes->size()==1){
+    // Skeleton limbs use two-pixel shafts. A part bound may also
+    // enclose attachment space outside the visible limb.
+    if(part.mCubes->size()==1&&!(skeletal&&size.x==2.f&&size.z==2.f&&size.y>=10.f)){
      x=(n&1)?b.max.x:b.min.x;
      y=(n&2)?b.max.y:b.min.y;
      z=(n&4)?b.max.z:b.min.z;

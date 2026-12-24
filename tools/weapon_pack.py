@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 219]
+VERSION = [0, 1, 222]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -68,19 +68,53 @@ def crafting_grid(rows):
     return [row[min(xs):max(xs)+1] for row in rows[min(ys):max(ys)+1]]
 
 
+def weapon_recipe(java, key):
+    result = {"item": "epicfight:" + key, "count": 1}
+    if key == "uchigatana":
+        return {"type": "minecraft:crafting_shaped", "result": result,
+                "pattern": ["LLL", "BTD", "LLL"],
+                "key": {"L": {"item": "minecraft:leather"}, "B": {"item": "minecraft:lava_bucket"},
+                        "T": {"item": "epicfight:iron_tachi"}, "D": {"item": "epicfight:iron_dagger"}}}
+    if key == "bokken":
+        return {"type": "minecraft:crafting_shaped", "result": result,
+                "pattern": [" P", " P", "WS"],
+                "key": {"P": {"tag": "minecraft:planks"}, "W": {"item": "minecraft:white_wool"},
+                        "S": {"item": "minecraft:stick"}}}
+    if "data/epicfight/recipe/iron_tachi.json" in java.namelist():
+        path = (f"data/minecraft/recipe/{key}_smithing.json" if key.startswith("netherite_")
+                else f"data/epicfight/recipe/{key}.json")
+        raw = json.loads(java.read(path))
+        raw["result"]["item"] = raw["result"].pop("id")
+    else:
+        raw = json.loads(java.read(f"data/epicfight/recipes/{key}.json"))
+        if key.endswith(("_greatsword", "_tachi")) and not key.startswith("netherite_"):
+            tier = key.split("_")[0]
+            material = {"wooden": {"tag": "minecraft:planks"},
+                        "stone": {"tag": "minecraft:stone_tool_materials"},
+                        "iron": {"item": "minecraft:iron_ingot"},
+                        "golden": {"item": "minecraft:gold_ingot"},
+                        "diamond": {"item": "minecraft:diamond"}}[tier]
+            heavy = key.endswith("_greatsword")
+            raw["pattern"] = [" XX", "XXX", "#X "] if heavy else [" X ", " X ", "#  "]
+            handle = "stick" if heavy else tier + "_sword"
+            raw["key"] = {"X": material, "#": {"item": "minecraft:" + handle}}
+    return raw
+
+
 def check_recipes(jar, archive):
     folder = BP + "recipes/"
-    source = "data/epicfight/recipes/"
     outputs = [path[len(folder):] for path in archive.namelist()
                if path.startswith(folder) and path.endswith(".json")]
     with zipfile.ZipFile(jar) as java:
-        expected = {path[len(source):] for path in java.namelist()
-                    if path.startswith(source) and path.endswith(".json")}
+        expected = {key + ".json" for key in weapon_items()}
         if len(outputs) != len(expected) or set(outputs) != expected:
-            raise ValueError("Weapon recipe list differs from Forge")
+            raise ValueError("Weapon recipe list differs from weapon roster")
         bases = set()
         for name in sorted(expected):
-            original = json.loads(java.read(source + name))
+            original = weapon_recipe(java, name[:-5])
+            item = json.loads(archive.read(BP + "items/" + name))["minecraft:item"]["description"]
+            if item["menu_category"]["category"] != "equipment" or item["identifier"] != "epicfight:" + name[:-5]:
+                raise ValueError(f"Missing Creative equipment entry for {name}")
             shaped = original["type"] == "minecraft:crafting_shaped"
             kind = "minecraft:recipe_shaped" if shaped else "minecraft:recipe_smithing_transform"
             recipe = json.loads(archive.read(folder + name))[kind]
@@ -94,7 +128,7 @@ def check_recipes(jar, archive):
             if shaped:
                 if recipe["pattern"] != crafting_grid(original["pattern"]):
                     raise ValueError(f"Changed crafting layout in {name}")
-                if recipe["unlock"] not in ([v] for v in original["key"].values()):
+                if recipe["unlock"] != {"context": "AlwaysUnlocked"}:
                     raise ValueError(f"Invalid recipe unlock in {name}")
         tagged = set()
         for path in archive.namelist():
@@ -165,17 +199,11 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
                 "description": {"identifier": identifier, "menu_category": {"category": "equipment"}},
                 "components": components}}
             archive.writestr(BP+"items/"+key+".json", encode(item))
-            path = "data/epicfight/recipes/" + key + ".json"
-            if path not in source.namelist():
-                continue
-            raw = json.loads(source.read(path))
+            raw = weapon_recipe(art, key)
             recipe = {"description": {"identifier": identifier}, "result": raw["result"]}
             if raw["type"] == "minecraft:crafting_shaped":
                 recipe.update(tags=["crafting_table"], pattern=crafting_grid(raw["pattern"]), key=raw["key"])
-                # Both planks and stone_tool_materials are vanilla Bedrock ingredient tags.
-                ingredients = list(raw["key"].values())
-                recipe["unlock"] = [next((v for v in ingredients if v.get("item") != "minecraft:stick"),
-                                          ingredients[0])]
+                recipe["unlock"] = {"context": "AlwaysUnlocked"}
                 kind = "minecraft:recipe_shaped"
             elif raw["type"] == "minecraft:smithing_transform":
                 recipe.update(tags=["smithing_table"], base=raw["base"], template=raw["template"],
@@ -185,7 +213,7 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
                 raise ValueError(path)
             archive.writestr(BP+"recipes/"+key+".json", encode({"format_version": "1.21.90", kind: recipe}))
             recipe_count += 1
-    if (len(items), recipe_count) != (33, 31):
+    if (len(items), recipe_count) != (33, 33):
         raise ValueError("Incomplete weapon roster")
     archive.writestr(BP+"manifest.json", encode({"format_version": 2, "header": {
         "name": "EpicFight Weapons", "description": "Melee weapons and crafting recipes",
@@ -345,6 +373,18 @@ def held_poses(jar):
 
 
 OWNER = "q.is_owner_identifier_any('minecraft:player')"
+# Only owners whose combat clips supply both hand rotations can use
+# the Java tool transform. Leave other mobs and player-only items alone.
+MELEE_MOBS = ("zombie", "zombie_villager", "zombie_villager_v2", "husk", "drowned",
+              "skeleton", "stray", "wither_skeleton")
+
+
+def held_owner(item):
+    if item == "epicfight:glove" or not (item.startswith("epicfight:") or item.endswith("_sword")):
+        return OWNER
+    return "q.is_owner_identifier_any(" + ", ".join("'minecraft:"+name+"'" for name in ("player", *MELEE_MOBS)) + ")"
+
+
 HELD_ATTACHABLE = "(!c.is_first_person || !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0))) && !(c.owning_entity->v.ef_back ?? 0)"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
 GLOVE_ATTACHABLE = "c.is_first_person && !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.ef_local ?? 0))"
@@ -603,7 +643,7 @@ def held_models(archive, items, jar, handles, jointed=False):
                      encode({"format_version": "1.16.0", "minecraft:geometry": exported}))
 
     def attach(key, identifier, texture, family):
-        desc = {"identifier": identifier, "item": {identifier: OWNER},
+        desc = {"identifier": identifier, "item": {identifier: held_owner(identifier)},
                 "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
                 "textures": {"default": "textures/items/"+texture,
                              "enchanted": "textures/misc/enchanted_item_glint"},
@@ -620,6 +660,8 @@ def held_models(archive, items, jar, handles, jointed=False):
             # The HUD can evaluate the owner between its world and attachment
             # passes. Only the attachment's own UI context selects UI sizing.
             combat = "(!q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
+            if held_owner(identifier) != OWNER:
+                combat = f"(!{OWNER} || {combat})"
             rules = []
             for view, camera in (("view", "c.is_first_person"), ("world", "!c.is_first_person")):
                 desc["animations"]["build_"+view] = f"animation.epicfight.held.{family}.build_{view}"

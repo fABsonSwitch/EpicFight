@@ -90,6 +90,10 @@ def check_equipment_size(archive, base, animations):
             continue
         gates = {k: v for row in desc["scripts"]["animate"] for k, v in row.items()}
         owner = "(!q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
+        from weapon_pack import MELEE_MOBS, OWNER
+        if desc["identifier"].endswith("_sword") or desc["identifier"].startswith("epicfight:"):
+            assert all("'minecraft:"+name+"'" in desc["item"][desc["identifier"]] for name in MELEE_MOBS)
+            owner = f"(!{OWNER} || {owner})"
         for camera, condition in (("world", "!c.is_first_person"), ("view", "c.is_first_person")):
             for prefix, mode in (("", owner), ("build_", "!"+owner)):
                 key = prefix+camera

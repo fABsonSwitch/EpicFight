@@ -844,23 +844,23 @@ struct MobReactions {
  }
 };
 static thread_local MobReactions reactions;
-static std::atomic<bool> undeadEnabled{};
+static std::atomic<bool> undeadEnabled{},mobCombat{true},mobDiagnostics{};
 struct UndeadGroup{
  std::unordered_map<std::uint64_t,epic::undead::Series> nearby;
  epic::preview::Identity owner{};
  unsigned gen{},tick{};
  std::uint64_t striking{},knockdown{};
- bool controls(::Mob const& mob)const{
-  if(!undeadEnabled||!enabled||!hostSwordEnabled||!battle||gen!=generation.load()||!activeWorld()||
+ bool controls(::Mob const& mob,bool includeArchers=false)const{
+  if(!mobCombat||!undeadEnabled||!enabled||!hostSwordEnabled||!battle||gen!=generation.load()||!activeWorld()||
      mob.isClientSide()||mob.isPlayer()||!mob.hasRuntimeID()||int(mob.getDimensionId())!=owner.dimension)return false;
   auto name=mob.getTypeName();
-  if(name!="minecraft:zombie"&&name!="minecraft:husk"&&name!="minecraft:drowned"&&
+  if(name!="minecraft:zombie_villager"&&name!="minecraft:zombie_villager_v2"&&name!="minecraft:zombie"&&name!="minecraft:husk"&&name!="minecraft:drowned"&&
      name!="minecraft:stray"&&name!="minecraft:skeleton"&&name!="minecraft:wither_skeleton")return false;
   if(mob.isBaby()||mob.getVehicle()||mob.isInWater())return false;
-  auto style=epic::undead::select(name,mob.getCarriedItem().getTypeName());
+  auto style=epic::undead::select(name,mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName());
   if(style.pattern==epic::undead::Pattern::native)return false;
-  return style.weapon!=epic::weapons::Family::SWORD||
-    epic::weapons::classify(mob.getOffhandSlot().getTypeName())!=epic::weapons::Family::SWORD;
+  if(style.pattern==epic::undead::Pattern::archer)return includeArchers;
+  return true;
  }
 };
 static thread_local UndeadGroup undead;
@@ -1246,7 +1246,7 @@ static void registerTargetSettings(ModMenuApi const* api){
 static void changeSetting(void* option,int value){
  std::lock_guard lock(previewMutex);
  if(option)static_cast<std::atomic<bool>*>(option)->store(value!=0);
- else {hostCombat=true;autoPerspective=false;battle=true;poses=true;gait=true;arms=true;everyday=true;resetTargetSettings();}
+ else {hostCombat=true;autoPerspective=false;battle=true;poses=true;gait=true;arms=true;everyday=true;mobCombat=true;mobDiagnostics=false;resetTargetSettings();}
  if(option==&hostCombat)battle=value!=0;
  guardState.stance={};guardState.reaction=0;
  attackHint={};skillRequest={};interceptAttack=false;claimedMouse=false;
@@ -1258,12 +1258,12 @@ static void saveSettings(void*){
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"15 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
+  std::ofstream out(temp);out<<"16 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
    <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
   for(auto& b:bindings)out<<' '<<b.key.load();
   out<<' '<<healthMode.load()<<' '<<autoPerspective.load();
   for(auto& slot:wheel::slots)out<<' '<<slot.load();
-  out<<' '<<bloodEffects.load()<<' '<<tooltipKey.load();
+  out<<' '<<bloodEffects.load()<<' '<<tooltipKey.load()<<' '<<mobCombat.load()<<' '<<mobDiagnostics.load();
   out<<'\n';out.close();
   if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
    logger().warn("Could not save combat.cfg");
@@ -1272,7 +1272,7 @@ static void saveSettings(void*){
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=15&&(version==1||(in>>move>>hands))&&
+ if(in>>version>>mode>>visuals&&version>=1&&version<=16&&(version==1||(in>>move>>hands))&&
     aim::readEveryday(in,version,normal)){
   resetTargetSettings();if(version>=4)loadTargetSettings(in,version);
   int barMode;
@@ -1287,6 +1287,8 @@ static void setupSettings(){
   if(version>=14&&in>>blood)bloodEffects=blood;
   int tooltip;
   if(version>=15&&in>>tooltip&&(!tooltip||keyList.index(tooltip)))tooltipKey=tooltip;
+  bool mobs,diagnostics;
+  if(version>=16&&in>>mobs>>diagnostics){mobCombat=mobs;mobDiagnostics=diagnostics;}
   hostCombat=mode;battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;
  }
  else if(in.is_open()){hostCombat=false;battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
@@ -1294,6 +1296,8 @@ static void setupSettings(){
  if(!api||!api->beginScreen(modId,"EpicFight"))return;
  auto read=[](void* p)->int{return static_cast<std::atomic<bool>*>(p)->load();};
  api->addBool(modId,"battle","Host melee combat","Delay melee damage until blade contact in locally hosted worlds.",read,changeSetting,&hostCombat);
+ api->addBool(modId,"undead","Undead combat","Enable supported undead melee and movement in locally hosted worlds.",read,changeSetting,&mobCombat);
+ api->addBool(modId,"mob_log","Mob combat log","Log attack selections and contact damage for troubleshooting.",read,changeSetting,&mobDiagnostics);
  api->addBool(modId,"auto_view","Switch perspective","Use third person in combat and first person in vanilla mode.",read,
   [](void*,int value){autoPerspective=value!=0;},&autoPerspective);
  api->addBool(modId,"poses","Attack animations","Apply local attack poses on supported player models.",read,changeSetting,&poses);
@@ -1393,6 +1397,10 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   return {};
  }
  tidal.attackLock=true;
+ // As with rolls, predicting a large impulse before the host simulates
+ // it can rewind the client to the windup position two ticks later.
+ if(dash.drawDash&&!epic::targetedsword::drawTickReady(host,age,dash.hostAge))
+  return ::Vec3(0.f,0.f,0.f);
  if(dash.meteor){
   // Preserve native collision. The corrected Java track ends five
   // blocks through the surface, so stop applying it on landing.
@@ -2949,7 +2957,7 @@ static void playReaction(Player& player,::Actor& victim,std::string_view path,fl
 static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsigned gen){
  using epic::undead::Motion;
  auto data=renderAssets.load();
- if(!undeadEnabled||!enabled||!battle||!hostSwordEnabled||!resourcePlayback||!data||!activeWorld()){
+ if(!mobCombat||!undeadEnabled||!enabled||!battle||!hostSwordEnabled||!resourcePlayback||!data||!activeWorld()){
   undead={};return;
  }
  if(undead.owner!=owner||undead.gen!=gen){undead={};undead.owner=owner;undead.gen=gen;}
@@ -2963,7 +2971,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   for(auto a:actors){
    if(!a->hasCategory(::ActorCategory::Mob)||!a->hasRuntimeID()||a->isPlayer())continue;
    auto& mob=static_cast<::Mob&>(*a);
-   if(undead.controls(mob))group[std::uint64_t(mob.getRuntimeID().rawID)].seen=undead.tick;
+   if(undead.controls(mob,true))group[std::uint64_t(mob.getRuntimeID().rawID)].seen=undead.tick;
   }
  }
  auto target=actorBounds(player);
@@ -2973,27 +2981,30 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto& action=it->second;
   auto* entity=level.getRuntimeEntity(::ActorRuntimeID{id},false);
   if(undead.tick-action.seen>5||!entity||!entity->isAlive()||!entity->hasCategory(::ActorCategory::Mob)||
-     !undead.controls(static_cast<::Mob&>(*entity))){it=group.erase(it);continue;}
+     !undead.controls(static_cast<::Mob&>(*entity),true)){it=group.erase(it);continue;}
   ++it;
   auto& mob=static_cast<::Mob&>(*entity);
-  action.equip(epic::undead::select(mob.getTypeName(),mob.getCarriedItem().getTypeName()));
-  if(action.cooldown)--action.cooldown;
+  action.equip(epic::undead::select(mob.getTypeName(),mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName()));
+  action.tickCooldowns();
   if(reactions.held(id)){action.cancel();continue;}
   auto now=worldPose(mob);
   auto box=actorBounds(mob);
   if(!now||!target||!box){action.cancel();continue;}
   auto pos=mob.getFeetPos();
   auto goal=*mob.mTargetId==player.getOrCreateUniqueID()&&player.isAlive()&&!player.isCreative()&&!player.isSpectator();
+  auto kind=action.locomotion(now->feet,goal);
+  if(action.active&&!goal)action.cancel();
   auto d=feet-pos;
   auto yaw=std::atan2(-d.x,d.z)*180./std::numbers::pi;
   auto const& rig=data->rig;
   auto const& cat=data->catalog;
   if(!action.attacking()){
    action.active=false;
-   if(goal&&epic::undead::canStart({d.x,d.y,d.z},mob.getEyePos().y-pos.y,action.style.range())&&
-      mob.canSee(player.getHeadPos(),::ShapeType::Collision)){
-    if(action.style.pattern==epic::undead::Pattern::great&&action.next!=1)
-     action.choose(level.getRandom().nextFloat());
+   auto distance=std::hypot(d.x,d.y,d.z);
+   auto& rng=level.getRandom();
+   if(goal&&action.style.pattern!=epic::undead::Pattern::archer&&epic::undead::canStart({d.x,d.y,d.z},mob.getEyePos().y-pos.y,5.)&&
+      mob.canSee(player.getHeadPos(),::ShapeType::Collision)&&
+      action.pickWith(distance,[&]{return rng.nextFloat();},[&]{return rng.nextFloat();})){
     auto const& phase=action.style.phases()[action.next];
     auto index=cat.find(phase.clip);
     if(!index)continue;
@@ -3002,10 +3013,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     now->yawDegrees=yaw;
     action.begin(*now,epic::targetedsword::dashScale(*now,*target,2*box->half.x,*travel));
     playReaction(player,mob,epic::undead::projected(phase.clip),float(phase.blend));
-    logger().info("EPIC_UNDEAD id={} attack={} range={} scale={}",id,phase.clip,std::hypot(d.x,d.z),action.scale);
+    if(mobDiagnostics)logger().info("EPIC_UNDEAD id={} attack={} range={} scale={}",id,phase.clip,std::hypot(d.x,d.z),action.scale);
    }else{
-    auto v=mob.getPosDelta();
-    auto kind=std::hypot(v.x,v.z)<.012?Motion::idle:goal?Motion::chase:Motion::walk;
     if(action.pose!=kind||undead.tick>=action.refresh){
      auto gait=epic::undead::gait(action.style,kind);
      playReaction(player,mob,gait.clip,gait.blend);
@@ -3026,7 +3035,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto next=epic::rig::attackTravel(rig,clip,float(action.at(action.age+1)));
   if(prev&&next&&mob.isOnGround()){
    auto angle=now->yawDegrees*std::numbers::pi/180.;
-   auto delta=(*next-*prev)*action.scale;
+   auto delta=action.lunge((*next-*prev)*action.scale,std::hypot(d.x,d.z),
+                            box->half.x+target->half.x,d.z*std::cos(angle)-d.x*std::sin(angle));
    auto& v=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
    v.x=float(-std::sin(angle)*delta);v.z=float(std::cos(angle)*delta);
   }
@@ -3040,7 +3050,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   if(action.phase().clip==epic::undead::greatsword[2].clip)undead.knockdown=id;
   undead.striking=id;
   mob.attack(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
-  logger().info("EPIC_UNDEAD contact={} tick={} before={} after={}",id,tick,hp,preciseHealth(player));
+  if(mobDiagnostics)logger().info("EPIC_UNDEAD contact={} tick={} before={} after={}",id,tick,hp,preciseHealth(player));
  }
 }
 static bool reactToHit(Player& player,::Actor& victim,epic::stun::Strike strike,std::optional<::Vec3> firePosition={}){
@@ -5681,7 +5691,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
   auto* actor=(*mRenderParams).mActor;
   if(actor&&actor->hasRuntimeID()){
    auto key=aim::Id(actor->getRuntimeID().rawID);
-   if((id&&key==id)||depthActor(key))captureOutline(key,sourceGeo,bones);
+   if((id&&key==id)||depthActor(key))captureOutline(key,sourceGeo,bones,false,actor);
   }
  }
  if(geometryDepth!=1||controllerDepth||!enabled.load()||!geometryPath.load())return bones;
@@ -5852,7 +5862,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.219 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.222 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
@@ -5920,7 +5930,10 @@ public:
         return std::all_of(series.begin(),series.end(),[](auto const& p){return swordPoses->catalog.find(p.clip).has_value();});
        };
        undeadEnabled=stunMovementInstalled&&stunAttackInstalled&&resourcePlayback&&swordPoses&&
-        available(epic::undead::combo)&&available(epic::undead::oneHand)&&available(epic::undead::skeleton)&&available(epic::undead::greatsword);
+        available(epic::undead::combo)&&available(epic::undead::oneHand)&&available(epic::undead::skeleton)&&available(epic::undead::greatsword)&&
+        available(epic::undead::katana)&&available(epic::undead::tachi)&&available(epic::undead::polearm)&&
+        available(epic::undead::spear)&&available(epic::undead::paired)&&available(epic::undead::dagger)&&available(epic::undead::knives);
+       logger().info("EPIC_UNDEAD melee controller ready={}",undeadEnabled.load());
        logger().info("EPIC_STUN_HOOK move={} attack={}",stunMovementInstalled,stunAttackInstalled);
        startMine=StartMine::hook(true)==0;
        continueMine=ContinueMine::hook(true)==0;

@@ -572,11 +572,40 @@ int main(int argc,char** argv){
   assert(undead::canStart({0,0,1.7},1.62));
   using undead::select;
   using undead::Pattern;
-  assert(select("minecraft:skeleton","minecraft:bow").pattern==Pattern::native);
+  assert(select("minecraft:skeleton","minecraft:bow").pattern==Pattern::archer);
   assert(select("minecraft:drowned","minecraft:trident").pattern==Pattern::native);
   assert(select("minecraft:stray","minecraft:iron_sword").pattern==Pattern::bones);
   assert(select("minecraft:husk","minecraft:iron_hoe").pattern==Pattern::tool);
   assert(select("minecraft:drowned","minecraft:iron_pickaxe").pattern==Pattern::tool);
+  for(auto style:{select("minecraft:zombie","epicfight:iron_tachi"),
+                  select("minecraft:zombie_villager_v2","epicfight:iron_longsword"),
+                  select("minecraft:husk","epicfight:uchigatana"),
+                  select("minecraft:zombie","epicfight:diamond_spear","minecraft:shield"),
+                  select("minecraft:drowned","epicfight:iron_spear"),
+                  select("minecraft:husk","epicfight:iron_dagger"),
+                  select("minecraft:husk","epicfight:iron_dagger","epicfight:iron_dagger"),
+                  select("minecraft:zombie","minecraft:iron_sword","minecraft:iron_sword")}){
+   assert(style.pattern!=Pattern::native);
+   for(unsigned i=0;i<style.phases().size();++i){
+    auto phase=style.phases()[i];
+    auto source=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto& c){return c.name==phase.clip;});
+    assert(source!=lib.clips.end());
+    auto bound=rig::bind(*b,*source);assert(bound);
+    auto travel=rig::attackTravel(*b,*bound,float(phase.recovery));assert(travel);
+    undead::Series series;series.equip(style);series.next=i;series.begin({{},0},1.);
+    unsigned swings=0,hits=0;
+    rig::Sample scratch;sweep::Samples boxes;
+    while(series.attacking()){
+     swings+=series.swing();
+     auto z=rig::attackTravel(*b,*bound,float(series.at(series.age+1))).value();
+     hits+=series.sample(*b,*bound,tool-b->joints.begin(),{{0,0,z},0},{{0,1,1},{10,10,10}},scratch,boxes);
+    }
+    unsigned expected=style.pattern==Pattern::knives&&!i?3:
+     ((style.pattern==Pattern::longblade||style.pattern==Pattern::tachi)&&!i)||(style.pattern==Pattern::paired&&i<2)?2:1;
+    std::cout<<phase.clip<<" swings "<<swings<<" contacts "<<hits<<std::endl;
+    assert(swings==expected&&hits==expected);
+   }
+  }
   for(auto style:{select("minecraft:husk","epicfight:netherite_greatsword"),select("minecraft:husk",""),select("minecraft:zombie","minecraft:iron_sword"),
                   select("minecraft:drowned","minecraft:iron_shovel"),select("minecraft:husk","minecraft:iron_axe"),
                   select("minecraft:skeleton","minecraft:stone_sword"),select("minecraft:wither_skeleton","minecraft:stone_sword")}){

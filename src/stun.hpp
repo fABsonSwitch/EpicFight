@@ -9,7 +9,7 @@ using std::string_view;
 // which victims can be grabbed by Blade Rush.
 inline constexpr bool humanoid(string_view id){
  if(id.starts_with("minecraft:"))id.remove_prefix(10);
- return id=="zombie"||id=="husk"||id=="drowned"||id=="skeleton"||
+ return id=="zombie"||id=="zombie_villager"||id=="zombie_villager_v2"||id=="husk"||id=="drowned"||id=="skeleton"||
         id=="stray"||id=="wither_skeleton";
 }
 enum class Kind { none, shortHit, longHit, hold, knockdown, neutralize };

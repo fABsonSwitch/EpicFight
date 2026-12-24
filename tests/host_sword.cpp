@@ -8,12 +8,45 @@ using namespace epic;
 int main(){
  {
   epic::undead::Series mob;
+  using namespace epic::undead;
+  mob.equip(epic::undead::select("minecraft:skeleton","minecraft:bow"));
+  assert(!mob.pick(1.,0,0)&&mob.style.phases().empty());
+  assert(mob.locomotion({},true)==Motion::idle);
+  for(int i=1;i<=12;++i)assert(mob.locomotion({0,0,i%2*.01},true)==Motion::idle);
+  mob.locomotion({0,0,.1},true);
+  assert(mob.locomotion({0,0,.2},true)==Motion::chase);
+  for(int i=0;i<3;++i)assert(mob.locomotion({0,0,.2},true)==Motion::chase);
+  assert(mob.locomotion({0,0,.2},true)==Motion::idle);
+  assert(mob.lunge(.3,.6,.6,1)==0.&&mob.lunge(.3,1.,.6,1)==.3);
+  mob.equip(epic::undead::select("minecraft:husk","epicfight:iron_tachi"));
+  assert(mob.pick(3.8,0,0)&&mob.next==2&&mob.cooldown==100);
+  mob.begin({},1.);mob.cancel();assert(!mob.pick(3.8,0,0));
+  for(int i=0;i<100;++i)mob.tickCooldowns();
+  assert(mob.pick(3.8,0,0));
+  mob.equip(epic::undead::select("minecraft:zombie","epicfight:iron_dagger","epicfight:iron_dagger"));
+  assert(!mob.pick(5.,0,0)&&mob.pick(4.9,0,0)&&mob.next==1&&mob.alternate==80);
   mob.equip(epic::undead::select("minecraft:husk","epicfight:netherite_greatsword"));
   assert(mob.style.range()==3.&&mob.style.phases().size()==3);
-  mob.choose(.31f);assert(mob.next==2&&mob.cooldown==100);
-  mob.next=0;mob.choose(.1f);assert(mob.next==0);
-  mob.next=2;mob.choose(.3f);assert(mob.next==0);
-  mob.next=2;mob.choose(.29f);assert(mob.next==2);
+  for(auto const& b:branches){
+   Style style{b.pattern};
+   assert(b.index<style.phases().size()&&b.follow<style.phases().size());
+   assert(style.phases()[b.index].clip==b.clip);
+  }
+  assert(mob.pick(2.,.9f,.8f)&&mob.next==2&&mob.alternate==100);
+  mob.begin({},1.);assert(mob.next==0);
+  assert(mob.pick(2.,.1f,.8f)&&mob.next==0);
+  mob.next=2;assert(mob.pick(2.,.3f,0)&&mob.next==0);
+  mob.next=2;assert(mob.pick(2.,.29f,0)&&mob.next==2);
+  mob.equip(select("minecraft:husk","minecraft:iron_sword","minecraft:diamond_sword"));
+  assert(mob.style.pattern==Pattern::paired);
+  for(unsigned i=0;i<2;++i){
+   auto clip=mob.style.phases()[i].clip;
+   assert(sweep::socket(clip,.42)=="Tool_L"&&sweep::socket(clip,.68)=="Tool_R");
+  }
+  assert(mob.pick(2.,.1f,.45f)&&mob.next==1);
+  mob.begin({},1.);assert(!mob.next);
+  assert(mob.pick(3.,.9f,0)&&mob.next==2);
+  mob.begin({},1.);assert(!mob.next&&!mob.pick(3.,.9f,0));
   using namespace stun;
   for(auto family:{weapons::Family::BOW,weapons::Family::CROSSBOW,weapons::Family::TRIDENT}){
    auto shot=rangedHit(family);
@@ -117,6 +150,40 @@ int main(){
  targetedsword::ThrustHit thrust{12,100};
  assert(thrust.matches(12,100,2)&&!thrust.matches(12,101,2));
  assert(!thrust.matches(11,100,2)&&!thrust.matches(12,100,0)&&!thrust.matches(12,100,11));
+ // A local tick before the host must not consume a Battojutsu sample.
+ static_assert(!targetedsword::drawTickReady(false,16,16));
+ static_assert(targetedsword::drawTickReady(true,16,16));
+ static_assert(targetedsword::drawTickReady(false,16,17));
+ static_assert(!targetedsword::drawTickReady(false,17,16));
+ // Replay the two observed client leads and a host-first schedule.
+ for(int lead:{7,23,-5}){
+  unsigned hostAge=0,clientAge=0;
+  double hostPosition=0.,clientPosition=0.;
+  auto tick=[&](bool host){
+   auto& age=host?hostAge:clientAge;
+   auto& position=host?hostPosition:clientPosition;
+   if(!targetedsword::drawTickReady(host,age,hostAge))return;
+   auto sample=[](unsigned i){return i<=16?0.:i==17?.17794:i==18?5.910486:7.820061;};
+   position+=targetedsword::forwardStep(sample(age+1),sample(age),position,false,false,false,true);
+   ++age;
+   if(!host)assert(clientAge<=hostAge&&clientPosition<=hostPosition);
+  };
+  for(int ms=-25;ms<1250;++ms){
+   if(ms>=0&&ms%50==0)tick(true);
+   if(ms+lead>=0&&(ms+lead)%50==0)tick(false);
+  }
+  assert(std::abs(clientPosition-7.820061)<1e-6&&clientPosition==hostPosition);
+ }
+ for(double actual:{0.,.155}){
+  double previous=0.;
+  for(double planned:{.17794,5.910486,7.820061}){
+   auto step=targetedsword::forwardStep(planned,previous,actual,false,false,false,true);
+   assert(step>0.&&step<5.9);
+   actual+=step;previous=planned;
+   assert(std::abs(actual-planned)<1e-6);
+  }
+ }
+ assert(targetedsword::forwardStep(7.82,7.82,1.,false,false,false,true)==0.);
  assert(targetedsword::forwardStep(1.,0.,0.,false)==.65);
  assert(targetedsword::forwardStep(1.674514,0.,0.,false,true)==1.674514);
  assert(targetedsword::forwardStep(2.,0.,0.,false,true)==1.675);

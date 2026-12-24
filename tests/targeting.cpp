@@ -25,6 +25,10 @@ int main(){
  }
  {
   using namespace epic::outline;
+  assert(!actorPart("epicfight_grip",false)&&!actorPart("epicfight_grip",true));
+  assert(!actorPart("shield",false)&&actorPart("shield",true)&&actorPart("rightarm",false));
+  assert(shieldPart("geometry.shield")&&shieldPart("left_shield")&&!shieldPart("rightarm"));
+  assert(skeleton("minecraft:wither_skeleton")&&!skeleton("minecraft:zombie"));
   Camera camera{{0,0,10},{0,0,1},{-1,0,0},{0,1,0},1,1};
   Nearby nearby;
   auto actor=[&](std::uint64_t id,double z){
