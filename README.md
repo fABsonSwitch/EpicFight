@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 31 crafting and upgrade recipes to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.120**
+**Combat test · 0.1.0-beta.121**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -32,7 +32,7 @@ The DLL applies to the instance. The installer activates the animation and weapo
 
 You can also [build the test ZIP locally](docs/sword-combat-quickstart.md) with an authorized reference. The CI kit contains code only.
 
-The [jointed player test](docs/player-motion.md) adds elbows and knees to a standard skin. Use the stock build for custom player models and to isolate pack conflicts.
+The [jointed player test](docs/player-motion.md) adds elbows and knees and selects slim or classic arms from the local skin. Use the stock build for custom player models and to isolate pack conflicts.
 
 ## Play
 

@@ -558,8 +558,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {"body": {"rotation": [0, 0, 0]}}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 120], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 120],
+                "uuid": UUID, "version": [0, 1, 121], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 121],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -717,13 +717,13 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             continue
         folder = relative.partition("/")[0]
         if player and relative in {"entity/player.entity.json", "models/entity/epicfight.player.geo.json"}:
-            from player_rig import geometry, adapt_player
-            from viewmodel import index_items, add_mesh
+            from player_rig import player_meshes, adapt_player
+            from viewmodel import index_items
             from weapon_pack import weapon_items, held_poses, held_geometry
             models = json.loads(archive.read(PACK+"models/entity/epicfight.held.geo.json"))["minecraft:geometry"]
             models = held_geometry(models, True, restore=True)
-            expected = (adapt_player(player, index_items(weapon_items(), TIERS)) if folder == "entity"
-                        else add_mesh(geometry(slim), models, held_poses(art), art))
+            expected = (adapt_player(player, index_items(weapon_items(), TIERS), slim) if folder == "entity"
+                        else player_meshes(slim, models, held_poses(art), art))
             if json.loads(archive.read(file)) != expected:
                 raise ValueError("Unexpected player override")
             continue
@@ -799,6 +799,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if player:
                 from player_rig import trail_bounds
                 z.writestr(prefix+"resources/jointed.flag", trail_bounds(slim))
+                for name, narrow in (("classic", False), ("slim", True)):
+                    z.writestr(prefix+"resources/"+name+".bounds", trail_bounds(narrow))
             if emotes:
                 z.writestr(prefix+"resources/emotes.flag", "Epic Fight 21.17.3.1")
                 with zipfile.ZipFile(emotes) as art:
@@ -828,7 +830,12 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             audio_count = 35
             if sum(path.endswith(".ogg") for path in z.namelist()) != audio_count:
                 raise ValueError("Unexpected number of combat sounds")
-            expected_count = ((261 if player else 225) + tool_count + audio_count + 8
+            widths = {prefix+"resources/"+name+".bounds": trail_bounds(narrow).encode()
+                      for name, narrow in (("classic", False), ("slim", True))} if player else {}
+            if ({path for path in z.namelist() if path.endswith(".bounds")} != widths.keys()
+                    or any(z.read(path) != data for path, data in widths.items())):
+                raise ValueError("Trail bounds do not match player meshes")
+            expected_count = ((261 if player else 225) + len(widths) + tool_count + audio_count + 8
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0))
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")

@@ -276,8 +276,23 @@ def main(path):
         animations = json.loads(archive.read(base+"animations/epicfight.animation.json"))["animations"]
         model = json.loads(archive.read(base+"models/entity/epicfight.player.geo.json"))
         models = json.loads(archive.read(base+"models/entity/epicfight.held.geo.json"))
-        bounds = archive.read("mods/EpicFightLeviLamina/resources/jointed.flag").decode().splitlines()
-    rig = {b["name"].lower(): b for b in model["minecraft:geometry"][0]["bones"]}
+        resources = "mods/EpicFightLeviLamina/resources/"
+        default = archive.read(resources+"jointed.flag")
+        shapes = model["minecraft:geometry"]
+        labels = {"geometry.epicfight.player": "classic", "geometry.epicfight.player.slim": "slim"}
+        if len(shapes) != 2 or {shape["description"]["identifier"] for shape in shapes} != labels.keys():
+            raise ValueError("Expected both player widths")
+        for index, shape in enumerate(shapes):
+            width = labels[shape["description"]["identifier"]]
+            surface = archive.read(resources+width+".bounds")
+            if index == 0 and surface != default:
+                raise ValueError("Default trail surfaces disagree with the fallback model")
+            print("Checking", width)
+            check_width(shape, surface.decode().splitlines(), animations, models)
+
+
+def check_width(shape, bounds, animations, models):
+    rig = {b["name"].lower(): b for b in shape["bones"]}
     if bounds[0] != "EF_BODY_1" or len({row.split()[0] for row in bounds[1:]}) != 11:
         raise ValueError("Missing trail surfaces")
     for line in bounds[1:]:

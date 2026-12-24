@@ -116,15 +116,18 @@ def add_mesh(avatar, models, poses, jar=None):
     return avatar
 
 
-def equip_player(player, entries):
+def equip_player(player, entries, slim=False):
     desc = player["minecraft:client_entity"]["description"]
     # Attachable render controllers read these flags on their owner.
     desc["scripts"].setdefault("variables", {}).update({
-        "variable.ef_local": "public",
+        "variable.ef_local": "public", "variable.ef_narrow": "public",
         "variable.epicfight_rig": "public", "variable.ef_worn_glove": "public"})
     scripts = desc["scripts"]["pre_animation"]
     # Pre-animation is local to the client entity. Keep the additional
     # texture pass out of the map, spectator, menu and remote player paths.
+    # Missing or unknown skin metadata keeps the package default. Share the
+    # resolved width with armor so every pass uses the same frame's model.
+    scripts.append(f"v.ef_narrow = (v.ef_slim ?? -1) < 0 ? {int(slim)} : v.ef_slim == 1;")
     scripts.append("v.ef_slot = -1;")
     scripts.append("v.ef_local = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_in_ui && !q.is_spectator && !(v.is_paperdoll ?? 0);")
     scripts.append("v.ef_select = v.ef_local && v.is_first_person;")
@@ -161,6 +164,7 @@ def equip_player(player, entries):
 
 
 def add_pass(controllers, entries):
+    from player_rig import PLAYER_MODEL
     rules = controllers["render_controllers"]
     # Use the same equipment decision for the first-person skin and
     # weapon layers. Tridents have no sword or tool tag. Keep the
@@ -178,7 +182,7 @@ def add_pass(controllers, entries):
         visible.append({name: " || ".join(f"v.ef_slot == {i}" for i, (_, value)
                                           in enumerate(entries) if value[1] == family)})
     rules[CONTROLLER] = {
-        "geometry": "Geometry.epicfight",
+        "geometry": PLAYER_MODEL,
         "materials": [{"*": "Material.default"}],
         "arrays": {"textures": {"Array.ef_weapons": [
             "Texture.ef_weapon_"+str(i) for i in range(len(entries))]}},
@@ -190,13 +194,13 @@ def add_pass(controllers, entries):
         third.append({name: False})
         off.append({name: " || ".join(f"v.ef_off == {i}" for i, _, kind in paired(entries) if kind == family)})
     rules[LEFT] = {
-        "geometry": "Geometry.epicfight",
+        "geometry": PLAYER_MODEL,
         "materials": [{"*": "Material.default"}],
         "arrays": {"textures": {"Array.ef_offhand": [
             "Texture.ef_weapon_"+str(i) for i in range(len(entries))]}},
         "textures": ["Array.ef_offhand[math.max(0,v.ef_off)]"],
         "part_visibility": off}
     third.append({"efSheath": False})
-    rules[SHEATH] = {"geometry": "Geometry.epicfight", "materials": [{"*": "Material.default"}],
+    rules[SHEATH] = {"geometry": PLAYER_MODEL, "materials": [{"*": "Material.default"}],
                      "textures": ["Texture.ef_sheath"], "part_visibility": [{"*": False}, {"efSheath": True}]}
     return controllers

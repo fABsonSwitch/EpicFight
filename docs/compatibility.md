@@ -629,3 +629,11 @@ The first roll test showed alternating gold and diamond stripes at a deep knee b
 The combat pack now defines a separate chestplate mesh for the first-person camera. It follows the arm, elbow and forearm joints and excludes the torso, helmet and legs. This matches the part selection in NeoForge's WearableItemLayer. All 29 player armor definitions retain the installed game's material and texture assignments.
 
 In the slim profile, a diamond helmet, chestplate and boots with gold leggings sat on the correct parts in front, rear and inventory views. A single glove item showed both wrist pieces with an empty offhand. A first-person jab brought the glove into view but left the upper arm outside the frame. Sleeve visibility, surface effects and flicker throughout motion still need checks.
+
+## Beta 121 · Skin width
+
+The jointed pack includes both classic and slim arms. The local player, gloves, equipped weapons, chestplate and trail clipping use the same width. Standard skin geometry takes precedence, followed by a known Persona arm size. Unrecognized geometry keeps the pack default. This selection does not reproduce custom skin geometry.
+
+Both models passed the packaged gait and grip checks in both camera views. The slim spear air attack still has a gap at 0.404167 seconds. In the preceding mixed-armor test, the backward roll reached 3.324 blocks on the client and 3.464 on the host at tick 15. These readings precede the check for a settled position.
+
+On the test client the local skin resolved to classic after the world loaded with a slim default. Both gloves stayed on the wrists in the sampled front, rear and left jab frames. The diamond shoulders followed the raised arm. Switching to a slim skin in the same session still needs a check.
