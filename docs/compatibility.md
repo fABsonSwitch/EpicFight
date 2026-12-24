@@ -768,3 +768,9 @@ The crossbow aim cycle continues across shorter world loops. The bow draw and re
 Beta 141 applied offsets directly to the bone positions. Both hands disappeared in the first-person crossbow test. Beta 142 preserves each joint's parent-relative origin when applying camera tracks or blending third-person pitch. The regression test includes an offset shoulder and checks that unrelated joints stay in place.
 
 In a Creative test with timed item use, the loaded crossbow and bolt appeared below the crosshair. The drawn bow filled much of the left edge. A side camera showed connected shoulders and elbows with the bow aimed 45 degrees up and the crossbow aimed 45 degrees down. These samples do not establish grip accuracy throughout the draw.
+
+## Beta 143 · First-person bow
+
+In combat the bow now shares the player's left wrist with the crossbow. Each item uses its own texture array. The bow switches draw stages after 13 and 18 ticks, matching the 0.65 and 0.9 pull thresholds in the Java 1.21.1 item model. The crossbow's loaded ammunition has no effect on the bow. The third-person models still use the item attachment, and build mode uses the vanilla controllers.
+
+A timed draw on the classic skin showed one bow on the right with the crosshair clear. At level pitch the resting bow was outside the combat view. After switching to build mode and starting another timed draw, the bow was missing. Equipping the crossbow, a plain bow and then the Power I bow restored the standard models and purple glint. Switching back and forth without scripted use kept the enchanted bow visible in build mode. Combat glint and the missing model during the timed sequence remain open.

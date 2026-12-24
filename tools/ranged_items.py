@@ -98,9 +98,7 @@ def ranged_assets(jar):
                         "v.charge_amount = math.clamp((q.main_hand_item_max_duration - q.main_hand_item_use_duration + q.frame_alpha - 1.0) / "+duration+", 0, 1);"],
                         "animate": [{"hold": "!"+COMBAT},
                                     {"draw": "!"+COMBAT+" && c.is_first_person && q.main_hand_item_use_duration > 0"}]},
-                    "render_controllers": [{stock: "!"+COMBAT}, {combat: COMBAT}]}
-            if kind == "crossbow":
-                desc["render_controllers"][1][combat] = "!c.is_first_person && "+COMBAT
+                    "render_controllers": [{stock: "!"+COMBAT}, {combat: "!c.is_first_person && "+COMBAT}]}
             assets["attachables/"+kind+".player.json"] = {
                 "format_version": "1.10.0", "minecraft:attachable": {"description": desc}}
     assets["models/entity/epicfight.ranged.geo.json"] = {"format_version": "1.16.0", "minecraft:geometry": models}

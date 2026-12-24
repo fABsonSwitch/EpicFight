@@ -4,7 +4,7 @@ from copy import deepcopy
 CONTROLLER = "controller.render.epicfight.wrist"
 
 
-CROSSBOW = "controller.render.epicfight.crossbow_view"
+RANGED = {"bow": "efBow", "crossbow": "efCrossbow"}
 LEFT = "controller.render.epicfight.left_wrist"
 SHEATH = "controller.render.epicfight.sheath"
 
@@ -116,17 +116,18 @@ def add_mesh(avatar, models, poses, jar=None):
         bones.append(sheath_mesh(jar, left))
         from ranged_items import ranged_assets
         frames = ranged_assets(jar)["models/entity/epicfight.ranged.geo.json"]["minecraft:geometry"]
-        model, = [m for m in frames if m["description"]["identifier"] == "geometry.epicfight.crossbow"]
-        socket, crossbow = model["bones"]
-        delta = [a-b for a, b in zip(left, socket["pivot"])]
-        crossbow.update(name="efCrossbow", parent="leftItem",
-                        pivot=[a+b for a, b in zip(crossbow["pivot"], delta)])
-        for cube in crossbow["cubes"]:
-            cube["origin"] = [a+b for a, b in zip(cube["origin"], delta)]
-            for face in cube["uv"].values():
-                for key in ("uv", "uv_size"):
-                    face[key] = [v*4 for v in face[key]]
-        bones.append(crossbow)
+        for model in frames:
+            kind = model["description"]["identifier"].split(".")[-1]
+            socket, grip = model["bones"]
+            delta = [a-b for a, b in zip(left, socket["pivot"])]
+            grip.update(name=RANGED[kind], parent="leftItem",
+                        pivot=[a+b for a, b in zip(grip["pivot"], delta)])
+            for cube in grip["cubes"]:
+                cube["origin"] = [a+b for a, b in zip(cube["origin"], delta)]
+                for face in cube["uv"].values():
+                    for key in ("uv", "uv_size"):
+                        face[key] = [v*4 for v in face[key]]
+            bones.append(grip)
     return avatar
 
 
@@ -174,13 +175,14 @@ def equip_player(player, entries, slim=False):
                    f"q.get_equipped_item_name('off_hand') == '' ? {glove_index} : v.ef_off;")
     scripts.append(f"v.ef_worn_glove = v.ef_slot == {glove_index} || v.ef_off == {glove_index};")
     from ranged_items import frame_names
-    for i, texture in enumerate(frame_names("crossbow")):
-        desc["textures"]["ef_crossbow_"+str(i)] = texture
     desc.setdefault("materials", {})["ef_glint"] = "entity_alphatest_glint"
     desc["textures"]["ef_glint"] = "textures/misc/enchanted_item_glint"
-    desc["render_controllers"].append({CROSSBOW: (
-        "v.is_first_person && v.epicfight_rig && !q.is_invisible && "
-        "q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:crossbow')")})
+    for kind in RANGED:
+        for i, texture in enumerate(frame_names(kind)):
+            desc["textures"][f"ef_{kind}_{i}"] = texture
+        desc["render_controllers"].append({f"controller.render.epicfight.{kind}_view": (
+            "v.is_first_person && v.epicfight_rig && !q.is_invisible && "
+            f"q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:{kind}')")})
     desc["textures"]["ef_sheath"] = "textures/items/epicfight/uchigatana_sheath"
     desc["render_controllers"].append({SHEATH: (
         "v.ef_local && !q.is_invisible && "
@@ -234,14 +236,20 @@ def add_pass(controllers, entries):
     charge = "(1.0-(q.main_hand_item_use_duration-q.frame_alpha)/math.max(1,q.main_hand_item_max_duration))"
     frame = (f"(v.ef_bolt ?? 0) > 0 ? v.ef_bolt : q.main_hand_item_use_duration <= 0 ? 0 : "
              f"{charge} >= 1 ? 3 : {charge} >= 0.58 ? 2 : 1")
-    third.append({"efCrossbow": False})
-    hands.append({"efCrossbow": False})
-    rules[CROSSBOW] = {
-        "geometry": PLAYER_MODEL,
-        "materials": [{"*": "(v.ef_crossbow_glint ?? 0) ? Material.ef_glint : Material.default"}],
-        "arrays": {"textures": {"Array.ef_crossbow": ["Texture.ef_crossbow_"+str(i) for i in range(6)]}},
-        "textures": ["Array.ef_crossbow["+frame+"]", "Texture.ef_glint"],
-        "part_visibility": [{"*": False}, {"efCrossbow": True}]}
+    # Java bow pull is elapsed ticks / 20. The sprite switches at 0.65 and 0.9.
+    elapsed = "(q.main_hand_item_max_duration-q.main_hand_item_use_duration+q.frame_alpha)"
+    bow = f"q.main_hand_item_use_duration <= 0 ? 0 : {elapsed} >= 18 ? 3 : {elapsed} >= 13 ? 2 : 1"
+    for kind, bone in RANGED.items():
+        third.append({bone: False})
+        hands.append({bone: False})
+        index = bow if kind == "bow" else frame
+        images = [f"Texture.ef_{kind}_{i}" for i in range(4 if kind == "bow" else 6)]
+        rules[f"controller.render.epicfight.{kind}_view"] = {
+            "geometry": PLAYER_MODEL,
+            "materials": [{"*": "(v.ef_ranged_glint ?? 0) ? Material.ef_glint : Material.default"}],
+            "arrays": {"textures": {f"Array.ef_{kind}": images}},
+            "textures": [f"Array.ef_{kind}[{index}]", "Texture.ef_glint"],
+            "part_visibility": [{"*": False}, {bone: True}]}
     third.append({"efSheath": False})
     rules[SHEATH] = {"geometry": PLAYER_MODEL, "materials": [{"*": "Material.default"}],
                      "textures": ["Texture.ef_sheath"], "part_visibility": [{"*": False}, {"efSheath": True}]}

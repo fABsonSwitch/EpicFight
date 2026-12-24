@@ -1939,12 +1939,12 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
     // The player pass has no attachable animation-frame query. Resolve
     // charged ammunition on the same client stack as the displayed item.
-    if(useRig&&family==gear::Family::CROSSBOW){
-     auto glint=index("variable.ef_crossbow_glint");
+    if(useRig&&(family==gear::Family::CROSSBOW||family==gear::Family::BOW)){
+     auto glint=index("variable.ef_ranged_glint");
      if(glint!=MolangVariableIndex::Unknown)
       mMolangVariables->setMolangVariable(glint,::MolangScriptArg(getCarriedItem().isEnchanted()?1.f:0.f));
      auto bolt=index("variable.ef_bolt");
-     if(bolt!=MolangVariableIndex::Unknown){
+     if(family==gear::Family::CROSSBOW&&bolt!=MolangVariableIndex::Unknown){
       auto const& ammo=getCarriedItem().mChargedItem;
       float frame=!ammo?0.f:ammo->getTypeName()=="minecraft:firework_rocket"?5.f:4.f;
       mMolangVariables->setMolangVariable(bolt,::MolangScriptArg(frame));
@@ -5000,7 +5000,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.142 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.143 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
