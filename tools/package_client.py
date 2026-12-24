@@ -303,6 +303,9 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             if abs(anim["animation_length"]-duration) > .0001 or anim["loop"] != (name == "hopak"):
                 raise ValueError("Unexpected emote timing for "+name)
     # Player reactions use the whole skeleton, including knees and wrists.
+    death = animations["animation.epicfight.living.death"]
+    if death["loop"] or abs(death["animation_length"] - 1.3333) > .0001:
+        raise ValueError("Unexpected player death duration")
     sleep = animations["animation.epicfight.living.sleep"]
     if not sleep["loop"] or abs(sleep["animation_length"] - 2.6667) > .0001:
         raise ValueError("Unexpected sleeping cycle")
@@ -312,7 +315,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
     mounted_hit = animations["animation.epicfight.combat.hit_on_mount"]
     if mounted_hit["loop"] or mounted_hit["animation_length"] != .6:
         raise ValueError("Invalid mounted hit timeline")
-    if len(animations) != attacks + 109 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
+    if len(animations) != attacks + 110 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     # The trident recall also has a lead but uses the original sample rate.
     refined = {key for key in links if joints and ".everlasting_allegiance_" not in key}
@@ -353,7 +356,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         for key, clip in animations.items():
             ground = ground_attack if key in links else ground_pose
             ground(key, clip["bones"])
-            if key.startswith("animation.epicfight.skill.roll_"):
+            if key.startswith("animation.epicfight.skill.roll_") or clip is death:
                 ground_roll(clip["bones"])
             bridge_knees(clip["bones"])
         with zipfile.ZipFile(jar) as source:
@@ -447,7 +450,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         # Let the current skin and look controller own the head. The
         # rotation track on the parent torso still follows the source.
         authored = joints and (key.startswith("animation.epicfight.skill.roll_") or
-                               key.endswith((".kneel", ".sneak", ".hit_on_mount", ".landing", ".sleep")))
+                               key.endswith((".kneel", ".sneak", ".hit_on_mount", ".landing", ".sleep", ".death")))
         if not authored and key not in ("animation.epicfight.emote.frustrated", "animation.epicfight.emote.slit_throat"):
             clip["bones"].pop("head", None)
         clip["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
@@ -458,7 +461,13 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
                 clip["blend_weight"] += " && (v.ef_local ?? 0)"
         from player_rig import align_sleep
         align_sleep(sleep)
-        for reaction in (landing, mounted_hit):
+        death["loop"] = "hold_on_last_frame"
+        # A held attack, emote or locomotion packet may still exist when
+        # the death screen opens. It must not pose a second body.
+        for clip in animations.values():
+            if clip is not death:
+                clip["blend_weight"] += " && !(v.ef_fallen ?? 0)"
+        for reaction in (landing, mounted_hit, death):
             if len({tuple(angle) for angle in reaction["bones"]["head"]["rotation"].values()}) < 4:
                 raise ValueError("Player reaction lost the authored neck motion")
         for clip in views.values():
@@ -619,8 +628,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 159], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 159],
+                "uuid": UUID, "version": [0, 1, 160], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 160],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

@@ -193,7 +193,20 @@ def check_rest(animations, rig):
             raise ValueError(("Sleeping neck moved off pillow", t, point))
     if abs(breathing[0]) > .01 or not .01 < max(breathing)-min(breathing) < .5:
         raise ValueError("Unexpected bed height or missing breathing cycle")
-    for name in ("living.landing", "combat.hit_on_mount"):
+    death = animations["living.death"]
+    if "ef_fallen" in death["blend_weight"] or "ef_fallen" not in animations["living.idle"]["blend_weight"]:
+        raise ValueError("Death layer competes with idle")
+    pose = death["bones"]
+    from itertools import product
+    for t in pose["waist"]["position"]:
+        chain = transform(rig, pose, "head", t, False)
+        cube = rig["head"]["cubes"][0]
+        corners = product(*[(x, x+w) for x, w in zip(cube["origin"], cube["size"])])
+        if min(apply(v, chain)[1] for v in corners) < -.001:
+            raise ValueError(("Death pose head intersects floor", t))
+    if apply([0, 28, 0], chain)[1] > 8:
+        raise ValueError("Death pose did not settle on the ground")
+    for name in ("living.landing", "combat.hit_on_mount", "living.death"):
         clip = animations[name]
         if clip["loop"] != "hold_on_last_frame" or "head" not in clip["bones"]:
             raise ValueError(("Incomplete player reaction", name))

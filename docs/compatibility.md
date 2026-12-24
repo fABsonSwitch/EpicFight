@@ -860,3 +860,7 @@ In a controlled mounted hit the client linked the 21-bone pose over 80 ms. The h
 Combat mode uses the Java sleeping cycle on the local third-person player. The neck is aligned to Bedrock's pillow position while the shoulders follow the 2.6667-second breathing cycle. Build mode keeps the stock sleep pose. The mounted hit and Tsunami recovery also retain their source head rotations.
 
 Both model widths passed the pillow and breathing checks. In Creative on Bedrock 1.26.60 the armoured player lay along the bed with the boots at its foot. CinematicSleep 1.0.4 completed its orbit and returned to the normal camera. The camera distance obscured fine details around the helmet and held item.
+
+### Beta 160 · Death and respawn
+
+The combat rig switches to the 1.3333 s biped death clip when health reaches zero, retaining combat mode independently of the selected slot. Sleep, emotes and attack poses yield to it. Both arm widths passed exported floor clearance checks. EF Check on 1.26.60 returned to a standing armoured sword pose after a Survival death and respawn with inventory retention enabled. The first captured death screen already showed particles and no body. Full playback and Java’s 0.16 s transition remain unverified. Bedrock’s removal clock is unchanged.

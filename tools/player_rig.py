@@ -495,15 +495,17 @@ def link_view(scripts):
     # map hand, which separates offhand equipment from this skeleton.
     if scripts["animate"] != ["root"]:
         raise ValueError("Unrecognized player animation entry point")
+    scripts["pre_animation"].append("v.ef_death = v.ef_local && v.ef_fallen && !v.is_first_person;")
     scripts["pre_animation"].append(
         "v.ef_sleep = v.ef_local && q.is_alive && q.is_sleeping && !v.is_first_person;")
     scripts["pre_animation"].append(
-        "v.epicfight_rig = v.ef_local && !q.is_spectator && !q.is_sleeping "
+        "v.epicfight_rig = v.ef_local && !q.is_spectator && !q.is_sleeping && q.is_alive "
         "&& !(v.is_paperdoll ?? 0) && !(v.epicfight_hide_arms ?? 0) && "
         "(v.ef_slot >= 0 || q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:bow','minecraft:crossbow') || "
         "(q.get_equipped_item_name(0,1)=='' && "
         "((v.epicfight_body ?? 0) || v.ef_off >= 0)));")
-    scripts["animate"] = [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking) && !v.ef_sleep"},
+    scripts["animate"] = [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking) && !v.ef_sleep && !v.ef_death"},
+                          {"ef_death": "v.ef_death"},
                           {"ef_sleep": "v.ef_sleep"},
                           {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}]
 
@@ -530,6 +532,7 @@ def adapt_player(source, entries, slim=False):
     from viewmodel import equip_player
     equip_player(entity, entries, slim)
     desc["animations"]["ef_view_basis"] = "animation.epicfight.view_basis"
+    desc["animations"]["ef_death"] = "animation.epicfight.living.death"
     desc["animations"]["ef_sleep"] = "animation.epicfight.living.sleep"
     link_view(desc["scripts"])
     desc["geometry"]["epicfight"] = MODEL

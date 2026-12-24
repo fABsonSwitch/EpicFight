@@ -150,6 +150,8 @@ def equip_player(player, entries, slim=False):
     # The HUD paper doll can evaluate this owner again before its world
     # armor is drawn. Keep the draw context out of the equipment flag.
     scripts.append("v.ef_equipment = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator;")
+    scripts.append("v.ef_fallen = (v.ef_battle ?? 0) && q.is_local_player && !q.is_alive && !q.is_spectator;")
+    scripts.append("v.ef_equipment = v.ef_equipment || v.ef_fallen;")
     scripts.append("v.ef_local = v.ef_equipment && !q.is_in_ui && !(v.is_paperdoll ?? 0);")
     scripts.append("v.ef_back = v.ef_local && (v.ef_stow ?? 0);")
     scripts.append("v.ef_select = v.ef_local && (v.is_first_person || v.ef_back);")

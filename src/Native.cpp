@@ -1929,6 +1929,11 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      return full!=MolangVariableIndex::Unknown?full:MolangVariable::getVariableIndex(HashedString(name+9).getHash());
     };
     auto stride=index("variable.ef_stride"),combat=index("variable.ef_combat");
+    // Remember the mode independently of the held item. The final
+    // inventory update can clear the selected stack before the death pose.
+    auto mode=index("variable.ef_battle");
+    if(mode!=MolangVariableIndex::Unknown)
+     mMolangVariables->setMolangVariable(mode,::MolangScriptArg(battle&&poses&&!isSpectator()?1.f:0.f));
     if(ribbons::dynamicWidth){
      auto widthIndex=index("variable.ef_slim");
      int width=-1;
@@ -5109,7 +5114,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.159 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.160 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
