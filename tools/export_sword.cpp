@@ -63,7 +63,7 @@ int main(int argc,char** argv){
   if(name=="rightleg"||name=="leftleg"){
    if(body<0)return 15;
    mobBones[i].parent=mobProfile.bones[i].parent=body;
-  }else if(name!="body"&&name!="waist"&&name!="head"&&name!="rightarm"&&name!="leftarm")
+  }else if(name!="body"&&name!="waist"&&name!="head"&&name!="rightarm"&&name!="leftarm"&&name!="rightitem"&&name!="leftitem")
    mobProfile.bones[i].source=-1;
  }
  if(joints){
@@ -139,6 +139,14 @@ int main(int argc,char** argv){
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
  for(auto path:{"biped/combat/player_knockdown","biped/skill/knockdown_wakeup_left","biped/skill/knockdown_wakeup_right",
                 "biped/combat/mob_greatsword_auto1","biped/combat/mob_greatsword_auto2","biped/combat/mob_greatsword1"})names.insert(path);
+ for(auto p:{"biped/combat/mob_uchigatana1","biped/combat/mob_uchigatana2","biped/combat/mob_uchigatana3"})names.insert(p);
+ for(auto p:{"biped/combat/mob_longsword1","biped/combat/mob_longsword2"})names.insert(p);
+ for(auto p:{"biped/combat/mob_tachi_special"})names.insert(p);
+ for(auto p:{"biped/combat/mob_spear_onehand"})names.insert(p);
+ for(auto p:{"biped/combat/mob_spear_twohand1","biped/combat/mob_spear_twohand2","biped/combat/mob_spear_twohand3"})names.insert(p);
+ for(auto p:{"biped/combat/mob_dagger_onehand1","biped/combat/mob_dagger_onehand2","biped/combat/mob_dagger_onehand3"})names.insert(p);
+ for(auto p:{"biped/combat/mob_dagger_twohand1","biped/combat/mob_dagger_twohand2"})names.insert(p);
+ for(auto p:{"biped/combat/mob_sword_dual1","biped/combat/mob_sword_dual2","biped/combat/mob_sword_dual3"})names.insert(p);
  for(auto p:{"undead/idle","undead/walk","biped/combat/mob_onehand1","biped/combat/mob_onehand2",
              "wither_skeleton/idle","wither_skeleton/walk","wither_skeleton/chase",
              "wither_skeleton/sword_attack1","wither_skeleton/sword_attack2","wither_skeleton/sword_attack3",
@@ -249,6 +257,11 @@ int main(int argc,char** argv){
     for(size_t i=1;i<count;++i)if(mobProfile.bones[i].source>=0){
      auto a=pose.rotation[i];
      auto const& name=mobBones[i].name;
+     // Keep the projected arm rigid. Tool_R/L contribute their Java
+     // rotation relative to it, with position owned by the hand socket.
+     if((name=="rightitem"||name=="leftitem")&&!path.starts_with("biped/combat/mob_")&&
+        !path.starts_with("wither_skeleton/sword_attack")&&!path.starts_with("undead/")&&
+        !path.starts_with("wither_skeleton/"))continue;
      std::cout<<frame<<" "<<name<<" "<<a[0]<<" "<<a[1]<<" "<<a[2]<<"\n";
      if(name=="waist"){
       auto y=(sample.model.front().m[7]-source.joints.front().bind.m[7])*16.;

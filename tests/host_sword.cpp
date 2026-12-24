@@ -8,6 +8,23 @@ using namespace epic;
 int main(){
  {
   epic::undead::Series mob;
+  using namespace epic::undead;
+  mob.equip(epic::undead::select("minecraft:skeleton","minecraft:bow"));
+  assert(!mob.pick(1.,0,0)&&mob.style.phases().empty());
+  assert(mob.locomotion({},true)==Motion::idle);
+  for(int i=1;i<=12;++i)assert(mob.locomotion({0,0,i%2*.01},true)==Motion::idle);
+  mob.locomotion({0,0,.1},true);
+  assert(mob.locomotion({0,0,.2},true)==Motion::chase);
+  for(int i=0;i<3;++i)assert(mob.locomotion({0,0,.2},true)==Motion::chase);
+  assert(mob.locomotion({0,0,.2},true)==Motion::idle);
+  assert(mob.lunge(.3,.6,.6,1)==0.&&mob.lunge(.3,1.,.6,1)==.3);
+  mob.equip(epic::undead::select("minecraft:husk","epicfight:iron_tachi"));
+  assert(mob.pick(3.8,0,0)&&mob.next==2&&mob.cooldown==100);
+  mob.begin({},1.);mob.cancel();assert(!mob.pick(3.8,0,0));
+  for(int i=0;i<100;++i)mob.tickCooldowns();
+  assert(mob.pick(3.8,0,0));
+  mob.equip(epic::undead::select("minecraft:zombie","epicfight:iron_dagger","epicfight:iron_dagger"));
+  assert(!mob.pick(5.,0,0)&&mob.pick(4.9,0,0)&&mob.next==1&&mob.cooldown==80);
   mob.equip(epic::undead::select("minecraft:husk","epicfight:netherite_greatsword"));
   assert(mob.style.range()==3.&&mob.style.phases().size()==3);
   mob.choose(.31f);assert(mob.next==2&&mob.cooldown==100);

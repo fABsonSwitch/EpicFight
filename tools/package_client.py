@@ -8,7 +8,7 @@ import sys
 import tempfile
 import zipfile
 from prepare_local import prepare
-from weapon_pack import BINDING, HANDLES, OWNER, TIERS, add_weapons, check_recipes, grip_animations
+from weapon_pack import BINDING, HANDLES, OWNER, held_owner, TIERS, add_weapons, check_recipes, grip_animations
 
 ROOT = Path(__file__).resolve().parents[1]
 MOD = "EpicFightLeviLamina"
@@ -299,9 +299,29 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
     reactions = {}
+    mob_attacks = {
+        "combat.mob_uchigatana1": (0.7, 0.05),
+        "combat.mob_uchigatana2": (0.5667, 0.15),
+        "combat.mob_uchigatana3": (0.7, 0.15),
+        "combat.mob_longsword1": (1.55, 0.15),
+        "combat.mob_longsword2": (1.0, 0.25),
+        "combat.mob_tachi_special": (1.0, 0.15),
+        "combat.mob_spear_onehand": (1.1, 0.15),
+        "combat.mob_spear_twohand1": (1.0, 0.15),
+        "combat.mob_spear_twohand2": (1.0, 0.15),
+        "combat.mob_spear_twohand3": (1.0, 0.15),
+        "combat.mob_dagger_onehand1": (0.4167, 0.1),
+        "combat.mob_dagger_onehand2": (0.45, 0.1),
+        "combat.mob_dagger_onehand3": (0.9167, 0.1),
+        "combat.mob_dagger_twohand1": (1.0, 0.15),
+        "combat.mob_dagger_twohand2": (1.3333, 0.1),
+        "combat.mob_sword_dual1": (1.1667, 0.1),
+        "combat.mob_sword_dual2": (1.1667, 0.1),
+        "combat.mob_sword_dual3": (1.4, 0.1),
+    }
     gaits = {"zombie.idle", "zombie.walk", "zombie.chase", "undead.idle", "undead.walk",
              "wither_skeleton.idle", "wither_skeleton.walk", "wither_skeleton.chase"}
-    for path, length in (("undead.idle", 2.6667), ("undead.walk", .7833),
+    for path, length in (*((k,v[0]) for k,v in mob_attacks.items()), ("undead.idle", 2.6667), ("undead.walk", .7833),
                          ("combat.mob_greatsword_auto1", 1.25), ("combat.mob_greatsword_auto2", 1.7167),
                          ("combat.mob_greatsword1", 2.2),
                          ("combat.mob_onehand1", .95), ("combat.mob_onehand2", .95),
@@ -314,7 +334,10 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
                          ("combat.hit_long", .75), ("combat.knockdown", 2.3333)):
         victim = "animation.epicfight." + path
         reaction = animations.pop(victim)
-        if (set(reaction["bones"]) != {"waist", "body", "head", "leftarm", "rightarm", "leftleg", "rightleg"}
+        expected = {"waist", "body", "head", "leftarm", "rightarm", "leftleg", "rightleg"}
+        if path.startswith(("combat.mob_", "wither_skeleton.", "undead.")):
+            expected.update(("rightitem", "leftitem"))
+        if (set(reaction["bones"]) != expected
                 or reaction["loop"] != (path in gaits)
                 or reaction["animation_length"] != length):
             raise ValueError("Missing reaction " + path)
@@ -337,9 +360,21 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         # battle or picking up a weapon always releases a mob to its own pack.
         if path in gaits:
             reaction["loop"] = False
+        if path.startswith("wither_skeleton.sword_attack"):
+            add_lead(reaction, .16)
+        elif path.startswith("combat.mob_onehand"):
+            add_lead(reaction, .08)
+        elif path.startswith("zombie.attack"):
+            add_lead(reaction, .1)
+        if path in mob_attacks:
+            add_lead(reaction, mob_attacks[path][1])
         if path.startswith("combat.mob_greatsword"):
             add_lead(reaction, {"combat.mob_greatsword_auto1": .25, "combat.mob_greatsword_auto2": .1,
                                 "combat.mob_greatsword1": .15}[path])
+        if path in {"undead.idle", "undead.walk", "wither_skeleton.chase"}:
+            # Preserve the archer's native draw, aim and release on both arms.
+            legs = {k: reaction["bones"][k] for k in ("leftleg", "rightleg")}
+            reactions["animation.epicfight.undead.archer_"+path.split(".")[-1]] = dict(reaction, bones=legs)
         reactions[victim] = reaction
     attacks = 96 + 2  # Damaging actions plus the trident call and catch
     if emotes:
@@ -707,8 +742,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 220], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 220],
+                "uuid": UUID, "version": [0, 1, 221], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 221],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -918,7 +953,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
                     raise ValueError("Invalid player trident attachment in " + file)
                 continue
             condition = GLOVE_ATTACHABLE if item == "epicfight:glove" else HELD_ATTACHABLE
-            if (desc.get("item") != {item: OWNER} or
+            if (desc.get("item") != {item: held_owner(item)} or
                 (not item.startswith("epicfight:") and item not in vanilla) or
                 (item in vanilla and (desc.get("textures", {}).get("default") != vanilla[item] or
                                       desc["geometry"]["default"] != "geometry.epicfight.sword")) or

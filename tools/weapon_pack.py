@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 220]
+VERSION = [0, 1, 221]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -373,6 +373,18 @@ def held_poses(jar):
 
 
 OWNER = "q.is_owner_identifier_any('minecraft:player')"
+# Only owners whose combat clips supply both hand rotations can use
+# the Java tool transform. Leave other mobs and player-only items alone.
+MELEE_MOBS = ("zombie", "zombie_villager", "zombie_villager_v2", "husk", "drowned",
+              "skeleton", "stray", "wither_skeleton")
+
+
+def held_owner(item):
+    if item == "epicfight:glove" or not (item.startswith("epicfight:") or item.endswith("_sword")):
+        return OWNER
+    return "q.is_owner_identifier_any(" + ", ".join("'minecraft:"+name+"'" for name in ("player", *MELEE_MOBS)) + ")"
+
+
 HELD_ATTACHABLE = "(!c.is_first_person || !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0))) && !(c.owning_entity->v.ef_back ?? 0)"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
 GLOVE_ATTACHABLE = "c.is_first_person && !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.ef_local ?? 0))"
@@ -631,7 +643,7 @@ def held_models(archive, items, jar, handles, jointed=False):
                      encode({"format_version": "1.16.0", "minecraft:geometry": exported}))
 
     def attach(key, identifier, texture, family):
-        desc = {"identifier": identifier, "item": {identifier: OWNER},
+        desc = {"identifier": identifier, "item": {identifier: held_owner(identifier)},
                 "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
                 "textures": {"default": "textures/items/"+texture,
                              "enchanted": "textures/misc/enchanted_item_glint"},
@@ -648,6 +660,8 @@ def held_models(archive, items, jar, handles, jointed=False):
             # The HUD can evaluate the owner between its world and attachment
             # passes. Only the attachment's own UI context selects UI sizing.
             combat = "(!q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
+            if held_owner(identifier) != OWNER:
+                combat = f"(!{OWNER} || {combat})"
             rules = []
             for view, camera in (("view", "c.is_first_person"), ("world", "!c.is_first_person")):
                 desc["animations"]["build_"+view] = f"animation.epicfight.held.{family}.build_{view}"

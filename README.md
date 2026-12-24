@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 28 crafting recipes and 5 smithing upgrades to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.220**
+**Combat test · 0.1.0-beta.221**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 

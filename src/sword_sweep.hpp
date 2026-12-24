@@ -18,6 +18,8 @@ inline std::string_view socket(std::string_view path,double time){
  if(path=="biped/skill/dancing_edge"&&time>=.4&&time<.5)return "Tool_L";
  if(path.starts_with("biped/skill/blade_rush_")||path.starts_with("biped/skill/tsunami"))return "Root";
  if(path=="biped/skill/relentless_combo"||path=="biped/skill/steel_whirlwind")return "Root";
+ if((path=="biped/combat/mob_sword_dual1"||path=="biped/combat/mob_sword_dual2")&&time<.55)return "Tool_L";
+ if(path=="biped/combat/mob_dagger_twohand1"&&time>=.29999&&time<.5)return "Tool_L";
  if(path=="zombie/attack2")return "Tool_L";
  if(path=="zombie/attack3")return "Head";
  if(path=="biped/skill/revelation_normal")return "Leg_R";

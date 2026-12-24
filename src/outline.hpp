@@ -19,6 +19,18 @@ inline double renderScale(std::string_view type,double current,double width,doub
  if(!(x>0&&y>0&&std::isfinite(y)&&std::abs(x-y)<.002))return current;
  return y;
 }
+inline bool shieldPart(std::string_view name){
+ return name=="shield"||name.starts_with("shield_")||name.ends_with("_shield")||
+        name.starts_with("geometry.shield")||name.starts_with("geometry.item.shield");
+}
+// Bound EpicFight items are in item space until Bedrock attaches them.
+// Projecting these cubes as actor bones places the weapon over the chest.
+inline bool actorPart(std::string_view name,bool shield){
+ return !name.starts_with("epicfight_grip")&&(shield||!shieldPart(name));
+}
+inline bool skeleton(std::string_view type){
+ return type=="minecraft:wither_skeleton"||type=="minecraft:skeleton"||type=="minecraft:stray"||type=="minecraft:bogged";
+}
 struct Camera {
  Vec relativeFeet,forward,right,up;
  double scaleX{},scaleY{},yaw{},scale{1};
