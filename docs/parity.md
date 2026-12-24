@@ -129,4 +129,4 @@ The [pinned Java revision](https://github.com/Antikythera-Studios/epicfight/tree
 
 ### Ranged camera
 
-The articulated profile includes six dedicated first-person tracks for bows and crossbows. See [compatibility checks](compatibility.md) for the tested angles. Bow framing, release timing and enchanted variants still need comparison with Java.
+The articulated profile includes six dedicated first-person tracks for bows and crossbows. See [compatibility checks](compatibility.md) for the tested angles. The resting bow and loaded crossbow were checked against the live Java profile. Full draw framing, release timing and enchanted variants remain open.

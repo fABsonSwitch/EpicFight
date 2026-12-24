@@ -381,21 +381,22 @@ def glove_icon(model, png):
 
 
 def silhouette(png, pixels):
-    """Read the two pinned sprite encodings without resampling either one."""
+    """Read pinned sprite encodings without resampling the texture."""
     chunks = png_chunks(png)
     header = chunks[b"IHDR"]
     bits = header[8]
     if header == pixels.to_bytes(4, "big") * 2 + bytes([8, 6, 0, 0, 0]):
-        # RGBA8 with PNG Sub filtering. Alpha deltas restart each row.
+        # Java bows also use unfiltered RGBA rows. Sub deltas restart each row.
         rows = zlib.decompress(chunks[b"IDAT"])
         stride = 1 + 4*pixels
-        if len(rows) != pixels*stride or set(rows[::stride]) != {1}:
+        if len(rows) != pixels*stride or not set(rows[::stride]) <= {0, 1}:
             raise ValueError("Unexpected RGBA weapon filter")
         cells = set()
         for v in range(pixels):
             opacity = 0
             for u in range(pixels):
-                opacity = (opacity + rows[v*stride + 4*(u+1)]) % 256
+                value = rows[v*stride + 4*(u+1)]
+                opacity = (opacity+value) % 256 if rows[v*stride] else value
                 if opacity:
                     cells.add((u, v))
         if not cells:

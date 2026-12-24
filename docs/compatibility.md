@@ -780,3 +780,11 @@ A timed draw on the classic skin showed one bow on the right with the crosshair 
 The first-person bow now samples elapsed animation seconds. Its longer draw and release tracks no longer accelerate to finish with the third-person tracks. Dedicated ranged poses use standing eye height. The ordinary body retains the 0.05-block lowering from the fallback branch of Java's FirstPersonRenderer.
 
 The 5.3333-second crossbow aim uses elapsed animation time across the shorter 0.4333-second loop. The native rig test checks 13 wraps, repeated frames and a small backward time step. These checks cover playback arithmetic. A direct comparison of release frames and the enchanted bow in combat remains open.
+
+### Java visual reference
+
+In NeoForge 21.17.3.1 at level pitch, the resting bow is below the frame with a small part of the left arm visible. The charged crossbow appears centered below the crosshair. Firing an arrow brings the unloaded crossbow to the lower left. At 45 degrees down, the resting bow, pickaxe and axe remained below the combat view. Switching to build mode showed the axe and bow on the right. These were live checks in a Creative copy with the first-person model enabled. The earlier Bedrock samples agree on the resting bow and crossbow sides. The full draw and release still need matched frames.
+
+### Ranged grip checks
+
+Run `python tools/check_ranged_grips.py <client-zip> <java-1.21.1-client-jar>` with a local Java client. The check reads ten sprite masks and tests each bow or crossbow pose against every matching sprite, including both loaded crossbows. Beta 144 passed 3,644 contact samples per skin width. Moving the bow 32 pixels away in a test copy triggered a failure on the first aim frame. This measures contact with the left palm. It does not measure finger position, right-hand string contact, or the silhouettes in third-party texture packs.
