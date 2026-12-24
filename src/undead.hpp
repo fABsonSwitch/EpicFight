@@ -140,7 +140,17 @@ inline Gait gait(Style s,Motion kind){
  if(s.wither)return kind==Motion::idle?Gait{"wither_skeleton/idle",53}:Gait{"wither_skeleton/walk",17};
  return kind==Motion::idle?Gait{"undead/idle",53}:Gait{"undead/walk",16};
 }
+struct Branch{
+ Pattern pattern;
+ unsigned series,index,follow,weight,delay;
+ double low,high;
+ float chance;
+ std::string_view clip;
+};
+#include "mob_profiles.inc"
 struct Series{
+ unsigned follow{};
+ bool selected{};
  Style style{Pattern::fist,Family::FIST};
  unsigned next{},index{},age{},cooldown{},alternate{};
  // Navigation often pauses for a tick at a waypoint. Use actual travel,
@@ -166,45 +176,35 @@ struct Series{
  void tickCooldowns(){if(cooldown)--cooldown;if(alternate)--alternate;}
  // Evaluate distance-gated alternatives before committing the next animation.
  bool pick(double distance,float chance,float weight){
-  auto type=style.pattern;
-  if(type==Pattern::archer||type==Pattern::native)return false;
-  if(type==Pattern::knives){
-   if(distance>=2.&&distance<5.&&(next==1||!cooldown)){
-    if(!next)cooldown=80;
-    next=1;return true;
-   }
-   if(distance>=2.)return false;
-   next=0;return true;
-  }
-  if(type==Pattern::great||type==Pattern::polearm){
-   if(distance>=3.)return false;
-   if(type==Pattern::great)choose(chance);
-   else if(!next&&!cooldown&&weight<1.f/3.f){next=2;cooldown=100;}
-   return true;
-  }
-  bool paired=type==Pattern::paired;
-  bool special=paired||type==Pattern::tachi;
-  if(special||type==Pattern::longblade){
-   bool close=distance<2.5;
-   if(next&&close)return true;
-   bool follow=close&&!alternate&&chance<(paired?.3f:.4f);
-   bool far=special&&!cooldown&&distance<(paired?3.5:4.);
-   unsigned choices=unsigned(close)+unsigned(follow)+unsigned(far);
-   if(!choices)return false;
-   auto slot=std::min(unsigned(weight*choices),choices-1);
-   if(close&&slot==0)next=0;
-   else if(follow&&slot==unsigned(close)){next=1;alternate=60;}
-   else {next=2;cooldown=100;}
-   return true;
-  }
-  return distance<style.range();
+  return pickWith(distance,[=]{return chance;},[=]{return weight;});
  }
- // HUMANOID_GREATSWORD has a weight-100 chain and a weight-50
- // standalone slam. Only the standalone series has a cooldown.
- void choose(float roll){
-  if(style.pattern!=Pattern::great)return;
-  if(next==2&&roll>=.3f)next=0;
-  else if(next==0&&!cooldown&&roll<1.f/3.f){next=2;cooldown=100;}
+ template<class Chance,class Weight>
+ bool pickWith(double distance,Chance chance,Weight weight){
+  selected=false;
+  Branch const* pool[3]{};
+  unsigned count=0,total=0;
+  auto selectBranch=[&](Branch const& b){
+   selected=true;next=b.index;follow=b.follow;
+   if(b.delay)(b.series==1?alternate:cooldown)=b.delay;
+   return true;
+  };
+  for(auto const& b:branches){
+   if(b.pattern!=style.pattern||distance<b.low||distance>=b.high)continue;
+   if(!b.series&&b.index&&b.index!=next)continue;
+   if(b.delay&&(b.series==1?alternate:cooldown))continue;
+   if(b.chance<1.f&&chance()>=b.chance)continue;
+   if(!b.series&&b.index)return selectBranch(b);
+   pool[count++]=&b;
+   total+=b.weight;
+  }
+  if(!count){next=0;return false;}
+  if(count==1)return selectBranch(*pool[0]);
+  auto slot=std::min(unsigned(weight()*total),total-1);
+  for(unsigned i=0;i<count;++i){
+   if(slot<pool[i]->weight)return selectBranch(*pool[i]);
+   slot-=pool[i]->weight;
+  }
+  return false;
  }
  bool hit{},active{};
  unsigned window{};
@@ -213,7 +213,7 @@ struct Series{
  collision::Vec start{};
  double scale{};
  unsigned seen{},refresh{};
- void cancel(){active=tracked=walking=false;pose=Motion::none;refresh=next=0;}
+ void cancel(){selected=active=tracked=walking=false;pose=Motion::none;refresh=next=0;}
  void equip(Style value){
   if(value==style)return;
   cancel();style=value;index=next=cooldown=alternate=0;
@@ -221,8 +221,7 @@ struct Series{
  void begin(worldsword::ActorPose origin,double factor){
   auto size=style.phases().size();
   if(size==0)return;
-  active=true;index=next;next=unsigned((next+1)%size);
-  if((style.pattern==Pattern::tachi&&index==1)||(index==1&&alternate==60))next=0;
+  active=true;index=next;next=selected?follow:unsigned((next+1)%size);selected=false;
   window=0;
   start=origin.feet;prior=origin;scale=factor;age=0;hit=false;pose=Motion::attack;
  }

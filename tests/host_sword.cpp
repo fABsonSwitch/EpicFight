@@ -24,13 +24,29 @@ int main(){
   for(int i=0;i<100;++i)mob.tickCooldowns();
   assert(mob.pick(3.8,0,0));
   mob.equip(epic::undead::select("minecraft:zombie","epicfight:iron_dagger","epicfight:iron_dagger"));
-  assert(!mob.pick(5.,0,0)&&mob.pick(4.9,0,0)&&mob.next==1&&mob.cooldown==80);
+  assert(!mob.pick(5.,0,0)&&mob.pick(4.9,0,0)&&mob.next==1&&mob.alternate==80);
   mob.equip(epic::undead::select("minecraft:husk","epicfight:netherite_greatsword"));
   assert(mob.style.range()==3.&&mob.style.phases().size()==3);
-  mob.choose(.31f);assert(mob.next==2&&mob.cooldown==100);
-  mob.next=0;mob.choose(.1f);assert(mob.next==0);
-  mob.next=2;mob.choose(.3f);assert(mob.next==0);
-  mob.next=2;mob.choose(.29f);assert(mob.next==2);
+  for(auto const& b:branches){
+   Style style{b.pattern};
+   assert(b.index<style.phases().size()&&b.follow<style.phases().size());
+   assert(style.phases()[b.index].clip==b.clip);
+  }
+  assert(mob.pick(2.,.9f,.8f)&&mob.next==2&&mob.alternate==100);
+  mob.begin({},1.);assert(mob.next==0);
+  assert(mob.pick(2.,.1f,.8f)&&mob.next==0);
+  mob.next=2;assert(mob.pick(2.,.3f,0)&&mob.next==0);
+  mob.next=2;assert(mob.pick(2.,.29f,0)&&mob.next==2);
+  mob.equip(select("minecraft:husk","minecraft:iron_sword","minecraft:diamond_sword"));
+  assert(mob.style.pattern==Pattern::paired);
+  for(unsigned i=0;i<2;++i){
+   auto clip=mob.style.phases()[i].clip;
+   assert(sweep::socket(clip,.42)=="Tool_L"&&sweep::socket(clip,.68)=="Tool_R");
+  }
+  assert(mob.pick(2.,.1f,.45f)&&mob.next==1);
+  mob.begin({},1.);assert(!mob.next);
+  assert(mob.pick(3.,.9f,0)&&mob.next==2);
+  mob.begin({},1.);assert(!mob.next&&!mob.pick(3.,.9f,0));
   using namespace stun;
   for(auto family:{weapons::Family::BOW,weapons::Family::CROSSBOW,weapons::Family::TRIDENT}){
    auto shot=rangedHit(family);

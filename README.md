@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 28 crafting recipes and 5 smithing upgrades to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.221**
+**Combat test · 0.1.0-beta.222**
 
 Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
 
@@ -130,6 +130,10 @@ You can also change lock, left, right, free shift, guard, dodge, Skills, Mover, 
 In battle mode, watch for unarmed zombies and husks to lead with their right fist, swing with the left and then headbutt. They need to close to within 1.8 blocks to start each strike. This pattern applies to adult mobs on land fighting the local host.
 
 Zombies, husks and drowned carrying a sword, axe, shovel, hoe or pickaxe use a two-swing pattern on land. Watch for a third cut from skeletons, strays and wither skeletons carrying a sword. Both patterns start within two blocks. Bow and trident attacks still use Bedrock behavior.
+
+A zombie with two swords can lead with the off hand and follow with the main hand. A greatsword wielder can finish a combo with a slam or use the slam on its own. The standalone slam has a five-second cooldown.
+
+In ModMenuBE, **Undead combat** controls these encounters. Turn on **Mob combat log** to record attack choices and contact damage in `logs/latest.log`.
 
 ## Troubleshooting
 
