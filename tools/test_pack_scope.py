@@ -302,9 +302,6 @@ class PackScope(unittest.TestCase):
                         point = move(center, [radii[i]*x for x in normal])
                         key = tuple(round(x,6) for x in (*normal,dot(normal,point)))
                         for other, old, spans in planes.setdefault(key, []):
-                            if slot == other[0] == "skin" and not all(
-                                    n.endswith(("Arm", "Forearm", "Sleeve", "Elbow")) for n in (name, other[1])):
-                                continue
                             delta = move(point,old,-1)
                             both = edges+spans
                             gaps = [abs(dot(delta,t))-sum(abs(dot(e,t))*r for e,r in both) for t,_ in both]
@@ -317,7 +314,7 @@ class PackScope(unittest.TestCase):
             parts = [("skin", b["name"], c) for b in bones for c in b.get("cubes", [])]
             parts.extend((slot,b["name"][3:],c) for slot in LAYERS
                          for b in plate(slot,slim)["bones"] for c in b["cubes"])
-            for angle in (0,45,90,125):
+            for angle in range(0, 156, 5):
                 check(parts, pivots, math.radians(angle))
 
     def test_weapon_enchantability(self):
@@ -452,12 +449,13 @@ class PackScope(unittest.TestCase):
                     self.assertEqual(child["parent"], side+upper)
                     self.assertEqual(bones[side+clothing]["parent"], side+lower)
                     a, b = child["cubes"][0], parent["cubes"][0]
-                    self.assertEqual(a["origin"][1]+a["size"][1], b["origin"][1])
+                    self.assertAlmostEqual(a["origin"][1]+a["size"][1], b["origin"][1], places=12)
                     self.assertEqual(a["uv"]["north"]["uv"][1], b["uv"]["north"]["uv"][1]+6)
-                    self.assertEqual(child["pivot"][1], b["origin"][1])
+                    cut = .006 if upper == "Leg" and side == "left" else 0.
+                    self.assertEqual(child["pivot"][1]-cut, b["origin"][1])
                     length = parent["pivot"][1]-child["pivot"][1]
                     self.assertAlmostEqual(length, 4.8 if upper == "Arm" else 5.99552, places=5)
-                    self.assertAlmostEqual(a["size"][1]+b["size"][1], 12.)
+                    self.assertAlmostEqual(a["size"][1]+b["size"][1], 11.991 if upper == "Arm" else 12.)
                     self.assertEqual(a["size"][0], (3 if slim else 4) if upper == "Arm" else 3.92)
 
     def test_elbow_and_knee_coverage(self):
@@ -589,10 +587,12 @@ class PackScope(unittest.TestCase):
                         x, y, z = piece["origin"]
                         w, h, d = piece["size"]
                         self.assertAlmostEqual(x+w/2, pivot[0])
-                        lip = (.05 if suffix else .025) if name == "Elbow" else 0
+                        offset = .006 if side == "left" and name == "Knee" else 0.
+                        lip = (.05 if suffix else .025) if name == "Elbow" else offset+(.029 if suffix else .026)
                         self.assertAlmostEqual(y, pivot[1]-lip)
-                        self.assertAlmostEqual(z+d/2, pivot[2]+sign*d/2-lip)
-                        self.assertAlmostEqual(d-lip, 2+skin["inflate"]-.004)
+                        inset = -lip if name == "Elbow" else lip+offset
+                        self.assertAlmostEqual(z+d/2, pivot[2]+sign*d/2+inset)
+                        self.assertAlmostEqual(d-lip-2*offset, 2+skin["inflate"]-.004)
                         self.assertGreaterEqual(h, 3)
                         face = "south" if sign == 1 else "north"
                         u, v = skin["uv"][face]["uv"]

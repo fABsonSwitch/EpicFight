@@ -84,9 +84,9 @@ New-Item -ItemType Directory -Path $backup|Out-Null
 if($hadList){Copy-Item -LiteralPath $list -Destination $backup}
 else{[IO.File]::WriteAllText("$backup/world_resource_packs.absent",'absent')}
 if(Test-Path $bpList){Copy-Item -LiteralPath $bpList -Destination $backup}
-$behaviors+=@{pack_id=$bpId;version=@(0,1,130)}
+$behaviors+=@{pack_id=$bpId;version=@(0,1,131)}
 [IO.File]::WriteAllText("$backup/installed-bp.json",(ConvertTo-Json -InputObject $behaviors -Depth 8))
-$entries+=@{pack_id=$id;version=@(0,1,130)}
+$entries+=@{pack_id=$id;version=@(0,1,131)}
 [IO.File]::WriteAllText("$backup/installed.json",(ConvertTo-Json -InputObject $entries -Depth 8))
 try{
  Copy-Item -LiteralPath $source -Destination $mod -Recurse

@@ -703,3 +703,11 @@ After a glove attack, two back rolls in beta 129 reached 3.504396 blocks instead
 The final moving frame now checks for that drag pattern on each side. It can correct at most 0.02 blocks through normal collision handling. It skips lateral movement, larger pushes, airborne movement and Step. The regression replays the recorded values and checks that unrelated movement stays untouched.
 
 Two back rolls on beta 130 reached 3.486076 blocks on the client and host through six ticks of recovery. The first followed a glove punch. Both used the normal last step. The correction itself has only been exercised by replaying the beta 129 trace offline.
+
+## Beta 131 · Player surface clearance
+
+The knee inserts, shins, jacket and shoulder seams now have separate surfaces where neighboring panels overlap. The armor meshes are unchanged. The player surface bounds and floor clearance for both rolls were regenerated from the revised geometry.
+
+The previous face check skipped most skin and clothing pairs. Removing that exclusion exposed 126 combinations of overlapping face names and directions at the original four angles. The revised meshes passed the same test in five-degree increments from 0° through 155° on classic and slim. This checks coplanar faces at the sampled bends. It cannot rule out depth flicker at a distance or clipping during independent hip rotations.
+
+The packaged gait check covered 28 movement clips per view and skin width. The slim spear draw still follows the Java tool transform at 0.404167 seconds, where the shaft briefly leaves the sleeve.

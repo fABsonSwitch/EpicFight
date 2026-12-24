@@ -114,6 +114,41 @@ def geometry(slim=False, *, armor=None):
                 cube["rotation"] = [i*45, 0, 0]
                 yield cube
 
+    def leg_clearance():
+        # Both legs are four pixels wide with centers only 3.8 apart.
+        # Stagger the overlapping surfaces inside the existing armor gap.
+        # Do not move the sockets or extend the sole below the floor.
+        for part in bones:
+            name = part["name"]
+            side = .006 if name.startswith("left") else 0
+            segment = name.removeprefix("left").removeprefix("right")
+            if not segment.startswith(("Leg", "Shin", "Knee", "Pants", "LowerPants", "Hip")):
+                continue
+            for cube in part.get("cubes", []):
+                origin, size = cube["origin"], cube["size"]
+                pad = side
+                if "Knee" in segment:
+                    pad += .013 if "Front" in segment else .026
+                if "Pants" in segment:
+                    pad += .003
+                depth = side
+                if segment in ("Shin", "LowerPants"):
+                    depth -= .014
+                elif "KneeFront" in segment:
+                    depth += .003
+                origin[2] -= depth
+                size[2] += 2*depth
+                if "rotation" in cube:
+                    pad = side
+                if segment in ("Shin", "LowerPants"):
+                    origin[1] += side
+                    size[1] -= pad+side
+                else:
+                    origin[1] -= pad
+                    size[1] += 2*pad
+                if segment.startswith("Knee") and "Front" not in segment:
+                    size[2] += pad
+
     bone("root", None, [0, 0, 0])
     bone("waist", "root", [0, 13.02355, -.01514])
     # Chest is 0.3 blocks above Torso. The lower hem belongs to the
@@ -122,12 +157,25 @@ def geometry(slim=False, *, armor=None):
     for lower, upper, uv, inflate in (("abdomen", "body", (16,16), armor or 0),
                                       ("lowerJacket", "jacket", (16,32), .25)):
         pieces = [split(-4, 12, 8, uv, True, inflate, chest)]
+        if lower == "lowerJacket":
+            # The two inflated jacket halves overlap along the midriff.
+            panel = pieces[0]
+            for axis in (0, 2):
+                panel["origin"][axis] += .012
+                panel["size"][axis] -= .024
         pieces.extend(hinge(chest, 8, uv, inflate))
         bone(lower, "waist", chest, pieces)
         # Armor binds to body at the vanilla collar. The exporter moves
         # this pivot with Chest, keeping the lower seam at the Java hinge.
-        bone(upper, "waist" if upper == "body" else "body", [0,24,0],
-             [split(-4, 12, 8, uv, False, inflate, chest)])
+        collar = split(-4, 12, 8, uv, False, inflate, chest)
+        if armor is None and upper == "body":
+            # The inner .04 pixels of the upper arms meet the torso.
+            # Recess the torso faces at the shoulder without changing
+            # either wrist or the clearance at the elbow.
+            for panel in (pieces[0], collar):
+                panel["origin"][2] += .009
+                panel["size"][2] -= .018
+        bone(upper, "waist" if upper == "body" else "body", [0,24,0], [collar])
     bone("head", "body", [0,24,0], [block([-4,24,-4], [8,8,8], [0,0])])
     bone("hat", "head", [0,24,0], [block([-4,24,-4], [8,8,8], [32,0], .5)])
     bone("cape", "body", [0,24,3])
@@ -165,6 +213,8 @@ def geometry(slim=False, *, armor=None):
                     for panel in (skin[0], clothes[0]):
                         panel["origin"][0] += inset
                         panel["size"][0] -= 2*inset
+                    if arm and not half:
+                        skin[0]["size"][1] -= .009
                     # Stop inflated clothing at the hinge. Otherwise the
                     # two front faces overlap by .42 px even at rest.
                     layer_cube = clothes[0]
@@ -194,6 +244,8 @@ def geometry(slim=False, *, armor=None):
             if arm:
                 # Tool_R/L in the biped bind, converted to model pixels.
                 bone(side+"Item", lower, [top[0],13.15758,.46486])
+    if armor is None:
+        leg_clearance()
     return {"format_version": "1.16.0", "minecraft:geometry": [{
         "description": {"identifier": MODEL, "texture_width": 64, "texture_height": 64,
                         "visible_bounds_width": 5, "visible_bounds_height": 5,
