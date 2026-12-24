@@ -968,3 +968,7 @@ A separate local test supplied sprint intent to the diamond greatsword in Creati
 Beta 180 allows an attack to catch passive mobs inside its path without pointing directly at them. Take care around animals. Ordinary strikes check distance from the attacker’s feet. Blade Rush retains target priority. Riders sharing a vehicle are excluded. Player damage remains excluded from this host path.
 
 A diamond greatsword opener caught a cow three blocks away on tick 10. Against two aligned cows, one click produced two contacts on ticks 9 and 10. The installed rig test also checks a dash against a low box at three blocks, a husk at two and a miss at 4.5. The passive target dash case still needs live confirmation. First-person idle greatsword framing remains open.
+
+### Melee attributes and tool strikes
+
+Beta 181 gives the hoe dash a second target. A normal hoe swing retains its single target. Host tests cover the first and second hits, repeated contact and a third target. Run `python tools/check_weapon_attributes.py <forge-20.15.2.jar>` with Clang available to compare the native calculation against 75 melee styles for base impact, armour negation and target limits. Enchantment modifiers, skill effects and projectiles are outside this check.

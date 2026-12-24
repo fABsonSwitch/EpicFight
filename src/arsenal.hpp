@@ -132,6 +132,8 @@ inline bool singleSword(std::string_view name,Family off){
 // The player's base value is one. ItemCapabilityReloadListener applies
 // max_strikes as ADDITION. Sweeping Edge adds one further strike.
 inline unsigned targets(std::string_view name,Family off,unsigned clip){
+ // TOOL_DASH adds one strike to the hoe's base allowance.
+ if(clip<phases.size()&&phases[clip].clip=="biped/combat/tool_dash")return 2;
  if(clip<phases.size()&&phases[clip].clip.starts_with("biped/combat/uchigatana_sheath_"))
   return phases[clip].clip.ends_with("_airslash")?4:5;
  if(revelation(clip))return 1;

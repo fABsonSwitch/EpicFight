@@ -907,6 +907,27 @@ int main(){
  byFeet.consider(1,targetedsword::sweepOffset({{0,.25,2.1},{.3,.25,.3}},{}));
  byFeet.consider(2,targetedsword::sweepOffset({{0,1.5,2},{.3,1.5,.3}},{}));
  assert(byFeet.id==2);
+ for(auto item:{"minecraft:wooden_hoe","minecraft:stone_hoe","minecraft:iron_hoe","minecraft:diamond_hoe","minecraft:netherite_hoe"}){
+  for(bool sprint:{false,true}){
+   state.clear();auto hoe=air;hoe.weapon=item;hoe.sprint=sprint;
+   assert(state.begin(hoe));
+   bool visited=false;
+   for(unsigned tick=0;tick<36;++tick){
+    auto c=state.tick(attacker,item,at);
+    if(!c)continue;
+    assert(c->limit==(sprint?2:1));
+    if(sprint){
+     targetedsword::ThrustHit previous;
+     assert(state.claim(*c,101,previous)==!visited);
+     assert(!state.claim(*c,101,previous));
+     assert(state.claim(*c,102,previous)==!visited);
+     assert(!state.claim(*c,103,previous));
+    }
+    visited=true;
+   }
+   assert(visited);
+  }
+ }
  targetedsword::Nearest selected;
  selected.consider(5,{2,0,0});selected.consider(3,{1,0,0});selected.consider(2,{1,0,0});
  selected.consider(1,{NAN,0,0});selected.consider(0,{0,0,0});
