@@ -675,3 +675,11 @@ In EF Check the iron chestplate and dyed leather tunic both showed diamond leggi
 In a second launch on beta 125, two backward rolls covered 3.486076 blocks each and two forward rolls covered 3.514199 each. The host and client agreed at recovery. Three pairs of readings also reached the six-tick follow-up. The first backward roll went straight into a forward roll before that follow-up.
 
 In the beta 125 animation data the outer helmet reached 1.93 model pixels below floor level and the forearm reached 3.18 pixels below. Beta 126 raises the rendered pose during the tuck using the helmet, torso and arm panels on both widths. The packaged checks sample each key in both directions with a tolerance of 0.001 model pixels. The boot soles keep their usual overlap with the floor. The movement trace now compares recovery to the last applied sample at 0.60 seconds. Travel, collision and camera timing are unchanged.
+
+In the classic skin side view the helmet stayed visible through the sampled forward and backward tucks with diamond armor and gold leggings. Free travel measured 3.486076 blocks back and 3.514199 forward. Against a wall, the first back roll stopped at 0.953667 blocks and the second traveled zero. Rolling away traveled 3.514200. All five client and host readings agreed at recovery and six ticks later.
+
+In Normal Survival a husk hit during back-roll tick 12 with 3 incoming damage. Health remained at 20. The following attack outside the dodge reduced health from 20 to 18.937143 before regeneration. The roll spent 8.8 stamina. The loadout retained Roll through a subsequent fall death.
+
+## Beta 127 · Dodge sources
+
+Forge 20.15.2 DodgeAnimation checks for a causing entity and excludes magic, explosions and damage marked to bypass armor, invulnerability or dodge. The integrated host now resolves the attacker before awarding a dodge, stamina refund or passive credit. The Bedrock mapping includes melee, projectiles, rams, charges, mace smashes and thorns. Source tests cover these causes with and without an attacker and reject magic, explosions, fireworks, fall damage, sonic booms and void damage. Custom Java damage tags have no automatic mapping.

@@ -3081,25 +3081,27 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
   }
  }
  if(enabled&&hostSwordEnabled&&battle&&activeWorld()&&!isClientSide()&&damage>0&&hasRuntimeID()&&
-    (source.mCause==Cause::EntityAttack||source.mCause==Cause::Projectile)&&rollAllowed(*this)){
+    epic::dodge::accepts<Cause>(source.mCause,source.isEntitySource())&&rollAllowed(*this)){
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   std::lock_guard lock(previewMutex);
   if(id==localIdentity&&id==dodge.motion.id&&epic::dodge::evades(dodge.motion.hostAge,dodge.motion.recovery)){
-   if(dodge.refundable>0.&&traitsOf(*this).has(epic::skills::Id::technician)){
-    guardState.stamina=std::min(guardState.maximum,guardState.stamina+dodge.refundable);
-    dodge.refundable=0;localAudio.fetch_or(1u<<13);
-    logger().info("EPIC_SKILL technician stamina={}",guardState.stamina);
-   }
-   if(traitsOf(*this).has(epic::skills::Id::catharsis)){
-    auto gain=attackAttribute(*this);
-    if(gain>0&&creditHeld(*this,gain)){
-     localAudio.fetch_or(1u<<24);
-     logger().info("EPIC_SKILL catharsis gain={}",gain);
+   if(auto* attacker=getLevel().fetchEntity(source.getEntityUniqueID(),false)){
+    if(dodge.refundable>0.&&traitsOf(*this).has(epic::skills::Id::technician)){
+     guardState.stamina=std::min(guardState.maximum,guardState.stamina+dodge.refundable);
+     dodge.refundable=0;localAudio.fetch_or(1u<<13);
+     logger().info("EPIC_SKILL technician stamina={}",guardState.stamina);
     }
+    if(traitsOf(*this).has(epic::skills::Id::catharsis)){
+     auto gain=attackAttribute(*this);
+     if(gain>0&&creditHeld(*this,gain)){
+      localAudio.fetch_or(1u<<24);
+      logger().info("EPIC_SKILL catharsis gain={}",gain);
+     }
+    }
+    recordDefense(attacker,epic::skills::Revelation::Defense::dodge);
+    logger().info("EPIC_ROLL_MISS tick={} damage={} cause={}",dodge.motion.hostAge,damage,int(Cause(source.mCause)));
+    return noHostHit();
    }
-   if(source.isEntitySource())recordDefense(getLevel().fetchEntity(source.getEntityUniqueID(),false),epic::skills::Revelation::Defense::dodge);
-   logger().info("EPIC_ROLL_MISS tick={} damage={}",dodge.motion.hostAge,damage);
-   return noHostHit();
   }
  }
  if(enabled&&hostSwordEnabled&&battle&&activeWorld()&&(guardHeld||suppressSprint)&&!isClientSide()&&damage>0&&
@@ -4973,7 +4975,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.126 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.127 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

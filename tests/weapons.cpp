@@ -18,6 +18,16 @@ using namespace epic::weapons;
 int main(){
  using epic::dodge::sampledDirection;
  using epic::dodge::tap;
+ enum class Cause { EntityAttack, Projectile, RamAttack, Charging, MaceSmash, Thorns,
+                    Magic, EntityExplosion, Fireworks, Fall, SonicBoom, Void };
+ for(auto cause:{Cause::EntityAttack,Cause::Projectile,Cause::RamAttack,
+                 Cause::Charging,Cause::MaceSmash,Cause::Thorns}){
+  assert(epic::dodge::accepts(cause,true));
+  assert(!epic::dodge::accepts(cause,false));
+ }
+ for(auto cause:{Cause::Magic,Cause::EntityExplosion,Cause::Fireworks,
+                 Cause::Fall,Cause::SonicBoom,Cause::Void})
+  assert(!epic::dodge::accepts(cause,true));
  static_assert(sampledDirection(0,0,tap("key.back")).backward);
  static_assert(!sampledDirection(1,0,tap("key.back")).backward);
  static_assert(!sampledDirection(0,0,tap("key.back")|tap("key.forward")).backward);

@@ -11,6 +11,19 @@ constexpr bool evades(unsigned tick,double duration){
  // AttackResult is set on DodgeAnimation, after its link ends.
  return tick*.05+1.e-8>=link&&tick*.05+1.e-8<duration;
 }
+// Forge DodgeAnimation.DODGEABLE_SOURCE_VALIDATOR requires a causing
+// entity and rejects explosion, magic and bypass damage. A named cause
+// alone (for example a command with no attacker) is insufficient.
+template<class Cause>
+constexpr bool accepts(Cause cause,bool hasAttacker){
+ if(!hasAttacker)return false;
+ switch(cause){
+ case Cause::EntityAttack:case Cause::Projectile:case Cause::RamAttack:
+ case Cause::Charging:case Cause::MaceSmash:case Cause::Thorns:
+  return true;
+ default:return false;
+ }
+}
 // Forge DodgeSkill chooses the backward clip only for negative vertical
 // input. A positive horizontal component means left, as in Java's Input.
 struct Direction {
