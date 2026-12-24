@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 204]
+VERSION = [0, 1, 205]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -638,6 +638,9 @@ def held_models(archive, items, jar, handles, jointed=False):
     for key, texture in vanilla_items(TIERS, False):
         attach(key, "minecraft:"+key, texture, "sword")
     if jointed:
+        archive.writestr(RP+"attachables/epicfight.shield.json",
+                         encode({"format_version": "1.10.0", "minecraft:attachable": {
+                             "description": shield_attachment()}}))
         archive.writestr(RP+"attachables/epicfight.trident.json",
                          encode({"format_version": "1.10.0", "minecraft:attachable": {
                              "description": trident_attachment()}}))
@@ -674,3 +677,53 @@ def trident_attachment():
             "render_controllers": [{"controller.render.item_default":
                                     "c.is_first_person ? !(c.owning_entity->v.epicfight_rig ?? 0) : "
                                     "!(c.owning_entity->v.ef_local ?? 0)"}]}
+
+
+def shield_mesh(jar, right, left):
+    # RenderShield uses the third-person item transform at the animated
+    # tool even in first person. Centre the plate after the half-block
+    # model translation and reflect the display transform for Tool_L.
+    with zipfile.ZipFile(jar) as source:
+        skin = json.loads(source.read("assets/minecraft/item_skins/shield.json"))
+    for hand, side, tool, wrist, sign in (("mainhand", "right", "Tool_R", right, 1),
+                                          ("offhand", "left", "Tool_L", left, -1)):
+        transform = skin["transforms"][hand][tool]
+        if transform["rotation"] != [-90, 0, 0] or transform["scale"] != [1, 1, 1]:
+            raise ValueError("Unsupported shield joint")
+        x, y, z = transform["translation"]
+        angles, shift = centred_transform({"rotation": [0, sign*90, 0],
+                                           "translation": [sign*2-16*x, -2-16*z-2.08, 4+16*y]})
+        pivot = [a+b for a,b in zip(wrist, shift)]
+        def box(offset, size, u):
+            return {"origin": [a+b for a,b in zip(pivot, offset)], "size": size, "uv": [u, 0]}
+        yield {"name": "efShield_"+hand, "parent": side+"Item", "pivot": pivot,
+               "rotation": angles, "cubes": [box((-6,-11,-2), [12,22,1], 0),
+                                             box((-1,-3,-1), [2,6,6], 26)]}
+
+
+def shield_attachment():
+    # Preserve Bedrock's wield controller outside the articulated camera.
+    animations = {"wield": "controller.animation.shield.wield"}
+    initial = []
+    for hand, pos, rot in (("main_hand", (5.3,26,.4), (91,65,-43)),
+                           ("off_hand", (-13.5,-5.8,5.1), (1,176,-2.5))):
+        for suffix, values in (("pos", pos), ("rot", rot)):
+            initial.extend(f"v.{hand}_first_person_{suffix}_{axis} = {value};"
+                           for axis, value in zip("xyz", values))
+        name = "wield_"+hand+"_first_person"
+        animations[name] = "animation.shield."+name
+        animations[name+"_block"] = "animation.shield."+name+"_blocking"
+    initial.append("v.off_hand_first_person_with_bow_pos_z = -25;")
+    animations.update(wield_first_person_block="animation.shield.wield_first_person_blocking",
+                      wield_third_person="animation.shield.wield_third_person")
+    off = "q.is_item_name_any('slot.weapon.offhand',0,'minecraft:shield')"
+    return {"identifier": "minecraft:shield", "item": {"minecraft:shield": OWNER},
+            "geometry": {"default": "geometry.shield"}, "animations": animations,
+            "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
+            "textures": {"default": "textures/entity/shield", "enchanted": "textures/misc/enchanted_item_glint"},
+            "scripts": {"initialize": initial, "animate": ["wield"], "pre_animation": [
+                f"v.is_blocking_off_hand = q.blocking && {off};",
+                f"v.is_blocking_main_hand = q.blocking && !{off};",
+                "v.is_using_bow = q.get_equipped_item_name == 'bow' && q.main_hand_item_use_duration > 0;"]},
+            "render_controllers": [{"controller.render.item_default":
+                                    "!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)"}]}

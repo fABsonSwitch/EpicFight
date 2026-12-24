@@ -94,6 +94,7 @@ inline Overlay overlay(std::string_view clip,bool aiming){
  if(clip=="animation.epicfight.living.eat_mainhand"||clip=="animation.epicfight.living.drink_mainhand")
   return Overlay::rightBody;
  if(aiming||clip=="animation.epicfight.living.spyglass_mainhand"||
+    clip=="animation.epicfight.living.shield_mainhand"||clip=="animation.epicfight.living.shield_offhand"||
     clip=="animation.epicfight.living.dig_mainhand")return Overlay::upper;
  return Overlay::none;
 }

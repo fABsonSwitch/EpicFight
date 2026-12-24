@@ -821,6 +821,22 @@ class PackScope(unittest.TestCase):
             self.assertLessEqual(min(overlap), 0, (a["origin"], b["origin"]))
         self.assertTrue(all(len(c["uv"]) == 6 for c in cubes))
 
+    def test_shield_camera(self):
+        from weapon_pack import shield_attachment, weapon_items, TIERS
+        from viewmodel import add_pass, index_items
+        gate, = shield_attachment()["render_controllers"]
+        self.assertEqual(gate["controller.render.item_default"],
+                         "!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)")
+        rules = add_pass(controllers(first_person()), index_items(weapon_items(), TIERS))["render_controllers"]
+        for hand in ("offhand", "mainhand"):
+            part = "efShield_"+hand
+            for skin in ("player.first_person", "epicfight.player"):
+                self.assertIn({part: False}, rules["controller.render."+skin]["part_visibility"])
+            for suffix in ("", "_enchanted"):
+                layer = rules["controller.render.epicfight.shield_"+hand+suffix]
+                self.assertEqual(layer["part_visibility"], [{"*": False}, {part: True}])
+                self.assertEqual(layer["textures"][0], "Texture.ef_shield")
+
     def test_wrist_mesh(self):
         from viewmodel import add_mesh, add_pass, index_items, CONTROLLER, LEFT, paired
         from weapon_pack import weapon_items, TIERS

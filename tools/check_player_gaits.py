@@ -82,6 +82,11 @@ def check_equipment_size(archive, base, animations):
         family = desc["geometry"]["default"].split(".")[-1]
         if family in ("glove", "trident"):
             continue
+        if family == "shield":
+            from weapon_pack import shield_attachment
+            if desc != shield_attachment():
+                raise ValueError((path, "unexpected shield camera gate"))
+            continue
         gates = {k: v for row in desc["scripts"]["animate"] for k, v in row.items()}
         owner = "(!q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
         for camera, condition in (("world", "!c.is_first_person"), ("view", "c.is_first_person")):

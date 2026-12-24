@@ -112,6 +112,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
   using epic::aimpose::Overlay;
   auto mask=epic::aimpose::overlay(clip,aiming!=nullptr);
   bool use=mask==Overlay::rightBody||clip=="animation.epicfight.living.spyglass_mainhand"||
+    clip=="animation.epicfight.living.shield_mainhand"||clip=="animation.epicfight.living.shield_offhand"||
            clip=="animation.epicfight.living.dig_mainhand";
   bool layer=loadedGaits&&!firstDepth&&mask!=Overlay::none&&
     (use||(actor.isOnGround()&&!actor.getVehicle()&&!actor.isSwimming()&&!actor.isGliding()&&!actor.isFlying()));

@@ -706,8 +706,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 204], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 204],
+                "uuid": UUID, "version": [0, 1, 205], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 205],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -901,6 +901,11 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             desc = json.loads(archive.read(file))["minecraft:attachable"]["description"]
             from weapon_pack import GLOVE_ATTACHABLE, HELD_ATTACHABLE
             item = desc["identifier"]
+            if player and item == "minecraft:shield":
+                from weapon_pack import shield_attachment
+                if file != PACK+"attachables/epicfight.shield.json" or desc != shield_attachment():
+                    raise ValueError("Invalid player shield attachment in " + file)
+                continue
             if player and item == "minecraft:trident":
                 from weapon_pack import trident_attachment
                 if file != PACK+"attachables/epicfight.trident.json" or desc != trident_attachment():
@@ -921,7 +926,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             definitions = json.loads(archive.read(file))["render_controllers"]
             if set(definitions) != ({allowed_controller, "controller.render.epicfight.player", "controller.render.epicfight.sheath", *(
                     f"controller.render.epicfight.{kind}{suffix}"
-                    for kind in ("wrist", "left_wrist", "bow_view", "crossbow_view") for suffix in ("", "_enchanted"))} if player else {allowed_controller}):
+                    for kind in ("wrist", "left_wrist", "bow_view", "crossbow_view", "shield_mainhand", "shield_offhand") for suffix in ("", "_enchanted"))} if player else {allowed_controller}):
                 raise ValueError("Unexpected render controller in " + file)
         if folder == "animations":
             names = json.loads(archive.read(file))["animations"]
@@ -1002,7 +1007,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if ({path for path in z.namelist() if path.endswith(".bounds")} != widths.keys()
                     or any(z.read(path) != data for path, data in widths.items())):
                 raise ValueError("Trail bounds do not match player meshes")
-            expected_count = ((268 if player else 225) + len(widths) + audio_count + 8
+            expected_count = ((269 if player else 225) + len(widths) + audio_count + 8
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0))
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")

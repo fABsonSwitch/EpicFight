@@ -114,6 +114,8 @@ def add_mesh(avatar, models, poses, jar=None):
         from weapon_pack import sheath_mesh
         left = next(b for b in bones if b["name"] == "leftItem")["pivot"]
         bones.append(sheath_mesh(jar, left))
+        from weapon_pack import shield_mesh
+        bones.extend(shield_mesh(jar, wrist, left))
         from ranged_items import ranged_assets
         frames = ranged_assets(jar)["models/entity/epicfight.ranged.geo.json"]["minecraft:geometry"]
         for model in frames:
@@ -193,6 +195,14 @@ def equip_player(player, entries, slim=False):
         desc["render_controllers"].extend([
             {view: gate+" && !(v.ef_main_glint ?? 0)"},
             {view+"_enchanted": gate+" && (v.ef_main_glint ?? 0)"}])
+    desc["textures"]["ef_shield"] = "textures/entity/shield"
+    for hand, shine in (("mainhand", "main"), ("offhand", "left")):
+        gate = ("v.is_first_person && v.epicfight_rig && !q.is_invisible && "
+                f"q.is_item_name_any('slot.weapon.{hand}',0,'minecraft:shield')")
+        name = "controller.render.epicfight.shield_"+hand
+        desc["render_controllers"].extend([
+            {name: gate+f" && !(v.ef_{shine}_glint ?? 0)"},
+            {name+"_enchanted": gate+f" && (v.ef_{shine}_glint ?? 0)"}])
     desc["textures"]["ef_sheath"] = "textures/items/epicfight/uchigatana_sheath"
     desc["render_controllers"].append({SHEATH: (
         "v.ef_local && !q.is_invisible && "
@@ -221,6 +231,15 @@ def add_pass(controllers, entries):
             if part.endswith(("Arm", "Forearm", "Elbow", "Sleeve")):
                 rule[part] = f"v.epicfight_rig || ({condition})"
     third = rules["controller.render.epicfight.player"]["part_visibility"]
+    for hand in ("mainhand", "offhand"):
+        part = "efShield_"+hand
+        hands.append({part: False})
+        third.append({part: False})
+        name = "controller.render.epicfight.shield_"+hand
+        rules[name] = {"geometry": PLAYER_MODEL, "materials": [{"*": "Material.default"}],
+                       "textures": ["Texture.ef_shield"], "part_visibility": [{"*": False}, {part: True}]}
+        rules[name+"_enchanted"] = dict(rules[name], materials=[{"*": "Material.ef_glint"}],
+                                        textures=["Texture.ef_shield", "Texture.ef_glint"])
     visible = [{"*": False}]
     for family in sorted({value[1] for _, value in entries}):
         name = "efBlade_"+family
