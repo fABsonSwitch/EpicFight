@@ -647,11 +647,15 @@ class PackScope(unittest.TestCase):
     def test_articulated_camera(self):
         scripts = {"pre_animation": [], "animate": ["root"]}
         link_view(scripts)
+        self.assertIn("v.ef_sleep = v.ef_local && q.is_alive && q.is_sleeping && !v.is_first_person;",
+                      scripts["pre_animation"])
+        self.assertIn("!q.is_sleeping", scripts["pre_animation"][-1])
         self.assertIn("v.ef_local", scripts["pre_animation"][-1])
         self.assertIn("!q.is_spectator", scripts["pre_animation"][-1])
         self.assertIn("v.epicfight_body ?? 0", scripts["pre_animation"][-1])
         self.assertIn("q.get_equipped_item_name(0,1)==''", scripts["pre_animation"][-1])
-        self.assertEqual(scripts["animate"], [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking)"},
+        self.assertEqual(scripts["animate"], [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking) && !v.ef_sleep"},
+                                               {"ef_sleep": "v.ef_sleep"},
                                                {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}])
         with self.assertRaises(ValueError):
             link_view(scripts)

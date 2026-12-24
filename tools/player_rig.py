@@ -468,6 +468,26 @@ def ground_roll(bones):
             point[1] = round(point[1]+lift[stamp]+extra[stamp], 4)
 
 
+def align_sleep(clip):
+    """Keep the vanilla pillow anchor and apply the bed yaw once."""
+    from pose_math import transform, apply
+    bones = clip["bones"]
+    rig = {part["name"].lower(): part for part in geometry()["minecraft:geometry"][0]["bones"]}
+    neck = rig["head"]["pivot"]
+    start = next(iter(bones["waist"]["position"]))
+    # The stock sleeping pose rotates the upright 24px neck about root.
+    # Java has already laid the spine flat. Only its longitudinal offset
+    # and the small difference in bed height need compensating.
+    x, height, length = apply(neck, transform(rig, bones, "head", start, False))
+    if abs(x) > .1 or not 10 < length < 14 or not 1 < height < 3:
+        raise ValueError("Unexpected sleeping neck anchor")
+    distance = round(neck[1] - length, 5)
+    angle = "(q.body_y_rotation + q.sleep_rotation)"
+    bones["root"] = {"rotation": [0, "270.0 - "+angle, 0],
+                     "position": [f"{distance} * math.cos({angle})", round(-height, 5),
+                                  f"{distance} * math.sin({angle})"]}
+
+
 def link_view(scripts):
     # The stock empty-hand animation repositions the shoulder for a floating
     # arm. The articulated view instead uses the live shoulder, elbow and
@@ -476,12 +496,15 @@ def link_view(scripts):
     if scripts["animate"] != ["root"]:
         raise ValueError("Unrecognized player animation entry point")
     scripts["pre_animation"].append(
-        "v.epicfight_rig = v.ef_local && !q.is_spectator "
+        "v.ef_sleep = v.ef_local && q.is_alive && q.is_sleeping && !v.is_first_person;")
+    scripts["pre_animation"].append(
+        "v.epicfight_rig = v.ef_local && !q.is_spectator && !q.is_sleeping "
         "&& !(v.is_paperdoll ?? 0) && !(v.epicfight_hide_arms ?? 0) && "
         "(v.ef_slot >= 0 || q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:bow','minecraft:crossbow') || "
         "(q.get_equipped_item_name(0,1)=='' && "
         "((v.epicfight_body ?? 0) || v.ef_off >= 0)));")
-    scripts["animate"] = [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking)"},
+    scripts["animate"] = [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking) && !v.ef_sleep"},
+                          {"ef_sleep": "v.ef_sleep"},
                           {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}]
 
 
@@ -507,6 +530,7 @@ def adapt_player(source, entries, slim=False):
     from viewmodel import equip_player
     equip_player(entity, entries, slim)
     desc["animations"]["ef_view_basis"] = "animation.epicfight.view_basis"
+    desc["animations"]["ef_sleep"] = "animation.epicfight.living.sleep"
     link_view(desc["scripts"])
     desc["geometry"]["epicfight"] = MODEL
     desc["geometry"]["epicfight_slim"] = MODEL+".slim"

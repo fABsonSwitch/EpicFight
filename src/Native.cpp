@@ -1956,8 +1956,8 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     }
     auto item=getCarriedItem().getTypeName();
     auto family=gear::classify(item);
-    bool useRig=battle&&poses&&!sleeping&&!isSpectator()&&
-     (melee(item)||item.empty()||item=="minecraft:air"||family==gear::Family::BOW||
+    bool useRig=battle&&poses&&!isSpectator()&&
+     (sleeping||melee(item)||item.empty()||item=="minecraft:air"||family==gear::Family::BOW||
       family==gear::Family::CROSSBOW||family==gear::Family::TRIDENT);
     if(combat!=MolangVariableIndex::Unknown)
      mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
@@ -5109,7 +5109,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.158 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.159 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

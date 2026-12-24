@@ -131,7 +131,7 @@ int main(int argc,char** argv){
  std::set<std::string_view> names{"biped/living/walk","biped/living/run","biped/living/fall","biped/living/jump"};
  for(auto path:{"biped/living/idle","biped/living/sneak","biped/living/kneel","biped/living/swim",
                 "biped/living/float","biped/living/creative_idle","biped/living/creative_fly_forward",
-                "biped/living/creative_fly_backward","biped/living/climb","biped/living/fly","biped/living/mount","biped/living/sit","biped/combat/hit_on_mount","biped/living/landing",
+                "biped/living/creative_fly_backward","biped/living/climb","biped/living/fly","biped/living/mount","biped/living/sit","biped/combat/hit_on_mount","biped/living/landing","biped/living/sleep",
                 "biped/living/eat_mainhand","biped/living/drink_mainhand","biped/living/spyglass_mainhand",
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);

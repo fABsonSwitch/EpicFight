@@ -854,3 +854,9 @@ On the integrated host in Creative, the dry cast entered recovery after 1.65 sec
 A mounted hit used to resend the riding pose on the same tick as the recoil. Both mounted hits and Tsunami landings now use the player's main animation track. The host holds the final pose until movement resumes.
 
 In a controlled mounted hit the client linked the 21-bone pose over 80 ms. The host resumed the riding animation 601 ms after the hit track started. The captured frame did not clearly show peak recoil. A dry Tsunami still showed the low landing pose after dismounting.
+
+## Beta 159 · Sleeping and head movement
+
+Combat mode uses the Java sleeping cycle on the local third-person player. The neck is aligned to Bedrock's pillow position while the shoulders follow the 2.6667-second breathing cycle. Build mode keeps the stock sleep pose. The mounted hit and Tsunami recovery also retain their source head rotations.
+
+Both model widths passed the pillow and breathing checks. In Creative on Bedrock 1.26.60 the armoured player lay along the bed with the boots at its foot. CinematicSleep 1.0.4 completed its orbit and returned to the normal camera. The camera distance obscured fine details around the helmet and held item.
