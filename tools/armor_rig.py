@@ -184,27 +184,32 @@ def plate(slot, slim=False):
                                 texture_height=32), "bones": pieces}
 
 
-def chainmail_leggings():
-    """Leave the holes in the mail open over the moving kneecap."""
-    model = plate("leggings")
+def chainmail_plate(slot, slim=False):
+    """Leave the holes in the mail open over moving elbows and knees."""
+    model = plate(slot, slim)
     model["description"]["identifier"] += ".chainmail"
     pieces = {b["name"]: b["cubes"] for b in model["bones"]}
+    arm = slot == "chestplate"
+    segment, joint, outside, inside = (("Arm", "Elbow", "south", "north") if arm else
+                                       ("Leg", "Knee", "north", "south"))
     for side in ("ef_right", "ef_left"):
         # The overlapping hinge prisms are visible through the holes in
-        # chain_2. Keep the articulated cap and bridge over the player's
-        # rounded knee, without another eight layers of mail inside it.
-        thigh = pieces[side+"Leg"]
-        panel = thigh[0]
-        lip = thigh[1]["pivot"][1] - panel["origin"][1]
-        thigh[:] = [panel]
-        cap, = pieces[side+"Knee"]
-        del cap["uv"]["south"], cap["uv"]["up"]
-        # The cap sits over the last three rows of the thigh at rest.
-        # Match its texel boundaries, including the two plates' different
+        # the mail. Retain the moving cap over the player's rounded joint.
+        upper = pieces[side+segment]
+        panel = upper[0]
+        lip = upper[1]["pivot"][1] - panel["origin"][1]
+        upper[:] = [panel]
+        cap, = pieces[side+joint]
+        del cap["uv"][inside], cap["uv"]["up"]
+        if arm:
+            # chain_1's sleeves end at V26. Close neither the open cuff
+            # nor the sliding insert with a duplicate of row 25.
+            del panel["uv"]["down"], cap["uv"]["down"]
+        # Match the upper limb's texel boundaries, including the different
         # seam allowances. Preserve the mirrored U coordinates on the left.
         height = cap["size"][1]
         top = cap["origin"][1] + height - PIVOT[1]
-        for direction in ("north", "east", "west"):
+        for direction in (outside, "east", "west"):
             source = panel["uv"][direction]
             scale = source["uv_size"][1] / panel["size"][1]
             v = source["uv"][1] + source["uv_size"][1] - (top + lip) * scale
@@ -219,14 +224,15 @@ def armor_assets(slim=False):
     # WearableItemLayer renders only the chestplate's two arms on the
     # first-person mesh. Reuse their exact bindings, seams and atlas.
     plates = [plate(s) for s in LAYERS if s != "chestplate"]
-    mail = chainmail_leggings()
+    mail = chainmail_plate("leggings")
     plates.append(mail)
     for suffix in ("", ".slim"):
-        chest = plate("chestplate", bool(suffix))
-        chest["description"]["identifier"] += suffix
-        sleeves = {"description": dict(chest["description"], identifier=SLEEVES+suffix),
-                   "bones": [b for b in chest["bones"] if b["name"].endswith(("Arm", "Forearm", "Elbow"))]}
-        plates.extend((chest, sleeves))
+        for variant, make in (("", plate), (".chainmail", chainmail_plate)):
+            chest = make("chestplate", bool(suffix))
+            chest["description"]["identifier"] += suffix
+            sleeves = {"description": dict(chest["description"], identifier=SLEEVES+variant+suffix),
+                       "bones": [b for b in chest["bones"] if b["name"].endswith(("Arm", "Forearm", "Elbow"))]}
+            plates.extend((chest, sleeves))
     width = f"(c.owning_entity->v.ef_narrow ?? {int(slim)})"
     controller = {"geometry": "Geometry.combat",
                   "materials": [{"*": "v.is_enchanted ? Material.enchanted : Material.default"}],
@@ -259,9 +265,11 @@ def armor_assets(slim=False):
             if item == "minecraft:chainmail_leggings":
                 desc["geometry"]["combat"] = mail["description"]["identifier"]
             if slot == "chestplate":
-                desc["geometry"]["sleeves"] = SLEEVES
+                variant = ".chainmail" if tier == "chainmail" else ""
+                desc["geometry"]["combat"] += variant
+                desc["geometry"]["sleeves"] = SLEEVES+variant
                 desc["geometry"]["combat_slim"] = desc["geometry"]["combat"]+".slim"
-                desc["geometry"]["sleeves_slim"] = SLEEVES+".slim"
+                desc["geometry"]["sleeves_slim"] = SLEEVES+variant+".slim"
                 desc["render_controllers"].append({SLEEVE_CONTROL: VIEW})
             result[f"attachables/{base}_{slot}.player.json"] = {
                 "format_version": "1.10.0", "minecraft:attachable": {"description": desc}}

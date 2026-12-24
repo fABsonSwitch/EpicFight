@@ -651,3 +651,9 @@ The local roll now waits for the host to advance each movement sample. Forge 20.
 In Creative on flat ground, three forward and three backward rolls were measured at the end of the action and again six ticks later. The first pair faced 0 degrees and the remaining pairs faced 35 degrees. Both simulations measured 3.5142 blocks forward and 3.4861 backward. Forward and lateral differences were below 0.0001 blocks. Repeat across launches, with obstacles and with held movement. These samples do not establish damage immunity.
 
 Chainmail leggings now use a separate knee mesh. With the boots removed, the checker pattern continued over the knee in the front and side views. The chainmail elbow still showed a solid circular patch from the side.
+
+## Beta 124 · Low ceilings and chainmail sleeves
+
+The original Java kneel and sneak tracks put the helmet through an upper slab in Bedrock. A local collision check now adjusts the third-person lean when crouching under a low ceiling. This is a Bedrock adaptation. The open-air and first-person angles stay on their original tracks. The packaged rig check sampled 1,872 poses per arm width with the feet grounded, head pitch preserved and helmet below 24 model pixels.
+
+In a Creative copy of EF Range on the classic skin, the chainmail helmet and diamond helmet both cleared the underside of a 1½-block opening at rest. The tachi stayed visible on the weapon side with diamond shoulders, gold leggings and diamond boots. The chainmail sleeve kept its checkered edge in the side and rear views after removing the extra elbow layers. Both gloves were at wrist height with one glove equipped. Moving through the edge of the opening, other skins and observer views still need checking.

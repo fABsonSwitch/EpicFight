@@ -85,6 +85,40 @@ class PackScope(unittest.TestCase):
                     self.assertAlmostEqual(row(thigh, "Leg", direction, y), row(cap, "Knee", direction, y))
             self.assertEqual(cap["uv"]["down"]["uv"][1], 25.48)
 
+    def test_chainmail_elbow_checker(self):
+        from armor_rig import armor_assets, plate
+        assets = armor_assets()
+        models = {m["description"]["identifier"]: m for m in
+                  assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]}
+        desc = assets["attachables/chainmail_chestplate.player.json"]["minecraft:attachable"]["description"]
+        self.assertEqual(desc["geometry"]["default"], "geometry.player.armor.chestplate")
+        for slim in (False, True):
+            suffix = "_slim" if slim else ""
+            normal = plate("chestplate", slim)
+            identifier = normal["description"]["identifier"] + (".slim" if slim else "")
+            self.assertEqual(models[identifier]["bones"], normal["bones"])
+            pivots = {b["name"]: b["pivot"] for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
+            for view in ("combat", "sleeves"):
+                model = models[desc["geometry"][view+suffix]]
+                pieces = {b["name"]: b["cubes"] for b in model["bones"]}
+                for side in ("right", "left"):
+                    arm, = pieces["ef_"+side+"Arm"]
+                    cap, = pieces["ef_"+side+"Elbow"]
+                    self.assertAlmostEqual(arm["size"][0], 3.851 if slim else 4.851)
+                    self.assertEqual(set(cap["uv"]), {"south", "east", "west"})
+                    self.assertNotIn("down", arm["uv"])
+                    # chain_1 alternates checker rows through 25. The open
+                    # sleeve ends at row 26, behind the elbow as it bends.
+                    for direction in cap["uv"]:
+                        source = arm["uv"][direction]
+                        self.assertEqual((source["uv"][1], source["uv_size"][1]), (20, 6))
+                        face = cap["uv"][direction]
+                        for t in (0., .25, .5, .75, 1.):
+                            y = pivots[side+"Elbow"][1] + cap["origin"][1] + (1-t)*cap["size"][1]
+                            top = pivots[side+"Arm"][1] + arm["origin"][1] + arm["size"][1]
+                            self.assertAlmostEqual(face["uv"][1]+t*face["uv_size"][1],
+                                                   20 + 6*(top-y)/arm["size"][1])
+
     def test_first_person_armor(self):
         from armor_rig import armor_assets, CONTROL, CHEST_CONTROL, SLEEVE_CONTROL, SLEEVES, VIEW
         self.assertEqual(VIEW, "(c.is_first_person && !q.is_in_ui && (c.owning_entity->v.epicfight_rig ?? 0))")
@@ -105,9 +139,14 @@ class PackScope(unittest.TestCase):
                       if name.endswith("_chestplate.player.json")]
             self.assertEqual(len(plates), 7)
             for plate in plates:
-                self.assertEqual(plate["geometry"]["sleeves"], SLEEVES)
-                self.assertEqual(plate["geometry"]["sleeves_slim"], SLEEVES+".slim")
-                self.assertEqual(plate["geometry"]["combat_slim"], "geometry.epicfight.armor.chestplate.slim")
+                variant = ".chainmail" if "chainmail" in plate["identifier"] else ""
+                self.assertEqual(plate["geometry"]["sleeves"], SLEEVES+variant)
+                self.assertEqual(plate["geometry"]["sleeves_slim"], SLEEVES+variant+".slim")
+                chest = "geometry.epicfight.armor.chestplate"+variant
+                self.assertEqual(plate["geometry"]["combat"], chest)
+                self.assertEqual(plate["geometry"]["combat_slim"], chest+".slim")
+                for suffix in ("", ".slim"):
+                    self.assertEqual(bones[SLEEVES+variant+suffix], {k: bones[chest+suffix][k] for k in expected})
                 mat = "armor_leather" if "leather" in plate["identifier"] else "armor"
                 self.assertEqual(plate["materials"], {"default": mat, "enchanted": mat+"_enchanted"})
 

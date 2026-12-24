@@ -1876,7 +1876,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
   }catch(...){logger().warn("Client audio unavailable");}
  }
  try{impacts::play(*this);}catch(...){logger().warn("Client hit effects unavailable");}
- struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};bool rig{};int width{-2};};
+ struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};bool rig{},low{};int width{-2};};
  static thread_local Observation previous;
  try{
    auto g=generation.load();
@@ -1927,6 +1927,28 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
       family==gear::Family::CROSSBOW||family==gear::Family::TRIDENT);
     if(combat!=MolangVariableIndex::Unknown)
      mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
+    // Probe the headroom above a crouched player. Use the block shapes
+    // so an upper slab counts, but grass and other passable blocks do not.
+    auto lowIndex=index("variable.ef_low");
+    if(lowIndex!=MolangVariableIndex::Unknown){
+     bool low=false;
+     if(useRig&&isSneaking()&&!isSwimming()&&!isCrawling()&&!getVehicle()){
+      auto probe=getAABB();
+      auto floor=getFeetPos().y;
+      probe.min.y=floor+1.501f;
+      probe.max.y=floor+1.799f;
+      std::vector<::AABB> shapes;
+      getDimension().getBlockSourceFromMainChunkSource().fetchAABBs(shapes,probe,false);
+      for(auto const& shape:shapes){
+       if(shape.min.y>=floor+1.499f&&probe.intersects(shape)){low=true;break;}
+      }
+     }
+     mMolangVariables->setMolangVariable(lowIndex,::MolangScriptArg(low?1.f:0.f));
+     if(previous.low!=low){
+      previous.low=low;
+      logger().debug("EPIC_CLEARANCE low={} index={}",low,unsigned(lowIndex));
+     }
+    }
     if(useRig&&stride!=MolangVariableIndex::Unknown){
      auto feet=getFeetPos();
      auto speed=previous.stride.tick(feet.x,feet.z,bodyLink.actor==id&&nowMillis()<bodyLink.until.load());
@@ -4949,7 +4971,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.123 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.124 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

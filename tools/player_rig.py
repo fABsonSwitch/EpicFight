@@ -310,6 +310,36 @@ def ground_pose(path, bones):
         for key in ("waist", "rightleg", "leftleg"):
             p = bones[key]["position"][t]
             p[1] = round(p[1]-floor, 4)
+    if short in ("living.kneel", "living.sneak"):
+        crouch_clearance(bones)
+
+
+def crouch_clearance(bones):
+    """Lean from the planted hips only when a slab forces a low crouch."""
+    from armor_rig import SHELLS
+    from pose_math import transform, apply, move
+    rig = {b["name"].lower(): b for b in geometry()["minecraft:geometry"][0]["bones"]}
+    _, depth, _, top = SHELLS["helmet", "hat"]
+    for stamp, shift in bones["waist"]["position"].items():
+        # Both Java crouch clips use pure pitch down the spine. An equal
+        # counter-rotation at the neck keeps the head's world tilt fixed.
+        if any(any(bones[k]["rotation"][stamp][1:]) for k in ("waist", "body", "head")):
+            raise ValueError("Crouch spine no longer bends on the pitch axis")
+        chain = transform(rig, bones, "head", stamp, False)
+        hip = move(rig["waist"]["pivot"], shift)
+        neck = apply(rig["head"]["pivot"], chain)
+        peak = max(apply([0, top, z], chain)[1] for z in (-depth, depth))
+        # Leave a quarter pixel for interpolation between 60 Hz samples.
+        if peak <= 23.75:
+            continue
+        _, y, z = move(neck, hip, -1)
+        # Project the neck onto the YZ arc about the hip at its new height.
+        target = y - (peak - 23.75)
+        lean = math.degrees(math.atan2(y, -z) - math.asin(target / math.hypot(y, z)))
+        for key, angle in (("waist", lean), ("head", -lean)):
+            pose = bones[key]["rotation"][stamp]
+            low = round(pose[0] + angle, 4)
+            pose[0] = f"((v.is_first_person ?? 0) || !(v.ef_low ?? 0)) ? {pose[0]} : {low}"
 
 
 def ground_roll(bones):
