@@ -258,6 +258,8 @@ static bool guardView=false;
 static std::int64_t nowMillis();
 static std::string_view activeGrip;
 static std::atomic<unsigned> localAudio{};
+static std::mutex slamAudioMutex;
+static ::Vec3 slamPosition{};
 static constexpr std::array swordAudio{"epicfight.sword.swing","epicfight.sword.blade","epicfight.sword.blunt","epicfight.skill.roll","epicfight.sword.clash","epicfight.sword.eviscerate","epicfight.sword.sharp","epicfight.sword.sheath","item.trident.thunder","item.trident.riptide_3","item.trident.return","epicfight.sword.rod","epicfight.sword.swordmaster","epicfight.sword.technician","epicfight.sword.neutralize","epicfight.sword.tumble","epicfight.sword.rocket_jump","epicfight.sword.entity_move","epicfight.sword.hypervitality","epicfight.sword.forbidden_strength","epicfight.sword.adrenaline","epicfight.sword.vengeance",
  "epicfight.sword.adaptive_skin_increase","epicfight.sword.adaptive_skin_decrease","epicfight.sword.catharsis","epicfight.sword.emergency_escape","mob.wither.ambient","epicfight.sword.endurance",
  "epicfight.sword.small","epicfight.sword.hard","epicfight.sword.slam_light","epicfight.sword.slam_heavy"};
@@ -1912,7 +1914,9 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
   try{
    auto engine=getLevel().getSoundPlayer();
    for(unsigned i=0;i<swordAudio.size();++i)if(audio&(1u<<i)){
-    auto handle=engine->play(swordAudio[i],getPosition(),i==8?5.f:i==26?.3f:1.f,i==26?1.25f:1.f,std::nullopt);
+    auto source=getPosition();
+    if(i==30||i==31){std::lock_guard lock(slamAudioMutex);source=slamPosition;}
+    auto handle=engine->play(swordAudio[i],source,i==8?5.f:i==26?.3f:1.f,i==26?1.25f:1.f,std::nullopt);
     logger().info("EPIC_LOCAL_AUDIO {} handle={} playing={}",swordAudio[i],handle,engine->isPlayingSound(handle));
    }
   }catch(...){logger().warn("Client audio unavailable");}
@@ -2824,7 +2828,7 @@ static LoyaltyEvent updateLoyalty(ServerPlayer& player,epic::preview::Identity i
  }
  return result;
 }
-static void meteorImpact(ServerPlayer& player,epic::collision::Vec tip,double radius){
+static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double radius,bool simple){
  if(!epic::collision::finite(tip)||!(radius>=.5&&radius<=8.))return;
  auto& level=player.getLevel();
  auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
@@ -2841,7 +2845,13 @@ static void meteorImpact(ServerPlayer& player,epic::collision::Vec tip,double ra
  auto center=floor.mPos;
  center.x=std::floor(center.x);center.z=std::floor(center.z);
  // LevelUtil chooses the landing sound by fracture radius.
- localAudio.fetch_or(1u<<(radius<1.5?30:31));
+ {
+  std::lock_guard lock(slamAudioMutex);
+  slamPosition=center;
+  localAudio.fetch_or(1u<<(radius<1.5?30:31));
+ }
+ // FRACTURE_GROUND_SIMPLE is client-only. Its 1.1 radius skips the air burst.
+ if(simple)return;
  static const HashedString effect("epicfight:air_burst"),size("variable.ef_burst");
  auto& vars=*player.mMolangVariables;
  vars.setMolangVariable(size,::MolangScriptArg(float(radius*2)));
@@ -3653,7 +3663,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   epic::targetedsword::State::Pull pull;
   epic::rush::Route route;
   epic::meteor::Plan slam;
-  double fractureRadius=0;
+  double fractureRadius=0;bool simpleFracture=false;
   epic::collision::Vec fracturePoint{};
   std::optional<epic::targetedsword::Contact> contact;
   std::optional<unsigned> starting;
@@ -3996,13 +4006,16 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     wasRecovering=slot->state.recovering(id,weapon);
     contact=slot->state.tick(id,weapon,*p);
     thunder=id==localIdentity&&slot->state.summonsThunder();
-    if(id==localIdentity&&dash.meteor&&slot->state.fracturesGround()&&dash.index<swordPoses->catalog.entries().size()){
+    auto event=slot->state.groundEvent();
+    using Fracture=epic::targetedsword::State::Fracture;
+    simpleFracture=event==Fracture::dash;
+    if(id==localIdentity&&dash.id==id&&(simpleFracture||(event==Fracture::meteor&&dash.meteor))&&dash.index<swordPoses->catalog.entries().size()){
      auto world=epic::worldsword::modelToWorld(*p);
      auto& clip=swordPoses->catalog.entries()[dash.index].pose;
-     if(world&&epic::rig::evaluate(swordPoses->rig,clip,.3f,collisionPoseScratch)){
+     if(world&&epic::rig::evaluate(swordPoses->rig,clip,simpleFracture?.55f:.3f,collisionPoseScratch)){
       auto tool=epic::pose::multiply(*world,collisionPoseScratch.model[swordPoses->toolIndex]);
-      fracturePoint=epic::pose::transformPoint(tool,{0,-.2,-1.8});
-      fractureRadius=dash.meteor.radius(epic::stun::impact(weapon,getOffhandSlot().getTypeName()=="minecraft:shield"));
+      fracturePoint=epic::pose::transformPoint(tool,simpleFracture?epic::collision::Vec{0,-.24,-2}:epic::collision::Vec{0,-.2,-1.8});
+      fractureRadius=simpleFracture?1.1:dash.meteor.radius(epic::stun::impact(weapon,getOffhandSlot().getTypeName()=="minecraft:shield"));
      }
     }
     if(contact&&contact->clip==epic::reference::dash&&id==localIdentity&&dash.id.actor){
@@ -4367,7 +4380,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    retireBolts(*this,gen);
    tickUndead(*this,id,gen);
   }
-  if(fractureRadius>0&&battle&&gen==generation)meteorImpact(*this,fracturePoint,fractureRadius);
+  if(fractureRadius>0&&battle&&gen==generation)groundImpact(*this,fracturePoint,fractureRadius,simpleFracture);
   if(thunder&&battle&&gen==generation)summonThunder(*this,selectedTarget.load());
   if(!contact)return;
   bool executing=contact->clip==epic::arsenal::execute;
@@ -5235,7 +5248,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.177 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.178 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

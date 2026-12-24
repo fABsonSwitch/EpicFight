@@ -326,6 +326,17 @@ int main(){
  assert(!state.resume(attacker,"minecraft:stone_sword",at));
  for(unsigned i=1;i<8;++i)state.tick(attacker,air.weapon,at);
  assert(!state.resume(attacker,air.weapon,at));
+ for(auto name:{"epicfight:wooden_greatsword","epicfight:diamond_greatsword","epicfight:netherite_greatsword","minecraft:iron_sword"}){
+  for(bool sprint:{false,true}){
+   state.clear();auto req=air;req.weapon=name;req.sprint=sprint;assert(state.begin(req));
+   auto due=unsigned(std::ceil(12./state.rate()-1e-8));
+   for(unsigned tick=1;tick<=50;++tick){
+    state.tick(attacker,req.weapon,at);
+    bool expected=sprint&&req.weapon.ends_with("_greatsword")&&tick==due;
+    assert((state.groundEvent()==epic::targetedsword::State::Fracture::dash)==expected);
+   }
+  }
+ }
  state.clear();auto dash=air;dash.sprint=true;assert(state.begin(dash));
  for(unsigned tick=1;tick<=15;++tick){
   assert(state.startsSwingSound()==(tick==6));

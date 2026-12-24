@@ -950,3 +950,9 @@ In EF Check six alternating Creative Steps chained at host ages 6, 7, 6, 6 and 7
 The movement hook now restores the original input lock and directional values even when simulation exits with an exception. The component test holds each of eight directions for 15 updates with an analog vector, changing jump state, an existing lock, missing input and a replacement component. This checks the same masking routine as the client. Continuous hardware input still needs a live check.
 
 The pinned Forge pack has overrides for 24 armour pieces. Turtle shells use ArmorCapability.Builder's fallback of 2.5 weight and 0.375 stun armour per defence point. The two-point shell now contributes 5 and 0.75 respectively. The host tests also check namespace isolation. The jointed archive passed 96 attack registry comparisons and 192 view timing checks.
+
+### Greatsword ground impact and turtle shell
+
+Beta 178 samples the right tool at 0.55 seconds when the greatsword dash crosses 0.40 seconds. The radius 1.1 impact uses the light sound at the ground contact. Only Meteor Slam applies area damage. The host tests cover one event per dash across three materials and exclude ordinary swings and sword dashes. Live sprint input, audible playback, block fracture visuals and uneven ground remain open.
+
+In a Creative world the diamond greatsword's first strike changed from weight 85 and rate 0.958 to weight 90 and rate 0.955 with a turtle shell. Both sides ended a backward roll at −3.486076 blocks on stone.

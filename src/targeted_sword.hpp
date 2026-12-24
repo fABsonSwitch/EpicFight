@@ -194,9 +194,16 @@ public:
   clip_=arsenal::slam;speed_=plan.rate;next_=0;
   return true;
  }
- bool fracturesGround()const{
-  return tracking_&&clip_==arsenal::slam&&age_&&clockAt(age_-1)+1.e-8<.25&&clockAt(age_)+1.e-8>=.25;
+ enum class Fracture { none, dash, meteor };
+ Fracture groundEvent()const{
+  if(!tracking_||!age_)return Fracture::none;
+  const bool slam=clip_==arsenal::slam;
+  if(!slam&&arsenal::phases[clip_].clip!="biped/combat/greatsword_dash")return Fracture::none;
+  double when=slam?.25:.4;
+  if(clockAt(age_-1)+1.e-8>=when||clockAt(age_)+1.e-8<when)return Fracture::none;
+  return slam?Fracture::meteor:Fracture::dash;
  }
+ bool fracturesGround()const{return groundEvent()!=Fracture::none;}
  bool startsSwingSound()const{
   if(clip_==arsenal::slam)return false;
   if(arsenal::grapple(clip_))return false;
