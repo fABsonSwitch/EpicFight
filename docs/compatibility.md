@@ -890,3 +890,9 @@ The source rig tests measured 2.491 and 2.501 blocks of lateral root movement. B
 ### Beta 165 · Reaction playback
 
 The renderer waits for the active body reaction to finish before refreshing the stance on input activation. The first live trial recorded a normal forward roll and a fall from the platform. It did not exercise the wake-up or establish that the duplicated playback is gone. The disposable world was restored after the trial.
+
+In the enclosed EF Check trial two natural slams each produced one knockdown start. During both knockdowns the next ordinary contact left health at 20. Left recovery started two seconds into the first knockdown. The host and client each measured 2.491051 blocks at the grounded endpoint. Another strike 100 ms after the motion window displaced the player. The greatsword crossed the floor during the recovery. Right recovery and the respawn-specific refresh still need live comparison.
+
+### Beta 166 · Mounted recoil
+
+The Java player selects the mounted reaction before distinguishing stun types. Mounted recoil now releases the player after the same 12 ticks as the seated animation. It no longer carries the on-foot knockdown state into a dismount. Host tests cover short, long and knockdown strikes on a rider. A live dismount during recoil is still outstanding.

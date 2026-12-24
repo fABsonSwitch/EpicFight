@@ -3309,13 +3309,14 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
       auto kind=slam?epic::stun::Kind::knockdown:epic::stun::Kind::shortHit;
       auto reaction=playerStun.apply({kind,impact},resist,false,prior);
       if(reaction.kind!=epic::stun::Kind::none){
+       if(getVehicle())playerStun.mountedRecoil();
        pendingStagger=guardState.stagger=playerStun.remaining;
        if(slot)slot->state.clear();
        dash={};skillRequest={};whirl.holding=false;
        mover.state.holding=false;activeMotion="refresh";
       }
       logger().info("EPIC_PLAYER_HIT winding={} impact={} shield={} remaining={} stagger={} armor={} reduction={}",
-       winding,impact,prior,enduranceShield.shield,reaction.ticks(),playerStun.armor,reduction);
+       winding,impact,prior,enduranceShield.shield,reaction.kind==epic::stun::Kind::none?0u:playerStun.remaining,playerStun.armor,reduction);
      }
     }
    }
@@ -5150,7 +5151,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.165 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.166 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

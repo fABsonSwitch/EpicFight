@@ -95,6 +95,13 @@ struct State {
  unsigned remaining{};
  bool heavy{},moveBlocked{},knocked{};
  bool down()const{return remaining&&knocked;}
+ // PlayerPatch selects hit_on_mount before considering the incoming stun type.
+ void mountedRecoil(){
+  if(!remaining)return;
+  remaining=12;
+  knocked=false;
+  heavy=false;
+ }
  float baseline()const{return armor/(armor+7.5f);}
  void equip(float value){
   value=std::max(0.f,value);

@@ -25,6 +25,14 @@ int main(){
   prone.apply({Kind::knockdown,1.8f});
   for(int i=0;i<49;++i){assert(prone.down());prone.tick();}
   assert(!prone.down());
+  for(auto kind:{Kind::shortHit,Kind::longHit,Kind::knockdown}){
+   stun::State rider;
+   rider.apply({kind,1.8f});
+   rider.mountedRecoil();
+   assert(!rider.down()&&!rider.heavy&&rider.remaining==12);
+   for(int t=0;t<12;++t)rider.tick();
+   assert(!rider.remaining);
+  }
   assert(near(impact("minecraft:iron_sword",false),1.4f));
   assert(near(impact("minecraft:iron_sword",false,2),1.4f*1.24f));
   assert(near(impact("epicfight:iron_spear",true),2.8f));
