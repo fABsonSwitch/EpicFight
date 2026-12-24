@@ -2363,7 +2363,10 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
     if(sequence){
      std::optional<Event> event;
      auto grounded=isOnGround();
-     if(!grounded)event=Event::air;
+     if(getVehicle()){
+      if(restrictedRide(*this))return result;
+      event=Event::mount;
+     }else if(!grounded)event=Event::air;
      else if(grounded&&isSprinting()&&!stance.active())event=Event::dash;
      if(event){
       special=swordPoses->catalog.attack(sequence->family,sequence->style,*event);
@@ -5248,7 +5251,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.178 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.179 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

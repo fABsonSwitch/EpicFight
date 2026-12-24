@@ -652,8 +652,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 178], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 178],
+                "uuid": UUID, "version": [0, 1, 179], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 179],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

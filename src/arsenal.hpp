@@ -230,7 +230,8 @@ inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned nex
   if(!basis&&!kit.air&&!sprint&&!kit.mounted)basis=std::round(100./phase.duration)/100.;
   auto rate=basis?speed/basis:phase.duration*speed;
   rate=std::round(rate*1000.)/1000.;
-  if(kit.air||sprint)rate=1.+(rate-1.)*.5;
+  // MountAttackAnimation uses AttackAnimation speed even while the mount sprints.
+  if(!kit.mounted&&(kit.air||sprint))rate=1.+(rate-1.)*.5;
   // FIST_DASH overrides the normal dash modifier with CONSTANT_ONE.
   if(path=="biped/combat/fist_dash")rate=1.;
   return Move{i,kit.air||sprint||kit.mounted?0u:unsigned((next+1)%combo->count),std::clamp(rate,.1,4.)};

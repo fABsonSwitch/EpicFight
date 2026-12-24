@@ -956,3 +956,9 @@ The pinned Forge pack has overrides for 24 armour pieces. Turtle shells use Armo
 Beta 178 samples the right tool at 0.55 seconds when the greatsword dash crosses 0.40 seconds. The radius 1.1 impact uses the light sound at the ground contact. Only Meteor Slam applies area damage. The host tests cover one event per dash across three materials and exclude ordinary swings and sword dashes. Live sprint input, audible playback, block fracture visuals and uneven ground remain open.
 
 In a Creative world the diamond greatsword's first strike changed from weight 85 and rate 0.958 to weight 90 and rate 0.955 with a turtle shell. Both sides ended a backward roll at −3.486076 blocks on stone.
+
+### Mounted attack timing
+
+Beta 179 selects the mounted swing before airborne or sprint variants. Sword, spear and trident tests hold the rider's rate constant through all four combinations of sprint and airborne flags. A moving mount still needs direct comparison.
+
+A separate local test supplied sprint intent to the diamond greatsword in Creative. Six dashes on stone each dispatched one light impact. The sound engine reported active playback immediately on five. One husk at two blocks took one hit on tick 13 (20 to 3.74 health). A cow at three blocks and a husk at 4.5 were missed. Reach, audible output and physical sprint controls still need verification.

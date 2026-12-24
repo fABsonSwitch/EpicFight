@@ -448,6 +448,16 @@ int main(){
   assert(arsenal::phases[arsenal::select(id,{},1,true)->clip].clip=="biped/combat/spear_dash");
   assert(arsenal::phases[arsenal::select(id,{.air=true},1,false)->clip].clip=="biped/combat/spear_onehand_airslash");
   assert(arsenal::phases[arsenal::select(id,{.mounted=true},1,false)->clip].clip=="biped/combat/spear_mount_attack");
+  for(auto weapon:{"minecraft:diamond_sword","epicfight:iron_spear","minecraft:trident"}){
+   auto base=arsenal::select(weapon,{.mounted=true},1,false);
+   double expected=std::string_view(weapon)=="minecraft:diamond_sword"?.907:
+                   std::string_view(weapon)=="minecraft:trident"?.917:1.;
+   assert(base&&base->speed==expected);
+   for(bool sprint:{false,true})for(bool air:{false,true}){
+    auto riding=arsenal::select(weapon,{.air=air,.mounted=true},1,sprint);
+    assert(riding&&riding->clip==base->clip&&riding->speed==base->speed&&riding->next==0);
+   }
+  }
  }
  for(auto name:{"","minecraft:air","minecraft:trident","epicfight:iron_dagger","epicfight:wooden_tachi","epicfight:iron_longsword",
                 "epicfight:diamond_spear","epicfight:netherite_greatsword","epicfight:uchigatana",
