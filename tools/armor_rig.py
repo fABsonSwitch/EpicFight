@@ -184,10 +184,43 @@ def plate(slot, slim=False):
                                 texture_height=32), "bones": pieces}
 
 
+def chainmail_leggings():
+    """Leave the holes in the mail open over the moving kneecap."""
+    model = plate("leggings")
+    model["description"]["identifier"] += ".chainmail"
+    pieces = {b["name"]: b["cubes"] for b in model["bones"]}
+    for side in ("ef_right", "ef_left"):
+        # The overlapping hinge prisms are visible through the holes in
+        # chain_2. Keep the articulated cap and bridge over the player's
+        # rounded knee, without another eight layers of mail inside it.
+        thigh = pieces[side+"Leg"]
+        panel = thigh[0]
+        lip = thigh[1]["pivot"][1] - panel["origin"][1]
+        thigh[:] = [panel]
+        cap, = pieces[side+"Knee"]
+        del cap["uv"]["south"], cap["uv"]["up"]
+        # The cap sits over the last three rows of the thigh at rest.
+        # Match its texel boundaries, including the two plates' different
+        # seam allowances. Preserve the mirrored U coordinates on the left.
+        height = cap["size"][1]
+        top = cap["origin"][1] + height - PIVOT[1]
+        for direction in ("north", "east", "west"):
+            source = panel["uv"][direction]
+            scale = source["uv_size"][1] / panel["size"][1]
+            v = source["uv"][1] + source["uv_size"][1] - (top + lip) * scale
+            # The generated cap shares its front and bottom UV object.
+            face = cap["uv"][direction]
+            cap["uv"][direction] = {"uv": [face["uv"][0], v],
+                                    "uv_size": [face["uv_size"][0], height * scale]}
+    return model
+
+
 def armor_assets(slim=False):
     # WearableItemLayer renders only the chestplate's two arms on the
     # first-person mesh. Reuse their exact bindings, seams and atlas.
     plates = [plate(s) for s in LAYERS if s != "chestplate"]
+    mail = chainmail_leggings()
+    plates.append(mail)
     for suffix in ("", ".slim"):
         chest = plate("chestplate", bool(suffix))
         chest["description"]["identifier"] += suffix
@@ -223,6 +256,8 @@ def armor_assets(slim=False):
                     "animations": {"offset": "animation.armor."+slot+".offset"},
                     "render_controllers": [{"controller.render.armor": stock},
                                            {CHEST_CONTROL if slot == "chestplate" else CONTROL: ACTIVE}]}
+            if item == "minecraft:chainmail_leggings":
+                desc["geometry"]["combat"] = mail["description"]["identifier"]
             if slot == "chestplate":
                 desc["geometry"]["sleeves"] = SLEEVES
                 desc["geometry"]["combat_slim"] = desc["geometry"]["combat"]+".slim"

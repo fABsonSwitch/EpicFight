@@ -643,3 +643,11 @@ On the test client the local skin resolved to classic after the world loaded wit
 Changing the helmet in beta 121 temporarily widened the shoulders while the HUD preview was visible. The world armor now reads the player's equipment state independently of that preview. On a classic skin the turtle shell and mixed set loaded together. The shoulders stayed aligned in the sampled third-person swaps to diamond, copper, chainmail, leather, iron, gold and netherite. The diamond inventory preview also kept the chestplate on the torso. Check the dense chain texture around the knees, continuous motion, dyes, trims and glint separately.
 
 Two backward rolls on flat ground ended at 3.3245 blocks on the client and 3.4645 on the host. Six ticks later the readings were 3.3245 and 3.4540. Turning to face a cardinal direction removed the lateral difference, but the backward distances were still 3.3497 and 3.4733 after six ticks. Prediction remains unresolved.
+
+## Beta 123 · Roll timing and chainmail
+
+The local roll now waits for the host to advance each movement sample. Forge 20.15.2 AnimationPlayer.tick marks a non-repeating clip ended when the clock passes its duration. Layer.update then skips DynamicAnimation.tick. At 20 ticks per second the final movement sample in a 0.6333-second roll is 0.60 seconds. The rig regression checks both that sample and the full curve endpoint.
+
+In Creative on flat ground, three forward and three backward rolls were measured at the end of the action and again six ticks later. The first pair faced 0 degrees and the remaining pairs faced 35 degrees. Both simulations measured 3.5142 blocks forward and 3.4861 backward. Forward and lateral differences were below 0.0001 blocks. Repeat across launches, with obstacles and with held movement. These samples do not establish damage immunity.
+
+Chainmail leggings now use a separate knee mesh. With the boots removed, the checker pattern continued over the knee in the front and side views. The chainmail elbow still showed a solid circular patch from the side.

@@ -32,7 +32,8 @@ class PackScope(unittest.TestCase):
             self.assertEqual(desc["scripts"]["animate"], [{"offset": stock}])
             if path.endswith("_leggings.player.json"):
                 variants.add(path.split("/")[1].split("_")[0])
-                self.assertEqual(desc["geometry"]["combat"], "geometry.epicfight.armor.leggings")
+                suffix = ".chainmail" if "chainmail" in path else ""
+                self.assertEqual(desc["geometry"]["combat"], "geometry.epicfight.armor.leggings"+suffix)
         self.assertEqual(variants, {"leather","chainmail","copper","iron","golden","diamond","netherite"})
         for slim in (False, True):
             pivots = {b["name"]: b["pivot"] for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
@@ -41,7 +42,7 @@ class PackScope(unittest.TestCase):
                 for name, piece in pieces.items():
                     self.assertEqual(piece["binding"], "'"+name.lower()+"'")
                 self.assertTrue(pieces.keys() <= pivots.keys())
-                if model["description"]["identifier"].endswith((".boots", ".leggings")):
+                if model["description"]["identifier"].endswith((".boots", ".leggings", ".leggings.chainmail")):
                     for side in ("right", "left"):
                         thigh, shin, knee = [pieces[side+k] for k in ("Leg", "Shin", "Knee")]
                         self.assertEqual(knee["pivot"], PIVOT)
@@ -53,6 +54,36 @@ class PackScope(unittest.TestCase):
                         self.assertAlmostEqual(top["origin"][1]-24+pivots[side+"Leg"][1]+lip,
                                                pivots[side+"Shin"][1])
                         self.assertEqual(top["uv"]["north"]["uv"][1]+6, bottom["uv"]["north"]["uv"][1])
+
+    def test_chainmail_knee_checker(self):
+        from armor_rig import armor_assets, plate, PIVOT
+        assets = armor_assets()
+        models = {m["description"]["identifier"]: m for m in
+                  assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]}
+        for slot in ("leggings", "boots"):
+            self.assertEqual(models["geometry.epicfight.armor."+slot], plate(slot))
+            item = assets[f"attachables/chainmail_{slot}.player.json"]["minecraft:attachable"]["description"]
+            self.assertEqual(item["geometry"]["default"], "geometry.player.armor."+slot)
+            if slot == "boots":
+                self.assertEqual(item["geometry"]["combat"], "geometry.epicfight.armor.boots")
+        mail = models["geometry.epicfight.armor.leggings.chainmail"]
+        pieces = {b["name"]: b["cubes"] for b in mail["bones"]}
+        pivots = {b["name"]: b["pivot"] for b in geometry()["minecraft:geometry"][0]["bones"]}
+        for side in ("right", "left"):
+            thigh, = pieces["ef_"+side+"Leg"]
+            cap, = pieces["ef_"+side+"Knee"]
+            self.assertEqual(set(cap["uv"]), {"north", "east", "west", "down"})
+            # Sample all three bands where the moving insert overlays the thigh.
+            # Adjacent rows of chain_2 alternate transparent and opaque texels.
+            def row(cube, joint, direction, y):
+                face = cube["uv"][direction]
+                top = cube["origin"][1] - PIVOT[1] + pivots[side+joint][1] + cube["size"][1]
+                return face["uv"][1] + (top-y) * face["uv_size"][1] / cube["size"][1]
+            for direction in ("north", "east", "west"):
+                for offset in (.2, .95, 1.05, 1.5, 2.1, 2.95):
+                    y = pivots[side+"Knee"][1] + offset
+                    self.assertAlmostEqual(row(thigh, "Leg", direction, y), row(cap, "Knee", direction, y))
+            self.assertEqual(cap["uv"]["down"]["uv"][1], 25.48)
 
     def test_first_person_armor(self):
         from armor_rig import armor_assets, CONTROL, CHEST_CONTROL, SLEEVE_CONTROL, SLEEVES, VIEW

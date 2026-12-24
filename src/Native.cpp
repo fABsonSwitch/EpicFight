@@ -1132,7 +1132,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   // On some client frame schedules the local tick precedes the next
   // host tick. Predicting the first large Coord key early provokes a
   // correction to the beginning of the dodge two ticks later.
-  if(!host&&dodge.quick&&m.age>=m.hostAge)return ::Vec3(0.f,0.f,0.f);
+  if(!host&&m.age>=m.hostAge)return ::Vec3(0.f,0.f,0.f);
   auto& tick=host?m.hostAge:m.age;
   auto p=worldPose(player);
   if(!p){dodge={};return {};}
@@ -1398,7 +1398,7 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
    if(auto pose=worldPose(player)){
     auto delta=pose->feet-travel.start;
     auto distance=delta.z*travel.cosine-delta.x*travel.sine;
-    if(travel.last||std::abs(distance-travel.expected)>.08)
+    if(travel.last||travel.tick>=12||std::abs(distance-travel.expected)>.08)
      logger().info("EPIC_ROLL_{} side={} ticks={} expected={} actual={} input={} grounded={}",travel.last?"END":"DELTA",
         host?"host":"client",travel.tick,travel.expected,distance,step->z*travel.cosine-step->x*travel.sine,player.isOnGround());
    }
@@ -4949,7 +4949,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.122 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.123 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
