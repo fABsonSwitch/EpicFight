@@ -689,6 +689,12 @@ int main(){
   assert(direction(1,1).offset==-45&&direction(1,-1).offset==45);
   assert(direction(-1,1).offset==45&&direction(-1,-1).offset==-45);
   assert(direction(0,1).offset==-90&&direction(0,-1).offset==90);
+  for(int f=-1;f<=1;++f)for(int l=-1;l<=1;++l){
+   auto input=direction(f,l);
+   assert(input.modelOffset(false)==-l*(f?45*f:90));
+   assert(input.modelOffset(input.side!=0)==-45*f*l);
+   assert(wakeDirection(input).modelOffset(true)==0);
+  }
   assert(cost(40)==4.&&cost(60)==6.&&cost(60,0)==4.);
   assert(direction(0,1).stepPath()=="biped/skill/step_left"&&direction(0,-1).stepPath()=="biped/skill/step_right");
   assert(direction(1,1).stepPath()=="biped/skill/step_forward"&&direction(-1,-1).stepPath()=="biped/skill/step_backward");

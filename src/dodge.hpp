@@ -46,6 +46,11 @@ struct Direction {
  bool backward{};
  int offset{};
  int side{};
+ // A lateral Step or wake-up already turns the Coord track sideways.
+ // Only forward/backward clips need the travel offset on the model.
+ constexpr int modelOffset(bool lateralClip)const{
+  return lateralClip?0:offset;
+ }
  std::string_view stepPath()const{
   if(side)return side>0?"biped/skill/step_left":"biped/skill/step_right";
   return backward?"biped/skill/step_backward":"biped/skill/step_forward";

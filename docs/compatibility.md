@@ -924,3 +924,9 @@ In EF Check three right recoveries started against glass after natural slams. Bo
 Forge ServerAnimator publishes the destination attack result when installing the transition. DynamicAnimation advances the clock once during installation. AnimationPlayer changes clips on strict overshoot, and the server updates entity state before replacing an ended clip. Counting the activation tick as zero, the protected ticks are 0–8 for Step, 0–13 for wake-up and 0–14 for Roll. The collision change still starts after the transition.
 
 The host test advances both clocks in 0.05 s float increments and compares the result with the damage filter at every tick through tick 19. This corrects the previous two-tick delay and the extra protected tick caused by the stored 0.6 s duration rounding upward. In EF Check a timed command attempted one point of entity damage every tick. Two backward rolls each recorded misses on ticks 0–14. Two forward Steps each recorded misses on ticks 0–8. These are controlled damage calls on the local host, separate from the natural husk contacts. The wake-up boundary still needs live confirmation.
+
+### Directional dodge facing (beta 171)
+
+Roll turns the body along the selected axis. Side Steps and lateral wake-ups keep the original facing while travelling at right angles. Forward and backward diagonal Steps retain their 45° offset. The local body override leaves aim, ladder and mounted orientation alone. Direction tests cover all nine input pairs. Live appearance still needs review.
+
+In beta 170 the same equipped player started each Survival trial at 15 stamina and finished the spend at 6.100004 for Roll and 8.325003 for Step. At weight 89 the Forge multiplier is 89/40, giving costs of 8.9 and 6.675. Across beta 168 and 170 backward travel settled at 3.486076 blocks on both sides in four runs. The age-six probe in the unobstructed trial still reported that endpoint. Further hits after protection ends can move the player.

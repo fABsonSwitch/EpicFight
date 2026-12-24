@@ -297,6 +297,7 @@ struct Roll {
  } request;
  AttackMotion motion{};
  bool backward{},quick{},lateral{};
+ float modelYaw{};
  double previousStep[2]{};
  double refundable{};
  bool interruptible()const{return quick&&motion.hostAge>=6;}
@@ -2018,6 +2019,15 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      if(ride&&ride->hasCategory(ActorCategory::Mob)){
       // PlayerPatch.getModelMatrix uses the living mount's yaw pair.
       setYBodyRotations(ride->getInterpolatedBodyRot(1.f),ride->getInterpolatedBodyRot(0.f));
+     }
+     if(!ride&&!onWall){
+      std::optional<float> facing;
+      {
+       std::lock_guard lock(previewMutex);
+       if(dodge.motion.id==localIdentity&&dodge.motion.id.actor==id&&dodge.motion.id.dimension==dim&&
+          epic::dodge::moving(dodge.motion.age,dodge.motion.recovery))facing=dodge.modelYaw;
+      }
+      if(facing)setYBodyRotations(*facing,*facing);
      }
      if(onWall){
       // Match UPDATE_Y_TO_NEARBY_LADDER without rotating movement or aim.
@@ -4065,6 +4075,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
        dodge.quick=quick;dodge.lateral=wake||(quick&&request.direction.side);
        duration+=epic::dodge::link;
        dodge.backward=request.direction.backward;
+       dodge.modelYaw=float(pose->yawDegrees+request.direction.modelOffset(dodge.lateral));
        dodge.motion={id,{},0,pose->yawDegrees+request.direction.offset,1.,pose->feet,*index,1.,duration};
        dash={};
        if(slot&&(!quick||cancel))slot->state.clear();
@@ -5189,7 +5200,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.170 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.171 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
