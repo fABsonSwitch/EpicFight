@@ -315,7 +315,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
     mounted_hit = animations["animation.epicfight.combat.hit_on_mount"]
     if mounted_hit["loop"] or mounted_hit["animation_length"] != .6:
         raise ValueError("Invalid mounted hit timeline")
-    if len(animations) != attacks + 111 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
+    if len(animations) != attacks + 112 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     # The trident recall also has a lead but uses the original sample rate.
     refined = {key for key in links if joints and ".everlasting_allegiance_" not in key}
@@ -450,7 +450,7 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         # Let the current skin and look controller own the head. The
         # rotation track on the parent torso still follows the source.
         authored = joints and (key.startswith("animation.epicfight.skill.roll_") or
-                               key.endswith((".kneel", ".sneak", ".player_hit", ".hit_on_mount", ".landing", ".sleep", ".death")))
+                               key.endswith((".kneel", ".sneak", ".player_hit_long", ".player_hit", ".hit_on_mount", ".landing", ".sleep", ".death")))
         if not authored and key not in ("animation.epicfight.emote.frustrated", "animation.epicfight.emote.slit_throat"):
             clip["bones"].pop("head", None)
         clip["blend_weight"] = "1.0 - (v.is_first_person ?? 0)"
@@ -517,11 +517,15 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
                 first, last = list(keys.values())[0], list(keys.values())[-1]
                 channels[axis] = {"0.0": first, "0.05": first, "0.083": last}
         recoil["animation_length"] = .083
-        endpoints = ("combat.player_hit", "living.landing", "combat.hit_on_mount", "skill.roll_", "skill.step_", "combat.bow_shot_",
+        heavy = animations["animation.epicfight.combat.player_hit_long"]
+        if heavy["animation_length"] != .75 or heavy["loop"]:
+            raise ValueError("Unexpected heavy hit timeline")
+        add_lead(heavy, .08)
+        endpoints = ("combat.player_hit_long", "combat.player_hit", "living.landing", "combat.hit_on_mount", "skill.roll_", "skill.step_", "combat.bow_shot_",
                      "combat.crossbow_shot_", "combat.javelin_throw_", "combat.crossbow_reload")
         held = [clip for key, clip in animations.items()
                 if key.removeprefix("animation.epicfight.").startswith(endpoints)]
-        if len(held) != 22 or any(clip["loop"] for clip in held):
+        if len(held) != 23 or any(clip["loop"] for clip in held):
             raise ValueError("Unexpected host-controlled endpoints")
         for clip in held:
             clip["loop"] = "hold_on_last_frame"
@@ -638,8 +642,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 161], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 161],
+                "uuid": UUID, "version": [0, 1, 162], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 162],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

@@ -870,3 +870,9 @@ The combat rig switches to the 1.3333 s biped death clip when health reaches zer
 On foot, an active combat locomotion track now yields to the player projection of biped/combat/hit_short. The mob projection remains separate. The player uses the original head, arm, shin and wrist motion, with a 50 ms entry and a 33 ms follow-through. Stagger duration comes from the host. Both rig widths passed the recoil curve, gait and grip checks.
 
 In EF Check, a command dealing two points of entity damage attributed to a husk produced impact 0.5 and six ticks of stagger. The host started player_hit at 04:49:50.960 and returned to fall at 04:49:51.260. The client linked 21 bones at 04:49:50.988. The camera caught recovery, leaving peak recoil and natural mob contact to check separately.
+
+### Beta 162 · Heavy recoil
+
+Incoming humanoid hits now read Knockback from the attacking weapon. A long stun on foot uses the 0.75 s player hit_long clip with an 80 ms transition. Mounted reactions still use hit_on_mount. The unarmoured host test distinguishes Knockback I and II on a netherite greatsword.
+
+EF Check confirmed the husk held the enchanted netherite greatsword. A controlled damage command attributed to it logged 6.076 impact and 17 ticks. The client linked 21 bones with an 80 ms transition. The next host movement packet arrived 846 ms after the hit animation started. The captured frame shows recovery. Natural contact, peak recoil and the effect of wearing armour before the first hit still need comparison.

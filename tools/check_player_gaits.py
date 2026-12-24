@@ -213,7 +213,7 @@ def check_rest(animations, rig):
             raise ValueError(("Unexpected stagger link", joint))
         if max(map(abs, curve["0.083"])) < 1:
             raise ValueError(("Missing joint recoil", joint))
-    for name in ("living.landing", "combat.hit_on_mount", "living.death", "combat.player_hit"):
+    for name in ("living.landing", "combat.hit_on_mount", "living.death", "combat.player_hit", "combat.player_hit_long"):
         clip = animations[name]
         if clip["loop"] != "hold_on_last_frame" or "head" not in clip["bones"]:
             raise ValueError(("Incomplete player reaction", name))

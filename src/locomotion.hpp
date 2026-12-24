@@ -26,17 +26,19 @@ struct TidalLanding {
 // Their visual length is independent of short-hit stamina stagger.
 struct BodyRecovery {
  unsigned remaining{};
- bool seated{}, recoil{};
- constexpr std::string_view next(bool enabled,bool riding,bool landed,unsigned hitTicks){
+ bool seated{}, recoil{}, longHit{};
+ constexpr std::string_view next(bool enabled,bool riding,bool landed,unsigned hitTicks,bool heavy=false){
   if(!enabled||riding!=seated)*this={};
   if(!enabled)return {};
   if(landed||hitTicks){
    seated=riding;
    recoil=!riding&&!landed;
+   longHit=recoil&&heavy;
    remaining=riding?12u:recoil?hitTicks:TidalLanding::recoveryTicks;
   }
   if(!remaining)return {};
   --remaining;
+  if(longHit)return "biped/combat/player_hit_long";
   if(recoil)return "biped/combat/player_hit";
   return seated?"biped/combat/hit_on_mount":"biped/living/landing";
  }
@@ -94,7 +96,7 @@ inline float attackTransition(double link,double rate){
 // Use the explicit constructor values where a particular clip overrides it.
 constexpr float transitionSeconds(std::string_view path){
  if(path=="biped/combat/player_hit")return .05f;
- if(path=="biped/combat/hit_on_mount")return .08f;
+ if(path=="biped/combat/player_hit_long"||path=="biped/combat/hit_on_mount")return .08f;
  if(path=="biped/living/landing")return .03f;
  if(path.starts_with("biped/skill/phantom_ascent_")||path.ends_with("demolition_leap"))return .05f;
  if(path.starts_with("biped/combat/bow_shot_"))return .05f;
@@ -113,7 +115,7 @@ constexpr float transitionSeconds(std::string_view path){
 // These finite body poses have explicit host transitions. A render frame
 // can cross the last source key before the next 20 Hz update arrives.
 constexpr bool hostEndpoint(std::string_view path){
- if(path=="biped/combat/player_hit"||path=="biped/combat/hit_on_mount"||path=="biped/living/landing")return true;
+ if(path=="biped/combat/player_hit_long"||path=="biped/combat/player_hit"||path=="biped/combat/hit_on_mount"||path=="biped/living/landing")return true;
  return path.starts_with("biped/skill/roll_")||path.starts_with("biped/skill/step_")||
         path.starts_with("biped/combat/bow_shot_")||path.starts_with("biped/combat/crossbow_shot_")||
         path.starts_with("biped/combat/javelin_throw_")||path=="biped/combat/crossbow_reload";

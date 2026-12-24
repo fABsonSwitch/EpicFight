@@ -3286,7 +3286,9 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
      }
      if(source.mCause==Cause::EntityAttack&&epic::stun::humanoid(attacker->getTypeName())&&!guardState.broken){
       auto& mob=static_cast<::Mob&>(*attacker);
-      auto impact=epic::stun::impact(mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName()=="minecraft:shield");
+      auto const& weapon=mob.getCarriedItem();
+      int knockback=weapon.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon):0;
+      auto impact=epic::stun::impact(weapon.getTypeName(),mob.getOffhandSlot().getTypeName()=="minecraft:shield",knockback);
       float armor=0;
       for(int i=0;i<4;++i)armor+=epic::stun::armorValue(getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName());
       playerStun.equip(armor);
@@ -4152,7 +4154,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      rangedPose={};
     if(starting||!rollClip.empty()||guarding)stance.ready=0;
     auto recovery=bodyRecovery.next(movementEnabled&&!starting&&rollClip.empty()&&!attacking&&!guarding,
-                                    getVehicle()!=nullptr,landedTidal,hitTicks);
+                                    getVehicle()!=nullptr,landedTidal,hitTicks,playerStun.heavy);
     if(!recovery.empty()){
      if(recovery!=activeMotion||landedTidal||hitTicks){transition=recovery;activeMotion=recovery;}
     }
@@ -4196,8 +4198,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(getVehicle()){
      logger().info("EPIC_MOUNT_HIT ticks={}",hitTicks);
     }
+    else if(transition=="biped/combat/player_hit_long")
+     logger().info("EPIC_PLAYER_LONG_HIT ticks={}",hitTicks);
     else if(transition=="biped/combat/player_hit")
      logger().info("EPIC_PLAYER_HIT ticks={}",hitTicks);
+    else if(isAlive()&&playerStun.heavy)playReaction(*this,*this,"biped/combat/hit_long",.08f);
     else if(isAlive())playReaction(*this,*this,"biped/combat/hit_short",.05f,hitTicks);
    }
    if(sheathing&&battle){
@@ -5116,7 +5121,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.161 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.162 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

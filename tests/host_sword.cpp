@@ -46,6 +46,9 @@ int main(){
   assert(victim.apply(strike(0,1.4f),0,true).kind==Kind::none);
   assert(victim.apply(strike(0,1.4f),0,false,1.5f).kind==Kind::none);
   assert(State{}.apply(strike(0,6)).kind==Kind::longHit);
+  auto incoming=[](int level){return State{}.apply({Kind::shortHit,impact("epicfight:netherite_greatsword",false,level)});};
+  assert(incoming(1).kind==Kind::shortHit);
+  assert(incoming(2).kind==Kind::longHit&&incoming(2).ticks()==17);
  }
  assert(targetedsword::spentImpulse(0,1.675,0,.914));
  assert(targetedsword::spentImpulse(-.3,.4,-.15,.2));
