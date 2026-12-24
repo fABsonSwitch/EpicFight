@@ -3067,7 +3067,12 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   struct End {~End(){undead.striking=undead.knockdown=0;}} end;
   if(action.phase().clip==epic::undead::greatsword[2].clip)undead.knockdown=id;
   undead.striking=id;
-  mob.attack(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
+  // NeoForge AttackAnimation scopes the damage timer to each accepted
+  // phase. Guard and dodge checks still run in the ordinary attack path.
+  auto victim=player.getRuntimeID();
+  epic::targetedsword::attackContact(static_cast<::Actor&>(player),
+    [&]{return level.getRuntimeEntity(victim,false);},
+    [&]{return mob.attack(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
   if(mobDiagnostics)logger().info("EPIC_UNDEAD contact={} tick={} before={} after={}",id,tick,hp,preciseHealth(player));
  }
 }
@@ -5876,7 +5881,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.222 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.223 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
