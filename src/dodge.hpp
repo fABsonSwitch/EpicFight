@@ -58,6 +58,17 @@ constexpr Direction sampledDirection(int forward,int left,unsigned taps){
 constexpr bool moving(unsigned ticks,double duration){
  return ticks*.05+1e-8<duration;
 }
+// KnockdownWakeupSkill reads the body animation clock after the
+// 80 ms link. The first permitted 20 Hz sample is tick 16.
+constexpr bool canWake(unsigned remaining){
+ return remaining>0&&remaining<=33;
+}
+constexpr Direction wakeDirection(Direction input){
+ return direction(0,input.side<0||input.offset*(input.backward?-1:1)>0?-1:1);
+}
+constexpr std::string_view wakePath(Direction dir){
+ return dir.side<0?"biped/skill/knockdown_wakeup_right":"biped/skill/knockdown_wakeup_left";
+}
 constexpr double cost(double weight,double penalty=100.,bool quick=false){
  return (quick?3.:4.)*(1.+(weight/40.-1.)*std::clamp(penalty,0.,100.)/100.);
 }

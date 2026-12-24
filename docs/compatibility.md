@@ -860,3 +860,39 @@ In a controlled mounted hit the client linked the 21-bone pose over 80 ms. The h
 Combat mode uses the Java sleeping cycle on the local third-person player. The neck is aligned to Bedrock's pillow position while the shoulders follow the 2.6667-second breathing cycle. Build mode keeps the stock sleep pose. The mounted hit and Tsunami recovery also retain their source head rotations.
 
 Both model widths passed the pillow and breathing checks. In Creative on Bedrock 1.26.60 the armoured player lay along the bed with the boots at its foot. CinematicSleep 1.0.4 completed its orbit and returned to the normal camera. The camera distance obscured fine details around the helmet and held item.
+
+### Beta 160 · Death and respawn
+
+The combat rig switches to the 1.3333 s biped death clip when health reaches zero, retaining combat mode independently of the selected slot. Sleep, emotes and attack poses yield to it. Both arm widths passed exported floor clearance checks. EF Check on 1.26.60 returned to a standing armoured sword pose after a Survival death and respawn with inventory retention enabled. The first captured death screen already showed particles and no body. Full playback and Java’s 0.16 s transition remain unverified. Bedrock’s removal clock is unchanged.
+
+### Beta 161 · Short hit reactions
+
+On foot, an active combat locomotion track now yields to the player projection of biped/combat/hit_short. The mob projection remains separate. The player uses the original head, arm, shin and wrist motion, with a 50 ms entry and a 33 ms follow-through. Stagger duration comes from the host. Both rig widths passed the recoil curve, gait and grip checks.
+
+In EF Check, a command dealing two points of entity damage attributed to a husk produced impact 0.5 and six ticks of stagger. The host started player_hit at 04:49:50.960 and returned to fall at 04:49:51.260. The client linked 21 bones at 04:49:50.988. The camera caught recovery, leaving peak recoil and natural mob contact to check separately.
+
+### Beta 162 · Heavy recoil
+
+Incoming humanoid hits now read Knockback from the attacking weapon. A long stun on foot uses the 0.75 s player hit_long clip with an 80 ms transition. Mounted reactions still use hit_on_mount. The unarmoured host test distinguishes Knockback I and II on a netherite greatsword.
+
+EF Check confirmed the husk held the enchanted netherite greatsword. A controlled damage command attributed to it logged 6.076 impact and 17 ticks. The client linked 21 bones with an 80 ms transition. The next host movement packet arrived 846 ms after the hit animation started. The captured frame shows recovery. Natural contact, peak recoil and the effect of wearing armour before the first hit still need comparison.
+
+### Beta 163 · Armour before the first hit
+
+The host updates worn stun armour on each living tick so resistance can build before combat. Death clears the accumulated state. In EF Check the same 6.076 impact now found 10.5 stun armour and a 0.5833333 reduction before damage. It selected short recoil for seven ticks. The host test gives eight ticks with zero knockback resistance and seven with 0.1. This supersedes the first-hit behaviour observed in beta 162.
+
+### Beta 164 · Greatsword knockdown
+
+Greatsword-equipped zombies, husks and drowned can initiate a two-swing chain or the heavy strike within three blocks. The heavy strike uses a separate 100-tick cooldown when selected independently. The chain offers a 30% follow-up. The dedicated impact starts the player knockdown. Once grounded past the Java wake-up threshold, the dodge input can spend six base stamina for a left or right recovery.
+
+The source rig tests measured 2.491 and 2.501 blocks of lateral root movement. Both swings and the slam contacted the fixture at 2.99 blocks. An already active second swing or slam could reach the four-block fixture. None reached five. In EF Check the husk's natural slam connected on tick 21. The next ordinary strike left health unchanged during the 49-tick knockdown. A renderer refresh after respawn restarted the clip 100 ms in. The follow-up build defers that refresh until recovery ends. Live directional recovery, damage and pose alignment remain under review.
+
+### Beta 165 · Reaction playback
+
+The renderer waits for the active body reaction to finish before refreshing the stance on input activation. The first live trial recorded a normal forward roll and a fall from the platform. It did not exercise the wake-up or establish that the duplicated playback is gone. The disposable world was restored after the trial.
+
+In the enclosed EF Check trial two natural slams each produced one knockdown start. During both knockdowns the next ordinary contact left health at 20. Left recovery started two seconds into the first knockdown. The host and client each measured 2.491051 blocks at the grounded endpoint. Another strike 100 ms after the motion window displaced the player. The greatsword crossed the floor during the recovery. Right recovery and the respawn-specific refresh still need live comparison.
+
+### Beta 166 · Mounted recoil
+
+The Java player selects the mounted reaction before distinguishing stun types. Mounted recoil now releases the player after the same 12 ticks as the seated animation. It no longer carries the on-foot knockdown state into a dismount. Host tests cover short, long and knockdown strikes on a rider. A live dismount during recoil is still outstanding.

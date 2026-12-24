@@ -52,6 +52,25 @@ int main(){
   assert(!body.next(true,true,false,true).empty());
   assert(body.next(false,true,false,false).empty());
   assert(body.next(true,true,false,false).empty());
+  for(unsigned i=0;i<6;++i)assert(body.next(true,false,false,i?0:6)=="biped/combat/player_hit");
+  assert(body.next(true,false,false,0).empty());
+  assert(body.next(true,false,false,7)=="biped/combat/player_hit");
+  assert(body.next(true,false,false,1)=="biped/combat/player_hit");
+  assert(body.next(true,false,false,0).empty());
+  assert(body.next(true,false,true,5)=="biped/living/landing");
+  assert(body.next(true,false,false,5)=="biped/combat/player_hit");
+  assert(body.next(true,true,false,0).empty());
+  for(unsigned i=0;i<17;++i)assert(body.next(true,false,false,i?0:17,i==0)=="biped/combat/player_hit_long");
+  assert(body.next(true,false,false,0).empty());
+  assert(body.next(true,true,false,17,true)=="biped/combat/hit_on_mount");
+  assert(body.next(true,false,false,4)=="biped/combat/player_hit");
+  for(unsigned i=0;i<49;++i)assert(body.next(true,false,false,i?0:49,true,true)=="biped/combat/player_knockdown");
+  assert(body.next(true,false,false,0).empty());
+  static_assert(!epic::dodge::canWake(34)&&epic::dodge::canWake(33)&&!epic::dodge::canWake(0));
+  for(int f:{-1,0,1})for(int l:{-1,0,1}){
+   auto wake=epic::dodge::wakeDirection(epic::dodge::direction(f,l));
+   assert(wake.offset==(l<0?90:-90));
+  }
   epic::movement::TidalLanding fall;
   assert(!fall.tick(true,false,false)&&!fall.tick(true,true,false));
   fall.advance(.25,.34,false);
@@ -755,6 +774,8 @@ int main(){
  assert(std::abs(attackTime(12,2.,.15,true)-1.05)<1.e-8);
  assert(std::abs(attackTime(13,2.,.15,true)-1.10)<1.e-8);
  static_assert(hostEndpoint("biped/living/landing")&&transitionSeconds("biped/living/landing")==.03f);
+ static_assert(hostEndpoint("biped/combat/player_hit_long")&&transitionSeconds("biped/combat/player_hit_long")==.08f);
+ static_assert(hostEndpoint("biped/combat/player_hit")&&transitionSeconds("biped/combat/player_hit")==.05f);
  static_assert(hostEndpoint("biped/combat/hit_on_mount")&&transitionSeconds("biped/combat/hit_on_mount")==.08f);
  static_assert(transitionSeconds("biped/living/idle")==.15f);
  static_assert(transitionSeconds("biped/living/walk")==.15f);

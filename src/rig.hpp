@@ -76,7 +76,7 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
  bool melee=clip.name.starts_with("biped/combat/") &&
   (clip.name.find("_auto")!=std::string::npos||clip.name.ends_with("_dash")||clip.name.starts_with("biped/combat/mob_"));
  bool quick=clip.name.starts_with("biped/skill/step_")||clip.name.starts_with("biped/skill/pov/step_");
- bool roll=quick||clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
+ bool roll=quick||clip.name.starts_with("biped/skill/knockdown_wakeup_")||clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
  out.tidal=clip.name.starts_with("biped/skill/tsunami");
  out.separateTravel=out.coord.empty()&&(out.tidal||melee||clip.name.starts_with("zombie/attack")||clip.name.starts_with("wither_skeleton/sword_attack")||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
  return out;
@@ -151,7 +151,7 @@ inline std::optional<double> sideTravel(Rig const& rig,BoundClip const& clip,flo
  auto delta=b->translation-a->translation;
  auto& root=rig.joints.front().bind.m;
  auto length=std::abs(root[0]*delta.x+root[1]*delta.y+root[2]*delta.z);
- if(!(length<=2.))return {};
+ if(!(length<=3.))return {};
  return length;
 }
 struct Sample{std::array<pose::Matrix,maxJoints> model,skin;};

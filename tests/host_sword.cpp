@@ -2,10 +2,18 @@
 #include "world_sword.hpp"
 #include "targeted_sword.hpp"
 #include "stun.hpp"
+#include "undead.hpp"
 #include <cassert>
 using namespace epic;
 int main(){
  {
+  epic::undead::Series mob;
+  mob.equip(epic::undead::select("minecraft:husk","epicfight:netherite_greatsword"));
+  assert(mob.style.range()==3.&&mob.style.phases().size()==3);
+  mob.choose(.31f);assert(mob.next==2&&mob.cooldown==100);
+  mob.next=0;mob.choose(.1f);assert(mob.next==0);
+  mob.next=2;mob.choose(.3f);assert(mob.next==0);
+  mob.next=2;mob.choose(.29f);assert(mob.next==2);
   using namespace stun;
   auto near=[](float a,float b){return std::abs(a-b)<1.e-5f;};
   static_assert(finisher("biped/combat/greatsword_dash")&&finisher("biped/combat/spear_twohand_airslash"));
@@ -17,6 +25,14 @@ int main(){
   prone.apply({Kind::knockdown,1.8f});
   for(int i=0;i<49;++i){assert(prone.down());prone.tick();}
   assert(!prone.down());
+  for(auto kind:{Kind::shortHit,Kind::longHit,Kind::knockdown}){
+   stun::State rider;
+   rider.apply({kind,1.8f});
+   rider.mountedRecoil();
+   assert(!rider.down()&&!rider.heavy&&rider.remaining==12);
+   for(int t=0;t<12;++t)rider.tick();
+   assert(!rider.remaining);
+  }
   assert(near(impact("minecraft:iron_sword",false),1.4f));
   assert(near(impact("minecraft:iron_sword",false,2),1.4f*1.24f));
   assert(near(impact("epicfight:iron_spear",true),2.8f));
@@ -46,6 +62,21 @@ int main(){
   assert(victim.apply(strike(0,1.4f),0,true).kind==Kind::none);
   assert(victim.apply(strike(0,1.4f),0,false,1.5f).kind==Kind::none);
   assert(State{}.apply(strike(0,6)).kind==Kind::longHit);
+  auto incoming=[](int level){return State{}.apply({Kind::shortHit,impact("epicfight:netherite_greatsword",false,level)});};
+  assert(incoming(1).kind==Kind::shortHit);
+  assert(incoming(2).kind==Kind::longHit&&incoming(2).ticks()==17);
+  State worn;
+  float mixed=armorValue("minecraft:chainmail_helmet")+armorValue("minecraft:diamond_chestplate")
+             +armorValue("minecraft:netherite_leggings")+armorValue("minecraft:chainmail_boots");
+  assert(near(mixed,10.5f));
+  for(int i=0;i<60;++i){worn.equip(mixed);worn.tick();}
+  assert(near(worn.reduction,10.5f/18.f));
+  auto netherite=worn;
+  assert(netherite.apply({Kind::shortHit,impact("epicfight:netherite_greatsword",false,2)},.1f).ticks()==7);
+  auto reduced=worn.apply({Kind::shortHit,impact("epicfight:netherite_greatsword",false,2)});
+  assert(reduced.kind==Kind::shortHit&&reduced.ticks()==8);
+  for(int i=0;i<60;++i){worn.equip(0);worn.tick();}
+  assert(worn.reduction==0.f);
  }
  assert(targetedsword::spentImpulse(0,1.675,0,.914));
  assert(targetedsword::spentImpulse(-.3,.4,-.15,.2));

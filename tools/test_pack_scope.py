@@ -650,11 +650,14 @@ class PackScope(unittest.TestCase):
         self.assertIn("v.ef_sleep = v.ef_local && q.is_alive && q.is_sleeping && !v.is_first_person;",
                       scripts["pre_animation"])
         self.assertIn("!q.is_sleeping", scripts["pre_animation"][-1])
+        self.assertIn("v.ef_death = v.ef_local && v.ef_fallen && !v.is_first_person;", scripts["pre_animation"])
+        self.assertIn("q.is_alive", scripts["pre_animation"][-1])
         self.assertIn("v.ef_local", scripts["pre_animation"][-1])
         self.assertIn("!q.is_spectator", scripts["pre_animation"][-1])
         self.assertIn("v.epicfight_body ?? 0", scripts["pre_animation"][-1])
         self.assertIn("q.get_equipped_item_name(0,1)==''", scripts["pre_animation"][-1])
-        self.assertEqual(scripts["animate"], [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking) && !v.ef_sleep"},
+        self.assertEqual(scripts["animate"], [{"root": "v.is_first_person ? !v.epicfight_rig : !(v.ef_local && q.is_sneaking) && !v.ef_sleep && !v.ef_death"},
+                                               {"ef_death": "v.ef_death"},
                                                {"ef_sleep": "v.ef_sleep"},
                                                {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}])
         with self.assertRaises(ValueError):
@@ -677,6 +680,7 @@ class PackScope(unittest.TestCase):
         for flag in ("variable.epicfight_rig", "variable.ef_worn_glove"):
             self.assertEqual(desc["scripts"]["variables"][flag], "public")
         self.assertIn("v.ef_equipment = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator;", scripts)
+        self.assertIn("v.ef_fallen = (v.ef_battle ?? 0) && q.is_local_player && !q.is_alive && !q.is_spectator;", scripts)
         self.assertIn("v.ef_local = v.ef_equipment && !q.is_in_ui && !(v.is_paperdoll ?? 0);", scripts)
         for slot, (item, _) in enumerate(entries):
             self.assertTrue(any(f"'slot.weapon.mainhand',0,'{item}') ? {slot} :" in s for s in scripts))

@@ -26,16 +26,22 @@ struct TidalLanding {
 // Their visual length is independent of short-hit stamina stagger.
 struct BodyRecovery {
  unsigned remaining{};
- bool seated{};
- constexpr std::string_view next(bool enabled,bool riding,bool landed,bool hit){
+ bool seated{}, recoil{}, longHit{}, down{};
+ constexpr std::string_view next(bool enabled,bool riding,bool landed,unsigned hitTicks,bool heavy=false,bool knocked=false){
   if(!enabled||riding!=seated)*this={};
   if(!enabled)return {};
-  if(landed||(hit&&riding)){
+  if(landed||hitTicks){
    seated=riding;
-   remaining=riding?12u:TidalLanding::recoveryTicks;
-  }else if(hit)remaining=0;
+   recoil=!riding&&!landed;
+   down=recoil&&knocked;
+   longHit=recoil&&heavy;
+   remaining=riding?12u:recoil?hitTicks:TidalLanding::recoveryTicks;
+  }
   if(!remaining)return {};
   --remaining;
+  if(down)return "biped/combat/player_knockdown";
+  if(longHit)return "biped/combat/player_hit_long";
+  if(recoil)return "biped/combat/player_hit";
   return seated?"biped/combat/hit_on_mount":"biped/living/landing";
  }
 };
@@ -91,7 +97,8 @@ inline float attackTransition(double link,double rate){
 // StaticAnimation and MovementAnimation default to .15 s in Forge 20.15.2.
 // Use the explicit constructor values where a particular clip overrides it.
 constexpr float transitionSeconds(std::string_view path){
- if(path=="biped/combat/hit_on_mount")return .08f;
+ if(path=="biped/combat/player_hit")return .05f;
+ if(path=="biped/combat/player_knockdown"||path=="biped/combat/player_hit_long"||path=="biped/combat/hit_on_mount")return .08f;
  if(path=="biped/living/landing")return .03f;
  if(path.starts_with("biped/skill/phantom_ascent_")||path.ends_with("demolition_leap"))return .05f;
  if(path.starts_with("biped/combat/bow_shot_"))return .05f;
@@ -103,6 +110,7 @@ constexpr float transitionSeconds(std::string_view path){
  if(path.find("guard_break")!=path.npos||path.ends_with("_hit")||path.find("_hit_active")!=path.npos)return .05f;
  if(path.find("guard_greatsword")!=path.npos||path.find("guard_longsword")!=path.npos||
     path.find("guard_uchigatana")!=path.npos)return .25f;
+ if(path.starts_with("biped/skill/knockdown_wakeup_"))return .1f;
  if(path.find("step_")!=path.npos||path.find("roll_")!=path.npos||path.ends_with("liechtenauer_ready")||
     path.find("dig.")!=path.npos||path.ends_with("dig_mainhand"))return .1f;
  return .15f;
@@ -110,8 +118,8 @@ constexpr float transitionSeconds(std::string_view path){
 // These finite body poses have explicit host transitions. A render frame
 // can cross the last source key before the next 20 Hz update arrives.
 constexpr bool hostEndpoint(std::string_view path){
- if(path=="biped/combat/hit_on_mount"||path=="biped/living/landing")return true;
- return path.starts_with("biped/skill/roll_")||path.starts_with("biped/skill/step_")||
+ if(path=="biped/combat/player_knockdown"||path=="biped/combat/player_hit_long"||path=="biped/combat/player_hit"||path=="biped/combat/hit_on_mount"||path=="biped/living/landing")return true;
+ return path.starts_with("biped/skill/knockdown_wakeup_")||path.starts_with("biped/skill/roll_")||path.starts_with("biped/skill/step_")||
         path.starts_with("biped/combat/bow_shot_")||path.starts_with("biped/combat/crossbow_shot_")||
         path.starts_with("biped/combat/javelin_throw_")||path=="biped/combat/crossbow_reload";
 }
