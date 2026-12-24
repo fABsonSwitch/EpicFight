@@ -112,10 +112,17 @@ class Glove(unittest.TestCase):
                             wrist = bones[side+"Forearm"]["cubes"][0]
                             self.assertEqual(wrist["size"][0], 3 if narrow else 4)
                             self.assertEqual(bones[blade]["pivot"][0], wrist["origin"][0]+wrist["size"][0]/2)
+                    self.assertIn(RP+"attachables/epicfight.trident.json", archive.namelist())
                     for file in archive.namelist():
-                        if not file.startswith(RP+"attachables/epicfight.") or file.endswith((".glove.json", ".trident.json")):
+                        if not file.startswith(RP+"attachables/epicfight.") or file.endswith(".glove.json"):
                             continue
                         desc = json.loads(archive.read(file))["minecraft:attachable"]["description"]
+                        if desc["identifier"] == "minecraft:trident":
+                            self.assertEqual(desc["geometry"]["default"], "geometry.trident")
+                            self.assertEqual(desc["animations"]["wield"], "controller.animation.trident.wield")
+                            self.assertEqual(len(desc["animations"]), 6)
+                            self.assertIn("v.epicfight_rig", str(desc["render_controllers"]))
+                            continue
                         gates = {k: v for rule in desc["scripts"]["animate"] for k,v in rule.items()}
                         for view in ("view", "world"):
                             self.assertEqual(gates["build_"+view], gates[view].replace("&& (", "&& !("))

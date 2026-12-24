@@ -711,3 +711,17 @@ The knee inserts, shins, jacket and shoulder seams now have separate surfaces wh
 The previous face check skipped most skin and clothing pairs. Removing that exclusion exposed 126 combinations of overlapping face names and directions at the original four angles. The revised meshes passed the same test in five-degree increments from 0° through 155° on classic and slim. This checks coplanar faces at the sampled bends. It cannot rule out depth flicker at a distance or clipping during independent hip rotations.
 
 The packaged gait check covered 28 movement clips per view and skin width. The slim spear draw still follows the Java tool transform at 0.404167 seconds, where the shaft briefly leaves the sleeve.
+
+In beta 131 the same extra drag appeared on three back rolls. Each applied 0.018320 blocks of correction on the final moving frame. The host still read 3.422467 blocks at the end of the roll and reached 3.486076 one tick later. The client and host held that distance through six ticks of recovery. Three forward rolls reached 3.514199. A side view on classic showed the leggings following the tucked legs and the gloves at the wrists. Glint on the worn leggings was inconclusive.
+
+## Beta 132 · Trident and stock armor
+
+Removing the old attachment restored the upright build pose. In combat the side view showed a held shaft moving with the swing, but switching modes left a second trident fixed on the right in first person. The beta 134 follow-through showed both models at once. Changing the cached hand item failed to remove the duplicate and was discarded.
+
+Build mode and the inventory preview use the installed player's armor render controller. The stock item, material, texture, parent setup and offset entries matched all 29 player definitions in the 1.26.10 resource layer shipped with Bedrock 1.26.60. The generic and player controllers use the same enchantment condition. The change alone does not establish glint visibility.
+
+## Beta 135 · Trident poses
+
+The player attachment uses Bedrock's trident geometry and wield controller for the normal grip, raised throw and Riptide. During a local first-person combat pose it yields to the animated wrist. The thrown entity, inventory and native hand cache are unchanged.
+
+In Creative on Bedrock 1.26.60, switching to build mode showed the upright trident at the right. Switching back cleared that model. A first strike sampled after a 635 ms delay showed one moving trident in line with the arm. A side camera showed the shaft in the hand at rest and during extension. The first-person idle weapon was out of frame. Java idle framing, charged throws and Riptide still need comparison.

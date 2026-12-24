@@ -25,7 +25,7 @@ class PackScope(unittest.TestCase):
             desc = data["minecraft:attachable"]["description"]
             chest = path.endswith("_chestplate.player.json")
             stock = f"!({ACTIVE} || {VIEW})" if chest else "!"+ACTIVE
-            expected = [{"controller.render.armor": stock}, {CHEST_CONTROL if chest else CONTROL: ACTIVE}]
+            expected = [{"controller.render.armor.player": stock}, {CHEST_CONTROL if chest else CONTROL: ACTIVE}]
             if chest:
                 expected.append({SLEEVE_CONTROL: VIEW})
             self.assertEqual(desc["render_controllers"], expected)
@@ -708,6 +708,21 @@ class PackScope(unittest.TestCase):
                 "description": {"identifier": item, "item": {item: OWNER},
                                 "geometry": {"default": "geometry.epicfight.sword"},
                                 "textures": {"default": "textures/items/iron_axe"}}}})
+
+    def test_stock_trident_poses(self):
+        from weapon_pack import trident_attachment
+        desc = trident_attachment()
+        self.assertEqual(desc["item"], {"minecraft:trident": "q.is_owner_identifier_any('minecraft:player')"})
+        self.assertEqual(desc["scripts"]["animate"], ["wield"])
+        self.assertEqual(desc["animations"]["wield"], "controller.animation.trident.wield")
+        for view in ("first_person", "third_person"):
+            for suffix in ("", "_raise"):
+                key = "wield_" + view + suffix
+                self.assertEqual(desc["animations"][key], "animation.trident." + key)
+        self.assertEqual(desc["animations"]["wield_first_person_riptide"],
+                         "animation.trident.wield_first_person_riptide")
+        self.assertEqual(desc["render_controllers"], [{"controller.render.item_default":
+                         "!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)"}])
 
     def test_trident(self):
         from viewmodel import index_items

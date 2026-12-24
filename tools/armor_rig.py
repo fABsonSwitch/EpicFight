@@ -260,7 +260,7 @@ def armor_assets(slim=False):
                     "scripts": {"parent_setup": f"v.{layer}_layer_visible = 0.0;",
                                 "animate": [{"offset": stock}]},
                     "animations": {"offset": "animation.armor."+slot+".offset"},
-                    "render_controllers": [{"controller.render.armor": stock},
+                    "render_controllers": [{"controller.render.armor.player": stock},
                                            {CHEST_CONTROL if slot == "chestplate" else CONTROL: ACTIVE}]}
             if item == "minecraft:chainmail_leggings":
                 desc["geometry"]["combat"] = mail["description"]["identifier"]
