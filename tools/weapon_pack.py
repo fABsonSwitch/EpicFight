@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 206]
+VERSION = [0, 1, 207]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -702,7 +702,9 @@ def shield_mesh(jar, right, left):
 
 
 def shield_attachment():
-    # Preserve Bedrock's wield controller outside the articulated camera.
+    # The blocking pass can report a different camera context from the
+    # normal hand pass. Use the actual player camera for both decisions.
+    stock = "!(c.owning_entity->v.ef_shield_wrist ?? 0) && (!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0))"
     animations = {"wield": "controller.animation.shield.wield"}
     initial = []
     for hand, pos, rot in (("main_hand", (5.3,26,.4), (91,65,-43)),
@@ -721,9 +723,8 @@ def shield_attachment():
             "geometry": {"default": "geometry.shield"}, "animations": animations,
             "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
             "textures": {"default": "textures/entity/shield", "enchanted": "textures/misc/enchanted_item_glint"},
-            "scripts": {"initialize": initial, "animate": ["wield"], "pre_animation": [
+            "scripts": {"initialize": initial, "animate": [{"wield": stock}], "pre_animation": [
                 f"v.is_blocking_off_hand = q.blocking && {off};",
                 f"v.is_blocking_main_hand = q.blocking && !{off};",
                 "v.is_using_bow = q.get_equipped_item_name == 'bow' && q.main_hand_item_use_duration > 0;"]},
-            "render_controllers": [{"controller.render.item_default":
-                                    "!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)"}]}
+            "render_controllers": [{"controller.render.item_default": stock}]}

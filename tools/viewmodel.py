@@ -195,9 +195,11 @@ def equip_player(player, entries, slim=False):
         desc["render_controllers"].extend([
             {view: gate+" && !(v.ef_main_glint ?? 0)"},
             {view+"_enchanted": gate+" && (v.ef_main_glint ?? 0)"}])
+    # Register the native camera variable even before an attachable loads.
+    scripts.append("v.ef_shield_camera = (v.ef_shield_wrist ?? 0);")
     desc["textures"]["ef_shield"] = "textures/entity/shield"
     for hand, shine in (("mainhand", "main"), ("offhand", "left")):
-        gate = ("v.is_first_person && v.epicfight_rig && !q.is_invisible && "
+        gate = ("v.is_first_person && (v.epicfight_rig || v.ef_shield_camera) && v.ef_local && !q.is_invisible && "
                 f"q.is_item_name_any('slot.weapon.{hand}',0,'minecraft:shield')")
         name = "controller.render.epicfight.shield_"+hand
         desc["render_controllers"].extend([

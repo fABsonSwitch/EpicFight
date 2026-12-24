@@ -826,7 +826,9 @@ class PackScope(unittest.TestCase):
         from viewmodel import add_pass, index_items
         gate, = shield_attachment()["render_controllers"]
         self.assertEqual(gate["controller.render.item_default"],
-                         "!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0)")
+                         "!(c.owning_entity->v.ef_shield_wrist ?? 0) && (!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0))")
+        self.assertEqual(shield_attachment()["scripts"]["animate"],
+                         [{"wield": gate["controller.render.item_default"]}])
         rules = add_pass(controllers(first_person()), index_items(weapon_items(), TIERS))["render_controllers"]
         for hand in ("offhand", "mainhand"):
             part = "efShield_"+hand

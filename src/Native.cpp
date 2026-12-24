@@ -1661,6 +1661,8 @@ static thread_local TargetState targetState;
 // transfer a held shield to another player, hand, or a suspended world.
 static std::atomic<std::uint64_t> shieldPlayer{};
 static std::atomic<int> raisedHand{};
+static std::atomic<bool> shieldWrist{};
+static std::atomic<std::uint64_t> localShieldActor{};
 static std::atomic<std::int64_t> shieldStart{},shieldSample{};
 static int shieldHand(Player const& player){
  if(player.getCarriedItem().getTypeName()=="minecraft:shield")return 1;
@@ -1680,17 +1682,34 @@ static void sampleShield(LocalPlayer& player,std::uint64_t id,bool held){
 // Bedrock also drives shield presentation from synchronized flags,
 // independently of the virtual damage check. Keep sneak for locomotion.
 static bool controlsShield(Player const& p){
- auto owner=shieldPlayer.load();
- return owner&&enabled&&battle&&hostSwordEnabled&&activeWorld()&&p.hasRuntimeID()&&
+ auto owner=localShieldActor.load();
+ return owner&&enabled&&p.hasRuntimeID()&&
         std::uint64_t(p.getRuntimeID().rawID)==owner&&shieldHand(p)!=0;
 }
 static bool guardRaised(Player const& p){
- return raisedHand&&nowMillis()-shieldSample<=300&&shieldHand(p)==raisedHand&&
+ return shieldPlayer&&shieldPlayer.load()==localShieldActor.load()&&raisedHand&&nowMillis()-shieldSample<=300&&shieldHand(p)==raisedHand&&
         (raisedHand==1||p.getItemUseDuration()==0);
+}
+// Stop Bedrock starting a crouch block inside normalTick. Clearing the
+// synchronized bits after the tick leaves a transition in the hand renderer.
+// Scope the filter to this player's context, never the Sneaking flag.
+struct ShieldTick {
+ inline static thread_local Player* current{};
+ Player* prior=current;
+ explicit ShieldTick(Player& p){current=controlsShield(p)?&p:nullptr;}
+ ~ShieldTick(){current=prior;}
+};
+LL_STATIC_HOOK(ShieldFlags,ll::memory::HookPriority::Normal,&SynchedActorDataAccess::setActorFlag,void,
+ ::EntityContext& entity,::ActorFlags flag,bool value){
+ if(value&&(flag==ActorFlags::Blocking||flag==ActorFlags::TransitionBlocking)){
+  auto* p=ShieldTick::current;
+  if(p && &p->getEntityContext()==&entity&&(!guardRaised(*p)||(p->isClientSide()&&shieldWrist)))return;
+ }
+ origin(entity,flag,value);
 }
 static void syncShield(Player& player){
  if(!controlsShield(player))return;
- bool raised=guardRaised(player);
+ bool raised=guardRaised(player)&&!(player.isClientSide()&&shieldWrist);
  bool blocking=raised&&player.isBlocking();
  auto set=[&](ActorFlags flag,bool value){
   if(player.getStatusFlag(flag)!=value)
@@ -1701,6 +1720,7 @@ static void syncShield(Player& player){
 }
 LL_TYPE_INSTANCE_HOOK(ShieldBlocking,ll::memory::HookPriority::Normal,Player,&Player::$isBlocking,bool){
  if(!controlsShield(*this))return origin();
+ if(isClientSide()&&shieldWrist)return false;
  static HashedString const cooldown("shield");
  return guardRaised(*this)&&nowMillis()-shieldStart>=250&&isAlive()&&!isSpectator()&&
         !isItemOnCooldown(cooldown);
@@ -1752,7 +1772,8 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   return;
  }
  if(!battle){
-  for(unsigned i=0;i<std::size(bindings);++i)if(i!=6&&i!=7)bindings[i].button.clear();
+  sampleShield(player,owner.actor,!holdingBook&&bindings[4].down());
+  for(unsigned i=0;i<std::size(bindings);++i)if(i!=4&&i!=6&&i!=7)bindings[i].button.clear();
   mouseTravel=0;walkRequested=false;guardHeld=false;selectedTarget=0;highlightTarget=0;combatTarget=0;state.gesture={};interceptAttack=false;claimedMouse=false;
   return;
  }
@@ -2042,7 +2063,8 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
 LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$normalTick,void){
  priorShape[0].restore(*this);
  bool grounded=enabled&&battle&&isOnGround();
- movementTick(*this,false,[&]{origin();});
+ if(enabled&&hasRuntimeID())localShieldActor=std::uint64_t(getRuntimeID().rawID);
+ movementTick(*this,false,[&]{ShieldTick scope(*this);origin();});
  if(!enabled.load())return;
  auto audio=localAudio.exchange(0);
  if(audio&&battle&&hasRuntimeID()&&isAlive()){
@@ -2111,6 +2133,14 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     // Skeleton selection follows the mode. The held item only selects
     // its animation and renderer, never the skeleton used by armor.
     bool useRig=battle&&poses&&!isSpectator();
+    auto const& mainItem=getCarriedItem().getTypeName();
+    bool wrist=useRig&&arms&&jointplay::ready&&mClient.getOptions().getPlayerViewPerspective()==0&&
+     (mainItem=="minecraft:shield"||melee(mainItem)||mainItem=="minecraft:bow"||mainItem=="minecraft:crossbow"||
+      ((mainItem.empty()||mainItem=="minecraft:air")&&armLayer==2));
+    shieldWrist=wrist;
+    auto shieldIndex=index("variable.ef_shield_wrist");
+    if(shieldIndex!=MolangVariableIndex::Unknown)
+     mMolangVariables->setMolangVariable(shieldIndex,::MolangScriptArg(wrist?1.f:0.f));
     if(combat!=MolangVariableIndex::Unknown)
      mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
     // The player pass has no attachable animation-frame query. Resolve
@@ -2216,7 +2246,17 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     logger().info("EPIC_INPUT active={} focused={} game={} grabbed={} host={}",accepting,focus==GetCurrentProcessId(),mClient.isInGameInputEnabled(),mClient.getMouseGrabbed(),nowMillis()-lastHostTick.load()<=350);
     lastInput=accepting;previousInputReported=true;
    }
-   try{updateFocus(*this,{id,dim},g,input,grounded);syncShield(*this);}
+   try{
+    updateFocus(*this,{id,dim},g,input,grounded);
+    syncShield(*this);
+    static thread_local int previousShield=-1;
+    int state=shieldHand(*this)?1+2*int(isSneaking())+4*int(guardRaised(*this))+8*int(shieldWrist.load()):0;
+    if(state!=previousShield){
+     if(state)logger().info("EPIC_SHIELD crouch={} guard={} wrist={} stock={} transition={}",
+       isSneaking(),guardRaised(*this),shieldWrist.load(),getStatusFlag(ActorFlags::Blocking),getStatusFlag(ActorFlags::TransitionBlocking));
+     previousShield=state;
+    }
+   }
    catch(std::exception const& e){
     clearFocus();
     if(targetEnabled.exchange(false))logger().warn("Targeting unavailable at {} ({})",focusStage,e.what());
@@ -3936,7 +3976,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   }
   if(!installed){origin();return;}
  }
- movementTick(*this,true,[&]{origin();});
+ movementTick(*this,true,[&]{ShieldTick scope(*this);origin();});
  if(!enabled.load()||!hostSwordEnabled.load())return;
  try{
   lastHostTick.store(nowMillis());
@@ -5405,7 +5445,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
 }
 class Mod{
  bool fallInstalled=false,protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
- bool shieldInstalled=false,startMine=false,continueMine=false,finishMine=false;
+ bool shieldFlagsInstalled=false,shieldInstalled=false,startMine=false,continueMine=false,finishMine=false;
  bool impactInstalled=false,shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
  bool tooltipInstalled=false,armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
@@ -5533,10 +5573,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.206 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.207 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -5610,7 +5650,8 @@ public:
       logger().info("EPIC_HIGHLIGHT renderer={}",highlightHook.load());
       listenInput();
       shieldInstalled=ShieldBlocking::hook(true)==0;
-      logger().info("EPIC_SHIELD hook={}",shieldInstalled);
+      shieldFlagsInstalled=ShieldFlags::hook(true)==0;
+      logger().info("EPIC_SHIELD hook={} flags={}",shieldInstalled,shieldFlagsInstalled);
       guardAvailable=GuardDamage::hook(true)==0;
       fallInstalled=MoverFall::hook(true)==0;
       logger().info("EPIC_MOVER landing hook={}",fallInstalled);
@@ -5631,6 +5672,8 @@ public:
    if(highlightHook){if(FocusHighlight::unhook(true))highlightHook=false;else ok=false;}
    if(fallInstalled){if(MoverFall::unhook(true))fallInstalled=false;else ok=false;}
    releaseShield();
+   localShieldActor=0;shieldWrist=false;
+   if(shieldFlagsInstalled){if(ShieldFlags::unhook(true))shieldFlagsInstalled=false;else ok=false;}
    if(shieldInstalled){if(ShieldBlocking::unhook(true))shieldInstalled=false;else ok=false;}
    if(guardAvailable){if(GuardDamage::unhook(true))guardAvailable=false;else ok=false;}
    if(stunAttackInstalled){if(StunAttack::unhook(true))stunAttackInstalled=false;else ok=false;}
