@@ -48,6 +48,7 @@ struct Track {
  std::int64_t started{},updated{};
  epic::aimpose::CameraClock cameraClock;
  epic::aimpose::GaitClock gait;
+ epic::aimpose::TridentLink trident;
  bool layered{};
  double previousClock{};
  std::vector<Data> start,last;
@@ -126,7 +127,8 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
    if(gaitChange||track.sequence!=serial)
     logger().info("EPIC_RANGED_GAIT {} base={} speed={}",clip,track.gait.index,gaitSpeed.load());
   }else track.gait={};
-  if(track.sequence!=serial||gaitChange){
+  bool newClip=track.sequence!=serial;
+  if(newClip||gaitChange){
    track.sequence=serial;
    track.started=now;
    track.cameraClock.reset(clock);track.previousClock=clock;
@@ -227,9 +229,9 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
    }
    if(found==15&&socket<bones.size()){
     auto& value=track.last[socket];
-    auto target=epic::aimpose::tridentSocket(value,chain,actor.getRotation().x);
-    epic::jointlink::Arc arc;
-    value=epic::jointlink::interpolate(value,target,t,arc);
+    if(newClip)track.trident.begin(track.start.empty()?value:track.start[socket],now,
+                                  track.start.empty()?0.:duration);
+    value=track.trident.apply(value,chain,actor.getRotation().x,now);
     std::memcpy(std::addressof(*bones[socket].mTransform),value.data(),sizeof(Data));
    }
   }

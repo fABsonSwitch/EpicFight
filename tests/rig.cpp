@@ -24,10 +24,17 @@ int main(int argc,char** argv){
   auto rotation=[](jointlink::Data const& p){return adapter::euler({-p[3]*rad,p[4]*rad,-p[5]*rad});};
   jointlink::Data grip{1,2,3,-42,18,9,1,1,1};
   std::array<jointlink::Data,4> chain{grip,grip,grip,grip};
+  aimpose::TridentLink draw;
+  draw.begin(grip,1000,.15);
+  assert(draw.apply(grip,chain,0,1000)==grip);
+  // Restart a 150 ms leg blend several times with the throw held.
   for(int frame=0;frame<20;++frame){
    chain[0][4]=frame*5.f;chain[2][3]=-frame*9.f;chain[3][5]=frame*3.f;
    for(int pitch=-90;pitch<=90;pitch+=5){
-    auto item=aimpose::tridentSocket(grip,chain,float(pitch));
+    auto raw=grip;
+    raw[3]+=float(frame%4)*28;
+    auto item=draw.apply(raw,chain,float(pitch),1150+frame*50);
+    assert(item==aimpose::tridentSocket(raw,chain,float(pitch)));
     for(int i:{0,1,2,6,7,8})assert(item[i]==grip[i]);
     auto m=pose::multiply(rotation(item),adapter::euler({-95.273887989483*rad,0,0}));
     for(int i=3;i>=0;--i)m=pose::multiply(rotation(chain[i]),m);

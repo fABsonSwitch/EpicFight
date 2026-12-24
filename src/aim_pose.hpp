@@ -216,6 +216,25 @@ inline Data tridentSocket(Data socket,std::array<Data,4> const& parents,float pi
  }
  return socket;
 }
+// A stride change restarts the leg transition while the same draw
+// continues. Keep a separate outgoing socket and clock for that draw.
+struct TridentLink {
+ Data from{};
+ jointlink::Arc arc;
+ std::int64_t started{};
+ double seconds{};
+ void begin(Data const& outgoing,std::int64_t now,double duration){
+  from=outgoing;started=now;seconds=duration;arc={};
+ }
+ Data apply(Data grip,std::array<Data,4> const& chain,float pitch,std::int64_t now){
+  auto target=tridentSocket(grip,chain,pitch);
+  if(seconds<=0||now-started>=seconds*1000.)return target;
+  auto mixed=jointlink::interpolate(from,target,(now-started)/(seconds*1000.),arc);
+  // The skeleton already blended the wrist translation and scale.
+  for(int j=3;j<=5;++j)grip[j]=mixed[j];
+  return grip;
+ }
+};
 struct CameraLibrary {
  std::unordered_map<std::string,CameraClip> clips;
  bool load(std::istream& in){
