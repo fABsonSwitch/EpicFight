@@ -1226,6 +1226,7 @@ static bool versionOK(){
 // normal movement so the engine retains vertical motion and block collisions.
 static bool localSword(Player& p);
 struct TidalMotion{
+ bool attackLock{};
  epic::dodge::Dimensions bounds{};
  bool splash{};
  struct Travel{
@@ -1286,6 +1287,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
  auto actor=worldPose(player);
  if(!actor)return {};
  auto const& clip=swordPoses->catalog.entries()[dash.index].pose;
+ tidal.attackLock=true;
  if(dash.meteor){
   // Preserve native collision. The corrected Java track ends five
   // blocks through the surface, so stop applying it on landing.
@@ -1405,8 +1407,10 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
  }
  auto step=(player.isOnGround()||lift)&&dash.clockAt(age+1)>1.e-8?epic::targetedsword::forwardStep(*to*dash.scale,*from*dash.scale,actual,last,dash.thrust&&dash.clockAt(age)==0.,dash.spinTicks!=0,dash.drawDash):0.;
  if(last)logger().info("EPIC_STEP side={} ticks={} planned={} forward={} lateral={}",host?"host":"client",age+1,*to*dash.scale,actual,lateral);
+ auto side=epic::movement::openingStrafe(lateral,age,player.isOnGround(),last);
  ++age;
- return ::Vec3(float(-std::sin(theta)*step),0.f,float(std::cos(theta)*step));
+ return ::Vec3(float(-std::sin(theta)*step+std::cos(theta)*side),0.f,
+               float(std::cos(theta)*step+std::sin(theta)*side));
 }
 // Bedrock integrates the requested velocity between normalTick calls.
 // Keep no component pointers across ticks. Yield to any native pose change.
@@ -1427,12 +1431,29 @@ struct DodgeShape {
  }
 };
 static thread_local DodgeShape priorShape[2];
+// Ground travel reads the speed attribute after normalTick returns.
+// Keep the animation impulse and collision active, but remove walking
+// acceleration on both simulations until the first free tick.
+static void attackSpeedLock(Player& player,bool locked){
+ static auto const key=::mce::UUID::fromString("4566f2db-b97b-482a-a461-cc6fdac3ff93");
+ auto ref=player.getMutableAttribute(::SharedAttributes::MOVEMENT_SPEED());
+ auto* speed=ref.mInstance->mPtr;
+ if(!speed)return;
+ auto const& mods=*speed->mModifierList;
+ bool present=std::any_of(mods.begin(),mods.end(),[&](auto const& m){return *m.mId==key;});
+ if(present==locked)return;
+ if(!locked){speed->removeModifier(key,*ref.mContext);return;}
+ auto mod=std::make_shared<::AttributeModifier>(key,"epicfight.attack_lock",-1.f,
+     ::AttributeModifierOperation::OperationMultiplyTotal,::AttributeOperands::OperandCurrent,false);
+ speed->addModifier(mod,*ref.mContext);
+}
 // Input is edge driven. Mask only the simulation step and put the
 // directions back before Bedrock handles the next key-up or stick update.
 template<class RunTick> static void movementTick(Player& player,bool host,RunTick run){
  std::optional<float> lift;
  TidalMotion tidal;
  auto step=attackStep(player,host,lift,tidal);
+ if(player.hasRuntimeID()&&(host||player.isLocalPlayer()))attackSpeedLock(player,tidal.attackLock&&step.has_value());
  // The movement hook can precede integration by one tick. Sample again
  // after recovery without holding input, correcting positions or velocities.
  struct FollowUp{
@@ -4410,6 +4431,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
        if(target&&actor&&travel)if(auto box=actorBounds(*target))
         dash.scale=epic::targetedsword::dashScale(*p,*box,2*actor->half.x,*travel);
       }
+      attackSpeedLock(*this,true);
       logger().info("EPIC_TRAVEL scale={} recovery={} rate={}",dash.scale,phase.recovery,rate);
      }
     }
@@ -5681,7 +5703,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.214 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.215 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

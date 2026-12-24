@@ -6,6 +6,14 @@
 #include <optional>
 #include <type_traits>
 namespace epic::movement {
+// One tick of strafe can already be integrated when a strike starts.
+// Ease only small opening offsets into the strike line. Do not chase
+// knockback, steer around obstacles or pull back during recovery.
+inline double openingStrafe(double lateral,unsigned tick,bool grounded,bool last){
+ if(!grounded||last||tick==0||tick>6||!std::isfinite(lateral)||
+    std::abs(lateral)>.20||std::abs(lateral)<.003)return 0.;
+ return std::clamp(-lateral,-.035,.035);
+}
 // A held key may produce only one down edge. Suppress movement during
 // native travel, then restore just the directional fields on live components.
 // Other changes (jump, sneak, sprint) belong to the engine.
