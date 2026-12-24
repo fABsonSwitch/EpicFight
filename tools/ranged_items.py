@@ -40,6 +40,13 @@ def grip(kind, tool):
     return [round(math.degrees(a), 6) for a in rotation], [round(v, 6) for v in convert([0]*3, True)]
 
 
+def frame_names(kind):
+    frames = ["standby", "pulling_0", "pulling_1", "pulling_2"]
+    if kind == "crossbow":
+        frames += ["arrow", "firework"]
+    return ["textures/items/"+kind+"_"+frame for frame in frames]
+
+
 def ranged_assets(jar):
     from weapon_pack import solid_blade
     models, rules, assets = [], {}, {}
@@ -49,15 +56,13 @@ def ranged_assets(jar):
             if skin["renderer"] != "minecraft:ranged":
                 raise ValueError("Unexpected ranged renderer")
             rotation, centre = grip(kind, skin["transforms"]["offhand"]["Tool_L"])
-            frames = ["standby", "pulling_0", "pulling_1", "pulling_2"]
-            if kind == "crossbow":
-                frames += ["arrow", "rocket"]
+            frames = frame_names(kind)
             geometry, textures, images = {}, {}, []
             for frame in frames:
-                key = kind+"_"+frame
-                alias = "default" if frame == "standby" else key
+                key = frame.split("/")[-1].replace("_firework", "_rocket")
+                alias = "default" if key.endswith("_standby") else key
                 geometry[alias] = "geometry."+key
-                textures[alias] = "textures/items/"+key.replace("_rocket", "_firework")
+                textures[alias] = frame
                 images.append("Texture."+alias)
             # Sample the active atlas on closed pixels, as for vanilla tools.
             # All draw states share the same pivot. Only the texture changes.
@@ -94,6 +99,8 @@ def ranged_assets(jar):
                         "animate": [{"hold": "!"+COMBAT},
                                     {"draw": "!"+COMBAT+" && c.is_first_person && q.main_hand_item_use_duration > 0"}]},
                     "render_controllers": [{stock: "!"+COMBAT}, {combat: COMBAT}]}
+            if kind == "crossbow":
+                desc["render_controllers"][1][combat] = "!c.is_first_person && "+COMBAT
             assets["attachables/"+kind+".player.json"] = {
                 "format_version": "1.10.0", "minecraft:attachable": {"description": desc}}
     assets["models/entity/epicfight.ranged.geo.json"] = {"format_version": "1.16.0", "minecraft:geometry": models}

@@ -105,16 +105,29 @@ class Glove(unittest.TestCase):
                         ranged = data["minecraft:attachable"]["description"]
                         stock, combat = ranged["render_controllers"]
                         self.assertEqual(stock["controller.render."+kind], "!"+COMBAT)
-                        self.assertEqual(combat["controller.render.epicfight."+kind], COMBAT)
+                        condition = ("!c.is_first_person && " if kind == "crossbow" else "") + COMBAT
+                        self.assertEqual(combat["controller.render.epicfight."+kind], condition)
                         self.assertIn(ranged["geometry"]["combat"], [m["description"]["identifier"] for m in frames])
                         self.assertEqual(len(ranged["textures"]), 5 if kind == "bow" else 7)
+                    rigs = json.loads(archive.read(RP+"models/entity/epicfight.player.geo.json"))["minecraft:geometry"]
+                    for rig in rigs:
+                        by_name = {b["name"]: b for b in rig["bones"]}
+                        mesh = by_name["efCrossbow"]
+                        self.assertEqual(mesh["parent"], "leftItem")
+                        wrist = by_name["leftItem"]["pivot"]
+                        for i, value in enumerate(mesh["pivot"]):
+                            self.assertAlmostEqual(value-wrist[i], grip["pivot"][i]-socket["pivot"][i], places=4)
+                        self.assertEqual(mesh["rotation"], grip["rotation"])
                     player_data = json.loads(archive.read(RP+"entity/player.entity.json"))
                     desc = player_data["minecraft:client_entity"]["description"]
                     self.assertEqual(desc["scripts"]["variables"]["variable.ef_narrow"], "public")
                     self.assertIn(f"v.ef_narrow = (v.ef_slim ?? -1) < 0 ? {int(slim)} : v.ef_slim == 1;",
                                   desc["scripts"]["pre_animation"])
                     controllers = json.loads(archive.read(RP+"render_controllers/epicfight.arms.json"))
-                    self.assertEqual(len(controllers["render_controllers"]), 5)
+                    self.assertEqual(len(controllers["render_controllers"]), 6)
+                    view = controllers["render_controllers"]["controller.render.epicfight.crossbow_view"]
+                    self.assertIn("v.ef_bolt", view["textures"][0])
+                    self.assertEqual(len(view["arrays"]["textures"]["Array.ef_crossbow"]), 6)
                     for rule in controllers["render_controllers"].values():
                         self.assertEqual(rule["geometry"], "v.ef_narrow ? Geometry.epicfight_slim : Geometry.epicfight")
                     shapes = json.loads(archive.read(RP+"models/entity/epicfight.player.geo.json"))["minecraft:geometry"]

@@ -737,3 +737,15 @@ Beta 137 ends the shaft at the collar to remove an overlap with the crosspiece. 
 The combat bow and crossbow follow the left wrist. The Java renderer uses the offhand joint with the right-hand display transform. The pack checks both transforms against the item skins. A first attempt with texture meshes left both weapons invisible in combat. Closed pixel models restored the bow in a side view and the crossbow in first person and a front view.
 
 Switching to build mode with the crossbow moved it to the right hand. The trimmed diamond shoulders returned to neutral after resetting the full pose. Check the draw and loaded frames in motion, including enchanted equipment, before signing off on ranged rendering.
+
+A timed Creative test exercised the item methods on the local host. The interval from shot to idle was 149–151 ms for six bow shots. Seven crossbow shots returned to the hold pose in 349–351 ms. Eight crossbow reloads reached aim in 1,249–1,250 ms. These are host log intervals. They do not measure client frame timing or physical trigger response.
+
+The side and overhead cameras showed the raised bow with a drawn string and arrow, and a level crossbow at aim. The bow filled the left edge of the first-person view. The crossbow stock was difficult to see behind the arms in first person. The temporary host test did not visibly update the loaded bolt on the client.
+
+The charged crossbow persisted after a full restart with the normal beta 139 DLL. One right click fired the bolt. The host returned from the firing pose to the hold pose in 351 ms.
+
+## Beta 140 · First-person crossbow
+
+The first-person combat crossbow now shares the player's left wrist mesh. The third-person grip and stock build-mode controllers remain separate. The draw uses the Java 1.21.1 item model thresholds at 58% and full charge. Charged ammunition and enchantment state come from the client stack. Pack checks compare the grip pivot and rotation on both arm widths.
+
+A timed Creative reload with an inventory update raised the stock across the forearms and left the crosshair clear. The weapon lowered after firing. Switching to build mode showed one crossbow on the right. The lowered combat pose fills much of the bottom of the screen. Direct Java framing, distinct bolt and firework textures, Quick Charge and glint still need comparison.
