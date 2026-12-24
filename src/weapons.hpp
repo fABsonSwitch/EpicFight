@@ -221,6 +221,20 @@ inline std::string living(Family family,Style style,std::string_view event,std::
 }
 // Exact namespace, exact original item names. No suffix-only matches for TACZ
 // or arbitrary add-on items. Custom item registration is separate.
+// PlayerRideableJumping distinguishes the horse pose from seated travel.
+// Llamas inherit AbstractHorse even though they do not take saddles.
+constexpr bool jumpingMount(std::string_view type){
+ return type=="minecraft:horse"||type=="minecraft:donkey"||type=="minecraft:mule"||
+        type=="minecraft:skeleton_horse"||type=="minecraft:zombie_horse"||
+        type=="minecraft:llama"||type=="minecraft:trader_llama"||type=="minecraft:camel";
+}
+constexpr bool mountedStrike(std::string_view type,bool saddled,Family family){
+ return jumpingMount(type)&&saddled&&combo(family,Style::MOUNT)!=nullptr;
+}
+constexpr bool mountStows(std::string_view type,Family family){
+ return jumpingMount(type)&&combo(family,Style::MOUNT)==nullptr&&
+        (family==Family::GREATSWORD||family==Family::LONGSWORD);
+}
 inline constexpr Family classify(std::string_view id){
  if(id.empty()||id=="minecraft:air")return Family::FIST;
  if(id=="minecraft:bow")return Family::BOW;

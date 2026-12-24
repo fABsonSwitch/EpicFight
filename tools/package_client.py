@@ -302,7 +302,11 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             anim = animations["animation.epicfight.emote."+name]
             if abs(anim["animation_length"]-duration) > .0001 or anim["loop"] != (name == "hopak"):
                 raise ValueError("Unexpected emote timing for "+name)
-    if len(animations) != attacks + 105 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
+    # Mounted hits use the whole player skeleton, including knees and wrists.
+    mounted_hit = animations["animation.epicfight.combat.hit_on_mount"]
+    if mounted_hit["loop"] or mounted_hit["animation_length"] != .6:
+        raise ValueError("Invalid mounted hit timeline")
+    if len(animations) != attacks + 107 + (1 + len(RANGED_VIEWS) if joints else 0) + (len(EMOTES) if emotes else 0) or "animation.epicfight.skill.sharp_stab" not in animations:
         raise ValueError("Missing combat, skill or movement clip")
     # The trident recall also has a lead but uses the original sample rate.
     refined = {key for key in links if joints and ".everlasting_allegiance_" not in key}
@@ -604,8 +608,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 152], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 152],
+                "uuid": UUID, "version": [0, 1, 156], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 156],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

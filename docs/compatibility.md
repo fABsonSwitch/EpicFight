@@ -834,3 +834,11 @@ In the Creative test world, a diamond pickaxe appeared twice during descent in b
 The combat rig uses the ladder facing at the feet or the block above for current and previous body yaw. The camera remains independent. A side view on a south-facing ladder showed the torso facing the rungs while the camera faced west. All four block directions have unit coverage. Vines and other climbable blocks retain the game’s body direction.
 
 In a separate control test on beta 151, a trident click during descent produced no attack playback. A grounded click played trident_auto1 in both views.
+
+## Beta 156 · Riding and seated travel
+
+Boats and minecarts use the seated clip. Horse-family mounts and camels use the riding clip. Greatswords and longswords move to the back on those mounts. A supported mounted strike requires a saddle and a mounted combo. The collision sweep follows the living mount’s heading and excludes the mount itself.
+
+- In beta 153 the host selected the seated clip for a boat and the mount clip for a horse. An overhead check showed both boots inside the boat and the trident in hand. The greatsword returned to the hands after dismounting.
+- In beta 155 the rider faced along the horse, with the greatsword on the back. Selecting a trident restored the handheld model. Two clicks on a saddled horse triggered the spear mount attack in the body and first-person tracks at 0.861 speed. The greatsword click produced no attack track.
+- The reference mounted hit animation lasts 600 ms. Live damage, contact during turns, rider reactions and support for other vehicle types need further verification. Custom vehicles default to the seated pose.

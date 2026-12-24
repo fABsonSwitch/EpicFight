@@ -760,6 +760,16 @@ int main(){
  static_assert(style(Family::SWORD,Family::SWORD)==Style::TWO_HAND);
  static_assert(combo(Family::DAGGER,Style::TWO_HAND)->count==4);
  static_assert(combo(Family::SWORD,Style::ONE_HAND)->count==3);
+ static_assert(jumpingMount("minecraft:horse")&&jumpingMount("minecraft:camel"));
+ static_assert(!jumpingMount("minecraft:boat")&&!jumpingMount("minecraft:minecart"));
+ static_assert(!mountedStrike("minecraft:boat",true,Family::SWORD));
+ static_assert(!mountedStrike("minecraft:horse",false,Family::SWORD));
+ static_assert(mountedStrike("minecraft:horse",true,Family::SPEAR));
+ static_assert(!mountedStrike("minecraft:horse",true,Family::GREATSWORD));
+ static_assert(mountStows("minecraft:horse",Family::GREATSWORD));
+ static_assert(mountStows("minecraft:mule",Family::LONGSWORD));
+ static_assert(!mountStows("minecraft:boat",Family::GREATSWORD));
+ static_assert(!mountStows("minecraft:horse",Family::BOW));
  static_assert(combo(Family::SPEAR,Style::MOUNT)->mount=="biped/combat/spear_mount_attack");
  static_assert(motion(Family::BOW,Style::ONE_HAND,"AIM")->count==4);
  static_assert(motion(Family::LONGSWORD,Style::TWO_HAND,"IDLE")->variants[0]=="biped/living/hold_longsword");
