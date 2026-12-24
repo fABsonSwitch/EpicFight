@@ -694,6 +694,11 @@ class PackScope(unittest.TestCase):
         self.assertNotIn("v.epicfight_rig", visible["body"])
         blades = {k: v for part in rules[CONTROLLER]["part_visibility"] for k, v in part.items()}
         trident = [key for key, _ in entries].index("minecraft:trident")
+        tools, = (s for s in scripts if s.startswith("v.ef_tools ="))
+        self.assertIn("v.ef_local &&", tools)
+        self.assertEqual(tools.count("minecraft:"), 28)
+        self.assertIn("'minecraft:diamond_pickaxe'", tools)
+        self.assertIn("v.ef_tools", next(s for s in scripts if s.startswith("v.ef_select =")))
         self.assertEqual(blades["efBlade_trident"], f"!v.ef_back && (v.ef_slot == {trident})")
         self.assertEqual(blades["efBlade_tridentBack"], f"v.ef_back && !v.is_first_person && (v.ef_slot == {trident})")
         select, = (s for s in scripts if "'minecraft:trident'" in s)

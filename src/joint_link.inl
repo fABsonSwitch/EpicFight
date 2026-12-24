@@ -5,6 +5,8 @@ static std::mutex lock;
 static std::string clip;
 static unsigned serial{},world{};
 static epic::aimpose::Library aim;
+static epic::aimpose::Gaits gaits;
+static bool loadedGaits{};
 static epic::aimpose::CameraLibrary cameras;
 static epic::aimpose::CameraClip const* camera{};
 static epic::aimpose::Clip const* aiming{};
@@ -14,6 +16,9 @@ static void loadAim(std::filesystem::path const& file){
  aiming=nullptr;hasAim=false;aim.clips.clear();
  camera=nullptr;cameras.clips.clear();
  if(!ready)return;
+ std::ifstream stride(file.parent_path()/L"gait.txt");
+ loadedGaits=gaits.load(stride);
+ if(!loadedGaits)logger().warn("Missing ranged gait samples");
  std::ifstream stream(file);
  hasAim=aim.load(stream);
  std::ifstream views(file.parent_path()/L"ranged.txt");
@@ -42,6 +47,8 @@ struct Track {
  unsigned gen{},sequence{};
  std::int64_t started{},updated{};
  epic::aimpose::CameraClock cameraClock;
+ epic::aimpose::GaitClock gait;
+ bool layered{};
  double previousClock{};
  std::vector<Data> start,last;
  std::vector<epic::jointlink::Arc> arcs;
@@ -87,7 +94,18 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
    next.hierarchy=id;next.gen=world;next.last.resize(bones.size());next.sequence=serial-1;
    track=std::move(next);
   }
-  if(track.sequence!=serial){
+  bool reload=clip=="animation.epicfight.combat.crossbow_reload";
+  bool layer=loadedGaits&&!firstDepth&&(aiming||reload)&&actor.isOnGround()&&!actor.getVehicle()&&
+    !actor.isSwimming()&&!actor.isGliding()&&!actor.isFlying();
+  bool gaitChange=layer!=track.layered;
+  track.layered=layer;
+  if(layer){
+   if(track.gait.advance(double(now-track.updated)*.001,gaitSpeed.load(),actor.isSneaking(),actor.isSprinting(),gaits))
+    gaitChange=true;
+   if(gaitChange||track.sequence!=serial)
+    logger().info("EPIC_RANGED_GAIT {} base={} speed={}",clip,track.gait.index,gaitSpeed.load());
+  }else track.gait={};
+  if(track.sequence!=serial||gaitChange){
    track.sequence=serial;
    track.started=now;
    track.cameraClock.reset(clock);track.previousClock=clock;
@@ -126,16 +144,34 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
    // A longer POV clip does not imply a faster draw or release.
   }
   static_assert(sizeof(::BoneOrientationTransform)==sizeof(Data));
+  auto const& lower=gaits.clips[track.gait.index];
+  double seconds=track.gait.phase*lower.length;
+  Data oldRoot{},newRoot{};
+  if(layer){
+   for(auto i:track.ids)if(track.names[i]=="waist"){
+    Data rest;
+    std::memcpy(rest.data(),std::addressof(*bones[i].mDefaultTransform),sizeof(Data));
+    std::memcpy(oldRoot.data(),std::addressof(*bones[i].mTransform),sizeof(Data));
+    oldRoot=epic::aimpose::relativeTo(oldRoot,rest);
+    if(pitch.weight&&aiming)oldRoot=aiming->sample(oldRoot,track.names[i],pitch,clock);
+    newRoot=lower.sample(oldRoot,track.names[i],seconds,true);
+    break;
+   }
+  }
   for(auto i:track.ids){
    auto& bone=*bones[i].mTransform;
    Data incoming;
    std::memcpy(incoming.data(),std::addressof(bone),sizeof(Data));
-   if(pov||pitch.weight){
+   if(pov||pitch.weight||layer){
     Data rest;
     std::memcpy(rest.data(),std::addressof(*bones[i].mDefaultTransform),sizeof(Data));
     auto offset=epic::aimpose::relativeTo(incoming,rest);
     auto sampled=pov?camera->sample(offset,track.names[i],viewTime,cycle):
-                     aiming->sample(offset,track.names[i],pitch,clock);
+                     aiming&&pitch.weight?aiming->sample(offset,track.names[i],pitch,clock):offset;
+    if(layer){
+     if(track.names[i]=="body"&&!reload)sampled=epic::aimpose::rebaseTorso(sampled,oldRoot,newRoot);
+     else sampled=lower.sample(sampled,track.names[i],seconds,true);
+    }
     if(pov)sampled=epic::aimpose::cameraOrigin(sampled,track.names[i]);
     incoming=epic::aimpose::onSkeleton(sampled,rest);
     if(track.start.empty())std::memcpy(std::addressof(bone),incoming.data(),sizeof(Data));

@@ -154,7 +154,9 @@ def equip_player(player, entries, slim=False):
     scripts.append("v.ef_equipment = v.ef_equipment || v.ef_fallen;")
     scripts.append("v.ef_local = v.ef_equipment && !q.is_in_ui && !(v.is_paperdoll ?? 0);")
     scripts.append("v.ef_back = v.ef_local && (v.ef_stow ?? 0);")
-    scripts.append("v.ef_select = v.ef_local && (v.is_first_person || v.ef_back);")
+    scripts.append("v.ef_tools = v.ef_local && q.is_item_name_any('slot.weapon.mainhand',0," +
+                   ",".join(repr(item) for item, _ in entries if item.endswith(tuple("_"+t for t in TOOLS))) + ");")
+    scripts.append("v.ef_select = v.ef_local && (v.is_first_person || v.ef_back || v.ef_tools);")
     # In build mode the stock player animates both shoulders. Draw the
     # cuffs on those same arm tracks, outside the item renderer.
     wear = "(v.ef_local || (!v.is_first_person && !q.is_spectator))"
@@ -197,7 +199,7 @@ def equip_player(player, entries, slim=False):
         "(!v.is_first_person || v.epicfight_rig) && q.is_item_name_any('slot.weapon.mainhand',0,'epicfight:uchigatana')")})
     trident = next(i for i, (item, _) in enumerate(entries) if item == "minecraft:trident")
     for layer, slot in ((LEFT, "v.ef_off"), (CONTROLLER, "v.ef_slot")):
-        pole = f" || v.ef_slot == {trident}" if layer == CONTROLLER else ""
+        pole = f" || v.ef_tools || v.ef_slot == {trident}" if layer == CONTROLLER else ""
         gate = f"{slot} >= 0 && (v.is_first_person || (({slot} == {glove_index}{pole}) && !q.is_invisible))"
         gate = f"({gate} || ({slot} >= 0 && v.ef_back && !v.is_first_person && !q.is_invisible))"
         flag = "v.ef_left_glint" if layer == LEFT else "v.ef_main_glint"

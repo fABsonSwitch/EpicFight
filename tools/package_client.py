@@ -48,6 +48,32 @@ def ranged_samples(animations):
     return "\n".join(rows)+"\n"
 
 
+def gait_samples(animations, jar):
+    """Keep a separate lower-body clock while the ranged clip aims or fires."""
+    with zipfile.ZipFile(jar) as source:
+        for move in ("bow_aim_mid", "bow_shot_mid", "crossbow_aim_mid", "crossbow_shot_mid",
+                     "javelin_aim_mid", "javelin_throw_mid", "crossbow_reload"):
+            mask = json.loads(source.read("assets/epicfight/animmodels/animations/biped/combat/data/"+move+".json"))
+            kind = "arms" if move == "crossbow_reload" else "root_upper_joints"
+            if mask["layer"] != "COMPOSITE_LAYER" or mask["masks"] != [{"livingmotion": "ALL", "type": kind}]:
+                raise ValueError("Review ranged layer "+move)
+    rows = ["EF_GAIT_1"]
+    for name in ("walk", "run", "living.sneak", "living.kneel", "living.idle"):
+        clip = animations["animation.epicfight."+name]
+        stamps = list(clip["bones"]["waist"]["rotation"])
+        rows.append(f"{name} {clip['animation_length']} {len(stamps)}")
+        for part in ("waist", "body", "leftleg", "rightleg", "leftshin", "rightshin", "leftknee", "rightknee",
+                     "leftkneefront", "rightkneefront", "leftkneefrontpants", "rightkneefrontpants"):
+            bone = clip["bones"][part]
+            rows.append(part)
+            for t in stamps:
+                values = bone.get("position", {}).get(t, [0]*3)+bone["rotation"][t]+bone.get("scale", {}).get(t, [1]*3)
+                if len(values)!=9 or any(not math.isfinite(v) or abs(v)>3600 for v in values):
+                    raise ValueError("Invalid gait key for "+name+part)
+                rows.append(" ".join(map(str, values)))
+    return "\n".join(rows)+"\n"
+
+
 def aim_samples(animations):
     """Export matched high, low and prone clips for the articulated renderer."""
     rows = ["EF_AIM_1"]
@@ -354,13 +380,16 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
                 raise ValueError("Discontinuous airborne rotation in " + key)
     if joints:
         (folder / "ranged.txt").write_text(ranged_samples(animations), encoding="ascii")
-        from player_rig import ground_pose, ground_roll, bridge_knees, align_combo, camera_run
+        from player_rig import ground_pose, ground_roll, bridge_knees, align_combo, camera_run, crouch_clearance
         from viewmodel import ground_attack
         for idle, *strikes in sorted(chains):
             align_combo(animations[idle]["bones"], [(animations[k]["bones"], recovery[k]) for k in strikes])
         for key, clip in animations.items():
             ground = ground_attack if key in links else ground_pose
-            ground(key, clip["bones"])
+            if ground is ground_pose:
+                ground(key, clip["bones"], clearance=False)
+            else:
+                ground(key, clip["bones"])
             if key.startswith(("animation.epicfight.skill.roll_", "animation.epicfight.skill.knockdown_wakeup_")) or key.endswith(".player_knockdown") or clip is death:
                 ground_roll(clip["bones"])
             bridge_knees(clip["bones"])
@@ -368,6 +397,11 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             run = json.loads(source.read("assets/epicfight/animmodels/animations/biped/living/pov/run_greatsword.json"))
             if any(t != dict(loc=[0]*3, rot=[1,0,0,0], sca=[1]*3) for t in run["camera"]["transform"]):
                 raise ValueError("Greatsword camera transform changed")
+        (folder / "gait.txt").write_text(gait_samples(animations, jar), encoding="ascii")
+        # Native sample tables carry only numbers. Apply the conditional
+        # low-ceiling correction to the resource animation after export.
+        for state in ("kneel", "sneak"):
+            crouch_clearance(animations["animation.epicfight.living."+state]["bones"])
         camera_run(animations)
     # Bedrock advances the new clip while blending. Keep its opening pose
     # for the Java link, then advance every channel on the same clock.
@@ -652,8 +686,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 185], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 185],
+                "uuid": UUID, "version": [0, 1, 190], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 190],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -923,6 +957,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             add_trails(visuals or jar, z, prefix, PACK)
             manifest_json, clips = animation_assets(stage / "resources", jar, bool(player), visuals, emotes)
             if player:
+                z.write(stage / "resources/gait.txt", prefix+"resources/gait.txt")
                 z.write(stage / "resources/ranged.txt", prefix+"resources/ranged.txt")
                 z.writestr(prefix+"resources/aim.txt", aim_samples(json.loads(clips)["animations"]))
             z.writestr(PACK + "manifest.json", manifest_json)
@@ -934,8 +969,11 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
         with zipfile.ZipFile(archive) as z:
             check_recipes(jar, z)
             check_player_scope(z, player, slim, visuals or jar)
-            if (prefix+"resources/aim.txt" in z.namelist()) != bool(player):
-                raise ValueError("Unexpected pitch data for this profile")
+            for filename in ("aim.txt", "ranged.txt", "gait.txt"):
+                if (prefix+"resources/"+filename in z.namelist()) != bool(player):
+                    raise ValueError("Unexpected ranged data for this profile: "+filename)
+            if player and z.read(prefix+"resources/gait.txt") != (stage/"resources/gait.txt").read_bytes():
+                raise ValueError("Gait samples changed during packaging")
             audio_count = 35
             if sum(path.endswith(".ogg") for path in z.namelist()) != audio_count:
                 raise ValueError("Unexpected number of combat sounds")
@@ -944,7 +982,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if ({path for path in z.namelist() if path.endswith(".bounds")} != widths.keys()
                     or any(z.read(path) != data for path, data in widths.items())):
                 raise ValueError("Trail bounds do not match player meshes")
-            expected_count = ((267 if player else 225) + len(widths) + audio_count + 8
+            expected_count = ((268 if player else 225) + len(widths) + audio_count + 8
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0))
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")

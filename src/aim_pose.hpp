@@ -86,6 +86,55 @@ struct CameraClip {
   return jointlink::interpolate(keys[i],keys[i+1],frame-i,arc);
  }
 };
+struct Gaits {
+ std::array<CameraClip,5> clips;
+ bool load(std::istream& in){
+  std::string name;
+  if(!(in>>name)||name!="EF_GAIT_1")return false;
+  decltype(clips) next;
+  unsigned index=0;
+  for(auto expected:{"walk","run","living.sneak","living.kneel","living.idle"}){
+   auto& clip=next[index++];
+   unsigned count;
+   if(!(in>>name>>clip.length>>count)||name!=expected||!(clip.length>0&&clip.length<=6)||
+      count!=1+std::lround(clip.length*60)||count<2)return false;
+   for(auto part:{"waist","body","leftleg","rightleg","leftshin","rightshin","leftknee","rightknee",
+                  "leftkneefront","rightkneefront","leftkneefrontpants","rightkneefrontpants"}){
+    if(!(in>>name)||name!=part)return false;
+    auto& keys=clip.joints[name];keys.resize(count);
+    for(auto& frame:keys)for(auto& v:frame)
+     if(!(in>>v)||!std::isfinite(v)||std::abs(v)>3600)return false;
+   }
+  }
+  if(in>>name)return false;
+  clips.swap(next);return true;
+ }
+};
+struct GaitClock {
+ unsigned index=4;
+ double phase{};
+ bool advance(double dt,float speed,bool crouch,bool sprint,Gaits const& gaits){
+  bool moving=speed>(index<3?.025f:.065f);
+  unsigned next=crouch?(moving?2u:3u):moving?(sprint?1u:0u):4u;
+  bool changed=index!=next;
+  if(changed&&(index>=3||next>=3))phase=0.;
+  index=next;
+  double period=gaits.clips[index].length;
+  if(period>0&&dt>0&&dt<.25)phase=std::fmod(phase+dt*(moving?speed:1.)/period,1.);
+  return changed;
+ }
+};
+// Preserve the world rotation of the aiming torso when replacing its parent
+// with the locomotion root. Thighs inherit the walking root unchanged.
+inline Data rebaseTorso(Data body,Data const& aim,Data const& gait){
+ constexpr double rad=std::numbers::pi/180.;
+ auto rotation=[](Data const& d){return adapter::euler({d[3]*rad,d[4]*rad,d[5]*rad});};
+ auto delta=pose::multiply(retarget::transposeRotation(rotation(gait)),rotation(aim));
+ if(auto a=adapter::angles(pose::multiply(delta,rotation(body)))){
+  body[3]=float(a->x/rad);body[4]=float(a->y/rad);body[5]=float(a->z/rad);
+ }
+ return body;
+}
 struct CameraLibrary {
  std::unordered_map<std::string,CameraClip> clips;
  bool load(std::istream& in){

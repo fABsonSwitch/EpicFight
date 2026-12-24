@@ -72,6 +72,25 @@ int main(int argc,char** argv){
   assert(near(breathing.elapsed,13*.4333+.05));
   assert(near(aimpose::cameraOrigin(base,"waist")[1],base[1]+.8));
   assert(aimpose::cameraOrigin(base,"leftarm")==base);
+  for(auto item:{"minecraft:stone","minecraft:zombie_spawn_egg","minecraft:bread","minecraft:potion",
+                 "minecraft:bucket","minecraft:torch","minecraft:filled_map","minecraft:shield","addon:marble"})
+   assert(weapons::everydayPose(weapons::classify(item),item));
+  for(auto item:{"epicfight:glove","minecraft:iron_sword","minecraft:diamond_pickaxe","minecraft:bow"})
+   assert(!weapons::everydayPose(weapons::classify(item),item));
+  aimpose::Gaits gaits;
+  std::istringstream partialGait("EF_GAIT_1 walk 0.7833 48 waist 0");
+  assert(!gaits.load(partialGait));
+  for(auto& gait:gaits.clips)gait.length=1.;
+  aimpose::GaitClock stride;
+  assert(stride.advance(.05,1,false,false,gaits)&&stride.index==0);
+  assert(stride.advance(.05,1,false,true,gaits)&&stride.index==1&&near(stride.phase,.1));
+  assert(stride.advance(.05,.25f,true,false,gaits)&&stride.index==2);
+  assert(stride.advance(.05,0,true,false,gaits)&&stride.index==3);
+  assert(stride.advance(.05,0,false,false,gaits)&&stride.index==4);
+  auto torso=base,root=base,walking=base;
+  torso[3]=torso[5]=root[3]=root[5]=walking[3]=walking[5]=0;
+  torso[4]=15;root[4]=30;walking[4]=5;
+  assert(near(aimpose::rebaseTorso(torso,root,walking)[4],40));
   aimpose::CameraLibrary cameras;
   std::istringstream missingFrames("EF_RANGED_1 hold_crossbow 2.6667 161 waist 1");
   assert(!cameras.load(missingFrames));
@@ -591,6 +610,33 @@ int main(int argc,char** argv){
      phase.clip=="biped/combat/tachi_auto1"?6u:tempo||combo.family==weapons::Family::UCHIGATANA?5u:edge?4u:3u;
     assert(sweep::collect(*b,*bound,tool-b->joints.begin(),phase,phase.preDelay,phase.contact,1.,0,identity,sample,boxes,combo.family));
     assert(boxes.count==(sweep::paired(phase.clip)?2:1)*expected);
+    if(combo.family==weapons::Family::SPEAR&&phase.clip.ends_with("_airslash")){
+     // Sample both styles on the same synthetic jump arc. Shield use changes
+     // the selected track, the attack rate and the first contact frame.
+     bool shield=phase.clip=="biped/combat/spear_onehand_airslash";
+     targetedsword::State attack;
+     preview::Identity actor{99,0};
+     worldsword::ActorPose pose{{0,0,0},0};
+     std::string item="epicfight:iron_spear";
+     auto off=shield?weapons::Family::SHIELD:weapons::Family::unknown;
+     assert(attack.begin({actor,0,item,pose,true,false,{.off=off,.air=true,.weight=89}}));
+     assert(arsenal::phases[*attack.startingClip()].clip==phase.clip);
+     unsigned first=0,last=0,tall=0,low=0;
+     for(unsigned tick=1;tick<=32;++tick){
+      double t=double(tick)-5.;
+      pose.feet.y=std::max(0.,1.25-.045*t*t);
+      auto hit=attack.tick(actor,item,pose);
+      if(!hit)continue;
+      if(!first)first=tick;
+      last=tick;
+      assert(targetedsword::sample(*hit,*b,*bound,tool-b->joints.begin(),sample,boxes));
+      if(!tall&&targetedsword::overlaps(boxes,{{0,.975,2},{.3,.975,.3}}))tall=tick;
+      if(!low&&targetedsword::overlaps(boxes,{{0,.7,2},{.45,.7,.45}}))low=tick;
+      assert(!targetedsword::overlaps(boxes,{{0,.975,4},{.3,.975,.3}}));
+     }
+     assert(first==(shield?6:8)&&last==(shield?9:11));
+     assert(tall==(shield?7:9)&&low==(shield?6:9));
+    }
     if(phase.clip=="biped/combat/greatsword_dash"){
      // EF Check loadout. Sweep the installed Tool_R track through the actual
      // root displacement and check both tall and short targets.

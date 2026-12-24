@@ -65,6 +65,7 @@
 #include "mc/world/actor/HurtParameters.h"
 #include "mc/deps/vanilla_components/AABBShapeComponent.h"
 #include <random>
+#include <mc/comprehensive/ParticleType.h>
 #include "mc/world/level/storage/GameRules.h"
 #include "mc/world/level/storage/GameRuleId.h"
 #include "mc/world/level/Weather.h"
@@ -124,6 +125,8 @@
 #include "mc/network/packet/AnimateEntityPacket.h"
 #include "first_person.hpp"
 #include "stun.hpp"
+#include "weapon_tooltip.hpp"
+#include "mc/safety/RedactableString.h"
 #include "locomotion.hpp"
 #include "guard.hpp"
 #include "dodge.hpp"
@@ -163,7 +166,7 @@
 #include "emote.hpp"
 #include <fstream>
 namespace epic_native {
-namespace jointplay { static std::atomic<bool> ready{}; }
+namespace jointplay { static std::atomic<float> gaitSpeed{}; static std::atomic<bool> ready{}; }
 static auto& logger(){return ll::mod::NativeMod::current()->getLogger();}
 static std::atomic<bool> hostCombat{true},autoPerspective{};
 static std::atomic<bool> battle{true}, poses{true}, gait{true}, arms{true}, everyday{true};
@@ -617,6 +620,37 @@ template<class A> static std::optional<std::size_t> queryLocalActors(A& actor,ep
  }else return {};
 }
 namespace gear=epic::weapons;
+static std::atomic<int> tooltipKey{VK_LSHIFT};
+static std::string_view keyLabel(int);
+static std::mutex hoverMutex;
+static epic::tooltip::Context hoverContext{};
+static epic::tooltip::Passives hoverPassives{};
+LL_TYPE_INSTANCE_HOOK(WeaponTooltip,ll::memory::HookPriority::Normal,ItemStackBase,&ItemStackBase::getFormattedHovertext,
+ ::Bedrock::Safety::RedactableString,::Level& level,bool category){
+ auto text=origin(level,category);
+ if(!enabled||!battle)return text;
+ auto name=getTypeName();
+ if(gear::classify(name)==gear::Family::unknown)return text;
+ int knockback=isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,*this):0;
+ auto ctx=[](){std::lock_guard guard(hoverMutex);return hoverContext;}();
+ auto suffix=epic::tooltip::describe(name,ctx,knockback);
+ if(int key=tooltipKey.load();key&&!suffix.empty()){
+  auto power=epic::innate::TridentSkill::none;
+  if(name=="minecraft:trident"&&isEnchanted()){
+   auto lv=[&](::Enchant::Type t){return ::EnchantUtils::getEnchantLevel(t,*this);};
+   using T=::Enchant::Type;
+   power=epic::innate::tridentSkill(lv(T::Riptide),lv(T::Channeling),lv(T::Loyalty));
+  }
+  auto info=epic::tooltip::skill(name,ctx.off,power);
+  if(!info.name.empty()){
+   bool held=(GetAsyncKeyState(key)&0x8000)!=0;
+   if(held)suffix.clear();
+   suffix+=epic::tooltip::detail(info,keyLabel(key),held);
+  }
+ }
+ if(!suffix.empty())text+=suffix;
+ return text;
+}
 static bool melee(std::string_view id){
  auto family=gear::classify(id);
  return (family!=gear::Family::FIST||id=="epicfight:glove")&&gear::combo(family,gear::style(family,gear::Family::unknown));
@@ -1015,13 +1049,22 @@ struct KeyList {
  }
 };
 static KeyList const keyList;
+static std::string_view keyLabel(int key){
+ std::string_view labels=keyList.labels;
+ for(int n=keyList.index(key);n>0;--n){
+  auto pos=labels.find('\0');
+  if(pos==labels.npos)return {};
+  labels.remove_prefix(pos+1);
+ }
+ return labels.substr(0,labels.find('\0'));
+}
 static std::atomic<int> targetRange{20},healthMode{3};
 static std::atomic<aim::Id> selectedTarget{},highlightTarget{},combatTarget{};
 #include "focus_outline.inl"
 static std::atomic<std::int64_t> lastHostTick{};
 static void resetTargetSettings(){
  for(int i=0;i<epic::emote::count;++i)wheel::slots[i]=i;
- bloodEffects=true;targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
+ tooltipKey=VK_LSHIFT;bloodEffects=true;targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
  for(auto& b:bindings)b.key=b.initial;
 }
 static void loadTargetSettings(std::istream& in,int version){
@@ -1062,8 +1105,12 @@ static void registerTargetSettings(ModMenuApi const* api){
    aim::rebind(values,size_t(&bind-bindings),key);
    for(size_t i=0;i<values.size();++i)bindings[i].key=values[i];
   },&b);
+ api->addEnum(modId,"tooltip_key","Weapon skill tooltip","Hold while inspecting a weapon. Can share a gameplay key.",keyList.labels.c_str(),
+  [](void*)->int64_t{return keyList.index(tooltipKey.load());},
+  [](void*,int64_t v){if(v>=0&&size_t(v)<keyList.codes.size())tooltipKey=keyList.codes[size_t(v)];},nullptr);
  api->addButton(modId,"reset_keys","Reset bindings","Restore the original combat controls.",[](void*){
   suspendInput();
+  tooltipKey=VK_LSHIFT;
   for(auto& b:bindings)b.key=b.initial;
  },nullptr);
  if(wheel::available){
@@ -1092,12 +1139,12 @@ static void saveSettings(void*){
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"14 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
+  std::ofstream out(temp);out<<"15 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
    <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
   for(auto& b:bindings)out<<' '<<b.key.load();
   out<<' '<<healthMode.load()<<' '<<autoPerspective.load();
   for(auto& slot:wheel::slots)out<<' '<<slot.load();
-  out<<' '<<bloodEffects.load();
+  out<<' '<<bloodEffects.load()<<' '<<tooltipKey.load();
   out<<'\n';out.close();
   if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
    logger().warn("Could not save combat.cfg");
@@ -1106,7 +1153,7 @@ static void saveSettings(void*){
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=14&&(version==1||(in>>move>>hands))&&
+ if(in>>version>>mode>>visuals&&version>=1&&version<=15&&(version==1||(in>>move>>hands))&&
     aim::readEveryday(in,version,normal)){
   resetTargetSettings();if(version>=4)loadTargetSettings(in,version);
   int barMode;
@@ -1119,6 +1166,8 @@ static void setupSettings(){
   }
   bool blood;
   if(version>=14&&in>>blood)bloodEffects=blood;
+  int tooltip;
+  if(version>=15&&in>>tooltip&&(!tooltip||keyList.index(tooltip)))tooltipKey=tooltip;
   hostCombat=mode;battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;
  }
  else if(in.is_open()){hostCombat=false;battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
@@ -1989,9 +2038,9 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     }
     auto item=getCarriedItem().getTypeName();
     auto family=gear::classify(item);
-    bool useRig=battle&&poses&&!isSpectator()&&
-     (sleeping||melee(item)||item.empty()||item=="minecraft:air"||family==gear::Family::BOW||
-      family==gear::Family::CROSSBOW||family==gear::Family::TRIDENT);
+    // Skeleton selection follows the mode. The held item only selects
+    // its animation and renderer, never the skeleton used by armor.
+    bool useRig=battle&&poses&&!isSpectator();
     if(combat!=MolangVariableIndex::Unknown)
      mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
     // The player pass has no attachable animation-frame query. Resolve
@@ -2069,11 +2118,12 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      auto feet=getFeetPos();
      bool linking=bodyLink.actor==id&&nowMillis()<bodyLink.until.load();
      auto speed=previous.stride.tick(feet.x,feet.z,linking);
+     jointplay::gaitSpeed.store(previous.stride.speed*1.16f);
      auto climb=index("variable.ef_climb");
      if(climb!=MolangVariableIndex::Unknown)
       mMolangVariables->setMolangVariable(climb,::MolangScriptArg(previous.climb.tick(feet.y,linking)));
      mMolangVariables->setMolangVariable(stride,::MolangScriptArg(speed));
-    }else {previous.stride={};previous.climb={};}
+    }else {previous.stride={};previous.climb={};jointplay::gaitSpeed.store(0.f);}
     if(previous.rig!=useRig){
      previous.rig=useRig;
      logger().info("EPIC_RIG combat={} modeIndex={} strideIndex={}",useRig,unsigned(combat),unsigned(stride));
@@ -2107,6 +2157,16 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    std::lock_guard lock(previewMutex);
    if(localIdentity!=epic::preview::Identity{id,dim}){dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};wheel::playback={};}
    localIdentity={id,dim};
+   if(battle&&enabled){
+    auto snapshot=loadout(*this);
+    std::lock_guard guard(hoverMutex);
+    snapshot.traits=hoverPassives.forPlayer(id,dim,g);
+    if(snapshot.traits.has(epic::skills::Id::berserker)){
+     snapshot.hp=preciseHealth(*this);
+     snapshot.maxHp=getMaxHealth();
+    }
+    hoverContext=snapshot;
+   }
    if(!battle||!enabled.load()||g!=generation.load()||!swordPoses||!previewClock.active()){renderMailbox.clear();return;}
    auto currentWorld=worldProbe?worldPose(*this):std::nullopt;
    auto oldWorld=previousWorldIdentity==epic::preview::Identity{id,dim}?previousWorldPose:std::nullopt;
@@ -2248,7 +2308,7 @@ LL_TYPE_INSTANCE_HOOK(HandGlint,ll::memory::HookPriority::Normal,DataDrivenModel
  auto* ride=player.getVehicle();
  bool onBack=climbing(player)||(ride&&gear::mountStows(ride->getTypeName(),gear::classify(id)));
  bool weapon=(firstDepth||onBack)?(melee(id)||id=="minecraft:bow"||id=="minecraft:crossbow"):
-  (id=="minecraft:trident"||id=="epicfight:glove");
+  (id=="minecraft:trident"||id=="epicfight:glove"||epic::firstperson::tool(id));
  bool paired=left&&(other.getTypeName()=="epicfight:glove"||((firstDepth||onBack)&&melee(id)));
  if(!(main&&weapon)&&!paired)return draw();
  // Wrist-mounted equipment is part of the player mesh. Bedrock
@@ -2302,12 +2362,11 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
  // A second screen-space sword arc would detach the grip during attacks.
  if(!battle||!enabled||!poses)return draw();
  if(resourcePlayback&&arms){
-  // The combat camera carries the work tool on its wrist. On ladders
-  // both cameras share the chest attachment instead of a held sprite.
+  // Both combat cameras carry tools on the articulated wrist or chest.
   if(mainHand&&activeWorld()&&actor.isLocalPlayer()&&!actor.isInvisible()&&jointplay::ready&&
      epic::firstperson::tool(item.getTypeName())){
    auto& player=static_cast<Player&>(actor);
-   if(!player.isSpectator()&&!player.isSleeping()&&(firstDepth||climbing(player)))return;
+   if(!player.isSpectator()&&!player.isSleeping())return;
   }
   return draw();
  }
@@ -3511,6 +3570,11 @@ static void refresh(Player& player,Loadout const& state){
  if(reset||!hostTraits.has(Id::emergency_escape))escapeSkill={};
  maxHealth(player,hostTraits.health());
  traitOwner=player.hasRuntimeID()?std::uint64_t(player.getRuntimeID().rawID):0;
+ {
+  auto dim=static_cast<int>(player.getDimensionId());
+  std::lock_guard guard(hoverMutex);
+  hoverPassives={traitOwner,dim,generation.load(),hostTraits};
+ }
  killCredits=0;
  canCounter=state.equipped(Slot::identity)==Id::revelation;
  canSlam=state.equipped(Slot::identity)==Id::meteor_slam;
@@ -4122,7 +4186,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     bool movementEnabled=pose&&battle&&poses&&isAlive()&&!isSleeping()&&!isSpectator()&&
       !isDancing()&&!isCrawling()&&
       ((gait&&(melee(item)||family==gear::Family::BOW||family==gear::Family::CROSSBOW||family==gear::Family::TRIDENT))||
-       (everyday&&family==gear::Family::FIST&&(item.empty()||item=="minecraft:air")));
+       (everyday&&gear::everydayPose(family,item)));
     std::string_view itemName=item;
     // The renderer can drop animation packets while the world loads.
     // Re-send only the presentation layers when input first becomes live.
@@ -4598,7 +4662,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      [&]{return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
    }();
    if(!executing&&result&&hitBounds){
-    impacts::submit({effect.particle,*hitBounds,contact->after.yawDegrees,id.actor,id.dimension,gen,nowMillis(),effect.bluntSound});
+    impacts::submit({effect.particle,*hitBounds,contact->after.yawDegrees,id.actor,id.dimension,gen,nowMillis(),effect.bluntSound,effect.criticals});
    }
    auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
    auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
@@ -5184,7 +5248,7 @@ class Mod{
  bool fallInstalled=false,protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
  bool startMine=false,continueMine=false,finishMine=false;
  bool impactInstalled=false,shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
- bool armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
+ bool tooltipInstalled=false,armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
  bool hostSwingInstalled=false;
  bool legacyController=false;
@@ -5310,10 +5374,10 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.185 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.190 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -5343,6 +5407,8 @@ public:
         logger().info("EPIC_CHEST hook={}",chestInstalled);
         bookDropInstalled=SkillDrop::hook(true)==0;
         if(!bookDropInstalled)logger().warn("Skill book loot hook unavailable");
+        tooltipInstalled=WeaponTooltip::hook(true)==0;
+        logger().info("EPIC_TOOLTIP hook={}",tooltipInstalled);
         impactInstalled=DodgeImpact::hook(true)==0;
         logger().info("EPIC_PROJECTILE impact={}",impactInstalled);
         shotInstalled=ProjectileShot::hook(true)==0;
@@ -5423,6 +5489,7 @@ public:
    if(hostAttackInstalled){if(HostTargetAttack::unhook(true))hostAttackInstalled=false;else ok=false;}
    if(chestInstalled){if(SkillChest::unhook(true))chestInstalled=false;else ok=false;}
    if(bookDropInstalled){if(SkillDrop::unhook(true))bookDropInstalled=false;else ok=false;}
+   if(tooltipInstalled){if(WeaponTooltip::unhook(true))tooltipInstalled=false;else ok=false;}
    if(impactInstalled){if(DodgeImpact::unhook(true))impactInstalled=false;else ok=false;}
    if(shotInstalled){if(ProjectileShot::unhook(true))shotInstalled=false;else ok=false;}
    if(pickupInstalled){if(TridentPickup::unhook(true))pickupInstalled=false;else ok=false;}

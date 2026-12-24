@@ -131,6 +131,18 @@ inline bool singleSword(std::string_view name,Family off){
 }
 // The player's base value is one. ItemCapabilityReloadListener applies
 // max_strikes as ADDITION. Sweeping Edge adds one further strike.
+inline unsigned baseTargets(std::string_view name,Family off){
+ switch(weapons::classify(name)){
+ case Family::TRIDENT:return 4;
+ case Family::GREATSWORD:return 5;
+ case Family::LONGSWORD:case Family::TACHI:return 3;
+ case Family::SPEAR:return off==Family::SHIELD?2:4;
+ case Family::UCHIGATANA:return 2;
+ case Family::SWORD:return name.starts_with("minecraft:")?2:1;
+ case Family::DAGGER:return off==Family::DAGGER?2:1;
+ default:return 1;
+ }
+}
 inline unsigned targets(std::string_view name,Family off,unsigned clip){
  // TOOL_DASH adds one strike to the hoe's base allowance.
  if(clip<phases.size()&&phases[clip].clip=="biped/combat/tool_dash")return 2;
@@ -144,16 +156,7 @@ inline unsigned targets(std::string_view name,Family off,unsigned clip){
  if(rushing(clip))return 5;
  if(clip==edge)return 3;
  if(clip==thunder||clip==guillotine||clip==stab||clip==cut)return 1;
- switch(weapons::classify(name)){
- case Family::TRIDENT:return 4;
- case Family::GREATSWORD:return 5;
- case Family::LONGSWORD:case Family::TACHI:return 3;
- case Family::SPEAR:return off==Family::SHIELD?2:4;
- case Family::UCHIGATANA:return 2;
- case Family::SWORD:return name.starts_with("minecraft:")?2:1;
- case Family::DAGGER:return off==Family::DAGGER?2:1;
- default:return 1;
- }
+ return baseTargets(name,off);
 }
 inline bool combatOnly(std::string_view item){
  auto f=weapons::classify(item);

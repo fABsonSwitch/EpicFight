@@ -179,8 +179,12 @@ class Glove(unittest.TestCase):
                     view = controllers["render_controllers"]["controller.render.epicfight.crossbow_view"]
                     self.assertIn("v.ef_bolt", view["textures"][0])
                     self.assertEqual(len(view["arrays"]["textures"]["Array.ef_crossbow"]), 6)
-                    for rule in controllers["render_controllers"].values():
-                        self.assertEqual(rule["geometry"], "v.ef_narrow ? Geometry.epicfight_slim : Geometry.epicfight")
+                    for controller, rule in controllers["render_controllers"].items():
+                        expected = "v.ef_narrow ? Geometry.epicfight_slim : Geometry.epicfight"
+                        if controller == "controller.render.epicfight.player":
+                            expected = "v.ef_local ? ("+expected+") : Geometry.default"
+                            self.assertIn({"bodyArmor": "v.chest_layer_visible"}, rule["part_visibility"])
+                        self.assertEqual(rule["geometry"], expected)
                     shapes = json.loads(archive.read(RP+"models/entity/epicfight.player.geo.json"))["minecraft:geometry"]
                     self.assertEqual(len(shapes), 2)
                     for narrow, shape in zip((slim, not slim), shapes):

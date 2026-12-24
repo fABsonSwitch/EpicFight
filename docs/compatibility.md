@@ -995,3 +995,37 @@ The package check reads all 26 crafting recipes and five smithing upgrades from 
 In beta 184 Survival, the two-by-two grid produced a stone dagger from a stick and cobbled deepslate, and a glove from two iron nuggets and two leather. The crafting table accepted one blackstone, one cobbled deepslate and a stone sword for the stone tachi. The stone greatsword still requires cobblestone. The smithing table rejected the diamond tachi in that build because it lacked the equipment slot tag.
 
 Beta 185 adds the tag to diamond daggers, greatswords, longswords, spears and tachis. In Survival the smithing table accepted a diamond tachi with Sharpness III and Unbreaking II. Taking the result consumed the template and ingot. The equipped netherite tachi retained both enchantments. The other four upgrades have passed package checks only.
+
+### Combat inventory · beta 186
+
+Hover over a weapon in battle mode to see its current style. Melee attributes use the base strike count before individual attack bonuses. In Survival the iron spear with a shield showed One Handed, 12% armor negation, 2.8 impact and two targets. The iron tachi showed Two Handed and three targets. Its impact rose from 2.5 to 3.1 with Knockback II. Both enchantments, vanilla damage and durability remained visible.
+
+The extra lines are in English below Bedrock's own tooltip. Bows, crossbows and the bokken show style only. Java's modifier-key skill details and exact tooltip layout remain open.
+
+### Weapon skill information · beta 187
+
+The inventory uses Left Shift by default, independently of the gameplay controls. ModMenuBE can reassign or unbind it. The diamond greatsword displayed the shortcut in Survival alongside 10% armor negation, 4.5 impact and five targets. Tests cover the paired and single sword, paired dagger, both spear styles and Riptide. The descriptions are English summaries. A timed diagnostic simulated a held key. Steel Whirlwind appeared and the stats returned on simulated release without moving the pointer. Physical hold duration and rebinding still need live confirmation.
+
+### Equipped attack speed · beta 188
+
+Melee tooltips calculate attack speed using the combat loadout, including armor weight and passive skills. The value uses two decimal places as in the Forge inventory. A weapon's individual attacks can have different playback rates.
+
+Native tests cover a spear at 1.20, a diamond greatsword at 0.96 with total weight 85, a wooden axe at 0.80 with weight 90 and a diamond sword at 2.00 with Berserker and half health. The inventory ignores bonuses from a different player, dimension or world session. Bedrock's damage line remains unchanged.
+
+
+The live diamond greatsword tooltip showed 0.96 attack speed. A jungle temple chest in EF Check generated one skill book. Closing and reopening preserved the loot and slot positions. Destroying a separate unopened chest dropped a book. The desert pyramid sample generated no book. These checks used placed loot tables. Natural structure generation and the separate katana roll still need live confirmation.
+
+### Airborne spear attacks · beta 189
+
+A three-block drop in Survival selected the two-handed spear air slash at speed 0.889 and the shielded air slash at 0.8335. Against a full-health cow two blocks ahead, both dealt nine damage. First contact occurred on attack tick eight and six respectively. Grounded strikes dealt six. Both camera tracks started for each aerial attack. These were controlled drops. The earlier jump inputs selected grounded attacks.
+
+Twelve air slash clips request fifteen critical particles per hit. The live particle count remains unverified. A shield and diamond pickaxe also showed incorrect placement together in third person, and the resting shield obscured the left side in first person.
+
+
+### Ordinary items and armour · beta 190
+
+The combat skeleton stays active with ordinary items, while the first-person camera can still use Bedrock's normal item view. The local third-person controller selects the player's own skin geometry in build mode. Work tools use the combat wrist mesh in both cameras.
+
+In EF Check the same fixed camera showed the diamond helmet, chestplate, gold leggings and diamond boots in both modes. Switching from spear to stone selected the combat idle clip. The first change put stone in front of the chest. Repeating the change showed it at the right hand. The diamond pickaxe appeared once with its handle in the hand at rest. Moving grips, other materials and sustained transitions remain under investigation.
+
+The ranged layer now samples walk, run, sneak, kneel and idle independently of the aim clock. The package checks the Forge joint masks and the native rig test checks phase continuity and torso rotation. Live ranged motion and headroom during crouched aim still need verification.

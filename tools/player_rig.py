@@ -369,7 +369,7 @@ def support_height(bones, stamp, side):
         height(x, y, z) for x in (-2, 2) for y in (0, knee) for z in (-2, 2))
 
 
-def ground_pose(path, bones):
+def ground_pose(path, bones, *, clearance=True):
     # Only stance and planted attacks. Runs, jumps, rolls and flight
     # retain their source height. Share the correction across the pelvis
     # branches so neither leg detaches, and never move the player actor.
@@ -383,7 +383,7 @@ def ground_pose(path, bones):
         for key in ("waist", "rightleg", "leftleg"):
             p = bones[key]["position"][t]
             p[1] = round(p[1]-floor, 4)
-    if short in ("living.kneel", "living.sneak"):
+    if clearance and short in ("living.kneel", "living.sneak"):
         crouch_clearance(bones)
 
 
@@ -542,10 +542,12 @@ def adapt_player(source, entries, slim=False):
         stock = "controller.render.player."+view
         rule, = [r for r in desc["render_controllers"] if stock in r]
         when = rule[stock]
-        rule[stock] = f"({when}) && !{gate}"
-        # Give the jointed skeleton precedence when Bedrock resolves
-        # equipment sockets. The stock controller remains the fallback.
-        desc["render_controllers"].insert(0, {custom: f"({when}) && {gate}"})
+        if view == "third_person":
+            # A single local world pass owns the equipment bindings in both
+            # modes. Keep UI, spectators and remote skins on their own pass.
+            gate = "q.is_local_player && !q.is_in_ui && !(v.is_paperdoll ?? 0)"
+        rule[stock] = f"({when}) && !({gate})"
+        desc["render_controllers"].insert(0, {custom: f"({when}) && ({gate})"})
     return entity
 
 
@@ -564,8 +566,16 @@ def controllers(first):
                              ("Hip", "Leg"), ("HipPants", "Pants")):
             parts.append({side+child: visible[side+owner]})
     parts.extend([{"abdomen": visible["body"]}, {"lowerJacket": visible["jacket"]}])
-    rules[CONTROLLER] = {"geometry": PLAYER_MODEL, "materials": [{"*": "Material.default"}],
-                         "textures": ["Texture.default"], "part_visibility": [{"*": True}]}
+    # Match the stock third-person layer visibility when the player
+    # switches back to their own skin geometry.
+    stock = {"helmet": "helmet", "bodyArmor": "chest", "belt": "leg"}
+    for side in ("left", "right"):
+        stock.update({side+"Legging": "leg", side+"Boot": "boot", side+"ArmArmor": "chest"})
+    layers = [{"*": True}] + [{part: "v."+slot+"_layer_visible"} for part,slot in stock.items()]
+    layers.extend([{side+"Sock": "v.boot_layer_visible && v.leg_layer_visible"} for side in ("left","right")])
+    rules[CONTROLLER] = {"geometry": "v.ef_local ? ("+PLAYER_MODEL+") : Geometry.default",
+                         "materials": [{"*": "Material.default"}],
+                         "textures": ["Texture.default"], "part_visibility": layers}
     return first
 
 

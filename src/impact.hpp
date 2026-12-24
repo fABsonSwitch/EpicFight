@@ -13,6 +13,7 @@ enum class Kind{blade,blunt,eviscerate};
 struct Presentation {
  Kind particle;
  bool bluntSound;
+ unsigned criticals{};
 };
 constexpr Presentation select(std::string_view item,std::string_view clip){
  if(clip=="biped/skill/eviscerate_second")return {Kind::eviscerate,false};
@@ -21,7 +22,8 @@ constexpr Presentation select(std::string_view item,std::string_view clip){
  bool blunt=clip=="biped/skill/sharp_stab"||clip=="biped/skill/relentless_combo"||
   clip.starts_with("biped/combat/fist_auto")||clip=="biped/combat/fist_dash"||
   (sound&&item!="epicfight:glove"&&weapons::classify(item)!=weapons::Family::SHOVEL);
- return {blunt?Kind::blunt:Kind::blade,sound};
+ // AirSlashAnimation.spawnHitParticle adds 15 CRIT particles after the normal hit.
+ return {blunt?Kind::blunt:Kind::blade,sound,clip.ends_with("_airslash")?15u:0u};
 }
 struct Cue {
  Kind kind;
@@ -32,6 +34,7 @@ struct Cue {
  unsigned generation;
  std::int64_t time;
  bool bluntSound{};
+ unsigned criticals{};
  bool current(std::uint64_t owner,int dim,unsigned gen,std::int64_t now)const{
   return actor==owner&&dimension==dim&&gen==generation&&now>=time&&now-time<=250;
  }

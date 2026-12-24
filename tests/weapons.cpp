@@ -11,6 +11,7 @@
 #include "targeted_sword.hpp"
 #include "first_person.hpp"
 #include "weapons.hpp"
+#include "weapon_tooltip.hpp"
 #include "weapon_preview.hpp"
 #include "render_snapshot.hpp"
 #include <cassert>
@@ -70,6 +71,44 @@ static void heldMovement(){
  assert(ran);
 }
 int main(){
+ {
+  using epic::tooltip::describe;
+  using epic::tooltip::skill;
+  using epic::tooltip::detail;
+  using F=epic::weapons::Family;
+  assert(skill("minecraft:iron_sword",F::SWORD).name=="Dancing Edge");
+  assert(skill("minecraft:iron_sword",F::unknown).name=="Sweeping Edge");
+  assert(skill("epicfight:iron_spear",F::SHIELD).name=="Heartpiercer");
+  assert(skill("epicfight:iron_spear",F::unknown).name=="Grasping Spire");
+  assert(skill("epicfight:iron_dagger",F::DAGGER).name=="Blade Rush");
+  assert(skill("minecraft:trident",F::unknown).name.empty());
+  assert(skill("minecraft:trident",F::unknown,epic::innate::TridentSkill::tsunami).name=="Tsunami");
+  auto tempo=skill("epicfight:iron_tachi",F::unknown);
+  assert(detail(tempo,"Left Shift",false).find("Left Shift")!=std::string::npos);
+  assert(detail(tempo,"Left Shift",true).find("Rushing Tempo")!=std::string::npos);
+  assert(detail(tempo,"",true).empty()&&detail({},"K",false).empty());
+  using F=epic::weapons::Family;
+  assert(describe("minecraft:apple",{},0).empty());
+  assert(describe("minecraft:air",{},0).empty());
+  auto spear=describe("epicfight:iron_spear",{F::SHIELD},0);
+  assert(spear.find("One Handed")!=spear.npos&&spear.find("12% Armor Negation")!=spear.npos);
+  assert(spear.find("2.8 Impact")!=spear.npos&&spear.find("Hit 2 Enemies")!=spear.npos);
+  auto both=describe("epicfight:iron_spear",{},0);
+  assert(both.find("1.20 Attack Speed")!=both.npos);
+  epic::tooltip::Passives bonuses{45,1,9,{epic::skills::bit(epic::skills::Id::berserker)}};
+  assert(!bonuses.forPlayer(46,1,9).mask&&!bonuses.forPlayer(45,2,9).mask&&!bonuses.forPlayer(45,1,10).mask);
+  auto wounded=describe("minecraft:diamond_sword",{.traits=bonuses.forPlayer(45,1,9),.hp=10,.maxHp=20},0);
+  assert(wounded.find("2.00 Attack Speed")!=both.npos);
+  auto weighted=describe("epicfight:diamond_greatsword",{.weight=85},0);
+  assert(weighted.find("0.96 Attack Speed")!=weighted.npos);
+  assert(describe("minecraft:wooden_axe",{.weight=90},0).find("0.80 Attack Speed")!=both.npos);
+  assert(both.find("Two Handed")!=both.npos&&both.find("Hit 4 Enemies")!=both.npos);
+  assert(both.find("Armor Negation")==both.npos);
+  auto tachi=describe("epicfight:iron_tachi",{},2);
+  assert(tachi.find("3.1 Impact")!=tachi.npos);
+  assert(describe("epicfight:iron_dagger",{F::DAGGER},0).find("Hit 2 Enemies")!=tachi.npos);
+  assert(describe("minecraft:bow",{},0).find("Ranged")!=tachi.npos);
+ }
  heldMovement();
  using epic::dodge::sampledDirection;
  using epic::dodge::tap;
@@ -213,6 +252,13 @@ int main(){
   static_assert(epic::impact::select("epicfight:glove","biped/combat/fist_auto2").particle==Kind::blunt);
   static_assert(epic::impact::select("epicfight:iron_dagger","biped/skill/eviscerate_second").particle==Kind::eviscerate);
   static_assert(epic::impact::select("minecraft:diamond_sword","biped/skill/revelation_normal").bluntSound);
+  unsigned airClips=0;
+  for(auto const& phase:epic::arsenal::phases){
+   auto fx=epic::impact::select("epicfight:iron_spear",phase.clip);
+   if(phase.clip.ends_with("_airslash")){assert(fx.criticals==15);++airClips;}
+   else assert(!fx.criticals);
+  }
+  assert(airClips==12);
   Cue hit{Kind::blade,{{-2.,1.,4.},{.3,1.,.3}},90.,7,2,5,100};
   auto point=hit.origin([]{return .5;});
   assert(point.x==-2.&&point.y==1.5&&point.z==4.&&hit.feet().y==0.);
