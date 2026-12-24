@@ -5,6 +5,7 @@ from pathlib import Path
 
 MODEL = "geometry.epicfight.player"
 CONTROLLER = "controller.render.epicfight.player"
+PLAYER_MODEL = "v.ef_narrow ? Geometry.epicfight_slim : Geometry.epicfight"
 
 
 def geometry(slim=False, *, armor=None):
@@ -309,6 +310,36 @@ def ground_pose(path, bones):
         for key in ("waist", "rightleg", "leftleg"):
             p = bones[key]["position"][t]
             p[1] = round(p[1]-floor, 4)
+    if short in ("living.kneel", "living.sneak"):
+        crouch_clearance(bones)
+
+
+def crouch_clearance(bones):
+    """Lean from the planted hips only when a slab forces a low crouch."""
+    from armor_rig import SHELLS
+    from pose_math import transform, apply, move
+    rig = {b["name"].lower(): b for b in geometry()["minecraft:geometry"][0]["bones"]}
+    _, depth, _, top = SHELLS["helmet", "hat"]
+    for stamp, shift in bones["waist"]["position"].items():
+        # Both Java crouch clips use pure pitch down the spine. An equal
+        # counter-rotation at the neck keeps the head's world tilt fixed.
+        if any(any(bones[k]["rotation"][stamp][1:]) for k in ("waist", "body", "head")):
+            raise ValueError("Crouch spine no longer bends on the pitch axis")
+        chain = transform(rig, bones, "head", stamp, False)
+        hip = move(rig["waist"]["pivot"], shift)
+        neck = apply(rig["head"]["pivot"], chain)
+        peak = max(apply([0, top, z], chain)[1] for z in (-depth, depth))
+        # Leave a quarter pixel for interpolation between 60 Hz samples.
+        if peak <= 23.75:
+            continue
+        _, y, z = move(neck, hip, -1)
+        # Project the neck onto the YZ arc about the hip at its new height.
+        target = y - (peak - 23.75)
+        lean = math.degrees(math.atan2(y, -z) - math.asin(target / math.hypot(y, z)))
+        for key, angle in (("waist", lean), ("head", -lean)):
+            pose = bones[key]["rotation"][stamp]
+            low = round(pose[0] + angle, 4)
+            pose[0] = f"((v.is_first_person ?? 0) || !(v.ef_low ?? 0)) ? {pose[0]} : {low}"
 
 
 def ground_roll(bones):
@@ -348,7 +379,19 @@ def link_view(scripts):
                           {"ef_view_basis": "v.is_first_person && v.epicfight_rig"}]
 
 
-def adapt_player(source, entries):
+def player_meshes(slim, models, poses, jar):
+    """Keep the default width first for older trail readers."""
+    from viewmodel import add_mesh
+    player = {"format_version": "1.16.0", "minecraft:geometry": []}
+    for narrow in (slim, not slim):
+        mesh, = add_mesh(geometry(narrow), models, poses, jar)["minecraft:geometry"]
+        if narrow:
+            mesh["description"]["identifier"] = MODEL+".slim"
+        player["minecraft:geometry"].append(mesh)
+    return player
+
+
+def adapt_player(source, entries, slim=False):
     # Derived from the local client's configuration at build time.
     # Leave map, spectators and other players on their original controller.
     entity = json.loads(Path(source).read_text(encoding="utf-8-sig"))
@@ -356,10 +399,11 @@ def adapt_player(source, entries):
     if desc["identifier"] != "minecraft:player":
         raise ValueError("Expected player definition")
     from viewmodel import equip_player
-    equip_player(entity, entries)
+    equip_player(entity, entries, slim)
     desc["animations"]["ef_view_basis"] = "animation.epicfight.view_basis"
     link_view(desc["scripts"])
     desc["geometry"]["epicfight"] = MODEL
+    desc["geometry"]["epicfight_slim"] = MODEL+".slim"
     for view, custom, gate in (("third_person", CONTROLLER, "v.ef_local"),
                                ("first_person", "controller.render.epicfight.hands", "v.epicfight_rig")):
         stock = "controller.render.player."+view
@@ -375,7 +419,7 @@ def adapt_player(source, entries):
 def controllers(first):
     rules = first["render_controllers"]
     hand = rules["controller.render.player.first_person"]
-    hand["geometry"] = "Geometry.epicfight"
+    hand["geometry"] = PLAYER_MODEL
     parts = hand["part_visibility"]
     visible = {name: value for part in parts for name, value in part.items()}
     for side in ("right", "left"):
@@ -387,7 +431,7 @@ def controllers(first):
                              ("Hip", "Leg"), ("HipPants", "Pants")):
             parts.append({side+child: visible[side+owner]})
     parts.extend([{"abdomen": visible["body"]}, {"lowerJacket": visible["jacket"]}])
-    rules[CONTROLLER] = {"geometry": "Geometry.epicfight", "materials": [{"*": "Material.default"}],
+    rules[CONTROLLER] = {"geometry": PLAYER_MODEL, "materials": [{"*": "Material.default"}],
                          "textures": ["Texture.default"], "part_visibility": [{"*": True}]}
     return first
 

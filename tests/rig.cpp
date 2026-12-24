@@ -1,4 +1,5 @@
 #include "first_person.hpp"
+#include "dodge.hpp"
 #include "joint_link.hpp"
 #include "aim_pose.hpp"
 #include "trail_depth.hpp"
@@ -194,6 +195,17 @@ int main(int argc,char** argv){
    auto c=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& x){return x.name==path;});
    assert(c!=lib.clips.end());
    auto bound=rig::bind(*b,*c);assert(bound&&bound->separateTravel);
+   // Forge Layer.update skips DynamicAnimation.tick once AnimationPlayer
+   // marks the clip ended. The 0.6333 s roll last moves at 0.60 s.
+   double travel=0.;
+   constexpr double recovery=.6333+dodge::link;
+   for(unsigned tick=0;dodge::moving(tick,recovery);++tick){
+    auto from=rig::attackTravel(*b,*bound,float(dodge::sampleTime(tick,recovery)));
+    auto to=rig::attackTravel(*b,*bound,float(dodge::sampleTime(tick+1,recovery)));
+    assert(from&&to);
+    travel+=dodge::step(*from,*to,travel,backward,!dodge::moving(tick+1,recovery));
+   }
+   assert(near(travel,backward?-3.486076:3.514200));
    double last=0;
    for(int i=0;i<=13;++i){
     auto d=rig::attackTravel(*b,*bound,i/20.f);assert(d);

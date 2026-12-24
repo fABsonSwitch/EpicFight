@@ -623,3 +623,37 @@ Rolls keep the head tuck in third person and the horizon upright in first person
 In the beta 119 slim profile, the diamond helmet, chestplate and boots with gold leggings appeared together in the inventory and in combat. Both gloves appeared with a single equipped item. On level ground, client and host each measured 3.486 blocks backward and 3.514 forward. A scripted movement check under slabs selected the tachi kneel, sneak and kneel poses in sequence. The helmet can intersect a low ceiling.
 
 The first roll test showed alternating gold and diamond stripes at a deep knee bend. The knee inserts now sample inside the last row above the boot cuff. The shin keeps the original boot texture. The stripes were absent in the sampled forward recovery and backward tuck after reloading. In that session three back rolls again measured 3.325 blocks on the client and 3.464 on the host. Check frame timing and position after reconciliation before treating prediction as verified.
+
+## Beta 120 · First-person armor
+
+The combat pack now defines a separate chestplate mesh for the first-person camera. It follows the arm, elbow and forearm joints and excludes the torso, helmet and legs. This matches the part selection in NeoForge's WearableItemLayer. All 29 player armor definitions retain the installed game's material and texture assignments.
+
+In the slim profile, a diamond helmet, chestplate and boots with gold leggings sat on the correct parts in front, rear and inventory views. A single glove item showed both wrist pieces with an empty offhand. A first-person jab brought the glove into view but left the upper arm outside the frame. Sleeve visibility, surface effects and flicker throughout motion still need checks.
+
+## Beta 121 · Skin width
+
+The jointed pack includes both classic and slim arms. The local player, gloves, equipped weapons, chestplate and trail clipping use the same width. Standard skin geometry takes precedence, followed by a known Persona arm size. Unrecognized geometry keeps the pack default. This selection does not reproduce custom skin geometry.
+
+Both models passed the packaged gait and grip checks in both camera views. The slim spear air attack still has a gap at 0.404167 seconds. In the preceding mixed-armor test, the backward roll reached 3.324 blocks on the client and 3.464 on the host at tick 15. These readings precede the check for a settled position.
+
+On the test client the local skin resolved to classic after the world loaded with a slim default. Both gloves stayed on the wrists in the sampled front, rear and left jab frames. The diamond shoulders followed the raised arm. Switching to a slim skin in the same session still needs a check.
+
+## Beta 122 · Armor previews and roll recovery
+
+Changing the helmet in beta 121 temporarily widened the shoulders while the HUD preview was visible. The world armor now reads the player's equipment state independently of that preview. On a classic skin the turtle shell and mixed set loaded together. The shoulders stayed aligned in the sampled third-person swaps to diamond, copper, chainmail, leather, iron, gold and netherite. The diamond inventory preview also kept the chestplate on the torso. Check the dense chain texture around the knees, continuous motion, dyes, trims and glint separately.
+
+Two backward rolls on flat ground ended at 3.3245 blocks on the client and 3.4645 on the host. Six ticks later the readings were 3.3245 and 3.4540. Turning to face a cardinal direction removed the lateral difference, but the backward distances were still 3.3497 and 3.4733 after six ticks. Prediction remains unresolved.
+
+## Beta 123 · Roll timing and chainmail
+
+The local roll now waits for the host to advance each movement sample. Forge 20.15.2 AnimationPlayer.tick marks a non-repeating clip ended when the clock passes its duration. Layer.update then skips DynamicAnimation.tick. At 20 ticks per second the final movement sample in a 0.6333-second roll is 0.60 seconds. The rig regression checks both that sample and the full curve endpoint.
+
+In Creative on flat ground, three forward and three backward rolls were measured at the end of the action and again six ticks later. The first pair faced 0 degrees and the remaining pairs faced 35 degrees. Both simulations measured 3.5142 blocks forward and 3.4861 backward. Forward and lateral differences were below 0.0001 blocks. Repeat across launches, with obstacles and with held movement. These samples do not establish damage immunity.
+
+Chainmail leggings now use a separate knee mesh. With the boots removed, the checker pattern continued over the knee in the front and side views. The chainmail elbow still showed a solid circular patch from the side.
+
+## Beta 124 · Low ceilings and chainmail sleeves
+
+The original Java kneel and sneak tracks put the helmet through an upper slab in Bedrock. A local collision check now adjusts the third-person lean when crouching under a low ceiling. This is a Bedrock adaptation. The open-air and first-person angles stay on their original tracks. The packaged rig check sampled 1,872 poses per arm width with the feet grounded, head pitch preserved and helmet below 24 model pixels.
+
+In a Creative copy of EF Range on the classic skin, the chainmail helmet and diamond helmet both cleared the underside of a 1½-block opening at rest. The tachi stayed visible on the weapon side with diamond shoulders, gold leggings and diamond boots. The chainmail sleeve kept its checkered edge in the side and rear views after removing the extra elbow layers. Both gloves were at wrist height with one glove equipped. Moving through the edge of the opening, other skins and observer views still need checking.

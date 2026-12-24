@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 119]
+VERSION = [0, 1, 124]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -155,11 +155,11 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
     models = held_models(archive, items, visuals or jar, NEO_HANDLES if visuals else HANDLES, bool(player))
     rules = first_person()
     if player:
-        from player_rig import geometry, controllers, adapt_player
+        from player_rig import player_meshes, controllers, adapt_player
         from armor_rig import armor_assets
         for name, data in armor_assets(slim).items():
             archive.writestr(RP+name, encode(data))
-        from viewmodel import index_items, add_mesh, add_pass
+        from viewmodel import index_items, add_pass
         with zipfile.ZipFile(visuals or jar) as source:
             archive.writestr(RP+"textures/items/epicfight/uchigatana_sheath.png",
                              source.read("assets/epicfight/textures/item/uchigatana_sheath.png"))
@@ -167,8 +167,9 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
         rules = add_pass(controllers(rules), entries)
         render = rules["render_controllers"]
         render["controller.render.epicfight.hands"] = render.pop("controller.render.player.first_person")
-        archive.writestr(RP+"entity/player.entity.json", encode(adapt_player(player, entries)))
-        archive.writestr(RP+"models/entity/epicfight.player.geo.json", encode(add_mesh(geometry(slim), models, held_poses(visuals or jar), visuals or jar)))
+        archive.writestr(RP+"entity/player.entity.json", encode(adapt_player(player, entries, slim)))
+        archive.writestr(RP+"models/entity/epicfight.player.geo.json",
+                         encode(player_meshes(slim, models, held_poses(visuals or jar), visuals or jar)))
     archive.writestr(RP+"render_controllers/epicfight.arms.json", encode(rules))
 
 def grip_animations(jar, joints=False):

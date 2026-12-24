@@ -93,6 +93,25 @@ class Glove(unittest.TestCase):
                 self.assertEqual(rule, [{"controller.render.item_default": GLOVE_ATTACHABLE}]
                                  if source else ["controller.render.item_default"])
                 if source:
+                    player_data = json.loads(archive.read(RP+"entity/player.entity.json"))
+                    desc = player_data["minecraft:client_entity"]["description"]
+                    self.assertEqual(desc["scripts"]["variables"]["variable.ef_narrow"], "public")
+                    self.assertIn(f"v.ef_narrow = (v.ef_slim ?? -1) < 0 ? {int(slim)} : v.ef_slim == 1;",
+                                  desc["scripts"]["pre_animation"])
+                    controllers = json.loads(archive.read(RP+"render_controllers/epicfight.arms.json"))
+                    self.assertEqual(len(controllers["render_controllers"]), 5)
+                    for rule in controllers["render_controllers"].values():
+                        self.assertEqual(rule["geometry"], "v.ef_narrow ? Geometry.epicfight_slim : Geometry.epicfight")
+                    shapes = json.loads(archive.read(RP+"models/entity/epicfight.player.geo.json"))["minecraft:geometry"]
+                    self.assertEqual(len(shapes), 2)
+                    for narrow, shape in zip((slim, not slim), shapes):
+                        name = "epicfight_slim" if narrow else "epicfight"
+                        self.assertEqual(shape["description"]["identifier"], desc["geometry"][name])
+                        bones = {bone["name"]: bone for bone in shape["bones"]}
+                        for side, blade in (("left", "efOff_glove"), ("right", "efBlade_glove")):
+                            wrist = bones[side+"Forearm"]["cubes"][0]
+                            self.assertEqual(wrist["size"][0], 3 if narrow else 4)
+                            self.assertEqual(bones[blade]["pivot"][0], wrist["origin"][0]+wrist["size"][0]/2)
                     for file in archive.namelist():
                         if not file.startswith(RP+"attachables/epicfight.") or file.endswith((".glove.json", ".trident.json")):
                             continue

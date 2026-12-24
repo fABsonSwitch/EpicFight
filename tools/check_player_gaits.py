@@ -197,6 +197,38 @@ def check_dodge(animations, rig):
             raise ValueError((direction, "incomplete roll"))
 
 
+def check_ceiling(animations, rig, helmet):
+    from itertools import product
+    from player_rig import support_height
+    # Check the packaged outer helmet in the wearer's local coordinates.
+    hat, = [b for b in helmet["bones"] if b["name"] == "ef_hat"]
+    center, extents = bounds(hat["cubes"][0])
+    center = move(move(center, hat["pivot"], -1), rig["hat"]["pivot"])
+    corners = list(product(*[(v-d, v+d) for v, d in zip(center, extents)]))
+    count = 0
+    for name, clip in animations.items():
+        if not name.endswith((".sneak", ".kneel")):
+            continue
+        tracks = clip["bones"]
+        for stamp in tracks["waist"]["position"]:
+            for key in ("waist", "head"):
+                pitch = tracks[key]["rotation"][stamp][0]
+                if not str(pitch).startswith("((v.is_first_person ?? 0) || !(v.ef_low ?? 0)) ? "):
+                    raise ValueError((name, key, stamp, "missing low ceiling condition"))
+            # The first branch retains the open-air angle in either camera.
+            high, low = [transform(rig, tracks, "hat", stamp, first) for first in (True, False)]
+            if abs(sum(a[0] for _, _, a in high) - sum(a[0] for _, _, a in low)) > .001:
+                raise ValueError((name, stamp, "crouch changed head angle"))
+            peak = max(apply(corner, low)[1] for corner in corners)
+            floor = min(support_height(tracks, stamp, side) for side in ("left", "right"))
+            if peak >= 24 or abs(floor) > .001:
+                raise ValueError((name, stamp, "crouch outside opening", floor, peak))
+            count += 1
+    if not count:
+        raise ValueError("Missing low crouch poses")
+    print("Low ceiling crouch samples", count)
+
+
 def check_crouch(animations, rig, first):
     # Use the actual static meshes and both local camera branches. Include
     # shared fallback stances, mirrored blades and the drawn katana walk.
@@ -276,8 +308,25 @@ def main(path):
         animations = json.loads(archive.read(base+"animations/epicfight.animation.json"))["animations"]
         model = json.loads(archive.read(base+"models/entity/epicfight.player.geo.json"))
         models = json.loads(archive.read(base+"models/entity/epicfight.held.geo.json"))
-        bounds = archive.read("mods/EpicFightLeviLamina/resources/jointed.flag").decode().splitlines()
-    rig = {b["name"].lower(): b for b in model["minecraft:geometry"][0]["bones"]}
+        armor = json.loads(archive.read(base+"models/entity/epicfight.armor.geo.json"))
+        helmet, = [m for m in armor["minecraft:geometry"] if m["description"]["identifier"].endswith(".helmet")]
+        resources = "mods/EpicFightLeviLamina/resources/"
+        default = archive.read(resources+"jointed.flag")
+        shapes = model["minecraft:geometry"]
+        labels = {"geometry.epicfight.player": "classic", "geometry.epicfight.player.slim": "slim"}
+        if len(shapes) != 2 or {shape["description"]["identifier"] for shape in shapes} != labels.keys():
+            raise ValueError("Expected both player widths")
+        for index, shape in enumerate(shapes):
+            width = labels[shape["description"]["identifier"]]
+            surface = archive.read(resources+width+".bounds")
+            if index == 0 and surface != default:
+                raise ValueError("Default trail surfaces disagree with the fallback model")
+            print("Checking", width)
+            check_width(shape, surface.decode().splitlines(), animations, models, helmet)
+
+
+def check_width(shape, bounds, animations, models, helmet):
+    rig = {b["name"].lower(): b for b in shape["bones"]}
     if bounds[0] != "EF_BODY_1" or len({row.split()[0] for row in bounds[1:]}) != 11:
         raise ValueError("Missing trail surfaces")
     for line in bounds[1:]:
@@ -293,6 +342,7 @@ def main(path):
     check_attachments(tracks, rig, models["minecraft:geometry"])
     check_gloves(clips, rig)
     check_dodge(clips, rig)
+    check_ceiling(clips, rig, helmet)
     for first in (False, True):
         check_crouch(clips, rig, first)
         check(clips, rig, first)

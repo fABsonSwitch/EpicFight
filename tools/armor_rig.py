@@ -5,9 +5,13 @@ LAYERS = {"helmet": "helmet", "chestplate": "chest", "leggings": "leg", "boots":
 SETS = {"leather": "leather", "copper": "copper", "chainmail": "chain", "iron": "iron",
         "golden": "gold", "diamond": "diamond", "netherite": "netherite", "turtle": "turtle"}
 CONTROL = "controller.render.epicfight.armor"
+CHEST_CONTROL = CONTROL + ".chest"
+SLEEVE_CONTROL = CONTROL + ".sleeves"
+SLEEVES = "geometry.epicfight.armor.sleeves"
 # Inventory previews have no world-pose joint bindings. Check the render
 # context as well as the owner, which can still carry the last world pose.
-ACTIVE = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_local ?? 0))"
+ACTIVE = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
+VIEW = "(c.is_first_person && !q.is_in_ui && (c.owning_entity->v.epicfight_rig ?? 0))"
 PIVOT = [0, 24, 0]
 
 
@@ -180,14 +184,65 @@ def plate(slot, slim=False):
                                 texture_height=32), "bones": pieces}
 
 
+def chainmail_plate(slot, slim=False):
+    """Leave the holes in the mail open over moving elbows and knees."""
+    model = plate(slot, slim)
+    model["description"]["identifier"] += ".chainmail"
+    pieces = {b["name"]: b["cubes"] for b in model["bones"]}
+    arm = slot == "chestplate"
+    segment, joint, outside, inside = (("Arm", "Elbow", "south", "north") if arm else
+                                       ("Leg", "Knee", "north", "south"))
+    for side in ("ef_right", "ef_left"):
+        # The overlapping hinge prisms are visible through the holes in
+        # the mail. Retain the moving cap over the player's rounded joint.
+        upper = pieces[side+segment]
+        panel = upper[0]
+        lip = upper[1]["pivot"][1] - panel["origin"][1]
+        upper[:] = [panel]
+        cap, = pieces[side+joint]
+        del cap["uv"][inside], cap["uv"]["up"]
+        if arm:
+            # chain_1's sleeves end at V26. Close neither the open cuff
+            # nor the sliding insert with a duplicate of row 25.
+            del panel["uv"]["down"], cap["uv"]["down"]
+        # Match the upper limb's texel boundaries, including the different
+        # seam allowances. Preserve the mirrored U coordinates on the left.
+        height = cap["size"][1]
+        top = cap["origin"][1] + height - PIVOT[1]
+        for direction in (outside, "east", "west"):
+            source = panel["uv"][direction]
+            scale = source["uv_size"][1] / panel["size"][1]
+            v = source["uv"][1] + source["uv_size"][1] - (top + lip) * scale
+            # The generated cap shares its front and bottom UV object.
+            face = cap["uv"][direction]
+            cap["uv"][direction] = {"uv": [face["uv"][0], v],
+                                    "uv_size": [face["uv_size"][0], height * scale]}
+    return model
+
+
 def armor_assets(slim=False):
+    # WearableItemLayer renders only the chestplate's two arms on the
+    # first-person mesh. Reuse their exact bindings, seams and atlas.
+    plates = [plate(s) for s in LAYERS if s != "chestplate"]
+    mail = chainmail_plate("leggings")
+    plates.append(mail)
+    for suffix in ("", ".slim"):
+        for variant, make in (("", plate), (".chainmail", chainmail_plate)):
+            chest = make("chestplate", bool(suffix))
+            chest["description"]["identifier"] += suffix
+            sleeves = {"description": dict(chest["description"], identifier=SLEEVES+variant+suffix),
+                       "bones": [b for b in chest["bones"] if b["name"].endswith(("Arm", "Forearm", "Elbow"))]}
+            plates.extend((chest, sleeves))
+    width = f"(c.owning_entity->v.ef_narrow ?? {int(slim)})"
+    controller = {"geometry": "Geometry.combat",
+                  "materials": [{"*": "v.is_enchanted ? Material.enchanted : Material.default"}],
+                  "textures": ["v.has_trim ? v.trim_path : Texture.default", "Texture.enchanted"]}
     result = {"models/entity/epicfight.armor.geo.json": {
-        "format_version": "1.16.0", "minecraft:geometry": [plate(s, slim) for s in LAYERS]},
+        "format_version": "1.16.0", "minecraft:geometry": plates},
         "render_controllers/epicfight.armor.json": {"format_version": "1.8.0",
-            "render_controllers": {CONTROL: {
-                "geometry": "Geometry.combat",
-                "materials": [{"*": "v.is_enchanted ? Material.enchanted : Material.default"}],
-                "textures": ["v.has_trim ? v.trim_path : Texture.default", "Texture.enchanted"]}}}}
+            "render_controllers": {CONTROL: controller,
+                CHEST_CONTROL: dict(controller, geometry=width+" ? Geometry.combat_slim : Geometry.combat"),
+                SLEEVE_CONTROL: dict(controller, geometry=width+" ? Geometry.sleeves_slim : Geometry.sleeves")}}}
     for tier, atlas in SETS.items():
         material = "armor_leather" if tier == "leather" else "armor"
         for slot, layer in LAYERS.items():
@@ -196,15 +251,26 @@ def armor_assets(slim=False):
             item = f"minecraft:{tier}_{slot}"
             base = "turtle_shell" if tier == "turtle" else tier
             texture = f"textures/models/armor/{atlas}_{2 if slot == 'leggings' else 1}"
+            stock = f"!({ACTIVE} || {VIEW})" if slot == "chestplate" else "!"+ACTIVE
             desc = {"identifier": item+".player", "item": {item: "q.owner_identifier == 'minecraft:player'"},
                     "materials": {"default": material, "enchanted": material+"_enchanted"},
                     "textures": {"default": texture, "enchanted": "textures/misc/enchanted_actor_glint"},
                     "geometry": {"default": "geometry.player.armor."+slot,
                                  "combat": "geometry.epicfight.armor."+slot},
                     "scripts": {"parent_setup": f"v.{layer}_layer_visible = 0.0;",
-                                "animate": [{"offset": "!"+ACTIVE}]},
+                                "animate": [{"offset": stock}]},
                     "animations": {"offset": "animation.armor."+slot+".offset"},
-                    "render_controllers": [{"controller.render.armor": "!"+ACTIVE}, {CONTROL: ACTIVE}]}
+                    "render_controllers": [{"controller.render.armor": stock},
+                                           {CHEST_CONTROL if slot == "chestplate" else CONTROL: ACTIVE}]}
+            if item == "minecraft:chainmail_leggings":
+                desc["geometry"]["combat"] = mail["description"]["identifier"]
+            if slot == "chestplate":
+                variant = ".chainmail" if tier == "chainmail" else ""
+                desc["geometry"]["combat"] += variant
+                desc["geometry"]["sleeves"] = SLEEVES+variant
+                desc["geometry"]["combat_slim"] = desc["geometry"]["combat"]+".slim"
+                desc["geometry"]["sleeves_slim"] = SLEEVES+variant+".slim"
+                desc["render_controllers"].append({SLEEVE_CONTROL: VIEW})
             result[f"attachables/{base}_{slot}.player.json"] = {
                 "format_version": "1.10.0", "minecraft:attachable": {"description": desc}}
     return result

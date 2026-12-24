@@ -149,6 +149,8 @@
 #include "mc/deps/renderer/Camera.h"
 #include "ModMenuApi.h"
 #include "mc/util/MolangVariableMap.h"
+#include "mc/world/actor/player/SerializedSkinImpl.h"
+#include "mc/world/actor/player/SerializedSkinRef.h"
 #include "mc/util/MolangScriptArg.h"
 #include "health.hpp"
 #include "mc/world/phys/HitResult.h"
@@ -1112,7 +1114,7 @@ static std::optional<::Vec3> attackStep(Player& player,bool host,std::optional<f
   // On some client frame schedules the local tick precedes the next
   // host tick. Predicting the first large Coord key early provokes a
   // correction to the beginning of the dodge two ticks later.
-  if(!host&&dodge.quick&&m.age>=m.hostAge)return ::Vec3(0.f,0.f,0.f);
+  if(!host&&m.age>=m.hostAge)return ::Vec3(0.f,0.f,0.f);
   auto& tick=host?m.hostAge:m.age;
   auto p=worldPose(player);
   if(!p){dodge={};return {};}
@@ -1266,6 +1268,32 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
  std::optional<float> lift;
  TidalMotion tidal;
  auto step=attackStep(player,host,lift,tidal);
+ // The movement hook can precede integration by one tick. Sample again
+ // after recovery without holding input, correcting positions or velocities.
+ struct FollowUp{
+  TidalMotion::Travel travel{};
+  std::uint64_t actor{};
+  unsigned gen{},age{};
+  int dimension{};
+ };
+ static thread_local FollowUp samples[2];
+ auto& sample=samples[host?1:0];
+ if(sample.actor&&player.hasRuntimeID()&&sample.actor==std::uint64_t(player.getRuntimeID().rawID)){
+  if(step||sample.gen!=generation.load()||sample.dimension!=int(player.getDimensionId())||!player.isAlive())sample={};
+  else{
+   ++sample.age;
+   if(sample.age==1||sample.age==3||sample.age==6){
+    if(auto pose=worldPose(player)){
+     auto const& t=sample.travel;
+     auto d=pose->feet-t.start;
+     logger().info("EPIC_ROLL_AFTER side={} age={} forward={} lateral={} grounded={}",
+      host?"host":"client",sample.age,d.z*t.cosine-d.x*t.sine,d.x*t.cosine+d.z*t.sine,player.isOnGround());
+    }
+    if(sample.age==6)sample={};
+   }
+  }
+ }
+ if(tidal.travel.last)sample={tidal.travel,std::uint64_t(player.getRuntimeID().rawID),generation.load(),0,int(player.getDimensionId())};
  if(!step&&enabled&&battle&&hostSwordEnabled&&player.hasRuntimeID()&&learnedMover!=epic::skills::Id::none){
   epic::mover::Event event{};
   {
@@ -1352,7 +1380,7 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
    if(auto pose=worldPose(player)){
     auto delta=pose->feet-travel.start;
     auto distance=delta.z*travel.cosine-delta.x*travel.sine;
-    if(travel.last||std::abs(distance-travel.expected)>.08)
+    if(travel.last||travel.tick>=12||std::abs(distance-travel.expected)>.08)
      logger().info("EPIC_ROLL_{} side={} ticks={} expected={} actual={} input={} grounded={}",travel.last?"END":"DELTA",
         host?"host":"client",travel.tick,travel.expected,distance,step->z*travel.cosine-step->x*travel.sine,player.isOnGround());
    }
@@ -1830,7 +1858,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
   }catch(...){logger().warn("Client audio unavailable");}
  }
  try{impacts::play(*this);}catch(...){logger().warn("Client hit effects unavailable");}
- struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};bool rig{};};
+ struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};bool rig{},low{};int width{-2};};
  static thread_local Observation previous;
  try{
    auto g=generation.load();
@@ -1849,6 +1877,31 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      return full!=MolangVariableIndex::Unknown?full:MolangVariable::getVariableIndex(HashedString(name+9).getHash());
     };
     auto stride=index("variable.ef_stride"),combat=index("variable.ef_combat");
+    if(ribbons::dynamicWidth){
+     auto widthIndex=index("variable.ef_slim");
+     int width=-1;
+     // Read skin metadata on the local player's tick. The render thread
+     // only needs the resulting width, never a borrowed skin reference.
+     if(widthIndex!=MolangVariableIndex::Unknown){
+      if(mSkin&&mSkin->mSkinImpl){
+       auto const& skin=mSkin->mSkinImpl->mObject;
+       auto const& name=skin.mDefaultGeometryName.get();
+       using Size=SharedTypes::persona::ArmSizeType;
+       if(name=="geometry.humanoid.customSlim")width=1;
+       else if(name=="geometry.humanoid.custom")width=0;
+       else if(skin.mIsPersona){
+        if(skin.mArmSizeType==Size::Slim)width=1;
+        else if(skin.mArmSizeType==Size::Wide)width=0;
+       }
+      }
+      mMolangVariables->setMolangVariable(widthIndex,::MolangScriptArg(float(width)));
+     }
+     ribbons::armWidth.store(width);
+     if(previous.width!=width){
+      previous.width=width;
+      logger().info("EPIC_SKIN width={} index={}",width==1?"slim":width==0?"classic":"pack",unsigned(widthIndex));
+     }
+    }
     auto item=getCarriedItem().getTypeName();
     auto family=gear::classify(item);
     bool useRig=battle&&poses&&!sleeping&&!isSpectator()&&
@@ -1856,6 +1909,28 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
       family==gear::Family::CROSSBOW||family==gear::Family::TRIDENT);
     if(combat!=MolangVariableIndex::Unknown)
      mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
+    // Probe the headroom above a crouched player. Use the block shapes
+    // so an upper slab counts, but grass and other passable blocks do not.
+    auto lowIndex=index("variable.ef_low");
+    if(lowIndex!=MolangVariableIndex::Unknown){
+     bool low=false;
+     if(useRig&&isSneaking()&&!isSwimming()&&!isCrawling()&&!getVehicle()){
+      auto probe=getAABB();
+      auto floor=getFeetPos().y;
+      probe.min.y=floor+1.501f;
+      probe.max.y=floor+1.799f;
+      std::vector<::AABB> shapes;
+      getDimension().getBlockSourceFromMainChunkSource().fetchAABBs(shapes,probe,false);
+      for(auto const& shape:shapes){
+       if(shape.min.y>=floor+1.499f&&probe.intersects(shape)){low=true;break;}
+      }
+     }
+     mMolangVariables->setMolangVariable(lowIndex,::MolangScriptArg(low?1.f:0.f));
+     if(previous.low!=low){
+      previous.low=low;
+      logger().debug("EPIC_CLEARANCE low={} index={}",low,unsigned(lowIndex));
+     }
+    }
     if(useRig&&stride!=MolangVariableIndex::Unknown){
      auto feet=getFeetPos();
      auto speed=previous.stride.tick(feet.x,feet.z,bodyLink.actor==id&&nowMillis()<bodyLink.until.load());
@@ -4882,7 +4957,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.119 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.124 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

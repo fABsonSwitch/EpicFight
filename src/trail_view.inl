@@ -28,11 +28,16 @@ static std::vector<epic::trail::Box> bodyBoxes;
 static std::int64_t poseTime{},shapeTime{};
 using Hands=std::array<std::optional<epic::pose::Matrix>,2>;
 static Hands hands;
-static SkinBounds skin;
+static SkinBounds fallbackSkin,classicSkin,slimSkin;
+static std::atomic<int> armWidth{-1};
+static bool dynamicWidth{};
 static bool hasSkin{};
 static void loadSkin(std::filesystem::path const& file){
  std::ifstream input(file);
- hasSkin=skin.load(input);
+ hasSkin=fallbackSkin.load(input);
+ armWidth.store(-1);
+ std::ifstream classic(file.parent_path()/L"classic.bounds"),slim(file.parent_path()/L"slim.bounds");
+ dynamicWidth=hasSkin&&classicSkin.load(classic)&&slimSkin.load(slim);
 }
 static double playback{};
 static void sample(std::string_view name,std::string_view friendly,float time){
@@ -67,9 +72,11 @@ static void body(std::uint64_t owner,std::vector<epic::trail::Box> const& boxes,
 }
 // An equipment draw can request only the rigid armour model. The player
 // animation component also holds the skin hierarchy. Copy the live
-// matrices here and use the dimensions of this build's slim or wide rig.
+// matrices here and use the dimensions of the active skin.
 static bool articulated(std::uint64_t id,std::vector<::BoneOrientation> const& bones){
  if(!hasSkin||bones.size()<40||bones.size()>128)return false;
+ auto width=armWidth.load();
+ auto const& skin=width==1?slimSkin:width==0?classicSkin:fallbackSkin;
  static thread_local std::vector<epic::trail::Box> boxes;
  boxes.clear();
  Hands sockets;
