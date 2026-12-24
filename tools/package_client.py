@@ -63,8 +63,11 @@ def gait_samples(animations, jar):
             masks = {row["livingmotion"]: row["type"] for row in mask["masks"]}
             if mask["layer"] != "COMPOSITE_LAYER" or masks.get("ALL") != expected:
                 raise ValueError("Review item use layer "+use)
-    rows = ["EF_GAIT_2"]
-    for name in ("walk", "run", "living.sneak", "living.kneel", "living.idle"):
+    rows = ["EF_GAIT_3"]
+    for name in ("walk", "run", "living.sneak", "living.kneel", "living.idle",
+                 "living.jump", "living.fall", "living.float", "living.swim", "living.fly",
+                 "living.creative_idle", "living.creative_fly_forward", "living.creative_fly_backward",
+                 "living.mount", "living.sit"):
         clip = animations["animation.epicfight."+name]
         stamps = list(clip["bones"]["waist"]["rotation"])
         rows.append(f"{name} {clip['animation_length']} {len(stamps)}")
@@ -704,8 +707,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 201], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 201],
+                "uuid": UUID, "version": [0, 1, 202], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 202],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 

@@ -58,6 +58,21 @@ struct Track {
 // First-person hands and the player in the world can both be evaluated
 // during one render frame. Each skeleton needs its own outgoing pose.
 static std::array<Track,2> players;
+static epic::aimpose::Motion itemMotion(::Player& actor){
+ using epic::aimpose::Motion;
+ if(auto* ride=actor.getVehicle())return gear::jumpingMount(ride->getTypeName())?Motion::mount:Motion::sit;
+ if(actor.isGliding())return Motion::glide;
+ if(actor.isSwimming())return Motion::swim;
+ if(actor.isFlying()){
+  auto delta=actor.getPosDelta();
+  if(delta.x*delta.x+delta.z*delta.z<=.0001f)return Motion::hover;
+  double yaw=actor.getRotation().y*std::numbers::pi/180.;
+  return delta.z*std::cos(yaw)-delta.x*std::sin(yaw)<0?Motion::backward:Motion::forward;
+ }
+ if(actor.isOnGround())return Motion::ground;
+ if(actor.isInWater())return Motion::floating;
+ return actor.getPosDelta().y>.01f?Motion::jump:Motion::fall;
+}
 static void apply(std::string_view name,std::string_view friendly,float clock,BoneMap& map,::Player& actor){
  std::lock_guard guard(lock);
  if((name!=clip&&friendly!=clip)||world!=generation.load()||!std::isfinite(clock))return;
@@ -96,12 +111,15 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
   }
   using epic::aimpose::Overlay;
   auto mask=epic::aimpose::overlay(clip,aiming!=nullptr);
-  bool layer=loadedGaits&&!firstDepth&&mask!=Overlay::none&&actor.isOnGround()&&!actor.getVehicle()&&
-    !actor.isSwimming()&&!actor.isGliding()&&!actor.isFlying();
+  bool use=mask==Overlay::rightBody||clip=="animation.epicfight.living.spyglass_mainhand";
+  bool layer=loadedGaits&&!firstDepth&&mask!=Overlay::none&&
+    (use||(actor.isOnGround()&&!actor.getVehicle()&&!actor.isSwimming()&&!actor.isGliding()&&!actor.isFlying()));
+  auto motion=layer&&use?itemMotion(actor):epic::aimpose::Motion::ground;
+  if(motion==epic::aimpose::Motion::swim)mask=Overlay::rightBody;
   bool gaitChange=layer!=track.layered;
   track.layered=layer;
   if(layer){
-   if(track.gait.advance(double(now-track.updated)*.001,gaitSpeed.load(),actor.isSneaking(),actor.isSprinting(),gaits))
+   if(track.gait.advance(double(now-track.updated)*.001,gaitSpeed.load(),actor.isSneaking(),actor.isSprinting(),gaits,motion))
     gaitChange=true;
    if(gaitChange||track.sequence!=serial)
     logger().info("EPIC_RANGED_GAIT {} base={} speed={}",clip,track.gait.index,gaitSpeed.load());
@@ -162,7 +180,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
     std::memcpy(oldRoot.data(),std::addressof(*bones[i].mTransform),sizeof(Data));
     oldRoot=epic::aimpose::relativeTo(oldRoot,rest);
     if(pitch.weight&&aiming)oldRoot=aiming->sample(oldRoot,track.names[i],pitch,clock);
-    newRoot=lower.sample(oldRoot,track.names[i],seconds,true);
+    newRoot=lower.sample(oldRoot,track.names[i],seconds,track.gait.looping());
     break;
    }
   }
@@ -181,7 +199,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
     if(layer){
      if(track.names[i]=="body"&&mask==Overlay::upper)sampled=epic::aimpose::rebaseTorso(sampled,oldRoot,newRoot);
      else if(epic::aimpose::gaitJoint(mask,track.names[i]))
-      sampled=lower.sample(sampled,track.names[i],seconds,true);
+      sampled=lower.sample(sampled,track.names[i],seconds,track.gait.looping());
     }
     if(mapArm)sampled=epic::aimpose::mapArm(sampled,waist,chest,actor.getRotation().x,track.names[i]=="rightarm");
     if(pov)sampled=epic::aimpose::cameraOrigin(sampled,track.names[i]);

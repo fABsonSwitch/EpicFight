@@ -103,17 +103,21 @@ inline bool gaitJoint(Overlay mask,std::string_view name){
   return mask==Overlay::rightBody;
  return name=="waist"||name.ends_with("leg")||name.ends_with("shin")||name.find("knee")!=name.npos;
 }
+enum class Motion : unsigned { ground=4, jump, fall, floating, swim, glide, hover, forward, backward, mount, sit };
 struct Gaits {
- std::array<CameraClip,5> clips;
+ std::array<CameraClip,15> clips;
  bool load(std::istream& in){
   std::string name;
-  if(!(in>>name)||name!="EF_GAIT_2")return false;
+  if(!(in>>name)||name!="EF_GAIT_3")return false;
   decltype(clips) next;
   unsigned index=0;
-  for(auto expected:{"walk","run","living.sneak","living.kneel","living.idle"}){
+  for(auto expected:{"walk","run","living.sneak","living.kneel","living.idle",
+                     "living.jump","living.fall","living.float","living.swim","living.fly",
+                     "living.creative_idle","living.creative_fly_forward","living.creative_fly_backward",
+                     "living.mount","living.sit"}){
    auto& clip=next[index++];
    unsigned count;
-   if(!(in>>name>>clip.length>>count)||name!=expected||!(clip.length>0&&clip.length<=6)||
+   if(!(in>>name>>clip.length>>count)||name!=expected||!(clip.length>0&&clip.length<=9)||
       count!=1+std::lround(clip.length*60)||count<2)return false;
    for(auto part:{"waist","body","leftleg","rightleg","leftshin","rightshin","leftknee","rightknee",
                   "leftkneefront","rightkneefront","leftkneefrontpants","rightkneefrontpants",
@@ -131,14 +135,22 @@ struct Gaits {
 struct GaitClock {
  unsigned index=4;
  double phase{};
- bool advance(double dt,float speed,bool crouch,bool sprint,Gaits const& gaits){
+ bool looping()const{return index!=static_cast<unsigned>(Motion::jump);}
+ bool advance(double dt,float speed,bool crouch,bool sprint,Gaits const& gaits,Motion motion=Motion::ground){
   bool moving=speed>(index<3?.025f:.065f);
   unsigned next=crouch?(moving?2u:3u):moving?(sprint?1u:0u):4u;
+  if(motion!=Motion::ground){
+   next=static_cast<unsigned>(motion);
+   moving=motion==Motion::swim;
+  }
   bool changed=index!=next;
   if(changed&&(index>=3||next>=3))phase=0.;
   index=next;
   double period=gaits.clips[index].length;
-  if(period>0&&dt>0&&dt<.25)phase=std::fmod(phase+dt*(moving?speed:1.)/period,1.);
+  if(period>0&&dt>0&&dt<.25){
+   phase+=dt*(moving?speed:1.)/period;
+   phase=looping()?std::fmod(phase,1.):std::min(phase,1.);
+  }
   return changed;
  }
 };

@@ -199,7 +199,7 @@ int main(int argc,char** argv){
   assert(!aimpose::gaitJoint(Overlay::upper,"leftarm")&&aimpose::gaitJoint(Overlay::upper,"leftleg"));
   assert(aimpose::gaitJoint(Overlay::arms,"body")&&!aimpose::gaitJoint(Overlay::arms,"leftitem"));
   aimpose::Gaits gaits;
-  std::istringstream partialGait("EF_GAIT_2 walk 0.7833 48 waist 0");
+  std::istringstream partialGait("EF_GAIT_3 walk 0.7833 48 waist 0");
   assert(!gaits.load(partialGait));
   for(auto& gait:gaits.clips)gait.length=1.;
   aimpose::GaitClock stride;
@@ -208,6 +208,12 @@ int main(int argc,char** argv){
   assert(stride.advance(.05,.25f,true,false,gaits)&&stride.index==2);
   assert(stride.advance(.05,0,true,false,gaits)&&stride.index==3);
   assert(stride.advance(.05,0,false,false,gaits)&&stride.index==4);
+  using aimpose::Motion;
+  for(int i=0;i<30;++i)stride.advance(.05,0,false,false,gaits,Motion::jump);
+  assert(!stride.looping()&&stride.phase==1.);
+  assert(stride.advance(.05,0,false,false,gaits,Motion::fall)&&near(stride.phase,.05));
+  assert(stride.looping()&&stride.advance(.05,.5f,false,false,gaits,Motion::swim)&&near(stride.phase,.025));
+  assert(stride.advance(.05,1,false,false,gaits)&&stride.index==0);
   auto torso=base,root=base,walking=base;
   torso[3]=torso[5]=root[3]=root[5]=walking[3]=walking[5]=0;
   torso[4]=15;root[4]=30;walking[4]=5;

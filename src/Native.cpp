@@ -3334,6 +3334,13 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   if(player.getOffhandSlot().getTypeName()=="minecraft:shield")return "biped/living/shield_offhand";
   return track("BLOCK");
  }
+ if(everyday&&player.getItemUseDuration()>0&&held.mItem&&!climbing(player)){
+  using A=SharedTypes::Legacy::UseAnimation;
+  auto action=held.mItem->mUseAnim;
+  if(action==A::Drink)return "biped/living/drink_mainhand";
+  if(action==A::Eat||held.mItem->isFood())return "biped/living/eat_mainhand";
+  if(action==A::Spyglass)return "biped/living/spyglass_mainhand";
+ }
  if(everyday&&event.empty()&&!player.getItemUseDuration()){
   auto const& off=player.getOffhandSlot();
   bool mainMap=held.getTypeName()=="minecraft:filled_map";
@@ -3366,13 +3373,6 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
   return living("CREATIVE_FLY",delta.z*std::cos(yaw)-delta.x*std::sin(yaw)<0?"creative_fly_backward":"creative_fly_forward");
  }
  if(player.isInWater()&&!player.isOnGround())return living("FLOAT","float");
- if(everyday&&player.getItemUseDuration()>0&&held.mItem){
-  using A=SharedTypes::Legacy::UseAnimation;
-  auto action=held.mItem->mUseAnim;
-  if(action==A::Drink)return "biped/living/drink_mainhand";
-  if(action==A::Eat||held.mItem->isFood())return "biped/living/eat_mainhand";
-  if(action==A::Spyglass)return "biped/living/spyglass_mainhand";
- }
  if(everyday&&nowMillis()<digUntil&&!epic::arsenal::combatOnly(held.getTypeName()))
   return moving?"layer.dig.walk":"layer.dig.idle";
  if(!event.empty())return track(event,rangedPose.variant);
@@ -5468,7 +5468,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.201 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.202 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
