@@ -1020,3 +1020,12 @@ The live diamond greatsword tooltip showed 0.96 attack speed. A jungle temple ch
 A three-block drop in Survival selected the two-handed spear air slash at speed 0.889 and the shielded air slash at 0.8335. Against a full-health cow two blocks ahead, both dealt nine damage. First contact occurred on attack tick eight and six respectively. Grounded strikes dealt six. Both camera tracks started for each aerial attack. These were controlled drops. The earlier jump inputs selected grounded attacks.
 
 Twelve air slash clips request fifteen critical particles per hit. The live particle count remains unverified. A shield and diamond pickaxe also showed incorrect placement together in third person, and the resting shield obscured the left side in first person.
+
+
+### Ordinary items and armour · beta 190
+
+The combat skeleton stays active with ordinary items, while the first-person camera can still use Bedrock's normal item view. The local third-person controller selects the player's own skin geometry in build mode. Work tools use the combat wrist mesh in both cameras.
+
+In EF Check the same fixed camera showed the diamond helmet, chestplate, gold leggings and diamond boots in both modes. Switching from spear to stone selected the combat idle clip. The first change put stone in front of the chest. Repeating the change showed it at the right hand. The diamond pickaxe appeared once with its handle in the hand at rest. Moving grips, other materials and sustained transitions remain under investigation.
+
+The ranged layer now samples walk, run, sneak, kneel and idle independently of the aim clock. The package checks the Forge joint masks and the native rig test checks phase continuity and torso rotation. Live ranged motion and headroom during crouched aim still need verification.

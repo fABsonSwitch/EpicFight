@@ -166,7 +166,7 @@
 #include "emote.hpp"
 #include <fstream>
 namespace epic_native {
-namespace jointplay { static std::atomic<bool> ready{}; }
+namespace jointplay { static std::atomic<float> gaitSpeed{}; static std::atomic<bool> ready{}; }
 static auto& logger(){return ll::mod::NativeMod::current()->getLogger();}
 static std::atomic<bool> hostCombat{true},autoPerspective{};
 static std::atomic<bool> battle{true}, poses{true}, gait{true}, arms{true}, everyday{true};
@@ -2056,9 +2056,9 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     }
     auto item=getCarriedItem().getTypeName();
     auto family=gear::classify(item);
-    bool useRig=battle&&poses&&!isSpectator()&&
-     (sleeping||melee(item)||item.empty()||item=="minecraft:air"||family==gear::Family::BOW||
-      family==gear::Family::CROSSBOW||family==gear::Family::TRIDENT);
+    // Skeleton selection follows the mode. The held item only selects
+    // its animation and renderer, never the skeleton used by armor.
+    bool useRig=battle&&poses&&!isSpectator();
     if(combat!=MolangVariableIndex::Unknown)
      mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
     // The player pass has no attachable animation-frame query. Resolve
@@ -2136,11 +2136,12 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      auto feet=getFeetPos();
      bool linking=bodyLink.actor==id&&nowMillis()<bodyLink.until.load();
      auto speed=previous.stride.tick(feet.x,feet.z,linking);
+     jointplay::gaitSpeed.store(previous.stride.speed*1.16f);
      auto climb=index("variable.ef_climb");
      if(climb!=MolangVariableIndex::Unknown)
       mMolangVariables->setMolangVariable(climb,::MolangScriptArg(previous.climb.tick(feet.y,linking)));
      mMolangVariables->setMolangVariable(stride,::MolangScriptArg(speed));
-    }else {previous.stride={};previous.climb={};}
+    }else {previous.stride={};previous.climb={};jointplay::gaitSpeed.store(0.f);}
     if(previous.rig!=useRig){
      previous.rig=useRig;
      logger().info("EPIC_RIG combat={} modeIndex={} strideIndex={}",useRig,unsigned(combat),unsigned(stride));
@@ -2325,7 +2326,7 @@ LL_TYPE_INSTANCE_HOOK(HandGlint,ll::memory::HookPriority::Normal,DataDrivenModel
  auto* ride=player.getVehicle();
  bool onBack=climbing(player)||(ride&&gear::mountStows(ride->getTypeName(),gear::classify(id)));
  bool weapon=(firstDepth||onBack)?(melee(id)||id=="minecraft:bow"||id=="minecraft:crossbow"):
-  (id=="minecraft:trident"||id=="epicfight:glove");
+  (id=="minecraft:trident"||id=="epicfight:glove"||epic::firstperson::tool(id));
  bool paired=left&&(other.getTypeName()=="epicfight:glove"||((firstDepth||onBack)&&melee(id)));
  if(!(main&&weapon)&&!paired)return draw();
  // Wrist-mounted equipment is part of the player mesh. Bedrock
@@ -2379,12 +2380,11 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
  // A second screen-space sword arc would detach the grip during attacks.
  if(!battle||!enabled||!poses)return draw();
  if(resourcePlayback&&arms){
-  // The combat camera carries the work tool on its wrist. On ladders
-  // both cameras share the chest attachment instead of a held sprite.
+  // Both combat cameras carry tools on the articulated wrist or chest.
   if(mainHand&&activeWorld()&&actor.isLocalPlayer()&&!actor.isInvisible()&&jointplay::ready&&
      epic::firstperson::tool(item.getTypeName())){
    auto& player=static_cast<Player&>(actor);
-   if(!player.isSpectator()&&!player.isSleeping()&&(firstDepth||climbing(player)))return;
+   if(!player.isSpectator()&&!player.isSleeping())return;
   }
   return draw();
  }
@@ -4204,7 +4204,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     bool movementEnabled=pose&&battle&&poses&&isAlive()&&!isSleeping()&&!isSpectator()&&
       !isDancing()&&!isCrawling()&&
       ((gait&&(melee(item)||family==gear::Family::BOW||family==gear::Family::CROSSBOW||family==gear::Family::TRIDENT))||
-       (everyday&&family==gear::Family::FIST&&(item.empty()||item=="minecraft:air")));
+       (everyday&&gear::everydayPose(family,item)));
     std::string_view itemName=item;
     // The renderer can drop animation packets while the world loads.
     // Re-send only the presentation layers when input first becomes live.
@@ -5388,7 +5388,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.189 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.190 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}

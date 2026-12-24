@@ -72,6 +72,25 @@ int main(int argc,char** argv){
   assert(near(breathing.elapsed,13*.4333+.05));
   assert(near(aimpose::cameraOrigin(base,"waist")[1],base[1]+.8));
   assert(aimpose::cameraOrigin(base,"leftarm")==base);
+  for(auto item:{"minecraft:stone","minecraft:zombie_spawn_egg","minecraft:bread","minecraft:potion",
+                 "minecraft:bucket","minecraft:torch","minecraft:filled_map","minecraft:shield","addon:marble"})
+   assert(weapons::everydayPose(weapons::classify(item),item));
+  for(auto item:{"epicfight:glove","minecraft:iron_sword","minecraft:diamond_pickaxe","minecraft:bow"})
+   assert(!weapons::everydayPose(weapons::classify(item),item));
+  aimpose::Gaits gaits;
+  std::istringstream partialGait("EF_GAIT_1 walk 0.7833 48 waist 0");
+  assert(!gaits.load(partialGait));
+  for(auto& gait:gaits.clips)gait.length=1.;
+  aimpose::GaitClock stride;
+  assert(stride.advance(.05,1,false,false,gaits)&&stride.index==0);
+  assert(stride.advance(.05,1,false,true,gaits)&&stride.index==1&&near(stride.phase,.1));
+  assert(stride.advance(.05,.25f,true,false,gaits)&&stride.index==2);
+  assert(stride.advance(.05,0,true,false,gaits)&&stride.index==3);
+  assert(stride.advance(.05,0,false,false,gaits)&&stride.index==4);
+  auto torso=base,root=base,walking=base;
+  torso[3]=torso[5]=root[3]=root[5]=walking[3]=walking[5]=0;
+  torso[4]=15;root[4]=30;walking[4]=5;
+  assert(near(aimpose::rebaseTorso(torso,root,walking)[4],40));
   aimpose::CameraLibrary cameras;
   std::istringstream missingFrames("EF_RANGED_1 hold_crossbow 2.6667 161 waist 1");
   assert(!cameras.load(missingFrames));

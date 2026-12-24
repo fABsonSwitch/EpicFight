@@ -235,6 +235,11 @@ constexpr bool mountStows(std::string_view type,Family family){
  return jumpingMount(type)&&combo(family,Style::MOUNT)==nullptr&&
         (family==Family::GREATSWORD||family==Family::LONGSWORD);
 }
+// Ordinary items inherit the player gait without acquiring a melee combo.
+constexpr bool everydayPose(Family family,std::string_view item){
+ return family==Family::unknown||family==Family::SHIELD||
+        (family==Family::FIST&&(item.empty()||item=="minecraft:air"));
+}
 inline constexpr Family classify(std::string_view id){
  if(id.empty()||id=="minecraft:air")return Family::FIST;
  if(id=="minecraft:bow")return Family::BOW;
