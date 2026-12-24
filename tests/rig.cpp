@@ -59,6 +59,19 @@ int main(int argc,char** argv){
    assert(aim.sample(base,"arm",aimpose::select(p,true,true),1.)==base);
    assert(near(aim.sample(base,"arm",aimpose::select(p,false,true),.5)[3],15));
   }
+  aimpose::CameraClock breathing;
+  breathing.reset(.4);
+  assert(near(breathing.advance(.4,.4333),.4));
+  assert(near(breathing.advance(.02,.4333),.4533));
+  assert(near(breathing.advance(.019,.4333),.4533));
+  assert(near(breathing.advance(.05,.4333),.4833));
+  for(int i=0;i<12;++i){
+   breathing.advance(.42,.4333);
+   breathing.advance(.05,.4333);
+  }
+  assert(near(breathing.elapsed,13*.4333+.05));
+  assert(near(aimpose::cameraOrigin(base,"waist")[1],base[1]+.8));
+  assert(aimpose::cameraOrigin(base,"leftarm")==base);
   aimpose::CameraLibrary cameras;
   std::istringstream missingFrames("EF_RANGED_1 hold_crossbow 2.6667 161 waist 1");
   assert(!cameras.load(missingFrames));

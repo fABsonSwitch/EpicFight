@@ -763,7 +763,7 @@ Both supplied Java versions contain the same six dedicated first-person ranged a
 | Draw bow | 0.6 s | 37 |
 | Release bow | 0.2 s | 13 |
 
-The crossbow aim cycle continues across shorter world loops. The bow draw and release sample the corresponding first-person pose at the same fraction of the host action. That keeps the existing combat timing. This timing choice still needs a side-by-side comparison with Java.
+In beta 142 the bow sampled its first-person pose at the same fraction of the host action. Beta 144 changes that timing as described below.
 
 Beta 141 applied offsets directly to the bone positions. Both hands disappeared in the first-person crossbow test. Beta 142 preserves each joint's parent-relative origin when applying camera tracks or blending third-person pitch. The regression test includes an offset shoulder and checks that unrelated joints stay in place.
 
@@ -774,3 +774,9 @@ In a Creative test with timed item use, the loaded crossbow and bolt appeared be
 In combat the bow now shares the player's left wrist with the crossbow. Each item uses its own texture array. The bow switches draw stages after 13 and 18 ticks, matching the 0.65 and 0.9 pull thresholds in the Java 1.21.1 item model. The crossbow's loaded ammunition has no effect on the bow. The third-person models still use the item attachment, and build mode uses the vanilla controllers.
 
 A timed draw on the classic skin showed one bow on the right with the crosshair clear. At level pitch the resting bow was outside the combat view. After switching to build mode and starting another timed draw, the bow was missing. Equipping the crossbow, a plain bow and then the Power I bow restored the standard models and purple glint. Switching back and forth without scripted use kept the enchanted bow visible in build mode. Combat glint and the missing model during the timed sequence remain open.
+
+## Beta 144 · First-person timing
+
+The first-person bow now samples elapsed animation seconds. Its longer draw and release tracks no longer accelerate to finish with the third-person tracks. Dedicated ranged poses use standing eye height. The ordinary body retains the 0.05-block lowering from the fallback branch of Java's FirstPersonRenderer.
+
+The 5.3333-second crossbow aim uses elapsed animation time across the shorter 0.4333-second loop. The native rig test checks 13 wraps, repeated frames and a small backward time step. These checks cover playback arithmetic. A direct comparison of release frames and the enchanted bow in combat remains open.

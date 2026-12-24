@@ -48,6 +48,28 @@ struct Clip {
   return jointlink::interpolate(forward,value,choice.weight,arc);
  }
 };
+// Java runs the POV player in seconds. A world animation may wrap
+// several times during a single first-person breathing cycle.
+struct CameraClock {
+ double last{},elapsed{};
+ void reset(double time){last=elapsed=time;}
+ double advance(double time,double period){
+  if(!std::isfinite(time)||time<0||!(period>0))return elapsed;
+  double delta=time-last;
+  if(delta < -period*.5)delta+=period;
+  if(delta>0){
+   elapsed+=delta;
+   last=time;
+  }
+  return elapsed;
+ }
+};
+inline Data cameraOrigin(Data value,std::string_view name){
+ // FirstPersonRenderer lowers the ordinary body by 0.05 blocks.
+ // Dedicated camera-space poses use standing eye height without it.
+ if(name=="waist")value[1]+=.8f;
+ return value;
+}
 struct CameraClip {
  double length{};
  std::unordered_map<std::string,Curve> joints;

@@ -41,7 +41,8 @@ struct Track {
  int hierarchy=-1;
  unsigned gen{},sequence{};
  std::int64_t started{},updated{};
- double cameraClock{},previousClock{};
+ epic::aimpose::CameraClock cameraClock;
+ double previousClock{};
  std::vector<Data> start,last;
  std::vector<epic::jointlink::Arc> arcs;
  std::vector<unsigned> ids;
@@ -89,7 +90,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
   if(track.sequence!=serial){
    track.sequence=serial;
    track.started=now;
-   track.cameraClock=track.previousClock=clock;
+   track.cameraClock.reset(clock);track.previousClock=clock;
    track.arcs.assign(bones.size(),{});
    track.start.clear();
    if(track.updated&&now-track.updated<250&&duration>0)track.start=track.last;
@@ -112,14 +113,17 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
   if(pov){
    cycle=clip.find("crossbow_aim")!=clip.npos||clip.find("hold_crossbow")!=clip.npos||
          clip.starts_with("animation.epicfight.layer.crossbow.");
-   if(cycle){
-    // A charged crossbow breathes over 5.3333 seconds while the world
-    // loop lasts 0.4333. Accumulate only time spent animating the player.
+   if(cycle&&aiming){
+    viewTime=track.cameraClock.advance(clock,aiming->length);
+   }else if(clip.starts_with("animation.epicfight.layer.crossbow.")){
+    // Stride scales the leg loop only. The hands keep breathing at 1x.
     if(now>=track.updated&&now-track.updated<250&&now>track.started&&clock!=track.previousClock)
-     track.cameraClock+=double(now-track.updated)/1000.;
+     track.cameraClock.elapsed+=double(now-track.updated)/1000.;
     track.previousClock=clock;
-    viewTime=track.cameraClock;
-   }else if(aiming&&aiming->length>0)viewTime*=camera->length/aiming->length;
+    viewTime=track.cameraClock.elapsed;
+   }
+   // Bow draw already carries AimAnimation's slowdown in anim_time_update.
+   // A longer POV clip does not imply a faster draw or release.
   }
   static_assert(sizeof(::BoneOrientationTransform)==sizeof(Data));
   for(auto i:track.ids){
@@ -132,6 +136,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
     auto offset=epic::aimpose::relativeTo(incoming,rest);
     auto sampled=pov?camera->sample(offset,track.names[i],viewTime,cycle):
                      aiming->sample(offset,track.names[i],pitch,clock);
+    if(pov)sampled=epic::aimpose::cameraOrigin(sampled,track.names[i]);
     incoming=epic::aimpose::onSkeleton(sampled,rest);
     if(track.start.empty())std::memcpy(std::addressof(bone),incoming.data(),sizeof(Data));
    }
