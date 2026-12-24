@@ -18,7 +18,7 @@ static void loadAim(std::filesystem::path const& file){
  if(!ready)return;
  std::ifstream stride(file.parent_path()/L"gait.txt");
  loadedGaits=gaits.load(stride);
- if(!loadedGaits)logger().warn("Missing ranged gait samples");
+ if(!loadedGaits)logger().warn("Missing locomotion samples");
  std::ifstream stream(file);
  hasAim=aim.load(stream);
  std::ifstream views(file.parent_path()/L"ranged.txt");
@@ -94,8 +94,9 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
    next.hierarchy=id;next.gen=world;next.last.resize(bones.size());next.sequence=serial-1;
    track=std::move(next);
   }
-  bool reload=clip=="animation.epicfight.combat.crossbow_reload";
-  bool layer=loadedGaits&&!firstDepth&&(aiming||reload)&&actor.isOnGround()&&!actor.getVehicle()&&
+  using epic::aimpose::Overlay;
+  auto mask=epic::aimpose::overlay(clip,aiming!=nullptr);
+  bool layer=loadedGaits&&!firstDepth&&mask!=Overlay::none&&actor.isOnGround()&&!actor.getVehicle()&&
     !actor.isSwimming()&&!actor.isGliding()&&!actor.isFlying();
   bool gaitChange=layer!=track.layered;
   track.layered=layer;
@@ -154,7 +155,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
     std::memcpy((part=="waist"?waist:chest).data(),std::addressof(*bones[i].mTransform),sizeof(Data));
   }
   Data oldRoot{},newRoot{};
-  if(layer){
+  if(layer&&mask==Overlay::upper){
    for(auto i:track.ids)if(track.names[i]=="waist"){
     Data rest;
     std::memcpy(rest.data(),std::addressof(*bones[i].mDefaultTransform),sizeof(Data));
@@ -178,8 +179,9 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
     auto sampled=pov?camera->sample(offset,track.names[i],viewTime,cycle):
                      aiming&&pitch.weight?aiming->sample(offset,track.names[i],pitch,clock):offset;
     if(layer){
-     if(track.names[i]=="body"&&!reload)sampled=epic::aimpose::rebaseTorso(sampled,oldRoot,newRoot);
-     else sampled=lower.sample(sampled,track.names[i],seconds,true);
+     if(track.names[i]=="body"&&mask==Overlay::upper)sampled=epic::aimpose::rebaseTorso(sampled,oldRoot,newRoot);
+     else if(epic::aimpose::gaitJoint(mask,track.names[i]))
+      sampled=lower.sample(sampled,track.names[i],seconds,true);
     }
     if(mapArm)sampled=epic::aimpose::mapArm(sampled,waist,chest,actor.getRotation().x,track.names[i]=="rightarm");
     if(pov)sampled=epic::aimpose::cameraOrigin(sampled,track.names[i]);

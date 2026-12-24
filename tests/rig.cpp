@@ -186,8 +186,20 @@ int main(int argc,char** argv){
    assert(weapons::everydayPose(weapons::classify(item),item));
   for(auto item:{"epicfight:glove","minecraft:iron_sword","minecraft:diamond_pickaxe","minecraft:bow"})
    assert(!weapons::everydayPose(weapons::classify(item),item));
+  using aimpose::Overlay;
+  for(auto clip:{"animation.epicfight.living.eat_mainhand","animation.epicfight.living.drink_mainhand"}){
+   auto mask=aimpose::overlay(clip,false);
+   assert(mask==Overlay::rightBody);
+   for(auto bone:{"leftarm","leftitem","leftelbow","leftforearm","rightleg","leftshin","rightkneefrontpants","waist"})
+    assert(aimpose::gaitJoint(mask,bone));
+   for(auto bone:{"rightarm","rightitem","rightelbow","rightforearm","body","head"})
+    assert(!aimpose::gaitJoint(mask,bone));
+  }
+  assert(aimpose::overlay("animation.epicfight.living.spyglass_mainhand",false)==Overlay::upper);
+  assert(!aimpose::gaitJoint(Overlay::upper,"leftarm")&&aimpose::gaitJoint(Overlay::upper,"leftleg"));
+  assert(aimpose::gaitJoint(Overlay::arms,"body")&&!aimpose::gaitJoint(Overlay::arms,"leftitem"));
   aimpose::Gaits gaits;
-  std::istringstream partialGait("EF_GAIT_1 walk 0.7833 48 waist 0");
+  std::istringstream partialGait("EF_GAIT_2 walk 0.7833 48 waist 0");
   assert(!gaits.load(partialGait));
   for(auto& gait:gaits.clips)gait.length=1.;
   aimpose::GaitClock stride;

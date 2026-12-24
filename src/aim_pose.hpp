@@ -86,11 +86,28 @@ struct CameraClip {
   return jointlink::interpolate(keys[i],keys[i+1],frame-i,arc);
  }
 };
+// The right_arms_body mask leaves the opposite arm and pelvis on their
+// own gait clock. The arms mask also keeps the moving chest.
+enum class Overlay { none, upper, arms, rightBody };
+inline Overlay overlay(std::string_view clip,bool aiming){
+ if(clip=="animation.epicfight.combat.crossbow_reload")return Overlay::arms;
+ if(clip=="animation.epicfight.living.eat_mainhand"||clip=="animation.epicfight.living.drink_mainhand")
+  return Overlay::rightBody;
+ if(aiming||clip=="animation.epicfight.living.spyglass_mainhand")return Overlay::upper;
+ return Overlay::none;
+}
+inline bool gaitJoint(Overlay mask,std::string_view name){
+ if(mask==Overlay::none)return false;
+ if(name=="body")return mask==Overlay::arms;
+ if(name=="leftarm"||name=="leftforearm"||name=="leftelbow"||name=="leftitem")
+  return mask==Overlay::rightBody;
+ return name=="waist"||name.ends_with("leg")||name.ends_with("shin")||name.find("knee")!=name.npos;
+}
 struct Gaits {
  std::array<CameraClip,5> clips;
  bool load(std::istream& in){
   std::string name;
-  if(!(in>>name)||name!="EF_GAIT_1")return false;
+  if(!(in>>name)||name!="EF_GAIT_2")return false;
   decltype(clips) next;
   unsigned index=0;
   for(auto expected:{"walk","run","living.sneak","living.kneel","living.idle"}){
@@ -99,7 +116,8 @@ struct Gaits {
    if(!(in>>name>>clip.length>>count)||name!=expected||!(clip.length>0&&clip.length<=6)||
       count!=1+std::lround(clip.length*60)||count<2)return false;
    for(auto part:{"waist","body","leftleg","rightleg","leftshin","rightshin","leftknee","rightknee",
-                  "leftkneefront","rightkneefront","leftkneefrontpants","rightkneefrontpants"}){
+                  "leftkneefront","rightkneefront","leftkneefrontpants","rightkneefrontpants",
+                  "leftarm","leftforearm","leftelbow","leftitem"}){
     if(!(in>>name)||name!=part)return false;
     auto& keys=clip.joints[name];keys.resize(count);
     for(auto& frame:keys)for(auto& v:frame)

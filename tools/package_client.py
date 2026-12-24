@@ -49,7 +49,7 @@ def ranged_samples(animations):
 
 
 def gait_samples(animations, jar):
-    """Keep a separate lower-body clock while the ranged clip aims or fires."""
+    """Keep locomotion independent of ranged and item use animations."""
     with zipfile.ZipFile(jar) as source:
         for move in ("bow_aim_mid", "bow_shot_mid", "crossbow_aim_mid", "crossbow_shot_mid",
                      "javelin_aim_mid", "javelin_throw_mid", "crossbow_reload"):
@@ -57,13 +57,20 @@ def gait_samples(animations, jar):
             kind = "arms" if move == "crossbow_reload" else "root_upper_joints"
             if mask["layer"] != "COMPOSITE_LAYER" or mask["masks"] != [{"livingmotion": "ALL", "type": kind}]:
                 raise ValueError("Review ranged layer "+move)
-    rows = ["EF_GAIT_1"]
+        for use in ("eat_mainhand", "drink_mainhand", "spyglass_mainhand"):
+            mask = json.loads(source.read("assets/epicfight/animmodels/animations/biped/living/data/"+use+".json"))
+            expected = "root_upper_joints" if use == "spyglass_mainhand" else "right_arms_body"
+            masks = {row["livingmotion"]: row["type"] for row in mask["masks"]}
+            if mask["layer"] != "COMPOSITE_LAYER" or masks.get("ALL") != expected:
+                raise ValueError("Review item use layer "+use)
+    rows = ["EF_GAIT_2"]
     for name in ("walk", "run", "living.sneak", "living.kneel", "living.idle"):
         clip = animations["animation.epicfight."+name]
         stamps = list(clip["bones"]["waist"]["rotation"])
         rows.append(f"{name} {clip['animation_length']} {len(stamps)}")
         for part in ("waist", "body", "leftleg", "rightleg", "leftshin", "rightshin", "leftknee", "rightknee",
-                     "leftkneefront", "rightkneefront", "leftkneefrontpants", "rightkneefrontpants"):
+                     "leftkneefront", "rightkneefront", "leftkneefrontpants", "rightkneefrontpants",
+                     "leftarm", "leftforearm", "leftelbow", "leftitem"):
             bone = clip["bones"][part]
             rows.append(part)
             for t in stamps:
@@ -697,8 +704,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 200], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 200],
+                "uuid": UUID, "version": [0, 1, 201], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [0, 1, 201],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
