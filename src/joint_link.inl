@@ -146,6 +146,13 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
   static_assert(sizeof(::BoneOrientationTransform)==sizeof(Data));
   auto const& lower=gaits.clips[track.gait.index];
   double seconds=track.gait.phase*lower.length;
+  bool mapLayer=!firstDepth&&clip.starts_with("animation.epicfight.layer.map_");
+  Data waist{},chest{};
+  if(mapLayer)for(auto i:track.ids){
+   auto const& part=track.names[i];
+   if(part=="waist"||part=="body")
+    std::memcpy((part=="waist"?waist:chest).data(),std::addressof(*bones[i].mTransform),sizeof(Data));
+  }
   Data oldRoot{},newRoot{};
   if(layer){
    for(auto i:track.ids)if(track.names[i]=="waist"){
@@ -162,7 +169,9 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
    auto& bone=*bones[i].mTransform;
    Data incoming;
    std::memcpy(incoming.data(),std::addressof(bone),sizeof(Data));
-   if(pov||pitch.weight||layer){
+   bool mapArm=mapLayer&&((track.names[i]=="rightarm"&&clip.find("map_offhand.")==clip.npos)||
+                          (track.names[i]=="leftarm"&&clip.find("map_mainhand.")==clip.npos));
+   if(pov||pitch.weight||layer||mapArm){
     Data rest;
     std::memcpy(rest.data(),std::addressof(*bones[i].mDefaultTransform),sizeof(Data));
     auto offset=epic::aimpose::relativeTo(incoming,rest);
@@ -172,6 +181,7 @@ static void apply(std::string_view name,std::string_view friendly,float clock,Bo
      if(track.names[i]=="body"&&!reload)sampled=epic::aimpose::rebaseTorso(sampled,oldRoot,newRoot);
      else sampled=lower.sample(sampled,track.names[i],seconds,true);
     }
+    if(mapArm)sampled=epic::aimpose::mapArm(sampled,waist,chest,actor.getRotation().x);
     if(pov)sampled=epic::aimpose::cameraOrigin(sampled,track.names[i]);
     incoming=epic::aimpose::onSkeleton(sampled,rest);
     if(track.start.empty())std::memcpy(std::addressof(bone),incoming.data(),sizeof(Data));

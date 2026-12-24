@@ -16,6 +16,20 @@ using namespace epic;
 bool near(double a,double b){return std::abs(a-b)<1e-5;}
 int main(int argc,char** argv){
  {
+  jointlink::Data arm{0,0,0,0,0,0,1,1,1};
+  assert(aimpose::mapArm(arm,{},{},50)==arm);
+  assert(aimpose::mapArm(arm,{},{},90)==arm);
+  auto up=aimpose::mapArm(arm,{},{},-30);
+  assert(up==aimpose::mapArm(arm,{},{},0));
+  assert(near(up[3],-50)&&near(up[4],0)&&near(up[5],0));
+  auto mid=aimpose::mapArm(arm,{},{},25);
+  assert(near(mid[3],-25)&&mid[1]>.8&&mid[2]<-.8);
+  jointlink::Data chest=arm;
+  chest[4]=90;
+  auto yaw=aimpose::mapArm(arm,{},chest,0);
+  assert(near(yaw[5],-50)&&near(yaw[3],0));
+ }
+ {
   // EF Check: same stone from a cold start and after a build-mode turn.
   pose::Matrix actor{{0,0,-.9375,-1.5,0,-.9375,0,.3136,-.9375,0,0,-2.1,0,0,0,1}};
   pose::Matrix stock{{0,-1,0,-6,1,0,0,9,0,0,1,-1,0,0,0,1}};
@@ -54,12 +68,32 @@ int main(int argc,char** argv){
   };
   assert(near(centre(pose::multiply(*inv,*map),0),6./16));
   for(auto const& sheet:{single,two}){
-   auto raw=held::mapSprite(sheet);
+   auto raw=held::rawSprite(sheet);
    for(int r=0;r<3;++r){
     assert(near(centre(raw,r),sheet.m[4*r+3]));
-    assert(near(16*raw.m[4*r+2],sheet.m[4*r]));
-    assert(near(16*raw.m[4*r],sheet.m[4*r+1]));
+    assert(near(16*raw.m[4*r],sheet.m[4*r]));
+    assert(near(-16*raw.m[4*r+2],sheet.m[4*r+1]));
    }
+  }
+  for(bool main:{false,true}){
+   auto vanilla=display;
+   vanilla.m[3]=(main?5.:3.5)/16;
+   vanilla.m[7]=(main?3.:2.)/16;
+   vanilla.m[11]=(main?-3.:-4.)/16;
+   auto input=pose::multiply(actor,pose::multiply(frame,vanilla));
+   bool raw=false;
+   auto regular=held::rebase(actor,input,stock,wrist,false,held::MapGrip::none,true,main,&raw);
+   assert(raw&&regular);
+   auto local=pose::multiply(*inv,*regular);
+   assert(near(centre(local,0),-6./16));
+   assert(near(local.m[0]*16,.55));
+   // A torch runs from the bottom row to the flame along the tool, not across the palm.
+   auto grip=held::rawSprite(held::sheetDisplay(.55,3,1));
+   auto tip=pose::transformPoint(grip,{8,.5,6});
+   auto base=pose::transformPoint(grip,{8,.5,16});
+   assert(near(tip.x,0)&&near(base.x,0)&&tip.z<base.z-.33);
+   auto custom=held::rebase(actor,input,stock,wrist,false,held::MapGrip::none,false,main,&raw);
+   assert(custom&&!raw);
   }
   wrist.m[0]=0;
   assert(!held::rebase(actor,item,{},wrist,true));

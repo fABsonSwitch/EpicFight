@@ -2391,7 +2391,7 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
    if(stack.stack->size()>=3){
     auto scope=stack.push(false);
     auto const& id=item.getTypeName();
-    if(worldItemPose(actor,stack,item.mBlock!=nullptr,mainHand,id)&&id=="minecraft:filled_map")
+    if(worldItemPose(actor,stack,item.mBlock!=nullptr,mainHand,id))
      asIs=true; // The raw sprite is already centred and oriented on the hand.
     return draw();
    }
@@ -3107,10 +3107,13 @@ static bool worldItemPose(::Actor& actor,::MatrixStack& stack,bool block,bool ma
  auto grip=Grip::none;
  if(item=="minecraft:filled_map")
   grip=mainHand&&static_cast<Player&>(actor).getOffhandSlot().isNull()?Grip::both:Grip::single;
- auto result=epic::held::rebase(base,read(out),*stock,*live,block,grip);
+ bool raw=false;
+ bool generated=item.starts_with("minecraft:")&&item!="minecraft:fishing_rod"&&
+                item!="minecraft:carrot_on_a_stick"&&item!="minecraft:warped_fungus_on_a_stick";
+ auto result=epic::held::rebase(base,read(out),*stock,*live,block,grip,generated,mainHand,&raw);
  if(!result)return false;
  for(int i=0;i<3;++i)for(int j=0;j<4;++j)out[j][i]=float(result->m[i*4+j]);
- return true;
+ return raw;
 }
 static void playTrack(ServerPlayer& player,std::string_view path,bool action=false,double rate=1.,bool view=false,bool quick=false){
  if(!resourcePlayback||(!poses&&path!="release"&&path!="arms_off"&&path!="grip.reset"))return;
@@ -5465,7 +5468,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("EpicFight 0.1.0-beta.197 | client combat test");return true;}
+ bool load(){logger().info("EpicFight 0.1.0-beta.199 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
