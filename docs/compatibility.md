@@ -787,4 +787,6 @@ In NeoForge 21.17.3.1 at level pitch, the resting bow is below the frame with a 
 
 ### Ranged grip checks
 
-Run `python tools/check_ranged_grips.py <client-zip> <java-1.21.1-client-jar>` with a local Java client. The check reads ten sprite masks and tests each bow or crossbow pose against every matching sprite, including both loaded crossbows. Beta 144 passed 3,644 contact samples per skin width. Moving the bow 32 pixels away in a test copy triggered a failure on the first aim frame. This measures contact with the left palm. It does not measure finger position, right-hand string contact, or the silhouettes in third-party texture packs.
+Run `python tools/check_ranged_grips.py <client-zip> <java-1.21.1-client-jar>` with a local Java client. The check reads ten sprite masks and tests each bow or crossbow pose against every matching sprite, including both loaded crossbows. Beta 144 passed 3,644 contact samples per skin width. Moving the bow 32 pixels away in a test copy triggered a failure on the first aim frame. This measures contact with the left palm. The check uses the original Java textures. Third-party silhouettes can differ.
+
+A second check tracks the nock pixel in each of the three bow draw sprites against the right hand. It simulates two seconds of uninterrupted draw at 20, 60 and 120 updates per second. All 400 samples per skin width intersected the hand. This checks the sampled geometry and excludes the transition from idle, partial releases and client rendering.

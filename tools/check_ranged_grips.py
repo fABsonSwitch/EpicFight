@@ -25,6 +25,31 @@ def camera_clips(archive):
         yield name, frames, tracks
 
 
+def check_string(rig, tracks, pixels, masks, length):
+    # These are the nock pixels in the three 1.21.1 pulling sprites.
+    nocks = [(10, 9), (11, 10), (12, 11)]
+    for stage, uv in enumerate(nocks):
+        if uv not in masks[f"bow_pulling_{stage}"]:
+            raise ValueError(("Missing nock", stage, uv))
+    hand = rig["rightforearm"]["cubes"][0]
+    checked = 0
+    for rate in (20, 60, 120):
+        clock = 0
+        for index in range(1, 2*rate+1):
+            # Same slowdown as AimAnimation while the player is using a bow.
+            clock += (1-clock/length)/rate
+            key = clock*60
+            time = (int(key), int(key)+1, key-int(key))
+            tick = index*20/rate
+            stage = 0 if tick < 13 else 1 if tick < 18 else 2
+            bow = transform(rig, tracks, "efbow", time, True)
+            arm = transform(rig, tracks, "rightforearm", time, True)
+            if not touches(bow, [pixels[nocks[stage]]], hand, arm):
+                raise ValueError(("Bowstring separated", rate, tick, stage))
+            checked += 1
+    return checked
+
+
 def check(pack, client):
     models = json.loads(pack.read("resource_packs/EpicFight/models/entity/epicfight.player.geo.json"))
     stages = tuple("pulling_"+str(i) for i in range(3))
@@ -33,6 +58,8 @@ def check(pack, client):
     # Test every sprite against every key, including early release and quick charge.
     masks = {name: silhouette(client.read("assets/minecraft/textures/item/"+name+".png"), 16)
              for names in textures.values() for name in names}
+    data = json.loads(pack.read("resource_packs/EpicFight/animations/epicfight.animation.json"))
+    length = data["animations"]["animation.epicfight.combat.bow_aim_mid"]["animation_length"]
     clips = list(camera_clips(pack))
     if len(clips) != 6 or len(models["minecraft:geometry"]) != 2:
         raise ValueError("Missing camera clips or player widths")
@@ -45,6 +72,8 @@ def check(pack, client):
             cubes = rig[bone]["cubes"]
             # Player UVs use 64 units for a 16-pixel texture.
             pixels = {tuple(x/4 for x in c["uv"]["north"]["uv"]): bounds(c) for c in cubes}
+            if name == "bow_aim":
+                print(check_string(rig, tracks, pixels, masks, length), "bowstring samples")
             for texture in textures[bone]:
                 solid = [pixels[uv] for uv in masks[texture]]
                 for frame in frames:
