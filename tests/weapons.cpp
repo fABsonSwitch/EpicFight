@@ -885,6 +885,19 @@ int main(){
      assert(g.intercept(1.)&&g.parried&&g.clip()=="biped/skill/guard_sword_hit_active2");
     }
    }
+   // Holding guard without another incoming hit cannot clear its accumulated penalty.
+   for(auto skill:{Id::guard,Id::parrying,Id::impact_guard}){
+    epic::guard::State held;
+    auto blade=pose(Family::LONGSWORD,Family::FIST);
+    for(int i=0;i<9;++i)held.tick(blade,skill);
+    assert(held.intercept(1.,Family::LONGSWORD));
+    auto penalty=held.penalty;assert(penalty>0.);
+    for(int i=0;i<80;++i)held.tick(blade,skill);
+    assert(held.penalty==penalty&&held.hits==1);
+    for(int i=0;i<40;++i)held.tick({},skill);
+    assert(held.penalty==penalty);
+    held.tick({},skill);assert(held.penalty==0.&&held.hits==0);
+   }
    epic::guard::State timed;
    timed.tick(swordGuard,Id::parrying);timed.tick({},Id::parrying);
    timed.tick(swordGuard,Id::parrying);
