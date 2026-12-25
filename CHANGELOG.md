@@ -1,5 +1,31 @@
 # Changes
 
+## 0.1.0-beta.226 · Mob joints
+
+- Added elbows, knees and a waist to 14 humanoid mob models, with armor split at the same joints.
+- Vindicators now use their three-swing chain with swords as well as axes.
+- Idle, walk and chase animations loop until the mob changes state. Mobs return to their normal animations when Epic Fight stops controlling them.
+- Fixed clicks and keys being captured by combat controls while the pause menu is open.
+- Fixed held items adding a misplaced shape to the target outline.
+- Mob attacks now follow the reference mod's cooldowns, weights, pauses and combo order.
+- Added falling and riding motions, creeper motions, mob weapon trails, and staggers for more mobs. These need further in-game testing.
+- Fitted mob armor to the combat model and added wider piglin and taller villager helmets.
+- Updated netherite smithing recipes. Not yet tested in game.
+
+Known issues in this unreleased build:
+
+- Leg armor and boots separate from mob knees and feet while they move, and a gap opens at the waist.
+- Mobs can flash their normal pose for a moment.
+- Spiders can appear to float and may not attack.
+
+## 0.1.0-beta.225 · Mob combat preview
+
+- Added weapon-dependent attacks for undead and piglins, a three-swing Vindicator axe chain and a Vex charge.
+- Added Enderman kicks and rage, spider leaps and Ravager headbutts.
+- Added separate mob combat and diagnostic switches in ModMenuBE.
+- Corrected the held-item renderer call that crashed the development build at full brightness.
+- Fixed lost damage on the second strike of dual-sword attacks.
+
 ## 0.1.0-beta.115 · Armor and movement
 
 - Split combat leggings and boots at the knees across all seven vanilla armor sets. Bind the helmet, sleeves and torso to their matching joints.

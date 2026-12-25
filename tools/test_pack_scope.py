@@ -17,10 +17,10 @@ class PackScope(unittest.TestCase):
         self.assertEqual(ACTIVE, "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))")
         assets = armor_assets()
         armor = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
-        self.assertEqual(len(assets), 31)
+        self.assertEqual(len(assets), 47)
         variants = set()
         for path, data in assets.items():
-            if not path.startswith("attachables/"):
+            if not path.startswith("attachables/") or not path.endswith(".player.json"):
                 continue
             desc = data["minecraft:attachable"]["description"]
             chest = path.endswith("_chestplate.player.json")
@@ -77,7 +77,7 @@ class PackScope(unittest.TestCase):
         # Check all player definitions against the unsegmented vanilla joints.
         count = 0
         for path, data in assets.items():
-            if not path.startswith("attachables/"):
+            if not path.startswith("attachables/") or not path.endswith(".player.json"):
                 continue
             count += 1
             desc = data["minecraft:attachable"]["description"]
@@ -105,7 +105,7 @@ class PackScope(unittest.TestCase):
                                                    "Texture.enchanted"])
                 self.assertEqual(rule["materials"], [{"*": "v.is_enchanted ? Material.enchanted : Material.default"}])
         for path, data in assets.items():
-            if not path.startswith("attachables/"):
+            if not path.startswith("attachables/") or not path.endswith(".player.json"):
                 continue
             with self.subTest(path=path):
                 desc = data["minecraft:attachable"]["description"]
@@ -985,6 +985,103 @@ class PackScope(unittest.TestCase):
             for pivot, origin in zip([0, 24, 0], cube["origin"]):
                 self.assertLessEqual(origin, pivot)
                 self.assertLessEqual(pivot, origin+1)
+
+    def test_mob_joints(self):
+        from mob_rig import JOINTS, STRIDE_JOINTS, armor_models, mob_models
+        models = {m["description"]["identifier"]: m for m in
+                  mob_models()["minecraft:geometry"]+armor_models()["minecraft:geometry"]}
+        self.assertEqual(len(models), 20)
+        pivots = {name: pivot for name, _, _, pivot in JOINTS}
+        self.assertLess({name for name, *_ in STRIDE_JOINTS}, pivots.keys())
+        for name, model in models.items():
+            bones = {b["name"].lower(): b for b in model["bones"]}
+            self.assertEqual(len(bones), len(model["bones"]), name)
+            for joint, pivot in pivots.items():
+                self.assertEqual(bones[joint]["pivot"], [round(v, 5) for v in pivot], (name, joint))
+            for bone in bones.values():
+                if "parent" in bone:
+                    self.assertIn(bone["parent"].lower(), bones)
+                for cube in bone.get("cubes", ()):
+                    self.assertTrue(all(v > 0 for v in cube["size"]), (name, bone["name"]))
+                    if isinstance(cube["uv"], list):
+                        continue
+                    for face in cube["uv"].values():
+                        for axis, limit in enumerate((model["description"]["texture_width"],
+                                                      model["description"]["texture_height"])):
+                            a = face["uv"][axis]
+                            b = a+face["uv_size"][axis]
+                            self.assertTrue(-1e-4 <= min(a, b) and max(a, b) <= limit+1e-4, (name, bone["name"], face))
+        # At rest the two halves of a limb must rebuild the vanilla cube.
+        bones = {b["name"]: b for b in models["geometry.zombie.v1.8"]["bones"]}
+        for upper, lower, y0, y1, row in (("rightArm","rightForearm",12,24,20), ("leftLeg","leftShin",0,12,20),
+                                          ("body","abdomen",12,24,20)):
+            top, low = bones[upper]["cubes"][0], bones[lower]["cubes"][0]
+            self.assertAlmostEqual(low["origin"][1], y0)
+            self.assertAlmostEqual(low["origin"][1]+low["size"][1], top["origin"][1], 4)
+            self.assertAlmostEqual(top["origin"][1]+top["size"][1], y1, 4)
+            front = top["uv"]["north"]
+            self.assertEqual(front["uv"][1], row)
+            self.assertAlmostEqual(front["uv"][1]+front["uv_size"][1], low["uv"]["north"]["uv"][1], 4)
+            self.assertAlmostEqual(low["uv"]["north"]["uv"][1]+low["uv"]["north"]["uv_size"][1], row+12, 4)
+
+    def test_drowned_merges_with_stock(self):
+        # The stock 1.21.60 model is merged by bone name. A cycle hides the mob.
+        from mob_rig import mob_models
+        stock = {"jacket": "body", "head": "body", "hat": "head", "rightarm": "body", "rightsleeve": "rightarm",
+                 "rightitem": "rightarm", "leftarm": "body", "leftsleeve": "leftarm", "leftitem": "leftarm",
+                 "rightleg": "body", "rightpants": "rightleg", "leftleg": "body", "leftpants": "leftleg",
+                 "waist": "body"}
+        model, = [m for m in mob_models()["minecraft:geometry"]
+                  if m["description"]["identifier"] == "geometry.zombie.drowned.v1.16"]
+        bones = {b["name"].lower(): b for b in model["bones"]}
+        self.assertLessEqual(stock.keys(), bones.keys())
+        parents = stock | {n: b["parent"].lower() for n, b in bones.items() if "parent" in b}
+        for name in parents:
+            seen = set()
+            while name in parents:
+                self.assertNotIn(name, seen)
+                seen.add(name)
+                name = parents[name]
+        for layer in ("jacket", "rightsleeve", "leftsleeve", "rightpants", "leftpants"):
+            self.assertEqual(bones[layer]["cubes"], [])
+
+    def test_robed_mobs_fit_armor(self):
+        # Sizes come from Java's zombie_villager, illager and witch meshes.
+        from mob_rig import ROBES, VILLAGER_HELMET, armor_models, mob_models
+        models = {m["description"]["identifier"]: {b["name"]: b for b in m["bones"]} for m in
+                  mob_models()["minecraft:geometry"]+armor_models()["minecraft:geometry"]}
+        front = lambda cube: -cube["origin"][2]
+        for name, kind in (("geometry.zombie.villager_v2", "zombie_villager"), ("geometry.pillager", "illager"),
+                           ("geometry.villager.witch.v1.8", "witch")):
+            self.assertEqual([round(front(c), 3) for c in models[name]["body"]["cubes"]], list(ROBES[kind]))
+        villager = models["geometry.zombie.villager_v2"]
+        chest = models["geometry.player.armor.chestplate"]["body"]["cubes"][0]
+        self.assertGreater(front(chest), max(front(c) for c in villager["body"]["cubes"]))
+        skull, helmet = villager["head"]["cubes"][0], models[VILLAGER_HELMET]["head"]["cubes"][0]
+        top = lambda c: c["origin"][1]+c["size"][1]+c.get("inflate", 0)
+        self.assertGreater(top(helmet), top(skull))
+
+    def test_mob_play_speed(self):
+        from mob_pack import play_speed
+        self.assertEqual(play_speed("biped/combat/mob_dagger_onehand1", .4167, .1), .417)
+        self.assertEqual(play_speed("biped/combat/mob_greatsword1", 2.2, .15), 2.2)
+        self.assertEqual(play_speed("biped/combat/mob_greatsword_auto2", 1.7167, .1), 1)
+        self.assertEqual(play_speed("undead/walk", .7833, 0), 1)
+
+    def test_smithing_names(self):
+        from weapon_pack import smithing_names
+        raw = {"base": {"item": "a:b"}, "template": {"item": "a:t"}, "addition": {"item": "a:i"},
+               "result": {"item": "a:r", "count": 1}}
+        self.assertEqual(smithing_names(raw), {"base": "a:b", "template": "a:t", "addition": "a:i", "result": "a:r"})
+        raw["result"]["count"] = 2
+        with self.assertRaises(ValueError):
+            smithing_names(raw)
+
+    def test_mob_clip_keys(self):
+        from mob_rig import thin_keys
+        curve = {str(i/60): [i*2., 0., 30. if i > 20 else 0.] for i in range(41)}
+        kept = thin_keys(curve, .01)
+        self.assertEqual(list(kept), [str(i/60) for i in (0, 20, 21, 40)])
 
     def test_mob_files(self):
         for path in ("entity/cow.entity.json", "models/entity/pig.geo.json",

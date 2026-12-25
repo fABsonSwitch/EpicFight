@@ -225,8 +225,8 @@ struct RigidArms{
  std::size_t pelvis{},waist{},chest{},neck{};
  pose::Vec spineDirection{};
 };
-inline std::optional<RigidArms> rigidArms(rig::Rig const& r){
- if(r.name!="entity/biped")return {};
+inline std::optional<RigidArms> rigidArms(rig::Rig const& r,bool enderman=false){
+ if(r.name!="entity/biped"&&!(enderman&&r.name=="entity/enderman"))return {};
  RigidArms out;
  auto find=[&](std::string_view name){return std::find_if(r.joints.begin(),r.joints.end(),[&](auto const& j){return j.name==name;});};
  auto pelvis=find("Root"),waist=find("Torso"),chest=find("Chest"),neck=find("Head");
@@ -260,7 +260,8 @@ inline std::optional<RigidArms> rigidArms(rig::Rig const& r){
  }
  return out;
 }
-inline bool projectRigidArms(RigidArms const& map,rig::Rig const& r,rig::Sample& sample){
+// Models with their own elbows and knees only need the trunk fitted.
+inline bool projectRigidArms(RigidArms const& map,rig::Rig const& r,rig::Sample& sample,bool limbs=true){
  std::array<pose::Matrix,4> projected{};
  for(unsigned side=0;side<4;++side){
   auto a=map.arm[side],t=map.tool[side];if(a>=r.joints.size()||t>=r.joints.size())return false;
@@ -287,7 +288,7 @@ inline bool projectRigidArms(RigidArms const& map,rig::Rig const& r,rig::Sample&
  auto to=pose::transformPoint(sample.model[map.neck],{})-pose::transformPoint(sample.model[map.pelvis],{});
  auto correction=alignDirections(from,to);if(!correction)return false;
  auto trunk=pose::multiply(*correction,*spine);
- for(unsigned side=0;side<4;++side)sample.skin[r.joints[map.arm[side]].sourceId]=projected[side];
+ if(limbs)for(unsigned side=0;side<4;++side)sample.skin[r.joints[map.arm[side]].sourceId]=projected[side];
  sample.skin[waistId]=trunk;sample.skin[chestId]=trunk;
  return true;
 }

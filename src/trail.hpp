@@ -37,7 +37,7 @@ struct Registry {
  std::vector<Window> windows;
  bool load(std::istream& in){
   int count,clips;
-  if(!(in>>count>>clips)||count!=44||clips!=86)return false;
+  if(!(in>>count>>clips)||count!=44||clips!=89)return false;
   Registry next;
   next.items.resize(count);next.windows.resize(clips);
   for(auto& i:next.items)

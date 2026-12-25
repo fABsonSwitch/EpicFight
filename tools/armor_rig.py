@@ -1,4 +1,5 @@
 """Player armor pieces attached to the same joints as the combat pose."""
+from mob_rig import PIGLIN_HELMET, VILLAGER_HELMET
 from player_rig import geometry
 
 LAYERS = {"helmet": "helmet", "chestplate": "chest", "leggings": "leg", "boots": "boot"}
@@ -15,6 +16,9 @@ SLEEVES = "geometry.epicfight.armor.sleeves"
 ACTIVE = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
 VIEW = "(c.is_first_person && !q.is_in_ui && (c.owning_entity->v.epicfight_rig ?? 0))"
 PIVOT = [0, 24, 0]
+# Java's own helmet meshes for heads that are not eight pixels wide and tall.
+HEADS = {"villager": (VILLAGER_HELMET, ("zombie_villager_v2", "zombie_villager")),
+         "piglin": (PIGLIN_HELMET, ("piglin", "piglin_brute", "zombie_pigman", "zombified_piglin"))}
 
 
 # Rest bounds in model pixels from the supplied Forge and NeoForge
@@ -308,4 +312,12 @@ def armor_assets(slim=False):
                 desc["render_controllers"].append({SLEEVE_CONTROL: VIEW})
             result[f"attachables/{base}_{slot}.player.json"] = {
                 "format_version": "1.10.0", "minecraft:attachable": {"description": desc}}
+            for kind, (shape, wearers) in HEADS.items() if slot == "helmet" else ():
+                owner = " || ".join(f"q.owner_identifier == 'minecraft:{w}'" for w in wearers)
+                result[f"attachables/{base}_{slot}.{kind}.json"] = {
+                    "format_version": "1.10.0", "minecraft:attachable": {"description": {
+                        "identifier": item+"."+kind, "item": {item: owner},
+                        "materials": desc["materials"], "textures": desc["textures"],
+                        "geometry": {"default": shape}, "scripts": {"parent_setup": desc["scripts"]["parent_setup"]},
+                        "render_controllers": ["controller.render.armor"]}}}
     return result

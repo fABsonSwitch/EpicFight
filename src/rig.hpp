@@ -51,7 +51,7 @@ inline std::vector<Rig> load(std::filesystem::path const& path){
 }
 struct BoundClip{
  std::vector<std::vector<pose::Key>> tracks;std::vector<pose::Key> coord;
- bool dashRoot{},separateTravel{},tidal{};
+ bool dashRoot{},separateTravel{},tidal{},vexCharge{};
 };
 // Resolve against the selected source rig once. Never substitute a wrong
 // joint or armature. Absent tracks use the source's empty JointTransform.
@@ -77,8 +77,10 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
   (clip.name.find("_auto")!=std::string::npos||clip.name.ends_with("_dash")||clip.name.starts_with("biped/combat/mob_"));
  bool quick=clip.name.starts_with("biped/skill/step_")||clip.name.starts_with("biped/skill/pov/step_");
  bool roll=quick||clip.name.starts_with("biped/skill/knockdown_wakeup_")||clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
+ out.vexCharge=clip.name=="vex/charge";
  out.tidal=clip.name.starts_with("biped/skill/tsunami");
- out.separateTravel=out.coord.empty()&&(out.tidal||melee||clip.name.starts_with("zombie/attack")||clip.name.starts_with("wither_skeleton/sword_attack")||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
+ out.separateTravel=out.coord.empty()&&(out.tidal||melee||
+  clip.name=="spider/jump_attack"||clip.name.starts_with("enderman/")||clip.name=="vex/charge"||clip.name.starts_with("zombie/attack")||clip.name.starts_with("wither_skeleton/sword_attack")||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
  return out;
 }
 // Basic source pose: parent * local bind * animation transform. Output
@@ -136,7 +138,7 @@ inline std::optional<double> attackTravel(Rig const& rig,BoundClip const& clip,f
  auto v=first->translation-current->translation;
  auto& root=rig.joints.front().bind.m;
  double distance=root[8]*v.x+root[9]*v.y+root[10]*v.z;
- if(!std::isfinite(distance)||std::abs(distance)>(clip.tidal?18.:8.))return {};
+ if(!std::isfinite(distance)||std::abs(distance)>(clip.vexCharge?24.:clip.tidal?18.:8.))return {};
  return distance;
 }
 // Tsunami stores its movement in Root. RAW_COORD_WITH_X_ROT rotates

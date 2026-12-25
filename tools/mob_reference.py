@@ -37,38 +37,35 @@ def profiles(code):
 
 
 def header(profiles):
-    names = dict(tool="ONEHAND_TOOLS", paired="DUAL_SWORD", fist="FIST", great="GREATSWORD",
-                 katana="KATANA", longblade="LONGSWORD", tachi="TACHI", spear="SPEAR_ONEHAND",
-                 polearm="SPEAR_TWOHAND", dagger="ONEHAND_DAGGER", knives="TWOHAND_DAGGER",
-                 bones="SKELETON_SWORD")
-    lines = ["// Generated from Epic Fight 21.17.3.1 by tools/mob_reference.py --header",
-             "inline constexpr Branch branches[]{"]
+    names = dict(tool="HUMANOID_ONEHAND_TOOLS", paired="HUMANOID_DUAL_SWORD", fist="HUMANOID_FIST",
+                 great="HUMANOID_GREATSWORD", katana="HUMANOID_KATANA", longblade="HUMANOID_LONGSWORD",
+                 tachi="HUMANOID_TACHI", spear="HUMANOID_SPEAR_ONEHAND", polearm="HUMANOID_SPEAR_TWOHAND",
+                 dagger="HUMANOID_ONEHAND_DAGGER", knives="HUMANOID_TWOHAND_DAGGER", bones="SKELETON_SWORD",
+                 axeChain="VINDICATOR_ONEHAND", spider="SPIDER", ravager="RAVAGER", ender="ENDERMAN",
+                 rage="ENDERMAN_RAGE")
+    allowed = {"animationBehavior", "withinDistance", "randomChance", "withinEyeHeight", "clip", "exact_pack_name"}
+    steps, chains = [], []
     for pattern, name in names.items():
-        series = profiles[name if pattern == "bones" else "HUMANOID_"+name]
-        clips = []
-        if not 1 <= len(series) <= 3:
+        series = profiles[name]
+        if not 1 <= len(series) <= 4:
             raise ValueError(name)
-        for index, branch in enumerate(series):
-            steps = branch["steps"]
-            if not steps or (index and len(steps) != 1):
-                raise ValueError(name)
-            for i, step in enumerate(steps):
-                allowed = {"animationBehavior", "withinDistance", "randomChance", "withinEyeHeight",
-                           "clip", "exact_pack_name"}
+        for chain in series:
+            if chain.keys() - {"steps", "weight", "cooldown", "canBeInterrupted", "looping"} or not chain["steps"]:
+                raise ValueError(chain)
+            first = len(steps)
+            for step in chain["steps"]:
                 if step.keys() - allowed or not step.get("withinEyeHeight") or not step["clip"]:
                     raise ValueError(step)
-                clip = step["clip"]
-                if clip not in clips:
-                    clips.append(clip)
                 lo, hi = step["withinDistance"]
                 chance = step.get("randomChance", [1.])[0]
-                weight = int(branch["weight"][0])
-                delay = int(branch.get("cooldown", [0])[0])
-                follow = i+1 if i+1 < len(steps) else 0
-                if not index and clips.index(clip) != i:
-                    raise ValueError(name)
-                lines.append(f' {{Pattern::{pattern},{index},{clips.index(clip)},{follow},{weight},{delay},{lo},{hi},{chance}f,"{clip}"}},')
-    return "\n".join(lines + ["};", ""])
+                steps.append(f' {{{lo},{hi},{chance}f,"{step["clip"]}"}},')
+            flag = lambda key: "true" if chain[key][0] else "false"
+            chains.append(f' {{Pattern::{"ender" if pattern == "rage" else pattern},{str(pattern == "rage").lower()},'
+                          f'{int(chain["weight"][0])},{int(chain.get("cooldown", [0])[0])},'
+                          f'{flag("canBeInterrupted")},{flag("looping")},{first},{len(chain["steps"])}}},')
+    return "\n".join(["// Generated from Epic Fight 21.17.3.1 by tools/mob_reference.py --header",
+                      "inline constexpr Step steps[]{", *steps, "};",
+                      "inline constexpr Chain chains[]{", *chains, "};", ""])
 
 
 def main():

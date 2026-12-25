@@ -10,10 +10,50 @@ using std::string_view;
 inline constexpr bool humanoid(string_view id){
  if(id.starts_with("minecraft:"))id.remove_prefix(10);
  return id=="zombie"||id=="zombie_villager"||id=="zombie_villager_v2"||id=="husk"||id=="drowned"||id=="skeleton"||
-        id=="stray"||id=="wither_skeleton";
+        id=="stray"||id=="wither_skeleton"||id=="piglin"||id=="piglin_brute"||id=="zombie_pigman"||
+        id=="zombified_piglin"||id=="vindicator"||id=="pillager"||id=="evocation_illager"||id=="evoker"||id=="witch";
+}
+constexpr string_view plain(string_view id){
+ if(id.starts_with("minecraft:"))id.remove_prefix(10);
+ return id;
+}
+// Everything with a getHitAnimation in Java. A ravager returns none.
+inline constexpr bool reacts(string_view id){
+ auto n=plain(id);
+ return humanoid(id)||n=="enderman"||n=="spider"||n=="cave_spider"||n=="vex"||n=="creeper";
+}
+inline constexpr bool fighter(string_view id){return reacts(id)||plain(id)=="ravager";}
+// Attributes that initAttributes gives a species before equipment.
+inline constexpr float baseArmor(string_view id){
+ auto n=plain(id);
+ return n=="enderman"||n=="piglin_brute"?8.f:n=="wither_skeleton"?6.f:n=="creeper"?1.f:0.f;
+}
+inline constexpr float baseImpact(string_view id){
+ auto n=plain(id);
+ return n=="ravager"?6.f:n=="piglin_brute"?3.f:n=="enderman"?1.8f:
+        n=="zombie"||n=="piglin"||n=="vindicator"?1.f:.5f;
+}
+// Width times height of the source hitbox.
+inline constexpr double bulk(string_view id){
+ auto n=plain(id);
+ return n=="wither_skeleton"?.7*2.4:n=="skeleton"||n=="stray"?.6*1.99:n=="enderman"?.6*2.9:
+        n=="spider"?1.4*.9:n=="cave_spider"?.7*.5:n=="vex"?.4*.8:n=="creeper"?.6*1.7:.6*1.95;
 }
 enum class Kind { none, shortHit, longHit, hold, knockdown, neutralize };
 struct Strike {Kind kind;float impact;};
+// Clip for each species, and the ticks of a stagger with a fixed length.
+struct Clip {string_view path;float link;unsigned ticks;};
+inline constexpr Clip reaction(string_view id,Kind kind){
+ auto n=plain(id);
+ bool small=kind==Kind::shortHit||kind==Kind::hold,heavy=kind==Kind::knockdown||kind==Kind::neutralize;
+ if(n=="enderman")return heavy?Clip{"enderman/neutralized",.18f,44}:small?Clip{"enderman/hit_short",.05f,0}:Clip{"enderman/hit_long",.08f,0};
+ if(n=="spider"||n=="cave_spider")return heavy?Clip{"spider/neutralized",.08f,49}:Clip{"spider/hit",.08f,small?0u:5u};
+ if(n=="vex")return {"vex/hit",.048f,small?0u:2u};
+ if(n=="creeper")return kind==Kind::longHit?Clip{"creeper/hit_long",.08f,0}:Clip{"creeper/hit_short",.05f,small?0u:2u};
+ if(kind==Kind::neutralize)return {"biped/interact/neutralized",.05f,0};
+ if(kind==Kind::knockdown)return {"biped/combat/knockdown",.08f,0};
+ return small?Clip{"biped/combat/hit_short",.05f,0}:Clip{"biped/combat/hit_long",.08f,0};
+}
 // ProjectilePatch reads the ranged attribute modifier directly on spawn.
 // Arrows and thrown tridents do not add the melee base impact.
 struct RangedHit {
@@ -50,7 +90,7 @@ inline float armorValue(string_view item){
  return 0;
 }
 // Forge 20.15.2 weapon capability bonuses in material order.
-inline float impact(string_view item,bool shield,int knockback=0){
+inline float impact(string_view item,bool shield,int knockback=0,float base=.5f){
  using F=weapons::Family;
  auto family=weapons::classify(item);
  auto name=item.substr(item.find(':')+1);
@@ -71,7 +111,7 @@ inline float impact(string_view item,bool shield,int knockback=0){
   {F::TACHI,{1.1f,1.4f,1.7f,2,2.3f,2.6f}}
  };
  constexpr std::array<float,6> oneHand{1.5f,1.9f,1.5f,2.3f,2.6f,2.9f};
- float value=.5f;
+ float value=base;
  if(i>=0){
   for(auto& row:table)if(row.family==family)
    value+=family==F::SPEAR&&shield?oneHand[i]:row.bonus[i];

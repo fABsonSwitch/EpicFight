@@ -1,0 +1,115 @@
+#include "undead.hpp"
+#include <algorithm>
+#include <cassert>
+#include <iostream>
+using namespace epic;
+using namespace epic::undead;
+// Sweep each authored strike when rigs and clips are supplied. The branch
+// and equipment rules need no game assets, so CI always runs those.
+static void sweepClips(char const* rigs,char const* library){
+ auto models=rig::load(rigs);
+ auto clips=cache::load(library);
+ for(std::string_view name:{"vindicator","enderman","spider","ravager","vex"}){
+  auto style=select("minecraft:"+std::string(name),"minecraft:iron_axe");
+  auto model="entity/"+std::string(name=="vindicator"?"biped":name);
+  auto r=std::find_if(models.begin(),models.end(),[&](auto& m){return m.name==model;});
+  assert(r!=models.end()&&!style.phases().empty());
+  for(unsigned i=0;i<style.phases().size();++i){
+   auto phase=style.phases()[i];
+   auto c=std::find_if(clips.clips.begin(),clips.clips.end(),[&](auto& v){return v.name==phase.clip;});
+   assert(c!=clips.clips.end());
+   auto bound=rig::bind(*r,*c);assert(bound);
+   auto distance=rig::attackTravel(*r,*bound,float(phase.recovery));assert(distance);
+   Series series;series.equip(style);series.next=i;series.begin({{},0},1.);
+   rig::Sample scratch;sweep::Samples boxes;
+   unsigned hits=0;double far=-100;
+   while(series.attacking()){
+    hits+=series.sample(*r,*bound,sweep::toolIndex(*r).value_or(0),{{},0},{{0,1,1},{10,10,10}},scratch,boxes);
+    for(auto& box:boxes.view())far=std::max(far,box.center.z);
+   }
+   std::cout<<phase.clip<<" hits="<<hits<<" root="<<*distance<<" z="<<far<<std::endl;
+   assert(hits==(phase.clip=="enderman/kick_twice"?2:1));
+  }
+ }
+}
+int main(int argc,char** argv){
+ assert(argc==1||argc==3);
+ for(auto name:{"minecraft:piglin","minecraft:piglin_brute","minecraft:zombie_pigman","minecraft:pillager"}){
+  assert(select(name,"minecraft:golden_sword").pattern==Pattern::tool);
+ }
+ assert(select("minecraft:piglin","minecraft:crossbow").pattern==Pattern::archer);
+ assert(select("minecraft:pillager","minecraft:crossbow").pattern==Pattern::archer);
+ assert(select("minecraft:evocation_illager","").pattern==Pattern::archer);
+ assert(select("minecraft:witch","minecraft:potion").pattern==Pattern::archer);
+ assert(select("minecraft:cave_spider","").pattern==Pattern::spider);
+ assert(select("minecraft:vindicator","minecraft:iron_axe").pattern==Pattern::axeChain);
+ assert(select("minecraft:vindicator","minecraft:iron_sword").pattern==Pattern::axeChain);
+ if(argc==3)sweepClips(argv[1],argv[2]);
+ // Every table entry must name a clip of its own pattern.
+ for(auto const& c:chains){
+  assert(c.count&&c.first+c.count<=std::size(steps));
+  auto all=Style{c.pattern}.phases();
+  for(unsigned i=0;i<c.count;++i)
+   assert(std::any_of(all.begin(),all.end(),[&](auto const& p){return p.clip==steps[c.first+i].clip;}));
+ }
+ auto roll=[](float v){return [v]{return v;};};
+ auto clip=[](Series const& s){return s.style.phases()[s.next].clip;};
+ Series s;
+ // Looping chain: attacks follow each other from recovery, in order.
+ s.equip(select("minecraft:zombie",""));
+ for(std::string_view name:{"zombie/attack1","zombie/attack2","zombie/attack3","zombie/attack1"}){
+  assert(s.think(1.,true,s.current>=0,roll(0))&&clip(s)==name);
+ }
+ // Out of reach: the chain is let go and a new one waits for the clip's end.
+ // A looping chain resumes at its own step, also after a stun.
+ assert(!s.think(1.8,true,true,roll(0))&&s.current==-1&&!s.think(1.,true,true,roll(0)));
+ s.cancel();assert(s.think(1.,true,false,roll(0))&&clip(s)=="zombie/attack2");
+ assert(!s.think(1.,false,true,roll(0)));
+ // A finished chain gives no attack at recovery, then waits for the end.
+ s.equip(select("minecraft:husk","epicfight:iron_dagger"));
+ for(std::string_view name:{"biped/combat/mob_dagger_onehand1","biped/combat/mob_dagger_onehand2",
+                            "biped/combat/mob_dagger_onehand3"})
+  assert(s.think(1.,true,s.current>=0,roll(0))&&clip(s)==name);
+ assert(!s.think(1.,true,true,roll(0))&&!s.think(1.,true,true,roll(0)));
+ assert(s.think(1.,true,false,roll(0))&&clip(s)=="biped/combat/mob_dagger_onehand1");
+ // Cooldowns only count while no action plays.
+ s.equip(select("minecraft:husk","epicfight:iron_tachi"));
+ assert(s.think(3.8,true,false,roll(0))&&clip(s)=="biped/combat/mob_tachi_special"&&s.current==-1);
+ for(int i=0;i<500;++i)assert(!s.think(3.8,true,true,roll(0)));
+ for(int i=0;i<99;++i)assert(!s.think(3.8,true,false,roll(0)));
+ assert(s.think(3.8,true,false,roll(0)));
+ // Weights 100 and 50, and the 30% finisher.
+ auto great=select("minecraft:husk","epicfight:netherite_greatsword");
+ s.restart();s.equip(great);assert(s.think(2.,true,false,roll(.66f))&&s.next==0);
+ s.restart();s.equip(great);assert(s.think(2.,true,false,roll(.67f))&&s.next==2);
+ s.restart();s.equip(great);assert(s.think(2.,true,false,roll(0))&&s.think(2.,true,true,roll(0))&&s.next==1);
+ auto finisher=s;
+ assert(finisher.think(2.,true,true,roll(.29f))&&finisher.next==2);
+ assert(!s.think(2.,true,true,roll(.3f))&&s.current==-1&&!s.slots[0].step);
+ s.equip(select("minecraft:zombie","epicfight:iron_dagger","epicfight:iron_dagger"));
+ assert(!s.think(5.,true,false,roll(0))&&s.think(4.9,true,false,roll(0))&&s.next==1);
+ s.equip({Pattern::spider});
+ assert(!s.think(2.5,true,false,roll(0))&&s.think(2.1,true,false,roll(0))&&clip(s)=="spider/jump_attack");
+ s.equip({Pattern::ravager});
+ assert(s.think(2.3,true,false,roll(.05f))&&clip(s)=="ravager/attack3");
+ s.equip({Pattern::ender});assert(s.think(4.5,true,false,roll(.15f))&&clip(s)=="enderman/rush_kick");
+ assert(!s.think(4.5,true,false,roll(0)));
+ s.restart();s.rage=true;
+ assert(!s.think(2.,true,false,roll(0))&&s.think(1.9,true,false,roll(0))&&clip(s)=="enderman/grasp");
+ // A vex rests for 20 goal runs, which is 40 ticks.
+ s.equip({Pattern::vex});assert(!s.think(6.,true,false,roll(.1f))&&s.think(6.,true,false,roll(0)));
+ for(int i=0;i<39;++i)s.tick();
+ assert(!s.think(6.,true,false,roll(0)));s.tick();assert(s.think(6.,true,false,roll(0)));
+ // Play speed is the clip length, so every ordinary swing lasts one second
+ // after its blend. The greatsword combo has a basis speed of 1.
+ for(auto style:{select("minecraft:husk",""),select("minecraft:skeleton","minecraft:iron_sword"),great,
+                 select("minecraft:husk","epicfight:iron_dagger"),Style{Pattern::spider},Style{Pattern::axeChain}}){
+  for(unsigned i=0;i<style.phases().size();++i){
+   s.equip({});s.equip(style);s.next=i;s.begin({{},0},1.);
+   auto phase=s.phase();
+   double wanted=style.pattern==Pattern::great&&i<2?phase.duration+phase.blend:1+phase.blend/phase.duration;
+   while(s.busy())++s.age;
+   assert(s.age*.05>=wanted-.001&&s.age*.05<wanted+.0501);
+  }
+ }
+}

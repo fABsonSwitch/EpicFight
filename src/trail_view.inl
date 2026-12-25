@@ -16,6 +16,7 @@ struct View {
  Vec origin,forward,right,up;
  double yaw{};
  Vec cameraPos;
+ double scale=1.;
 };
 static std::size_t targetDepth(View const&,std::vector<Shadow>&);
 static std::mutex mutex;
@@ -24,6 +25,24 @@ static std::shared_ptr<Action const> current;
 static std::atomic<std::uint64_t> actorId{};
 static std::atomic<std::int64_t> until{};
 static bool active(){return actorId&&nowMillis()<until.load();}
+// One entry for each swing of a mob. An older swing can still be fading.
+struct MobTrail {
+ unsigned serial{};
+ std::shared_ptr<Action const> action;
+ View view;
+ double playback{};
+ std::int64_t poseTime{};
+ double clock(std::int64_t now)const{
+  return poseTime?playback+.001*double(now-poseTime):.001*double(now-action->start);
+ }
+};
+static std::vector<MobTrail> mobs;
+static std::atomic<std::int64_t> mobUntil{};
+static std::atomic<std::uint64_t> viewer{};
+static bool mobsActive(){return nowMillis()<mobUntil.load();}
+static bool visible(){return active()||mobsActive();}
+// The body that can stand between the camera and a trail.
+static bool watches(std::uint64_t id){return (active()&&id==actorId)||(mobsActive()&&id==viewer);}
 static std::vector<epic::trail::Box> bodyBoxes;
 static std::int64_t poseTime{},shapeTime{};
 using Hands=std::array<std::optional<epic::pose::Matrix>,2>;
@@ -62,7 +81,7 @@ static void sample(std::string_view name,std::string_view friendly,float time){
 static void body(std::uint64_t owner,std::vector<epic::trail::Box> const& boxes,Hands const& wrists){
  if(boxes.size()<4||boxes.size()>16)return;
  std::unique_lock lock(mutex,std::try_to_lock);
- if(!lock||actorId!=owner)return;
+ if(!lock||!watches(owner))return;
  // The armour pass can follow the articulated body in the same frame.
  // Do not replace that pose with the six rigid armour sections.
  if(shapeTime&&nowMillis()-shapeTime<40&&bodyBoxes.size()>boxes.size())return;
@@ -138,113 +157,124 @@ static void start(::ServerPlayer& player,std::string_view path,std::string_view 
  action->start=nowMillis();
  publish(std::move(action));
 }
+static void cut(std::uint64_t actor,std::int64_t now){
+ for(auto& entry:mobs){
+  if(entry.action->actor!=actor)continue;
+  auto clock=entry.clock(now);
+  auto action=std::make_shared<Action>(*entry.action);
+  action->finish=0;
+  for(auto& strip:action->motion){
+   if(strip.keys.empty())continue;
+   if(stopEmission(strip,clock))action->finish=std::max(action->finish,strip.expiry());
+   else strip.keys.clear();
+  }
+  entry.action=std::move(action);
+ }
+}
+static void stopMob(std::uint64_t actor){
+ std::lock_guard lock(mutex);
+ cut(actor,nowMillis());
+}
+static bool startMob(::Player& player,::Mob& mob,std::string_view path,std::string name,double link,double rate){
+ auto id=std::uint64_t(mob.getRuntimeID().rawID);
+ auto now=nowMillis();
+ auto assets=renderAssets.load();
+ Motion motion;
+ if(assets&&!assets->trails.windows.empty())
+  motion=build(assets->trails,assets->rig,assets->catalog,path,mob.getCarriedItem().getTypeName(),
+               mob.getOffhandSlot().getTypeName(),link,rate);
+ std::lock_guard lock(mutex);
+ cut(id,now);
+ std::erase_if(mobs,[&](auto const& e){return e.action->gen!=generation||.001*double(now-e.action->start)>e.action->finish+.5;});
+ if(motion.empty()||mobs.size()>=24)return false;
+ auto action=std::make_shared<Action>();
+ action->name=std::move(name);action->link=link;action->rate=rate;action->start=now;
+ action->gen=generation.load();action->actor=id;
+ for(auto const& strip:motion)action->finish=std::max(action->finish,strip.expiry());
+ action->motion=std::move(motion);
+ viewer=player.getRuntimeID().rawID;
+ mobUntil=std::max(mobUntil.load(),now+std::int64_t(1000.*action->finish)+250);
+ static unsigned serial{};
+ mobs.push_back({++serial,std::move(action),{},0.,0});
+ return true;
+}
+// Mob clips carry the link and the play speed, so their clock is real time.
+static void sampleMob(std::uint64_t id,std::string_view name,std::string_view friendly,float time){
+ std::unique_lock lock(mutex,std::try_to_lock);
+ if(!lock||!std::isfinite(time)||time<0)return;
+ auto it=std::find_if(mobs.rbegin(),mobs.rend(),[&](auto const& e){return e.action->actor==id;});
+ if(it==mobs.rend()||(it->action->name!=name&&it->action->name!=friendly))return;
+ auto now=nowMillis();
+ // The previous swing can use the same clip until the packet arrives.
+ if(std::abs(double(time)-.001*double(now-it->action->start))>.25)return;
+ it->playback=time;it->poseTime=now;
+}
 static void view(View value){
  if(!(value.sx>0&&value.sx<10&&value.sy>0&&value.sy<10))return;
  std::unique_lock lock(mutex,std::try_to_lock);
  if(lock)camera=value;
 }
-static void capture(::BaseActorRenderContext& ctx,::Actor& actor){
+static std::optional<View> look(::BaseActorRenderContext& ctx,::Actor& actor){
  auto& cam=ctx.mScreenContext.camera;
  auto* impl=ctx.mImpl.get();
- if(!impl||cam.projectionMatrixStack->stack->empty())return;
+ if(!impl||cam.projectionMatrixStack->stack->empty())return {};
  auto proj=cam.getProjectionMatrix();
  auto delta=actor.getInterpolatedPosition(ctx.mFrameAlpha)-*impl->mCameraPosition;
  auto vec=[](auto const& v)->Vec{return {v.x,v.y,v.z};};
  auto feet=vec(delta);feet.y+=actor.getFeetPos().y-actor.getPosition().y;
- view({nowMillis(),false,std::abs(proj[0][0]),std::abs(proj[1][1]),feet,vec(*cam.mForward),
-       vec(*cam.mRight),vec(*cam.mUp),actor.getInterpolatedBodyRot(ctx.mFrameAlpha),vec(*impl->mCameraPosition)});
+ return View{nowMillis(),false,std::abs(proj[0][0]),std::abs(proj[1][1]),feet,vec(*cam.mForward),
+       vec(*cam.mRight),vec(*cam.mUp),actor.getInterpolatedBodyRot(ctx.mFrameAlpha),vec(*impl->mCameraPosition)};
 }
-static void render(::MinecraftUIRenderContext& ui,float width,float height){
- if(!active()||!battle||!poses)return;
- View view;
- auto now=nowMillis();
- static thread_local std::vector<epic::trail::Box> boxes;
- boxes.clear();
- Hands wrists;
- double seconds;
- bool sampled;
- std::shared_ptr<Action const> action;
- {
-  std::unique_lock lock(mutex,std::try_to_lock);
-  if(!lock||!current||generation!=current->gen)return;
-  action=current;view=camera;
-  sampled=poseTime>=action->start&&now-poseTime<80;
-  seconds=sampled?playback:.001*double(now-action->start);
-  if(shapeTime>=action->start&&now-shapeTime<60){
-   if(!view.first)boxes=bodyBoxes;
-   if(sampled&&now-shapeTime<35)wrists=hands;
-  }
- }
- if(now-view.time>100||view.time<action->start)return;
- struct Frame {
-  Travel history;
-  std::vector<Attachment> attachments;
-  std::shared_ptr<Action const> source;
-  std::int64_t stamp{};
-  double clock{};
-  bool first{};
- };
- struct Afterimage {
-  Frame frame;
-  Motion edges;
-  double expiry{};
-  double time(std::int64_t now)const{return frame.clock+.001*double(now-frame.stamp);}
- };
- static thread_local Frame live;
- static thread_local std::vector<Afterimage> fading;
- bool reset=!live.source||live.source->gen!=action->gen||live.source->actor!=action->actor||
-            live.first!=view.first||now-live.stamp>100;
- if(reset)fading.clear();
- if(reset||live.source!=action){
-  if(!reset&&!live.source->motion.empty()){
-   Afterimage old;
-   old.edges=live.source->motion;
-   for(auto& strip:old.edges){
-    if(stopEmission(strip,live.clock))old.expiry=std::max(old.expiry,strip.expiry());
-    else strip.keys.clear();
-   }
-   if(old.expiry>live.clock){
-    old.frame=std::move(live);
-    fading.push_back(std::move(old));
-   }
-  }
-  live={};
-  live.source=action;live.first=view.first;
-  live.attachments.resize(action->motion.size());
- }
- live.stamp=now;live.clock=seconds;
- std::erase_if(fading,[&](auto const& old){return old.time(now)>=old.expiry;});
- epic::worldsword::ActorPose feet{view.origin+view.cameraPos,view.yaw};
- if(!view.first)live.history.push(seconds,feet);
- auto eye=[&](Vec d)->Vec{
-  return {epic::collision::dot(d,view.right),epic::collision::dot(d,view.up),epic::collision::dot(d,view.forward)};
- };
- auto transform=[&](Travel const& history,Vec p,double t)->Vec{
-  if(view.first)return {p.x,p.y-1.67,-p.z};
-  auto pose=history.at(t,feet);
-  pose.feet=pose.feet-view.cameraPos;
-  auto model=epic::worldsword::modelToWorld(pose);
-  return model?eye(epic::pose::transformPoint(*model,p)):Vec{};
- };
- static thread_local std::vector<Shadow> shadows;
- shadows.clear();
- auto bodyModel=epic::worldsword::modelToWorld({view.origin,view.yaw});
- if(bodyModel)for(auto box:boxes){
-  for(auto& p:box)p=eye(epic::pose::transformPoint(*bodyModel,Vec{-p.x,24.-p.y,p.z}*(1./16.)));
+static void capture(::BaseActorRenderContext& ctx,::Actor& actor){
+ if(auto value=look(ctx,actor))view(*value);
+}
+static void captureMob(::BaseActorRenderContext& ctx,::Actor& actor,std::uint64_t id,double scale){
+ std::unique_lock lock(mutex,std::try_to_lock);
+ if(!lock||std::none_of(mobs.begin(),mobs.end(),[&](auto const& e){return e.action->actor==id;}))return;
+ auto value=look(ctx,actor);
+ if(!value||!(value->sx>0&&value->sx<10&&value->sy>0&&value->sy<10))return;
+ value->scale=scale;
+ for(auto& e:mobs)if(e.action->actor==id)e.view=*value;
+}
+struct Frame {
+ Travel history;
+ std::vector<Attachment> attachments;
+ std::shared_ptr<Action const> source;
+ std::int64_t stamp{};
+ double clock{};
+ bool first{};
+};
+static Vec eyeSpace(View const& view,Vec d){
+ return {epic::collision::dot(d,view.right),epic::collision::dot(d,view.up),epic::collision::dot(d,view.forward)};
+}
+static void bodyShadows(View const& view,std::vector<epic::trail::Box> const& boxes,std::vector<Shadow>& shadows){
+ auto model=epic::worldsword::modelToWorld({view.origin,view.yaw});
+ if(model)for(auto box:boxes){
+  for(auto& p:box)p=eyeSpace(view,epic::pose::transformPoint(*model,Vec{-p.x,24.-p.y,p.z}*(1./16.)));
   Shadow shadow;
   if(shadow.create(box))shadows.push_back(shadow);
  }
- auto ownShadows=shadows.size();
- auto nearbyShadows=targetDepth(view,shadows);
- auto draw=[&](Frame& frame,Motion const& motion,double age){
-  for(size_t i=0;i<motion.size();++i){
+}
+struct Painted {size_t vertices{};double gap=-1.;};
+static Painted paint(::MinecraftUIRenderContext& ui,float width,float height,View const& view,std::vector<Shadow> const& shadows,
+ Frame& frame,Motion const& motion,double age,Hands const* wrists=nullptr){
+ Painted result;
+ epic::worldsword::ActorPose feet{view.origin+view.cameraPos,view.yaw};
+ auto transform=[&](Vec p,double t)->Vec{
+  if(view.first)return {p.x,p.y-1.67,-p.z};
+  auto pose=frame.history.at(t,feet);
+  pose.feet=pose.feet-view.cameraPos;
+  auto model=epic::worldsword::modelToWorld(pose);
+  return model?eyeSpace(view,epic::pose::transformPoint(*model,p*view.scale)):Vec{};
+ };
+ for(size_t i=0;i<motion.size();++i){
    auto const& strip=motion[i];
    if(strip.keys.empty()||age<=strip.keys.front().time-.05||age>=strip.expiry())continue;
    auto& attachment=frame.attachments[i];
    double gap=-1.;
-   if(&frame==&live&&strip.hand>=0&&wrists[strip.hand])
-    gap=attachment.track(strip,age,*wrists[strip.hand],view.first);
-   auto attached=[&](Vec p,double time,bool tip){return transform(frame.history,attachment.adjust(p,time,tip),time);};
+   if(wrists&&strip.hand>=0&&(*wrists)[strip.hand])
+    gap=attachment.track(strip,age,*(*wrists)[strip.hand],view.first);
+   auto attached=[&](Vec p,double time,bool tip){return transform(attachment.adjust(p,time,tip),time);};
    static thread_local std::vector<Vertex> vertices;
    vertices.clear();
    static thread_local std::vector<epic::trail::Triangle> fragments,next;
@@ -290,15 +320,116 @@ static void render(::MinecraftUIRenderContext& ui,float width,float height){
     tess.vertex(float(v.p.x),float(v.p.y),0.f);
    }
    ::MeshHelpers::renderMeshImmediately(screen,tess,mat,source,::OffscreenCaptureDescription{});
-   static std::int64_t reported{};
-   if(&frame==&live&&reported!=action->start){
-    reported=action->start;
-    logger().info("EPIC_TRAIL first={} vertices={} time={} clipClock={} elapsedMs={} body={} boxes={} wristGap={} targetBoxes={} nearbyBoxes={}",
-      view.first,vertices.size(),seconds,sampled,now-action->start,ownShadows,boxes.size(),gap,shadows.size()-ownShadows-nearbyShadows,nearbyShadows);
+   result.vertices+=vertices.size();
+   if(gap>=0)result.gap=gap;
+ }
+ return result;
+}
+static void renderMobs(::MinecraftUIRenderContext& ui,float width,float height){
+ if(!mobsActive())return;
+ static thread_local std::vector<MobTrail> live;
+ static thread_local std::vector<std::pair<unsigned,Frame>> frames;
+ static thread_local std::vector<epic::trail::Box> boxes;
+ static thread_local std::vector<Shadow> shadows;
+ auto now=nowMillis();
+ View self;
+ live.clear();boxes.clear();shadows.clear();
+ {
+  std::unique_lock lock(mutex,std::try_to_lock);
+  if(!lock)return;
+  for(auto const& e:mobs)
+   if(e.action->gen==generation&&now-e.view.time<100&&e.view.time>=e.action->start&&e.clock(now)<e.action->finish)live.push_back(e);
+  if(!camera.first&&now-camera.time<60&&now-shapeTime<60){self=camera;boxes=bodyBoxes;}
+ }
+ std::erase_if(frames,[&](auto const& f){return std::none_of(live.begin(),live.end(),[&](auto const& e){return e.serial==f.first;});});
+ if(live.empty())return;
+ if(!boxes.empty())bodyShadows(self,boxes,shadows);
+ targetDepth(live.front().view,shadows);
+ for(auto const& e:live){
+  auto it=std::find_if(frames.begin(),frames.end(),[&](auto const& f){return f.first==e.serial;});
+  bool fresh=it==frames.end();
+  if(fresh){it=frames.insert(frames.end(),{e.serial,Frame{}});it->second.attachments.resize(e.action->motion.size());}
+  auto& frame=it->second;
+  // A late first sample can step the clock back a little.
+  auto seconds=fresh?e.clock(now):std::max(frame.clock,e.clock(now));
+  frame.clock=seconds;
+  frame.history.push(seconds,{e.view.origin+e.view.cameraPos,e.view.yaw});
+  auto painted=paint(ui,width,height,e.view,shadows,frame,e.action->motion,seconds);
+  if(painted.vertices&&mobDiagnostics&&!frame.stamp){
+   frame.stamp=now;
+   logger().info("EPIC_MOB_TRAIL id={} clip={} vertices={} time={} clipClock={} scale={} shadows={}",
+                 e.action->actor,e.action->name,painted.vertices,seconds,e.poseTime!=0,e.view.scale,shadows.size());
+  }
+ }
+}
+static void render(::MinecraftUIRenderContext& ui,float width,float height){
+ if(!battle||!poses)return;
+ renderMobs(ui,width,height);
+ if(!active())return;
+ View view;
+ auto now=nowMillis();
+ static thread_local std::vector<epic::trail::Box> boxes;
+ boxes.clear();
+ Hands wrists;
+ double seconds;
+ bool sampled;
+ std::shared_ptr<Action const> action;
+ {
+  std::unique_lock lock(mutex,std::try_to_lock);
+  if(!lock||!current||generation!=current->gen)return;
+  action=current;view=camera;
+  sampled=poseTime>=action->start&&now-poseTime<80;
+  seconds=sampled?playback:.001*double(now-action->start);
+  if(shapeTime>=action->start&&now-shapeTime<60){
+   if(!view.first)boxes=bodyBoxes;
+   if(sampled&&now-shapeTime<35)wrists=hands;
+  }
+ }
+ if(now-view.time>100||view.time<action->start)return;
+ struct Afterimage {
+  Frame frame;
+  Motion edges;
+  double expiry{};
+  double time(std::int64_t now)const{return frame.clock+.001*double(now-frame.stamp);}
+ };
+ static thread_local Frame live;
+ static thread_local std::vector<Afterimage> fading;
+ bool reset=!live.source||live.source->gen!=action->gen||live.source->actor!=action->actor||
+            live.first!=view.first||now-live.stamp>100;
+ if(reset)fading.clear();
+ if(reset||live.source!=action){
+  if(!reset&&!live.source->motion.empty()){
+   Afterimage old;
+   old.edges=live.source->motion;
+   for(auto& strip:old.edges){
+    if(stopEmission(strip,live.clock))old.expiry=std::max(old.expiry,strip.expiry());
+    else strip.keys.clear();
+   }
+   if(old.expiry>live.clock){
+    old.frame=std::move(live);
+    fading.push_back(std::move(old));
    }
   }
- };
- for(auto& old:fading)draw(old.frame,old.edges,old.time(now));
- draw(live,action->motion,seconds);
+  live={};
+  live.source=action;live.first=view.first;
+  live.attachments.resize(action->motion.size());
+ }
+ live.stamp=now;live.clock=seconds;
+ std::erase_if(fading,[&](auto const& old){return old.time(now)>=old.expiry;});
+ epic::worldsword::ActorPose feet{view.origin+view.cameraPos,view.yaw};
+ if(!view.first)live.history.push(seconds,feet);
+ static thread_local std::vector<Shadow> shadows;
+ shadows.clear();
+ bodyShadows(view,boxes,shadows);
+ auto ownShadows=shadows.size();
+ auto nearbyShadows=targetDepth(view,shadows);
+ for(auto& old:fading)paint(ui,width,height,view,shadows,old.frame,old.edges,old.time(now));
+ auto painted=paint(ui,width,height,view,shadows,live,action->motion,seconds,&wrists);
+ static std::int64_t reported{};
+ if(painted.vertices&&reported!=action->start){
+  reported=action->start;
+  logger().info("EPIC_TRAIL first={} vertices={} time={} clipClock={} elapsedMs={} body={} boxes={} wristGap={} targetBoxes={} nearbyBoxes={}",
+    view.first,painted.vertices,seconds,sampled,now-action->start,ownShadows,boxes.size(),painted.gap,shadows.size()-ownShadows-nearbyShadows,nearbyShadows);
+ }
 }
 }

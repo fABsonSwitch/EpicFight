@@ -34,7 +34,7 @@ static struct OutlineFrame:OutlineActor {
 } outlineFrame;
 
 static bool depthActor(aim::Id id){
- if(!ribbons::active()||!id||id==ribbons::actorId.load())return false;
+ if(!ribbons::visible()||!id||ribbons::watches(id))return false;
  auto& f=outlineFrame;
  std::unique_lock lock(f.mutex,std::try_to_lock);
  if(!lock)return false;
@@ -46,7 +46,7 @@ static bool depthActor(aim::Id id){
 // Keep trail depth independent of the optional red target guide.
 static aim::Id geometryTarget(){
  if(auto guide=highlightTarget.load())return guide;
- return ribbons::active()?combatTarget.load():0;
+ return ribbons::visible()?combatTarget.load():0;
 }
 static std::size_t ribbons::targetDepth(View const& view,std::vector<Shadow>& shadows){
  if(!highlightHook||!inputActive)return 0;
@@ -92,6 +92,8 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
                             actor->getCarriedItem().getTypeName()=="minecraft:shield");
  auto const& geometry=geo.mGeoName->getString();
  if(actor&&!shield&&ol::shieldPart(geometry))return;
+ if(actor&&(!actor->getCarriedItem().isNull()||!actor->getOffhandSlot().isNull())&&
+    std::none_of(bones.begin(),bones.end(),[](auto const& b){return ol::wearerJoint(b.mName->getString());}))return;
  bool trace=false;
  if(actor&&mobCapture.load()&&id==geometryTarget()&&!bones.empty()&&
     ol::actorPart(bones.front().mName->getString(),shield)){
@@ -180,7 +182,8 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
  ::GameplayRelatedRenderData const& data){
  auto id=geometryTarget();
  ::BaseActorRenderContext* ctx=data.mContext;
- bool trails=ribbons::active();
+ bool trails=ribbons::visible();
+ bool mobTrails=ribbons::mobsActive();
  if(!ctx||!enabled||!inputActive||(!trails&&(!id||!targetEnabled)))return origin(data);
  auto& cam=ctx->mScreenContext.camera;
  auto* impl=ctx->mImpl.get();
@@ -189,18 +192,18 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
  auto vec=[](auto const& v)->ol::Vec{return {v.x,v.y,v.z};};
  ol::Nearby nearby;
  std::optional<ol::Camera> focus;
- auto owner=ribbons::actorId.load();
  for(auto const& request:*mRequestedActors){
   auto* actor=request.mActor;
   if(!actor||!actor->hasRuntimeID())continue;
   auto key=aim::Id(actor->getRuntimeID().rawID);
-  if(trails&&key==owner){ribbons::capture(*ctx,*actor);continue;}
+  if(trails&&ribbons::watches(key)){ribbons::capture(*ctx,*actor);continue;}
   if(key!=id&&(!trails||!actor->hasCategory(::ActorCategory::Mob)||actor->isPlayer()||
                !actor->isAlive()||actor->isInvisible()))continue;
   auto delta=vec(actor->getInterpolatedPosition(ctx->mFrameAlpha)-*impl->mCameraPosition);
-  if(key!=id&&epic::collision::dot(delta,delta)>=81.)continue;
   auto const& bounds=actor->getAABB();
   auto scale=ol::renderScale(actor->getTypeName(),actor->mScale,bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y);
+  if(mobTrails)ribbons::captureMob(*ctx,*actor,key,scale);
+  if(key!=id&&epic::collision::dot(delta,delta)>=81.)continue;
   ol::Camera camera{delta,vec(*cam.mForward),vec(*cam.mRight),vec(*cam.mUp),
    std::abs(proj[0][0]),std::abs(proj[1][1]),actor->getInterpolatedBodyRot(ctx->mFrameAlpha),scale};
   if(key==id){focus=camera;if(!trails)break;}

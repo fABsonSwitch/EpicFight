@@ -20,6 +20,10 @@ inline std::string_view socket(std::string_view path,double time){
  if(path=="biped/skill/relentless_combo"||path=="biped/skill/steel_whirlwind")return "Root";
  if((path=="biped/combat/mob_sword_dual1"||path=="biped/combat/mob_sword_dual2")&&time<.55)return "Tool_L";
  if(path=="biped/combat/mob_dagger_twohand1"&&time>=.29999&&time<.5)return "Tool_L";
+ if(path.starts_with("spider/")||path.starts_with("ravager/"))return "Head";
+ if(path=="vex/charge")return "Root";
+ if(path.starts_with("enderman/")&&path!="enderman/grasp")
+  return path=="enderman/rush_kick"||(path=="enderman/kick_twice"&&time>=.6)?"Leg_L":"Leg_R";
  if(path=="zombie/attack2")return "Tool_L";
  if(path=="zombie/attack3")return "Head";
  if(path=="biped/skill/revelation_normal")return "Leg_R";
@@ -62,6 +66,10 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  if(path=="biped/skill/greatsword_slam"){half={.5,.8,1};offset={0,0,-1};}
  if(path=="biped/skill/revelation_normal"){half={.4,.4,.4};offset={};}
  if(path=="biped/skill/revelation_twohand"||path=="biped/skill/relentless_combo"){half={.4,.4,.5};offset={0,1.25,-.85};}
+ if(path.starts_with("spider/")){half={.8,.8,.8};offset={0,0,-.4};}
+ if(path.starts_with("ravager/")){half={.8,.8,.8};offset={0,0,-.3};}
+ if(path.starts_with("enderman/")){half={.4,path=="enderman/knee"?.4:.8,.4};offset={};}
+ if(path=="vex/charge"){half={.4,.4,.95};offset={0,.2,-.85};}
  out.center=pose::transformPoint(m,offset);
  std::array<double,3> scale{};
  for(unsigned i=0;i<3;++i){
@@ -71,6 +79,14 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
   out.axis[i]=c*(1/scale[i]);
  }
  out.half={half.x*scale[0],half.y*scale[1],half.z*scale[2]};
+ if(sourceRepair&&path.starts_with("illager/swing_axe")){
+  // Preserve the authored blade axis under nonuniform arm scale, as
+  // in the resource exporter. Reject degenerate and reflected bases.
+  auto z=out.axis[2],y=collision::cross(z,out.axis[0]);
+  double length=std::sqrt(collision::dot(y,y));
+  if(length<.99||collision::dot(y,out.axis[1])<.99)return {};
+  y=y*(1./length);out.axis={collision::cross(y,z),y,z};
+ }
  if(sourceRepair){
   auto fixed=collision::repairSourceAxes(out.axis);if(!fixed)return {};
   out.axis=*fixed;
@@ -87,6 +103,8 @@ inline std::optional<std::size_t> toolIndex(rig::Rig const& r){
 // uses its own base count, independent of the animation's extra samples.
 inline unsigned sampleTotal(std::string_view path,weapons::Family family,double speed,int extra=0){
  if(!(speed>0)||!std::isfinite(speed)||extra<0)return 0;
+ if(path.starts_with("spider/")||path.starts_with("ravager/")||
+    (path.starts_with("enderman/")&&path!="enderman/knee"))return 1;
  if(path=="zombie/attack3"||path=="biped/skill/revelation_twohand"||
     path=="biped/skill/relentless_combo"||path.ends_with("_dual_airslash")||
     path=="biped/skill/battojutsu"||path=="biped/combat/uchigatana_sheath_auto")return 1;
@@ -112,7 +130,7 @@ bool collect(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,
              reference::SwordPhase phase,double from,double to,double speed,int extra,
              ModelToWorld&& worldAt,rig::Sample& scratch,Samples& out,weapons::Family family=weapons::Family::SWORD){
  out.count=0;
- if(tool>=r.joints.size()||r.joints[tool].name!="Tool_R"||
+ if(tool>=r.joints.size()||(r.joints[tool].name!="Tool_R"&&socket(phase.clip,from)=="Tool_R")||
     !std::isfinite(from)||!std::isfinite(to)||from>to||from<0||
     !std::isfinite(phase.preDelay)||!std::isfinite(phase.contact)||phase.preDelay<0||phase.contact<phase.preDelay)return false;
  auto count=sampleTotal(phase.clip,family,speed,extra);

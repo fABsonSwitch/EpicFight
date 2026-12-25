@@ -8,7 +8,7 @@ import zlib
 RP = "resource_packs/EpicFight/"
 BP = "behavior_packs/EpicFight/"
 BP_ID = "c30a2816-b583-4159-974c-88fe88904adb"
-VERSION = [0, 1, 222]
+VERSION = [0, 1, 226]
 TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
          "iron": (2, 250), "diamond": (3, 1561), "netherite": (4, 2031)}
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
@@ -101,6 +101,13 @@ def weapon_recipe(java, key):
     return raw
 
 
+def smithing_names(raw):
+    """Bedrock smithing recipes take plain item names, one of each."""
+    if raw["result"].get("count", 1) != 1:
+        raise ValueError("Smithing makes a single item")
+    return {field: raw[field]["item"] for field in ("base", "template", "addition", "result")}
+
+
 def check_recipes(jar, archive):
     folder = BP + "recipes/"
     outputs = [path[len(folder):] for path in archive.namelist()
@@ -118,13 +125,13 @@ def check_recipes(jar, archive):
             shaped = original["type"] == "minecraft:crafting_shaped"
             kind = "minecraft:recipe_shaped" if shaped else "minecraft:recipe_smithing_transform"
             recipe = json.loads(archive.read(folder + name))[kind]
-            fields = ("key", "result") if shaped else ("base", "template", "addition", "result")
-            if any(original[field] != recipe[field] for field in fields):
+            wanted = {field: original[field] for field in ("key", "result")} if shaped else smithing_names(original)
+            if any(recipe[field] != value for field, value in wanted.items()):
                 raise ValueError(f"Changed ingredients or result in {name}")
             if recipe["description"]["identifier"] != original["result"]["item"]:
                 raise ValueError(f"Wrong recipe identifier in {name}")
             if not shaped:
-                bases.add(recipe["base"]["item"])
+                bases.add(recipe["base"])
             if shaped:
                 if recipe["pattern"] != crafting_grid(original["pattern"]):
                     raise ValueError(f"Changed crafting layout in {name}")
@@ -206,8 +213,7 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
                 recipe["unlock"] = {"context": "AlwaysUnlocked"}
                 kind = "minecraft:recipe_shaped"
             elif raw["type"] == "minecraft:smithing_transform":
-                recipe.update(tags=["smithing_table"], base=raw["base"], template=raw["template"],
-                              addition=raw["addition"])
+                recipe.update(tags=["smithing_table"], **smithing_names(raw))
                 kind = "minecraft:recipe_smithing_transform"
             else:
                 raise ValueError(path)
@@ -376,13 +382,18 @@ OWNER = "q.is_owner_identifier_any('minecraft:player')"
 # Only owners whose combat clips supply both hand rotations can use
 # the Java tool transform. Leave other mobs and player-only items alone.
 MELEE_MOBS = ("zombie", "zombie_villager", "zombie_villager_v2", "husk", "drowned",
-              "skeleton", "stray", "wither_skeleton")
+              "skeleton", "stray", "wither_skeleton", "piglin", "piglin_brute",
+              "zombie_pigman", "zombified_piglin", "vindicator", "pillager", "vex")
 
 
 def held_owner(item):
-    if item == "epicfight:glove" or not (item.startswith("epicfight:") or item.endswith("_sword")):
+    from viewmodel import TOOLS
+    tool = item.startswith("minecraft:") and item.endswith(tuple("_"+kind for kind in TOOLS))
+    if item == "epicfight:glove" or not (tool or item.startswith("epicfight:") or item.endswith("_sword")):
         return OWNER
-    return "q.is_owner_identifier_any(" + ", ".join("'minecraft:"+name+"'" for name in ("player", *MELEE_MOBS)) + ")"
+    # Bedrock keeps its own tool sprite and mining pose on players.
+    owners = MELEE_MOBS if tool else ("player", *MELEE_MOBS)
+    return "q.is_owner_identifier_any(" + ", ".join("'minecraft:"+name+"'" for name in owners) + ")"
 
 
 HELD_ATTACHABLE = "(!c.is_first_person || !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0))) && !(c.owning_entity->v.ef_back ?? 0)"
@@ -675,14 +686,18 @@ def held_models(archive, items, jar, handles, jointed=False):
     for key in items:
         attach(key, "epicfight:"+key, "epicfight/"+key, key.split("_")[-1])
     from viewmodel import vanilla_items
-    # Bedrock owns the tool sprite and mining pose in build mode.
-    # The combat camera already carries its own mesh for every tier.
-    for key, texture in vanilla_items(TIERS, False):
+    # Mobs hold every tier through the animated Java wrist. On players,
+    # Bedrock owns the tool sprite and mining pose in build mode, and
+    # the combat camera already carries its own mesh.
+    for key, texture in vanilla_items(TIERS, True):
         attach(key, "minecraft:"+key, texture, "sword")
     if jointed:
         archive.writestr(RP+"attachables/shield.entity.json",
                          encode({"format_version": "1.10.0", "minecraft:attachable": {
                              "description": shield_attachment()}}))
+        archive.writestr(RP+"attachables/epicfight.mob_trident.json",
+                         encode({"format_version": "1.10.0", "minecraft:attachable": {
+                             "description": mob_trident_attachment()}}))
         archive.writestr(RP+"attachables/epicfight.trident.json",
                          encode({"format_version": "1.10.0", "minecraft:attachable": {
                              "description": trident_attachment()}}))
@@ -719,6 +734,20 @@ def trident_attachment():
             "render_controllers": [{"controller.render.item_default":
                                     "c.is_first_person ? !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0)) : "
                                     "(q.is_in_ui || !(c.owning_entity->v.ef_equipment ?? 0))"}]}
+
+
+def mob_trident_attachment():
+    # A drowned carries the same half-block forward shaft as a player.
+    owners = ", ".join("'minecraft:"+name+"'" for name in MELEE_MOBS)
+    return {"identifier": "epicfight:mob_trident",
+            "item": {"minecraft:trident": f"q.is_owner_identifier_any({owners})"},
+            "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
+            "textures": {"default": "textures/entity/trident",
+                         "enchanted": "textures/misc/enchanted_item_glint"},
+            "geometry": {"default": "geometry.epicfight.trident"},
+            "animations": {"world": "animation.epicfight.held.trident.world"},
+            "scripts": {"animate": ["world"]},
+            "render_controllers": ["controller.render.item_default"]}
 
 
 def shield_mesh(jar, right, left):

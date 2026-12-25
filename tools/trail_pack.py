@@ -25,14 +25,14 @@ def trail_data(art):
             if skin:
                 key = path.split("/")[1] + ":" + path.split("/")[-1][:-5]
                 items.append((key, *fields(skin)))
-        if path.startswith(prefix+"biped/") and "/data/" in path:
+        if path.startswith((prefix+"biped/", prefix+"wither_skeleton/")) and "/data/" in path:
             key = path[len(prefix):-5].replace("/data/", "/")
             for entry in json.loads(art.read(path)).get("trail_effects", []):
                 if (entry["joint"] == "Tool_L") != (entry["item_skin_hand"] == "off_hand"):
                     raise ValueError("Check trail hand on "+key)
                 windows.append((key, entry["joint"], entry["start_time"], entry["end_time"],
                                 entry.get("fade_time", -1), *fields(entry)))
-    if len(items) != 44 or len(windows) != 86:
+    if len(items) != 44 or len(windows) != 89:
         raise ValueError("Unexpected trail registry")
     return "".join(" ".join(map(str, row))+"\n" for row in [(len(items), len(windows)), *items, *windows])
 

@@ -59,10 +59,66 @@ inline constexpr std::array paired{
  reference::SwordPhase{"biped/combat/mob_sword_dual2",0.1,0.3,0.3,0.45,1.15,1.1667,1.},
  reference::SwordPhase{"biped/combat/mob_sword_dual3",0.1,0.25,0.85,0.95,1.4,1.4,1.},
 };
-enum class Pattern{native,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired};
+inline constexpr std::array axes{
+ reference::SwordPhase{"illager/swing_axe1",.2,.2,.3,.4,.9,.95,1.},
+ reference::SwordPhase{"illager/swing_axe2",.1,.2,.3,.4,.9,.95,1.},
+ reference::SwordPhase{"illager/swing_axe3",.1,.15,.45,.55,1.05,1.0667,1.}
+};
+inline constexpr std::array arachnid{
+ reference::SwordPhase{"spider/attack",.15,.31,.31,.36,.44,.5,1.},
+ reference::SwordPhase{"spider/jump_attack",.15,.25,.5,.6,1.,.75,1.}
+};
+inline constexpr std::array beast{
+ reference::SwordPhase{"ravager/attack1",.16,.2,.4,.5,.55,1.3333,1.},
+ reference::SwordPhase{"ravager/attack2",.16,.2,.4,.5,1.3,1.3333,1.},
+ reference::SwordPhase{"ravager/attack3",.16,0.,1.1,1.16,1.6,1.6667,1.}
+};
+inline constexpr std::array kicks{
+ reference::SwordPhase{"enderman/knee",.16,.25,.25,.31,1.,1.,1.},
+ reference::SwordPhase{"enderman/kick_twice",.1,.15,.15,.21,1.6,1.6667,1.},
+ reference::SwordPhase{"enderman/rush_kick",.16,.66,.7,.81,1.6,1.6667,1.},
+ reference::SwordPhase{"enderman/jump_kick",.16,.8,.8,.9,1.3,1.5,1.},
+ reference::SwordPhase{"enderman/tp_kick1",.06,.15,.3,.4,1.,1.,1.},
+ reference::SwordPhase{"enderman/tp_kick2",.16,.15,.25,.45,1.,1.0417,1.},
+ reference::SwordPhase{"enderman/grasp",.06,.5,.45,1.,1.,.75,1.}
+};
+inline constexpr std::array charge{
+ reference::SwordPhase{"vex/charge",.11,.3,.3,.5,1.5,1.2833,1.}
+};
+enum class Body {standard,piglin,zombified,vindicator,pillager,evoker,witch,vex,enderman,spider,ravager,creeper};
+inline Body body(std::string_view n){
+ if(n=="minecraft:piglin"||n=="minecraft:piglin_brute")return Body::piglin;
+ if(n=="minecraft:zombie_pigman"||n=="minecraft:zombified_piglin")return Body::zombified;
+ if(n=="minecraft:vindicator")return Body::vindicator;
+ if(n=="minecraft:pillager")return Body::pillager;
+ if(n=="minecraft:evocation_illager"||n=="minecraft:evoker")return Body::evoker;
+ if(n=="minecraft:witch")return Body::witch;
+ if(n=="minecraft:vex")return Body::vex;
+ if(n=="minecraft:enderman")return Body::enderman;
+ if(n=="minecraft:spider"||n=="minecraft:cave_spider")return Body::spider;
+ if(n=="minecraft:ravager")return Body::ravager;
+ if(n=="minecraft:creeper")return Body::creeper;
+ return Body::standard;
+}
+// Mobs whose every motion comes from Epic Fight, whatever they hold.
+inline bool known(std::string_view n){
+ return body(n)!=Body::standard||n=="minecraft:zombie"||n=="minecraft:husk"||n=="minecraft:drowned"||
+        n=="minecraft:zombie_villager"||n=="minecraft:zombie_villager_v2"||n=="minecraft:skeleton"||
+        n=="minecraft:stray"||n=="minecraft:wither_skeleton";
+}
+enum class Pattern{native,axeChain,spider,ravager,ender,vex,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired};
 inline constexpr std::string_view projected(std::string_view path){
  if(path==greatsword[0].clip)return "biped/combat/mob_greatsword_auto1";
  if(path==greatsword[1].clip)return "biped/combat/mob_greatsword_auto2";
+ return path;
+}
+// Reactions shared with players have a second export for jointed mobs.
+inline constexpr std::string_view jointed(std::string_view path){
+ if(path=="biped/combat/hit_short")return "mob/combat/hit_short";
+ if(path=="biped/combat/hit_long")return "mob/combat/hit_long";
+ if(path=="biped/combat/knockdown")return "mob/combat/knockdown";
+ if(path=="biped/interact/neutralized")return "mob/interact/neutralized";
+ if(path=="biped/interact/blade_rush_hit")return "mob/interact/blade_rush_hit";
  return path;
 }
 using Family=weapons::Family;
@@ -73,6 +129,11 @@ struct Style{
  bool operator==(Style const&)const=default;
  std::span<reference::SwordPhase const> phases()const{
   switch(pattern){
+   case Pattern::axeChain:return axes;
+   case Pattern::spider:return arachnid;
+   case Pattern::ravager:return beast;
+   case Pattern::ender:return kicks;
+   case Pattern::vex:return charge;
    case Pattern::fist:return combo;
    case Pattern::tool:return oneHand;
    case Pattern::bones:return skeleton;
@@ -98,12 +159,25 @@ struct Style{
 };
 inline Style select(std::string_view name,std::string_view item,std::string_view off={}){
  auto family=weapons::classify(item);
+ auto type=body(name);
+ switch(type){
+ case Body::spider:return {Pattern::spider,Family::FIST};
+ case Body::enderman:return {Pattern::ender,Family::FIST};
+ case Body::ravager:return {Pattern::ravager,Family::FIST};
+ case Body::vex:return {Pattern::vex,family};
+ case Body::vindicator:if(family==Family::AXE||family==Family::SWORD)return {Pattern::axeChain,family};break;
+ case Body::witch:case Body::evoker:return {Pattern::archer,family};
+ case Body::piglin:case Body::pillager:
+  if(family==Family::BOW||family==Family::CROSSBOW)return {Pattern::archer,family};
+  break;
+ default:break;
+ }
  if(name=="minecraft:skeleton"||name=="minecraft:stray"||name=="minecraft:wither_skeleton"){
   if(family==Family::BOW&&name!="minecraft:wither_skeleton")return {Pattern::archer,family};
   if(family==Family::SWORD)return {Pattern::bones,family,name=="minecraft:wither_skeleton"};
-  return {};
+  return {Pattern::native,family,name=="minecraft:wither_skeleton"};
  }
- if(name!="minecraft:zombie_villager"&&name!="minecraft:zombie_villager_v2"&&name!="minecraft:zombie"&&name!="minecraft:husk"&&name!="minecraft:drowned")return {};
+ if(type==Body::creeper||!known(name))return {};
  auto other=weapons::classify(off);
  if(family==Family::SWORD&&other==Family::SWORD)return {Pattern::paired,family};
  switch(family){
@@ -116,43 +190,82 @@ inline Style select(std::string_view name,std::string_view item,std::string_view
  case Family::FIST:return {Pattern::fist,family};
  case Family::SWORD:case Family::AXE:case Family::PICKAXE:case Family::HOE:case Family::SHOVEL:
   return {Pattern::tool,family};
- default:return {};
+ default:return {Pattern::native,family};
  }
 }
 inline bool canStart(collision::Vec delta,double eyes,double reach=1.8){
  auto d=collision::dot(delta,delta);
  return d>0&&d<reach*reach&&std::abs(delta.y)<eyes;
 }
-enum class Motion{none,idle,walk,chase,attack};
-struct Gait{std::string_view clip;unsigned ticks;float blend=.1f;};
-inline Gait gait(Style s,Motion kind){
- if(s.pattern==Pattern::archer){
-  if(kind==Motion::idle)return {"undead/archer_idle",53};
-  if(kind==Motion::chase)return {"undead/archer_chase",17};
-  return {"undead/archer_walk",16};
+enum class Motion{none,idle,walk,chase,fall,mount,attack};
+struct Gait{std::string_view clip;float blend=.1f;};
+inline Gait gait(Style s,Motion kind,bool aggressive=false){
+ // Bedrock still raises and aims a ranged weapon. Leave it the arms.
+ bool aims=s.pattern==Pattern::archer||s.weapon==Family::TRIDENT||s.weapon==Family::BOW||s.weapon==Family::CROSSBOW;
+ if(aims&&aggressive){
+  if(kind==Motion::idle)return {"undead/archer_idle"};
+  if(kind==Motion::chase)return {"undead/archer_chase"};
+  return {"undead/archer_walk"};
  }
  if(s.pattern==Pattern::fist){
-  if(kind==Motion::idle)return {"zombie/idle",53};
-  if(kind==Motion::chase)return {"zombie/chase",10};
-  return {"zombie/walk",14};
+  if(kind==Motion::idle)return {"zombie/idle"};
+  if(kind==Motion::chase)return {"zombie/chase"};
+  return {"zombie/walk"};
  }
- if(s.pattern==Pattern::bones&&kind==Motion::chase)return {"wither_skeleton/chase",17,.36f};
- if(s.wither)return kind==Motion::idle?Gait{"wither_skeleton/idle",53}:Gait{"wither_skeleton/walk",17};
- return kind==Motion::idle?Gait{"undead/idle",53}:Gait{"undead/walk",16};
+ if(s.pattern==Pattern::bones&&kind==Motion::chase)return {"wither_skeleton/chase",.36f};
+ if(s.wither)return kind==Motion::idle?Gait{"wither_skeleton/idle"}:Gait{"wither_skeleton/walk"};
+ return kind==Motion::idle?Gait{"undead/idle"}:Gait{"undead/walk"};
 }
-struct Branch{
+inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
+ bool still=kind==Motion::fall||kind==Motion::mount;
+ bool biped=species!=Body::vex&&species!=Body::enderman&&species!=Body::spider&&species!=Body::ravager&&species!=Body::creeper;
+ if(still&&biped)return {kind==Motion::fall?"undead/fall":"undead/mount"};
+ bool rest=still||kind==Motion::idle;
+ switch(species){
+ case Body::creeper:return rest?Gait{"creeper/idle"}:Gait{"creeper/walk"};
+ case Body::piglin:
+  if(s.pattern==Pattern::archer&&aggressive)break;
+  return rest?Gait{"piglin/idle"}:Gait{"piglin/walk"};
+ case Body::zombified:
+  if(kind==Motion::chase)return {"piglin/zombified_chase"};
+  return rest?Gait{"piglin/zombified_idle"}:Gait{"piglin/zombified_walk"};
+ case Body::vindicator:
+  if(aggressive)return rest?Gait{"illager/idle_aggressive"}:Gait{"illager/chase"};
+  return rest?Gait{"illager/idle"}:Gait{"illager/walk"};
+ case Body::evoker:case Body::witch:
+  return rest?Gait{"illager/idle"}:Gait{"illager/walk"};
+ case Body::vex:return {"vex/idle"};
+ case Body::spider:return rest?Gait{"spider/idle"}:Gait{"spider/crawl"};
+ case Body::ravager:return rest?Gait{"ravager/idle"}:Gait{"ravager/walk"};
+ case Body::enderman:
+  if(rage)return rest?Gait{"enderman/rage_idle"}:Gait{"enderman/rage_walk"};
+  return rest?Gait{"enderman/idle"}:Gait{"enderman/walk"};
+ default:break;
+ }
+ return gait(s,kind,aggressive);
+}
+// CombatBehaviors: a step is one Behavior, a chain is one BehaviorSeries.
+struct Step{double low,high;float chance;std::string_view clip;};
+struct Chain{
  Pattern pattern;
- unsigned series,index,follow,weight,delay;
- double low,high;
- float chance;
- std::string_view clip;
+ bool rage;
+ unsigned weight,cooldown;
+ bool interruptible,looping;
+ unsigned first,count;
 };
 #include "mob_profiles.inc"
 struct Series{
- unsigned follow{};
- bool selected{};
+ unsigned teleportDelay{},teleportCooldown{},conversion{},gesture{};
+ bool rage{},teleportReady{},aggressive{};
+ std::string_view special{};
+
  Style style{Pattern::fist,Family::FIST};
- unsigned next{},index{},age{},cooldown{},alternate{};
+ unsigned next{},index{},age{};
+ // One slot for each chain of the current pattern.
+ struct Slot{unsigned step{},cooldown{};bool finished{};};
+ std::array<Slot,4> slots{};
+ int current{-1};
+ unsigned rest{};
  // Navigation often pauses for a tick at a waypoint. Use actual travel,
  // not residual velocity, and require a sustained stop before idling.
  collision::Vec feet{};
@@ -173,65 +286,118 @@ struct Series{
   if(delta<=0.||facing<=0.)return delta;
   return std::min(delta,std::max(0.,separation-radii-.06));
  }
- void tickCooldowns(){if(cooldown)--cooldown;if(alternate)--alternate;}
- // Evaluate distance-gated alternatives before committing the next animation.
- bool pick(double distance,float chance,float weight){
-  return pickWith(distance,[=]{return chance;},[=]{return weight;});
+ void tick(){if(rest)--rest;}
+ std::span<Chain const> options()const{
+  auto match=[&](Chain const& c){return c.pattern==style.pattern&&c.rage==(rage&&style.pattern==Pattern::ender);};
+  auto from=std::find_if(std::begin(chains),std::end(chains),match);
+  return {from,std::find_if_not(from,std::end(chains),match)};
  }
- template<class Chance,class Weight>
- bool pickWith(double distance,Chance chance,Weight weight){
-  selected=false;
-  Branch const* pool[3]{};
-  unsigned count=0,total=0;
-  auto selectBranch=[&](Branch const& b){
-   selected=true;next=b.index;follow=b.follow;
-   if(b.delay)(b.series==1?alternate:cooldown)=b.delay;
-   return true;
+ // AnimatedAttackGoal.tick. Java's goal selector runs it on every second
+ // tick, so the caller does too. Cooldowns count those runs, and only while
+ // no action is playing. Returns true when next holds a new attack.
+ template<class Random>
+ bool think(double distance,bool level,bool busy,Random random){
+  if(style.pattern==Pattern::vex){
+   // VexPatch.ChargeAttackGoal holds its counter for 20 runs.
+   if(busy||rest||random()>=.1f||distance>=7.)return false;
+   next=0;rest=40;return true;
+  }
+  if(teleportReady)return !busy;
+  auto list=options();
+  if(!busy)for(auto& slot:slots)if(slot.cooldown)--slot.cooldown;
+  auto step=[&](int i)->Step const&{return steps[list[i].first+slots[i].step];};
+  auto allowed=[&](int i){
+   auto const& s=step(i);
+   return (s.chance>=1.f||random()<s.chance)&&level&&distance>=s.low&&distance<s.high;
   };
-  for(auto const& b:branches){
-   if(b.pattern!=style.pattern||distance<b.low||distance>=b.high)continue;
-   if(!b.series&&b.index&&b.index!=next)continue;
-   if(b.delay&&(b.series==1?alternate:cooldown))continue;
-   if(b.chance<1.f&&chance()>=b.chance)continue;
-   if(!b.series&&b.index)return selectBranch(b);
-   pool[count++]=&b;
-   total+=b.weight;
+  auto choose=[&](int i){
+   auto clip=step(i).clip;
+   auto all=style.phases();
+   next=unsigned(std::find_if(all.begin(),all.end(),[&](auto const& p){return p.clip==clip;})-all.begin());
+   return next<all.size();
+  };
+  auto count=[&](int i){
+   auto& slot=slots[i];
+   slot.finished=++slot.step>=list[i].count;
+   if(slot.finished)slot.step=0;
+  };
+  // The running chain cannot be drawn. A drawn chain starts its cooldown.
+  auto draw=[&]{
+   std::array<bool,4> open{};
+   float total=0;
+   for(int i=0;i<int(list.size());++i)
+    if(i!=current&&!slots[i].cooldown&&allowed(i)){open[i]=true;total+=float(list[i].weight);}
+   float roll=random(),sum=0;
+   for(int i=0;i<int(list.size());++i){
+    if(!open[i])continue;
+    sum+=float(list[i].weight)/total;
+    if(roll<sum){slots[i].cooldown=list[i].cooldown;return i;}
+   }
+   return -1;
+  };
+  auto release=[&]{slots[current].finished=false;current=-1;};
+  if(current<0){
+   if(busy)return false;
+   int i=draw();
+   if(i<0)return false;
+   current=i;
+   bool found=choose(i);
+   count(i);
+   if(slots[i].finished&&!list[i].looping)release();
+   return found;
   }
-  if(!count){next=0;return false;}
-  if(count==1)return selectBranch(*pool[0]);
-  auto slot=std::min(unsigned(weight()*total),total-1);
-  for(unsigned i=0;i<count;++i){
-   if(slot<pool[i]->weight)return selectBranch(*pool[i]);
-   slot-=pool[i]->weight;
+  if(list[current].interruptible)
+   if(int i=draw();i>=0){current=i;return choose(i);}
+  if(slots[current].finished&&!list[current].looping){release();return false;}
+  if(allowed(current)){
+   bool found=choose(current);
+   count(current);
+   return found;
   }
+  if(!list[current].looping)slots[current].step=0;
+  current=-1;
   return false;
  }
+ // The client runs one of our clips until told otherwise.
+ bool owned{},trail{};
  bool hit{},active{};
  unsigned window{};
  Motion pose{};
  worldsword::ActorPose prior{};
  collision::Vec start{};
  double scale{};
- unsigned seen{},refresh{};
- void cancel(){selected=active=tracked=walking=false;pose=Motion::none;refresh=next=0;}
+ unsigned seen{},settle{};
+ // A stun or a lost target ends the swing. The chain keeps its place.
+ void cancel(){active=tracked=walking=false;pose=Motion::none;next=0;}
+ void restart(){slots={};current=-1;}
  void equip(Style value){
   if(value==style)return;
-  cancel();style=value;index=next=cooldown=alternate=0;
+  cancel();restart();style=value;index=next=rest=0;
  }
  void begin(worldsword::ActorPose origin,double factor){
   auto size=style.phases().size();
   if(size==0)return;
-  active=true;index=next;next=selected?follow:unsigned((next+1)%size);selected=false;
-  window=0;
+  active=true;index=next;next=unsigned((next+1)%size);
+  teleportReady=false;window=0;
   start=origin.feet;prior=origin;scale=factor;age=0;hit=false;pose=Motion::attack;
  }
  auto const& phase()const{return style.phases()[index];}
- double at(unsigned tick)const{return std::max(0.,tick*.05-phase().blend);}
- bool attacking()const{return active&&at(age)+1.e-7<phase().recovery;}
+ // AttackAnimation.getPlaySpeed. Mobs have no attack speed attribute, which
+ // Java reads as 1. Clips without a basis speed then last about one second.
+ double speed()const{
+  auto const& p=phase();
+  bool basis=p.clip==greatsword[0].clip||p.clip==greatsword[1].clip;
+  return std::round((basis?1./p.basisAttackSpeed:p.duration)*1000.)/1000.;
+ }
+ double at(unsigned tick)const{return std::max(0.,tick*.05*speed()-phase().blend);}
+ // Movement and combos open at recovery. New chains wait for the clip's end.
+ bool attacking()const{return active&&at(age)+1.e-7<std::min(phase().recovery,phase().duration);}
+ bool busy()const{return active&&at(age)+1.e-7<phase().duration;}
  bool opening()const{return at(age)+1.e-7<phase().antic;}
  // Java multi-phase attacks have a separate victim ledger per hand swing.
  reference::SwordPhase strike(double time)const{
   auto p=phase();
+  if(style.pattern==Pattern::ender&&index==1&&time>=.6-1e-7){p.preDelay=.75;p.contact=.81;}
   if(style.pattern==Pattern::longblade||style.pattern==Pattern::tachi){
    if(index==0&&time>=.65-1e-7){p.preDelay=1.;p.contact=1.1;}
   }else if(style.pattern==Pattern::paired&&index<2&&time>=.55-1e-7){

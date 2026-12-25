@@ -32,7 +32,8 @@ if ($Archive) {
     Test-SameFile "$repo/Install.ps1" "$stage/Install.ps1"
 } else {
     foreach ($file in @("$mod/EpicFightLeviLamina.dll", "$mod/resources/animations.efac",
-                      "$mod/resources/armatures.efrg", "$pack/animations/epicfight.animation.json",
+                      "$mod/resources/armatures.efrg", "$mod/resources/mob.efrg", "$mod/resources/mob.efac",
+                      "$pack/animations/epicfight.mobs.json", "$pack/animations/epicfight.animation.json",
                       "$items/manifest.json")) {
         Write-Fixture "$stage/$file" "fixture $file"
     }
