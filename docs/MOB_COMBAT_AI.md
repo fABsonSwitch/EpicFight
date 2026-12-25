@@ -57,10 +57,29 @@ if the AI existed:
 
 - **Iron Golem** — no attack pattern. Java's `IRON_GOLEM` table
   (`iron_golem/attack1`-`attack4`) has no matching Bedrock clip yet
-  (`coverage.md` marks all four "no exact pack match").
-- **Hoglin** — no attack pattern. Same situation (`hoglin/attack`, no pack
-  match). A `hoglin.geo.json` export exists in `build/beta224/` but no
-  combat animation or AI selection has been built around it.
+  (`coverage.md` marks all four "no exact pack match"; still true as of
+  `build/beta226/requested.txt`). The real Java attack-phase timing (read
+  verbatim from `Animations.java` in the Epic Fight 21.17.3.1 source at the
+  pinned commit, not inferred) is now on record so the next session doesn't
+  need to re-derive it:
+  - `attack1`: antic 0.2, preDelay 0.1, contact 0.2, recovery 0.35,
+    duration 0.9. `ColliderPreset.HEAD`. Stuns (knockdown) on hit.
+  - `attack2`: antic 0.34, preDelay 0.1, contact 0.4, recovery 0.6,
+    duration 1.3. `ColliderPreset.GOLEM_SMASHDOWN`. Tagged as a finisher hit.
+  - `attack3`: antic 0.16, preDelay 0.4, contact 0.4, recovery 0.5,
+    duration 0.9. `ColliderPreset.GOLEM_SWING_ARM`, right arm.
+  - `attack4`: identical timing to `attack3`, left arm.
+  No AI selection or animation clip has been written yet for any of these:
+  Iron Golem still has no authored Bedrock animation to swing at, so wiring
+  a `Pattern` now would trigger a clip that doesn't exist and do nothing.
+  The animation needs to be authored (modeled/keyframed to match these
+  phases) before the AI selection logic is worth writing.
+- **Hoglin** — no attack pattern. Same situation. Real Java timing for
+  `hoglin/attack`, read the same way: antic 0.16, preDelay 0.25,
+  contact 0.25, recovery 0.45, duration 1.0, `ColliderPreset.GOLEM_SWING_ARM`
+  on the head joint. A `hoglin.geo.json` export exists in `build/beta224/`
+  but no combat animation or AI selection has been built around it — same
+  blocker as Iron Golem: author the animation first.
 - **Zoglin / Piglin Brute** — not special-cased. Piglin Brute likely works
   through the generic axe/fist weapon mapping already (needs confirmation
   against Java's actual behavior table for it specifically — not yet
