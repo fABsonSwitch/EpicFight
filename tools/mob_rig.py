@@ -10,6 +10,8 @@ CHEST = [0, 17.82355, -.01514]
 ELBOW = 17.49683, -.01514
 KNEE = 6.18274, -.01533
 SOCKET = [6, 15, 1]
+VILLAGER_HELMET = "geometry.epicfight.villager_helmet"
+PIGLIN_HELMET = "geometry.epicfight.piglin_helmet"
 # The robe of illagers, witches and zombie villagers hangs from the thighs.
 HEM, BELT, OVERLAP = 13.02, 11.24, .55
 
@@ -39,9 +41,14 @@ def mirrored(faces):
 
 class Layer:
     """One vanilla cube and its box UV, cut into sections by height."""
-    def __init__(self, origin, size, uv, inflate=0, mirror=False):
+    def __init__(self, origin, size, uv, inflate=0, mirror=False, half=None, ends=None, seam=None):
         self.origin, self.size, self.uv = origin, size, uv
         self.pad, self.mirror = inflate, mirror
+        # Java's villager bodies are thinner than the texture layout suggests.
+        self.half = size[2]/2+inflate if half is None else half
+        # Clearance below and above the cube, and the texture row of its joints.
+        self.ends = (inflate, inflate) if ends is None else ends
+        self.seam = seam
         self.top = origin[1]+size[1]
         self.center = [origin[0]+size[0]/2, 0, origin[2]+size[2]/2]
 
@@ -63,12 +70,14 @@ class Layer:
             mirrored(faces)
         side = self.pad-inset
         # Inflation applies to the outside only. The halves meet at the cut.
-        y0, y1 = bottom-(self.pad if low is None else 0), top+(self.pad if high is None else 0)
+        y0, y1 = bottom-(self.ends[0] if low is None else 0), top+(self.ends[1] if high is None else 0)
         xl, xr = x0-(side if left is None else -inset), x1+(side if right is None else -inset)
-        return {"origin": [xl, y0, z-side], "size": [xr-xl, y1-y0, d+2*side], "uv": faces}
+        half = self.half-inset
+        return {"origin": [xl, y0, z+d/2-half], "size": [xr-xl, y1-y0, 2*half], "uv": faces}
 
     def strip(self, height, start, span):
-        return {"uv": [start, self.uv[1]+self.size[2]+self.top-height-.02], "uv_size": [span, .04]}
+        row = self.uv[1]+self.size[2]+self.top-height-.02 if self.seam is None else self.seam
+        return {"uv": [start, row], "uv_size": [span, .04]}
 
     def sides(self, height):
         (u, _), (w, _, d) = self.uv, self.size
@@ -79,7 +88,7 @@ class Layer:
     def hinge(self, height, depth):
         """A 16-sided section that fills the outside of the bend."""
         w, _, d = self.size
-        radius = d/2+self.pad-.015
+        radius = self.half-.015
         half = radius*math.sin(math.pi/16), radius*math.cos(math.pi/16)
         for i in range(8):
             edge = w/2+self.pad-.008-.003*i
@@ -125,14 +134,16 @@ class Layer:
             "origin": [self.center[0]-edge, height, z], "size": [2*edge, 1, 1], "uv": faces}
 
 
-def model(identifier, texture, *, trunk, arms, legs, head, robe=None, extra=(), illager=False, bounds=(3, 3.5), only=None):
+def model(identifier, texture, *, trunk, arms, legs, head, robe=None, extra=(), illager=False, bounds=(3, 3.5), only=None,
+          layers_of=None):
     bones = []
 
     def bone(name, parent, pivot, cubes=(), **more):
         bones.append({"name": name, **({"parent": parent} if parent else {}), "pivot": list(pivot),
                       **more, **({"cubes": list(cubes)} if cubes else {})})
 
-    bone("waist", None, [0, 12, 0])
+    if layers_of is None:
+        bone("waist", None, [0, 12, 0])
     upper, lower = [], []
     height, depth = CHEST[1:]
     for layer in trunk:
@@ -143,7 +154,13 @@ def model(identifier, texture, *, trunk, arms, legs, head, robe=None, extra=(), 
         upper.append(robe.section(height))
         lower.append(robe.section(BELT, height, inset=.012))
         lower.extend(robe.hinge(height, depth))
-    bone("body", "waist", [0, 24, 0], upper)
+    bone("body", None if layers_of else "waist", [0, 24, 0], upper)
+    if layers_of:
+        # Bedrock merges bones by name with the stock model of the same format.
+        # Keep its hierarchy and empty the unjointed outer layers.
+        bone("waist", "body", [0, 12, 0])
+        for name, parent in layers_of.items():
+            bones.append({"name": name, "parent": parent, "pivot": [0, 24, 0], "cubes": []})
     bone("abdomen", "body", CHEST, lower)
     for name, parent, pivot, cubes, *more in head:
         bone(name, parent, pivot, cubes, **(more[0] if more else {}))
@@ -176,7 +193,12 @@ def model(identifier, texture, *, trunk, arms, legs, head, robe=None, extra=(), 
         bone(side+"Shin", side+"Leg", [hip[0], y, z], shin)
         bone(side+"Knee", side+"Leg", [hip[0], y, z], [l.slide(y, z, False) for l in layers])
         pivot, cap = layers[0].kneecap(y, z)
-        bone(side+("KneeFront" if layers[0].size[2] == 4 else "KneeFrontThin"), side+"Knee", pivot, [cap])
+        if layers[0].size[2] == 4:
+            bone(side+"KneeFront", side+"Knee", pivot, [cap])
+        else:
+            bone(side+"KneeFrontThin", side+"Knee", pivot, [cap])
+            # Armor is full width on thin legs. Its knee follows this bone.
+            bone(side+"KneeFront", side+"Knee", [sign*1.9, y, z-1.994])
         if robe:
             cut = {"right": OVERLAP} if side == "right" else {"left": -OVERLAP}
             bone(side+"Skirt", "body", hip, [robe.section(None, HEM, inset=.03 if side == "right" else .045, **cut)])
@@ -232,12 +254,18 @@ def skull(size=(8, 8, 8), inflate=0, hat=.5):
     return head
 
 
-def torso(uv, depth=4, inflate=0):
-    return Layer([-4, 12, -depth/2], [8, 12, depth], uv, inflate)
+def torso(uv, depth=4, inflate=0, half=None):
+    return Layer([-4, 12, -depth/2], [8, 12, depth], uv, inflate, half=half)
 
 
-def gown():
-    return Layer([-4, 6, -3], [8, 18, 6], [0, 38], .5)
+# Half depths of the torso and robe in Java's animmodels/entity meshes.
+ROBES = {"illager": (2.45, 2.73), "witch": (1.96, 2.19), "zombie_villager": (1.97, 2.12)}
+
+
+def robed(kind):
+    body, robe = ROBES[kind]
+    return {"trunk": [torso([16, 20], 6, half=body)],
+            "robe": Layer([-4, 5.9, -3], [8, 18.1, 6], [0, 38], .36, half=robe)}
 
 
 def thin(identifier):
@@ -256,16 +284,19 @@ def mob_models():
     models.append(model("geometry.stray.armor.v1.8", (64, 32), trunk=[torso([16, 16], inflate=.25)],
                         head=skull(inflate=.25, hat=None), arms=pair([-8, 12, -2], [40, 16], inflate=.25),
                         legs=pair([-3.9, 0, -2], [0, 16], inflate=.25)))
-    drowned = [Layer([-7, 12, -2], [4, 12, 4], [0, 16]), Layer([-7, 12, -2], [4, 12, 4], [48, 48], .5)]
+    drowned = [Layer([-7, 12, -2], [4, 12, 4], [0, 16]), Layer([-7, 12, -2], [4, 12, 4], [48, 48], .2)]
+    # Java's outer layer sits closer to the body, clear of any armor.
     models.append(model(
         "geometry.zombie.drowned.v1.16", (64, 64),
-        trunk=[torso([16, 16]), torso([16, 32], inflate=.5)],
-        head=[("head", "body", NECK, [box([-4, 24, -4], [8, 8, 8], [0, 0], .5)]),
-              ("hat", "head", NECK, [box([-4, 24, -4], [8, 8, 8], [32, 0], 1)])],
+        trunk=[torso([16, 16]), torso([16, 32], inflate=.2)],
+        head=[("head", "body", NECK, [box([-4, 24, -4], [8, 8, 8], [0, 0])]),
+              ("hat", "head", NECK, [box([-4, 24, -4], [8, 8, 8], [32, 0], .4)])],
         arms={"right": drowned, "left": [Layer([4, 12, -2], [4, 12, 4], [40, 16]),
-                                         Layer([4, 12, -2], [4, 12, 4], [40, 32], .5)]},
-        legs=stack(pair([-4.05, 0, -2], [16, 48], left=[32, 48]),
-                   pair([-4.25, 0, -2], [0, 48], left=[0, 32], inflate=.25))))
+                                         Layer([4, 12, -2], [4, 12, 4], [40, 32], .2)]},
+        legs=stack(pair([-3.9, 0, -2], [16, 48], left=[32, 48]),
+                   pair([-3.9, 0, -2], [0, 48], left=[0, 32], inflate=.2)),
+        layers_of={"jacket": "body", "rightSleeve": "rightArm", "leftSleeve": "leftArm",
+                   "rightPants": "rightLeg", "leftPants": "leftLeg"}))
     nose = box([-1, 23, -6], [2, 4, 2], [24, 0])
     for identifier, sleeve, hats in (
             ("geometry.zombie.villager.v1.8", [44, 38],
@@ -273,14 +304,13 @@ def mob_models():
             ("geometry.zombie.villager_v2", [44, 22],
              [("helmet", "head", NECK, [box([-4, 24, -4], [8, 10, 8], [32, 0], .5)]),
               ("brim", "head", NECK, [box([-8, 16, -6], [16, 16, 1], [30, 47], .1)], {"rotation": [-90, 0, 0]})])):
-        models.append(model(identifier, (64, 64), trunk=[torso([16, 20], 6)], robe=gown(),
-                            head=[("head", "body", NECK, [box([-4, 24, -4], [8, 10, 8], [0, 0], .25),
-                                                          dict(nose, inflate=.25)]), *hats],
+        models.append(model(identifier, (64, 64), **robed("zombie_villager"),
+                            head=[("head", "body", NECK, [box([-4, 24, -4], [8, 10, 8], [0, 0]), nose]), *hats],
                             arms=pair([-8, 12, -2], sleeve), legs=pair([-4, 0, -2], [0, 22])))
     face = [("head", "body", NECK, [box([-4, 24, -4], [8, 10, 8], [0, 0])]), ("nose", "head", [0, 26, 0], [nose])]
     for identifier, crossed in (("geometry.vindicator.v1.8", True), ("geometry.evoker.v1.8", True),
                                 ("geometry.pillager", False)):
-        models.append(model(identifier, (64, 64), trunk=[torso([16, 20], 6)], robe=gown(), head=face,
+        models.append(model(identifier, (64, 64), **robed("illager"), head=face,
                             arms=pair([-8, 12, -2], [40, 46]), illager=crossed,
                             legs=pair([-4, 0, -2], [0, 22], mirror="left" if crossed else "right")))
     models.append(witch(face))
@@ -293,7 +323,7 @@ def mob_models():
               ("rightear", "head", [-5, 30, 0], [box([-5, 25, -2], [1, 5, 4], [39, 6])], {"rotation": [0, 0, 30]}),
               ("hat", "head", NECK, [])],
         arms=stack(pair([-8, 12, -2], [40, 16], left=[32, 48]), pair([-8, 12, -2], [40, 32], left=[48, 48], inflate=.25)),
-        legs=stack(pair([-4, 0, -2], [0, 16], left=[16, 48]), pair([-4, 0, -2], [0, 32], left=[0, 48], inflate=.25))))
+        legs=stack(pair([-3.9, 0, -2], [0, 16], left=[16, 48]), pair([-3.9, 0, -2], [0, 32], left=[0, 48], inflate=.25))))
     return {"format_version": "1.16.0", "minecraft:geometry": models}
 
 
@@ -310,7 +340,7 @@ def witch(face):
             ("hat4", "hat3", [1.75, 38, 2], [box([.25, 40, 1], [1, 2, 1], [0, 95], .25)], {"rotation": [-12, 0, 6]})]
     head, (name, parent, pivot, cubes) = face
     wart = box([0, 25, -6.75], [1, 1, 1], [0, 0], -.25)
-    data = model("geometry.villager.witch.v1.8", (64, 128), trunk=[torso([16, 20], 6)], robe=gown(),
+    data = model("geometry.villager.witch.v1.8", (64, 128), **robed("witch"),
                  head=[head, (name, parent, pivot, [*cubes, wart]), *hats],
                  arms=pair([-8, 12, -2], [44, 22]), legs=pair([-4, 0, -2], [0, 22]), extra=hands, illager=True,
                  bounds=(3, 4))
@@ -324,24 +354,75 @@ def witch(face):
     return data
 
 
+def wide_shell(uv, width, depth, bottom, top):
+    """An 8x8x8 box texture on a cube with its own proportions."""
+    u, v = uv
+    faces = {"north": (8, 8), "south": (24, 8), "east": (0, 8), "west": (16, 8), "up": (8, 0), "down": (16, 8)}
+    return {"origin": [-width, bottom, -depth], "size": [2*width, top-bottom, 2*depth],
+            "uv": {f: {"uv": [u+x, v+y], "uv_size": [8, -8 if f == "down" else 8]} for f, (x, y) in faces.items()}}
+
+
 def armor_models():
-    """Vanilla armor plates that bend with a jointed wearer.
+    """The armor shapes of the player's combat model, for jointed mobs.
 
     Each bone follows the wearer's bone of the same name. Without elbows or
     knees to follow, a lower plate keeps its rest place under the upper one.
     """
-    def plate(slot, pad, parts):
-        def worn(name):
-            return any(name.endswith(p) for p in parts) and not name.endswith(("KneeFront", "Item"))
-        return model("geometry.player.armor."+slot, (64, 32), trunk=[torso([16, 16], inflate=pad+.01*(pad == 1))],
-                     head=[("head", "body", NECK, [box([-4, 24, -4], [8, 8, 8], [0, 0], pad)]),
-                           ("hat", "head", NECK, [box([-4, 24, -4], [8, 8, 8], [32, 0], pad+.5)])],
-                     arms=pair([-8, 12, -2], [40, 16], inflate=pad), legs=pair([-3.9, 0, -2], [0, 16], inflate=pad),
-                     only=worn)
-    trunk, limbs = ("body", "abdomen"), ("Leg", "Shin", "Knee")
+    from armor_rig import SHELLS
+
+    def shell(profile, origin, size, uv, mirror=False):
+        width, depth, bottom, top = profile
+        # The leg shells overlap at the inseam. Keep their faces apart.
+        side = .018 if mirror else 0
+        return Layer(origin, size, uv, width-size[0]/2+side, mirror, half=depth+side,
+                     ends=(origin[1]-bottom, top-origin[1]-size[1]), seam=None if size[0] == 8 else 25.48)
+
+    def limbs(profile, x, y, uv):
+        return {"right": [shell(profile, [-x-4, y, -2], [4, 12, 4], uv)],
+                "left": [shell(profile, [x, y, -2], [4, 12, 4], uv, True)]}
+
+    def plate(slot, parts):
+        chest = slot == "chestplate"
+        bust = SHELLS["chestplate" if chest else "leggings", "torso"]
+        leg = SHELLS["boots" if slot == "boots" else "leggings", "leg"]
+        if slot == "leggings":
+            # Clear the clothing layer of a piglin's legs.
+            leg = (2.28, 2.28, *leg[2:])
+        skull = [(name, parent, NECK, [box([-4, (low+high)/2-4, -4], [8, 8, 8], uv, round(half-4, 4))])
+                 for name, parent, uv in (("head", "body", [0, 0]), ("hat", "head", [32, 0]))
+                 for half, _, low, high in [SHELLS["helmet", name]]]
+        data = model("geometry.player.armor."+slot, (64, 32), trunk=[shell(bust, [-4, 12, -2], [8, 12, 4], [16, 16])],
+                     head=skull, arms=limbs(SHELLS["chestplate", "arm"], 4, 12, [40, 16]),
+                     legs=limbs(leg, -.1, 0, [0, 16]),
+                     only=lambda name: any(name.endswith(p) for p in parts) and not name.endswith("Item"))
+        # The wearer aims and stretches its kneecap from the pivot. Widen the
+        # plate only along the two axes that keep their scale.
+        for part in data["bones"]:
+            if part["name"].endswith("KneeFront"):
+                part["pivot"][2] = round(KNEE[1]-1.994, 5)
+                for cube in part.get("cubes", ()):
+                    over = round(leg[1]-2+(.018 if part["name"].startswith("left") else 0), 5)
+                    cube["origin"][1:] = [round(KNEE[0]-over, 5), part["pivot"][2]]
+                    cube["size"][1:] = [round(1+over, 5), 1]
+        return data
+
+    def fitted(identifier, reshape):
+        data = plate("helmet", ("head", "hat"))
+        data["description"]["identifier"] = identifier
+        for part in data["bones"]:
+            if part.get("cubes"):
+                part["cubes"] = [reshape(part["name"], part["cubes"][0])]
+        return data
+
+    # Java gives villagers a taller helmet and piglins a wider one.
+    tall = fitted(VILLAGER_HELMET, lambda name, cube: dict(cube, origin=[-4, 26, -4]))
+    wide = fitted(PIGLIN_HELMET, lambda name, cube: wide_shell(
+        [0, 0], 5.0633, 4.603, 23.8643, 33.0703) if name == "head" else wide_shell(
+        [32, 0], 5.5, 5.0633, 23.404, 33.5306))
+    trunk, legs = ("body", "abdomen"), ("Leg", "Shin", "Knee", "KneeFront")
     return {"format_version": "1.16.0", "minecraft:geometry": [
-        plate("helmet", 1, ("head", "hat")), plate("chestplate", 1, (*trunk, "Arm", "Forearm", "Elbow")),
-        plate("leggings", .5, (*trunk, *limbs)), plate("boots", 1, limbs)]}
+        plate("helmet", ("head", "hat")), plate("chestplate", (*trunk, "Arm", "Forearm", "Elbow")),
+        plate("leggings", (*trunk, *legs)), plate("boots", legs), tall, wide]}
 
 
 SHOWN = "((q.life_time - (v.ef_rig ?? -1.0)) < 0.25)"

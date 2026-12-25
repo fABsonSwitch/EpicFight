@@ -728,7 +728,7 @@ def tsunami_splash():
         "minecraft:particle_lifetime_expression": {"max_lifetime": .8},
         "minecraft:particle_motion_dynamic": {
             "linear_acceleration": [0, -16, 0], "linear_drag_coefficient": .4},
-        "minecraft:particle_motion_collision": {"enabled": True, "expire_on_contact": True},
+        "minecraft:particle_motion_collision": {"enabled": True, "collision_radius": .01, "expire_on_contact": True},
         "minecraft:particle_appearance_billboard": {
             "size": [.08, .08], "facing_camera_mode": "lookat_xyz",
             "uv": {"texture_width": 128, "texture_height": 128,
@@ -1021,10 +1021,12 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if ({path for path in z.namelist() if path.endswith(".bounds")} != widths.keys()
                     or any(z.read(path) != data for path, data in widths.items())):
                 raise ValueError("Trail bounds do not match player meshes")
+            import armor_rig
             # Every vanilla axe, pickaxe, shovel and hoe has a mob grip.
             tools = len(TOOLS)*(len(TIERS)+1) + bool(player)
             expected_count = (tools + (271 if player else 227) + len(widths) + audio_count + 8
-                              + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0))
+                              + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0)
+                              + len(armor_rig.HEADS)*len(armor_rig.SETS))
             from fracture_pack import MATERIALS
             faces = {PACK+f"particles/fracture_{block}_{plane}.particle.json"
                      for block in MATERIALS for plane in ("xy", "xz", "yz")}

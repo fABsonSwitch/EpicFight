@@ -12,9 +12,10 @@ CLIPS = {
     "piglin": "idle walk zombified_idle zombified_walk zombified_chase admire",
     "illager": "idle walk idle_aggressive chase spellcast swing_axe1 swing_axe2 swing_axe3",
     "witch": "drink",
-    "vex": "idle charge flip hit",
-    "spider": "idle crawl attack jump_attack hit",
-    "enderman": "idle walk rage_idle rage_walk convert_rage knee kick_twice rush_kick jump_kick tp_kick1 tp_kick2 grasp teleport hit_short hit_long",
+    "vex": "idle charge flip hit neutralized",
+    "spider": "idle crawl attack jump_attack hit neutralized",
+    "creeper": "idle walk hit_short hit_long",
+    "enderman": "idle walk rage_idle rage_walk convert_rage knee kick_twice rush_kick jump_kick tp_kick1 tp_kick2 grasp teleport hit_short hit_long neutralized",
     "ravager": "idle walk attack1 attack2 attack3 groggy",
     "biped/combat": "mob_throw",
 }
@@ -28,6 +29,7 @@ LEAD = {"swing_axe1": .2, "swing_axe2": .1, "swing_axe3": .1, "charge": .11,
 # the Java transition that the host waits for before the first frame.
 BIPED = {
     "undead/idle": (2.6667, 0), "undead/walk": (.7833, 0),
+    "undead/fall": (8.3333, 0), "undead/mount": (2., 0),
     "wither_skeleton/idle": (2.6667, 0), "wither_skeleton/walk": (.8667, 0), "wither_skeleton/chase": (.8667, 0),
     "wither_skeleton/sword_attack1": (.75, .16), "wither_skeleton/sword_attack2": (.75, .16),
     "wither_skeleton/sword_attack3": (.75, .16),
@@ -52,6 +54,7 @@ BIPED = {
     "mob/combat/hit_short": (.05, 0), "mob/combat/hit_long": (.75, 0), "mob/combat/knockdown": (2.3333, 0),
 }
 ALIASES = {"undead/idle": "biped/living/idle", "undead/walk": "biped/living/walk",
+           "undead/fall": "biped/living/fall", "undead/mount": "biped/living/mount",
            "biped/combat/mob_greatsword_auto1": "biped/combat/greatsword_auto1",
            "biped/combat/mob_greatsword_auto2": "biped/combat/greatsword_auto2",
            "mob/interact/neutralized": "biped/skill/guard_break1"}
@@ -59,6 +62,17 @@ ALIASES = {"undead/idle": "biped/living/idle", "undead/walk": "biped/living/walk
 ARCHERS = {"undead/archer_idle": "undead/idle", "undead/archer_walk": "undead/walk",
            "undead/archer_chase": "wither_skeleton/chase"}
 HUMANOIDS = {"piglin", "illager", "witch", "biped/combat"}
+BASIS_SPEED = {"biped/combat/mob_greatsword_auto1": 1., "biped/combat/mob_greatsword_auto2": 1.}
+
+
+def play_speed(path, length, lead):
+    """AttackAnimation.getPlaySpeed for a mob, whose attack speed is always 1.
+
+    Java's link into the attack runs at the same speed, so the lead scales too.
+    """
+    if not lead or path.endswith("/mob_throw"):
+        return 1.
+    return round(1/BASIS_SPEED[path] if path in BASIS_SPEED else length, 3)
 
 
 def source_clip(path):
@@ -70,7 +84,10 @@ def source_clip(path):
 # MovementAnimation.getPlaySpeed follows the entity's walk speed.
 STRIDE = "q.anim_time + q.delta_time * q.modified_move_speed * 1.16"
 GAITS = {"idle", "walk", "chase", "crawl", "zombified_idle", "zombified_walk", "zombified_chase",
-         "idle_aggressive", "rage_idle", "rage_walk"}
+         "idle_aggressive", "rage_idle", "rage_walk", "fall", "mount"}
+STILL = ("idle", "fall", "mount")
+# HitAnimation holds a stagger for as long as the host asks.
+STAGGERS = {"mob/combat/hit_short", "enderman/hit_short", "creeper/hit_short", "spider/hit", "vex/hit"}
 
 
 # Java's Enderman bends 30-pixel limbs at their midpoint. Bedrock draws each
@@ -101,6 +118,9 @@ def enderman_model():
 
 
 def mapping(model, group):
+    if model == "creeper":
+        return ["body Torso -", "head Head Torso"] + [
+            f"leg{i} Leg_{side} Torso" for i,side in enumerate(("RB","LB","RF","LF"))]
     if model == "spider":
         return ["body0 Root -", "head Head Root", "body1 Stomach Root"] + [
             f"leg{i} {'RL' if i%2==0 else 'LL'}{4-i//2} Root" for i in range(8)]
@@ -166,12 +186,13 @@ def bake(jar, folder, exe):
                 expected, lead = BIPED[path]
                 if abs(float(length)-expected) > .0001:
                     raise ValueError(f"Unexpected length for {path}: {length}")
-            clip = {"animation_length":round(float(length)+lead,6),"loop":False,
+            speed = play_speed(path, float(length), lead)
+            clip = {"animation_length":round((float(length)+lead)/speed,6),"loop":"hold_on_last_frame",
                     "override_previous_animation":True,"bones":{}}
             gait = path.split("/")[-1].removeprefix("archer_")
             if gait in GAITS:
                 clip["loop"] = True
-                if "idle" not in gait:
+                if not any(word in gait for word in STILL):
                     clip["anim_time_update"] = STRIDE
             result[key] = clip
             continue
@@ -179,7 +200,7 @@ def bake(jar, folder, exe):
             _, frame, bone, *offset = row.split()
             if path in ARCHERS and bone.endswith("leg"):
                 continue
-            stamp = str(round(lead+float(length)*int(frame)/int(frames),6))
+            stamp = str(round((lead+float(length)*int(frame)/int(frames))/speed,6))
             channel = clip["bones"].setdefault(bone,{"rotation":{}}).setdefault("position",{})
             point = [round(float(v),4) for v in offset]
             if lead and frame=="0":
@@ -189,14 +210,14 @@ def bake(jar, folder, exe):
         if row.startswith("pelvis "):
             _, frame, *offset = row.split()
             channel = clip["bones"].setdefault("body",{"rotation":{}}).setdefault("position",{})
-            stamp = str(round(lead+float(length)*int(frame)/int(frames),6))
+            stamp = str(round((lead+float(length)*int(frame)/int(frames))/speed,6))
             channel[stamp] = [round(float(v),4) for v in offset]
             continue
         if row.startswith("lift "):
             _, frame, y = row.split()
             root = "body0" if path.startswith("spider/") else "body"
             channel = clip["bones"].setdefault(root,{"rotation":{}}).setdefault("position",{})
-            stamp = str(round(lead+float(length)*int(frame)/int(frames),6))
+            stamp = str(round((lead+float(length)*int(frame)/int(frames))/speed,6))
             channel[stamp] = [0,round(float(y),4),0]
             continue
         frame, bone, *angles = row.split()
@@ -206,29 +227,31 @@ def bake(jar, folder, exe):
         keys = clip["bones"].setdefault(bone,{"rotation":{}})["rotation"]
         if lead and frame=="0":
             keys["0.0"] = rot
-        keys[str(round(lead+float(length)*int(frame)/int(frames),6))] = rot
+        keys[str(round((lead+float(length)*int(frame)/int(frames))/speed,6))] = rot
     if len(result)!=len(requests) or not all(a["bones"] for a in result.values()):
         raise ValueError("Incomplete mob animation export")
     for line in requests:
         path, _, _, mode, *_ = line.split()
         clip = result["animation.epicfight."+path.removeprefix("biped/").replace("/",".")]
-        if mode != "joints":
-            continue
-        if path not in ARCHERS:
+        if mode == "joints" and path not in ARCHERS:
             finish(clip)
-        if path == "mob/combat/hit_short":
+        if path in STAGGERS:
             # HitAnimation's link reaches the first pose at 50 ms, then the
             # last 33 ms later. The host ends the hold.
             for bone in clip["bones"].values():
                 for axis, keys in bone.items():
                     if isinstance(keys, dict):
-                        bone[axis] = {"0.0": keys["0.0"], "0.05": keys["0.0"], "0.083": keys["0.05"], "2.5": keys["0.05"]}
+                        first, last = list(keys.values())[0], list(keys.values())[-1]
+                        bone[axis] = {"0.0": first, "0.05": first, "0.083": last, "2.5": last}
             clip["animation_length"] = 2.5
+        if mode != "joints":
+            continue
         for bone in clip["bones"].values():
             for axis, keys in bone.items():
                 if isinstance(keys, dict):
                     bone[axis] = thin_keys(keys, .06 if axis == "rotation" else .012)
-    result["animation.epicfight.undead.release"] = {"loop": False, "animation_length": .05, "bones": {}}
+    result["animation.epicfight.undead.release"] = {"loop": False, "animation_length": .05,
+                                                   "bones": {"waist": {"rotation": [0, 0, 0]}}}
     # Preserve the engine's Enderman base-pose offsets and angry jaw.
     # Replace only rotation channels, leaving the vanilla pivot adjustments in place.
     for key, clip in result.items():

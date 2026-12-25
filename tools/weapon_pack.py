@@ -101,6 +101,13 @@ def weapon_recipe(java, key):
     return raw
 
 
+def smithing_names(raw):
+    """Bedrock smithing recipes take plain item names, one of each."""
+    if raw["result"].get("count", 1) != 1:
+        raise ValueError("Smithing makes a single item")
+    return {field: raw[field]["item"] for field in ("base", "template", "addition", "result")}
+
+
 def check_recipes(jar, archive):
     folder = BP + "recipes/"
     outputs = [path[len(folder):] for path in archive.namelist()
@@ -118,13 +125,13 @@ def check_recipes(jar, archive):
             shaped = original["type"] == "minecraft:crafting_shaped"
             kind = "minecraft:recipe_shaped" if shaped else "minecraft:recipe_smithing_transform"
             recipe = json.loads(archive.read(folder + name))[kind]
-            fields = ("key", "result") if shaped else ("base", "template", "addition", "result")
-            if any(original[field] != recipe[field] for field in fields):
+            wanted = {field: original[field] for field in ("key", "result")} if shaped else smithing_names(original)
+            if any(recipe[field] != value for field, value in wanted.items()):
                 raise ValueError(f"Changed ingredients or result in {name}")
             if recipe["description"]["identifier"] != original["result"]["item"]:
                 raise ValueError(f"Wrong recipe identifier in {name}")
             if not shaped:
-                bases.add(recipe["base"]["item"])
+                bases.add(recipe["base"])
             if shaped:
                 if recipe["pattern"] != crafting_grid(original["pattern"]):
                     raise ValueError(f"Changed crafting layout in {name}")
@@ -206,8 +213,7 @@ def add_weapons(jar, archive, icon, rp_id, player=None, slim=False, visuals=None
                 recipe["unlock"] = {"context": "AlwaysUnlocked"}
                 kind = "minecraft:recipe_shaped"
             elif raw["type"] == "minecraft:smithing_transform":
-                recipe.update(tags=["smithing_table"], base=raw["base"], template=raw["template"],
-                              addition=raw["addition"])
+                recipe.update(tags=["smithing_table"], **smithing_names(raw))
                 kind = "minecraft:recipe_smithing_transform"
             else:
                 raise ValueError(path)

@@ -7,6 +7,16 @@
 - Idle, walk and chase animations loop until the mob changes state. Mobs return to their normal animations when Epic Fight stops controlling them.
 - Fixed clicks and keys being captured by combat controls while the pause menu is open.
 - Fixed held items adding a misplaced shape to the target outline.
+- Mob attacks now follow the reference mod's cooldowns, weights, pauses and combo order.
+- Added falling and riding motions, creeper motions, mob weapon trails, and staggers for more mobs. These need further in-game testing.
+- Fitted mob armor to the combat model and added wider piglin and taller villager helmets.
+- Updated netherite smithing recipes. Not yet tested in game.
+
+Known issues in this unreleased build:
+
+- Leg armor and boots separate from mob knees and feet while they move, and a gap opens at the waist.
+- Mobs can flash their normal pose for a moment.
+- Spiders can appear to float and may not attack.
 
 ## 0.1.0-beta.225 · Mob combat preview
 

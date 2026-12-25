@@ -283,7 +283,7 @@ int main(int argc,char** argv){
   std::istringstream partialAim("EF_AIM_1 animation.epicfight.combat.bow_aim_mid 0.4333 27");
   assert(!samples.load(partialAim)&&samples.clips.empty());
   Registry registry;
-  std::istringstream bad("44 86 bad");
+  std::istringstream bad("44 89 bad");
   assert(!registry.load(bad)&&registry.items.empty());
   // Values from NeoForge 21.17.3.1 CubicBezierCurve, range [1,3].
   trail::Curve curve({0,0,0},{1,2,3},{2,-1,4},{3,4,-2});
