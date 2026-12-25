@@ -41,6 +41,8 @@ int main(int argc,char** argv){
  assert(select("minecraft:evocation_illager","").pattern==Pattern::archer);
  assert(select("minecraft:witch","minecraft:potion").pattern==Pattern::archer);
  assert(select("minecraft:cave_spider","").pattern==Pattern::spider);
+ assert(select("minecraft:vindicator","minecraft:iron_axe").pattern==Pattern::axeChain);
+ assert(select("minecraft:vindicator","minecraft:iron_sword").pattern==Pattern::axeChain);
  if(argc==3)sweepClips(argv[1],argv[2]);
  Series s;
  s.equip({Pattern::spider});assert(!s.pick(2.5,0,0)&&s.pick(2.1,0,0)&&s.next==1);

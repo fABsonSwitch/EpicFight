@@ -33,17 +33,20 @@ tables, extracted into `build/mob-reference/coverage.md` by
   across three behavior groups). These were checked line-by-line against
   `coverage.md`'s weight/distance/chance/cooldown values at the time they
   were written; re-verify against `coverage.md` after any Java version bump.
-- Axe-wielding illagers (Vindicator) use a simplified loop (`Pattern::axeChain`)
-  because `VINDICATOR_ONEHAND` in Java is a single non-interruptible looping
-  behavior with no competing alternatives — there is nothing to weight
-  against.
+- Vindicator uses a simplified loop (`Pattern::axeChain`) because
+  `VINDICATOR_ONEHAND` in Java is a single non-interruptible looping behavior
+  with no competing alternatives — there is nothing to weight against. Java's
+  `VindicatorPatch.setWeaponMotions()` registers `VINDICATOR_ONEHAND` for
+  both `WeaponCategories.AXE` and `WeaponCategories.SWORD` (read verbatim
+  from the source at the pinned commit), so `select()` routes both families
+  to `Pattern::axeChain`, not just axes.
 
 ## What is implemented and matches the Java tables
 
 | Entity / family | Java table | Status |
 |---|---|---|
 | Humanoid undead + skeleton family (sword, dagger, spear, greatsword, katana, longsword, tachi, dual sword, dual dagger, fist) | `HUMANOID_*`, `SKELETON_SWORD` | Selection logic implemented and data-driven from the Java tables. Gameplay-verified for several weapons per `docs/compatibility.md`; others implemented but not yet separately gameplay-verified per weapon. |
-| Vindicator (axe) | `VINDICATOR_ONEHAND` | Implemented (simple loop, matches the single-behavior Java table). |
+| Vindicator (axe or sword) | `VINDICATOR_ONEHAND` | Implemented (simple loop, matches the single-behavior Java table; now covers sword as well as axe, per `VindicatorPatch` source). |
 | Spider / cave spider | `SPIDER` | Implemented, weighted attack-vs-jump-attack split matches Java's 100:30 weight ratio. |
 | Ravager | `RAVAGER` | Implemented, charge-then-slam state matches the three-behavior table. |
 | Enderman | `ENDERMAN`, `ENDERMAN_TELEPORT`, `ENDERMAN_RAGE` | Implemented, four-way weighted close attack plus teleport-kick and rage-grasp branches. |
@@ -52,56 +55,48 @@ tables, extracted into `build/mob-reference/coverage.md` by
 ## Known gaps (not implemented)
 
 These are genuinely missing — no `Pattern`, no `Style` mapping, no behavior
-table entry, and (for the first two) no exported animation clip to play even
-if the AI existed:
+table entry. Entries marked confirmed were checked and need no change:
 
-- **Iron Golem** — no attack pattern. Java's `IRON_GOLEM` table
-  (`iron_golem/attack1`-`attack4`) has no matching Bedrock clip yet
-  (`coverage.md` marks all four "no exact pack match"; still true as of
-  `build/beta226/requested.txt`). The real Java attack-phase timing (read
-  verbatim from `Animations.java` in the Epic Fight 21.17.3.1 source at the
-  pinned commit, not inferred) is now on record so the next session doesn't
-  need to re-derive it:
-  - `attack1`: antic 0.2, preDelay 0.1, contact 0.2, recovery 0.35,
-    duration 0.9. `ColliderPreset.HEAD`. Stuns (knockdown) on hit.
-  - `attack2`: antic 0.34, preDelay 0.1, contact 0.4, recovery 0.6,
-    duration 1.3. `ColliderPreset.GOLEM_SMASHDOWN`. Tagged as a finisher hit.
-  - `attack3`: antic 0.16, preDelay 0.4, contact 0.4, recovery 0.5,
-    duration 0.9. `ColliderPreset.GOLEM_SWING_ARM`, right arm.
-  - `attack4`: identical timing to `attack3`, left arm.
-  No AI selection or animation clip has been written yet for any of these:
-  Iron Golem still has no authored Bedrock animation to swing at, so wiring
-  a `Pattern` now would trigger a clip that doesn't exist and do nothing.
-  The animation needs to be authored (modeled/keyframed to match these
-  phases) before the AI selection logic is worth writing.
-- **Hoglin** — no attack pattern. Same situation. Real Java timing for
-  `hoglin/attack`, read the same way: antic 0.16, preDelay 0.25,
-  contact 0.25, recovery 0.45, duration 1.0, `ColliderPreset.GOLEM_SWING_ARM`
-  on the head joint. A `hoglin.geo.json` export exists in `build/beta224/`
-  but no combat animation or AI selection has been built around it — same
-  blocker as Iron Golem: author the animation first.
-- **Zoglin / Piglin Brute** — not special-cased. Piglin Brute likely works
-  through the generic axe/fist weapon mapping already (needs confirmation
-  against Java's actual behavior table for it specifically — not yet
-  checked). Zoglin has no weapon and is not a current target per the
-  reference provider list.
+- **Iron Golem** and **Hoglin** (shared by **Zoglin**): no attack pattern yet.
+  The 21.17.3.1 JAR includes both armatures and all idle, walk, death and
+  attack animations. They are not in the export list in `tools/mob_pack.py`,
+  which is why `coverage.md` reports no pack match. Constructor order is
+  transition, antic, preDelay, contact, recovery (seconds), as disassembled
+  from `AttackAnimation` in that JAR:
+
+  | Clip | Transition | Antic | PreDelay | Contact | Recovery | Collider and joint |
+  |---|---|---|---|---|---|---|
+  | `iron_golem/attack1` | 0.2 | 0.1 | 0.2 | 0.35 | 0.9 | `HEAD`, head, knockdown |
+  | `iron_golem/attack2` | 0.34 | 0.1 | 0.4 | 0.6 | 1.3 | `GOLEM_SMASHDOWN`, LA4, finisher |
+  | `iron_golem/attack3` | 0.16 | 0.4 | 0.4 | 0.5 | 0.9 | `GOLEM_SWING_ARM`, RA4 |
+  | `iron_golem/attack4` | 0.16 | 0.4 | 0.4 | 0.5 | 0.9 | `GOLEM_SWING_ARM`, LA4 |
+  | `hoglin/attack` | 0.16 | 0.25 | 0.25 | 0.45 | 1.0 | `GOLEM_SWING_ARM`, head |
+
+- **Piglin Brute** — confirmed correct as-is. `PiglinBrutePatch` has no fixed
+  behavior table; it overrides `setAIAsInfantry` to build its attack from
+  whatever weapon it holds (`getHoldingItemWeaponMotionBuilder()`), same as
+  a generic humanoid. The existing fallthrough to the generic weapon-family
+  mapping in `select()` already matches this.
+- **Zoglin**: `ZoglinPatch.initAI()` uses `MobCombatBehaviors.HOGLIN` and the
+  Hoglin animations. It keeps vanilla behavior until the Hoglin is added.
 - **Witch / Evoker ranged throw** — `Pattern::archer` currently only
   supplies movement gaits (idle/walk/chase); there is no thrown-potion /
   `mob_throw` attack behavior implemented, so these currently fall back to
-  vanilla throwing with no Epic Fight animation override. Java's `WITCH`
-  table also has no matching pack clip yet.
-- **Drowned trident throw** (`DROWNED_TRIDENT`'s second behavior) — same
-  `mob_throw`-with-no-pack-match gap as Witch.
+  vanilla throwing with no Epic Fight animation override. The JAR supplies
+  `biped/combat/mob_throw` and `witch/drink`.
+- **Drowned trident throw** (`DROWNED_TRIDENT`'s second behavior) — also
+  uses `biped/combat/mob_throw`.
 - **Mounted humanoid attack** (`MOUNT_HUMANOID_BEHAVIORS`) — not checked
   against the mob AI selection path; existing mounted-combat work in
   `goal-checkpoint.md` beta 87 covers the *player* riding a mount, not a
-  hostile mob attacking while mounted.
+  hostile mob attacking while mounted. The JAR supplies
+  `sword_mount_attack`, `spear_mount_attack` and `hit_on_mount`.
 - **Wither** — no boss AI at all (phase/health-gated behavior switch,
-  `wither/rush`, `wither/swirl`, `wither/backflip`, `wither/laser`). No
-  animation clips exist for any of these yet.
+  `wither/rush`, `wither/swirl`, `wither/backflip`, `wither/laser`). The JAR
+  contains the armature and ten Wither clips. None are exported yet.
 - **Ender Dragon** — no boss AI at all (`dragon/attack1-4`, phase
-  health-gates, `backjump_prepare`, `fireball`). No animation clips exist
-  for any of these yet.
+  health-gates, `backjump_prepare`, `fireball`). The JAR contains the
+  armature and 19 dragon clips. None are exported yet.
 
 `docs/parity.md`'s "Other mob AI and boss attacks" row previously said
 "Missing" for the whole area; that was accurate for bosses but understated

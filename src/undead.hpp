@@ -158,7 +158,7 @@ inline Style select(std::string_view name,std::string_view item,std::string_view
  case Body::enderman:return {Pattern::ender,Family::FIST};
  case Body::ravager:return {Pattern::ravager,Family::FIST};
  case Body::vex:return {Pattern::vex,family};
- case Body::vindicator:if(family==Family::AXE)return {Pattern::axeChain,family};break;
+ case Body::vindicator:if(family==Family::AXE||family==Family::SWORD)return {Pattern::axeChain,family};break;
  case Body::witch:case Body::evoker:return {Pattern::archer,family};
  case Body::piglin:case Body::pillager:
   if(family==Family::BOW||family==Family::CROSSBOW)return {Pattern::archer,family};

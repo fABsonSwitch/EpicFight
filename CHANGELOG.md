@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.0-beta.226 · Mob joints
+
+- Added elbows, knees and a waist to 14 humanoid mob models, with armor split at the same joints.
+- Vindicators now use their three-swing chain with swords as well as axes.
+- Idle, walk and chase animations loop until the mob changes state. Mobs return to their normal animations when Epic Fight stops controlling them.
+- Fixed clicks and keys being captured by combat controls while the pause menu is open.
+- Fixed held items adding a misplaced shape to the target outline.
+
 ## 0.1.0-beta.225 · Mob combat preview
 
 - Added weapon-dependent attacks for undead and piglins, a three-swing Vindicator axe chain and a Vex charge.
