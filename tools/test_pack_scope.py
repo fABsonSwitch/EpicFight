@@ -986,6 +986,50 @@ class PackScope(unittest.TestCase):
                 self.assertLessEqual(origin, pivot)
                 self.assertLessEqual(pivot, origin+1)
 
+    def test_mob_joints(self):
+        from mob_rig import JOINTS, STRIDE_JOINTS, armor_models, mob_models
+        models = {m["description"]["identifier"]: m for m in
+                  mob_models()["minecraft:geometry"]+armor_models()["minecraft:geometry"]}
+        self.assertEqual(len(models), 18)
+        pivots = {name: pivot for name, _, _, pivot in JOINTS}
+        self.assertLess({name for name, *_ in STRIDE_JOINTS}, pivots.keys())
+        for name, model in models.items():
+            bones = {b["name"].lower(): b for b in model["bones"]}
+            self.assertEqual(len(bones), len(model["bones"]), name)
+            for joint, pivot in pivots.items():
+                self.assertEqual(bones[joint]["pivot"], [round(v, 5) for v in pivot], (name, joint))
+            for bone in bones.values():
+                if "parent" in bone:
+                    self.assertIn(bone["parent"].lower(), bones)
+                for cube in bone.get("cubes", ()):
+                    self.assertTrue(all(v > 0 for v in cube["size"]), (name, bone["name"]))
+                    if isinstance(cube["uv"], list):
+                        continue
+                    for face in cube["uv"].values():
+                        for axis, limit in enumerate((model["description"]["texture_width"],
+                                                      model["description"]["texture_height"])):
+                            a = face["uv"][axis]
+                            b = a+face["uv_size"][axis]
+                            self.assertTrue(-1e-4 <= min(a, b) and max(a, b) <= limit+1e-4, (name, bone["name"], face))
+        # At rest the two halves of a limb must rebuild the vanilla cube.
+        bones = {b["name"]: b for b in models["geometry.zombie.v1.8"]["bones"]}
+        for upper, lower, y0, y1, row in (("rightArm","rightForearm",12,24,20), ("leftLeg","leftShin",0,12,20),
+                                          ("body","abdomen",12,24,20)):
+            top, low = bones[upper]["cubes"][0], bones[lower]["cubes"][0]
+            self.assertAlmostEqual(low["origin"][1], y0)
+            self.assertAlmostEqual(low["origin"][1]+low["size"][1], top["origin"][1], 4)
+            self.assertAlmostEqual(top["origin"][1]+top["size"][1], y1, 4)
+            front = top["uv"]["north"]
+            self.assertEqual(front["uv"][1], row)
+            self.assertAlmostEqual(front["uv"][1]+front["uv_size"][1], low["uv"]["north"]["uv"][1], 4)
+            self.assertAlmostEqual(low["uv"]["north"]["uv"][1]+low["uv"]["north"]["uv_size"][1], row+12, 4)
+
+    def test_mob_clip_keys(self):
+        from mob_rig import thin_keys
+        curve = {str(i/60): [i*2., 0., 30. if i > 20 else 0.] for i in range(41)}
+        kept = thin_keys(curve, .01)
+        self.assertEqual(list(kept), [str(i/60) for i in (0, 20, 21, 40)])
+
     def test_mob_files(self):
         for path in ("entity/cow.entity.json", "models/entity/pig.geo.json",
                      "animation_controllers/zombie.json"):

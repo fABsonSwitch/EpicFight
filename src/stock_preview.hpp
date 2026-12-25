@@ -260,7 +260,8 @@ inline std::optional<RigidArms> rigidArms(rig::Rig const& r,bool enderman=false)
  }
  return out;
 }
-inline bool projectRigidArms(RigidArms const& map,rig::Rig const& r,rig::Sample& sample){
+// Models with their own elbows and knees only need the trunk fitted.
+inline bool projectRigidArms(RigidArms const& map,rig::Rig const& r,rig::Sample& sample,bool limbs=true){
  std::array<pose::Matrix,4> projected{};
  for(unsigned side=0;side<4;++side){
   auto a=map.arm[side],t=map.tool[side];if(a>=r.joints.size()||t>=r.joints.size())return false;
@@ -287,7 +288,7 @@ inline bool projectRigidArms(RigidArms const& map,rig::Rig const& r,rig::Sample&
  auto to=pose::transformPoint(sample.model[map.neck],{})-pose::transformPoint(sample.model[map.pelvis],{});
  auto correction=alignDirections(from,to);if(!correction)return false;
  auto trunk=pose::multiply(*correction,*spine);
- for(unsigned side=0;side<4;++side)sample.skin[r.joints[map.arm[side]].sourceId]=projected[side];
+ if(limbs)for(unsigned side=0;side<4;++side)sample.skin[r.joints[map.arm[side]].sourceId]=projected[side];
  sample.skin[waistId]=trunk;sample.skin[chestId]=trunk;
  return true;
 }

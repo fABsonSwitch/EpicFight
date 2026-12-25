@@ -9,6 +9,8 @@ import tempfile
 import zipfile
 from prepare_local import prepare
 from weapon_pack import BINDING, HANDLES, OWNER, held_owner, TIERS, add_weapons, check_recipes, grip_animations
+from viewmodel import TOOLS
+import mob_rig
 
 ROOT = Path(__file__).resolve().parents[1]
 MOD = "EpicFightLeviLamina"
@@ -299,46 +301,14 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         x, y, z = map(float, angles)
         rotation[str(round(int(frame)*duration/steps, 6))] = [round(v, 4) for v in (-x, y, -z)]
     reactions = {}
-    mob_attacks = {
-        "combat.mob_uchigatana1": (0.7, 0.05),
-        "combat.mob_uchigatana2": (0.5667, 0.15),
-        "combat.mob_uchigatana3": (0.7, 0.15),
-        "combat.mob_longsword1": (1.55, 0.15),
-        "combat.mob_longsword2": (1.0, 0.25),
-        "combat.mob_tachi_special": (1.0, 0.15),
-        "combat.mob_spear_onehand": (1.1, 0.15),
-        "combat.mob_spear_twohand1": (1.0, 0.15),
-        "combat.mob_spear_twohand2": (1.0, 0.15),
-        "combat.mob_spear_twohand3": (1.0, 0.15),
-        "combat.mob_dagger_onehand1": (0.4167, 0.1),
-        "combat.mob_dagger_onehand2": (0.45, 0.1),
-        "combat.mob_dagger_onehand3": (0.9167, 0.1),
-        "combat.mob_dagger_twohand1": (1.0, 0.15),
-        "combat.mob_dagger_twohand2": (1.3333, 0.1),
-        "combat.mob_sword_dual1": (1.1667, 0.1),
-        "combat.mob_sword_dual2": (1.1667, 0.1),
-        "combat.mob_sword_dual3": (1.4, 0.1),
-    }
-    gaits = {"zombie.idle", "zombie.walk", "zombie.chase", "undead.idle", "undead.walk",
-             "wither_skeleton.idle", "wither_skeleton.walk", "wither_skeleton.chase"}
-    for path, length in (*((k,v[0]) for k,v in mob_attacks.items()), ("undead.idle", 2.6667), ("undead.walk", .7833),
-                         ("combat.mob_greatsword_auto1", 1.25), ("combat.mob_greatsword_auto2", 1.7167),
-                         ("combat.mob_greatsword1", 2.2),
-                         ("combat.mob_onehand1", .95), ("combat.mob_onehand2", .95),
-                         ("wither_skeleton.idle", 2.6667), ("wither_skeleton.walk", .8667),
-                         ("wither_skeleton.chase", .8667), ("wither_skeleton.sword_attack1", .75),
-                         ("wither_skeleton.sword_attack2", .75), ("wither_skeleton.sword_attack3", .75),
-                         ("zombie.idle", 2.6667), ("zombie.walk", .7167), ("zombie.chase", .5),
-                         ("zombie.attack1", .8833), ("zombie.attack2", 1.), ("zombie.attack3", 1.05),
-                         ("interact.neutralized", 2.), ("interact.blade_rush_hit", 1.4), ("combat.hit_short", .05),
+    # Vanilla-shaped reactions for other players. Mobs use mob_pack's clips.
+    for path, length in (("interact.neutralized", 2.), ("interact.blade_rush_hit", 1.4), ("combat.hit_short", .05),
                          ("combat.hit_long", .75), ("combat.knockdown", 2.3333)):
         victim = "animation.epicfight." + path
         reaction = animations.pop(victim)
         expected = {"waist", "body", "head", "leftarm", "rightarm", "leftleg", "rightleg"}
-        if path.startswith(("combat.mob_", "wither_skeleton.", "undead.")):
-            expected.update(("rightitem", "leftitem"))
         if (set(reaction["bones"]) != expected
-                or reaction["loop"] != (path in gaits)
+                or reaction["loop"]
                 or reaction["animation_length"] != length):
             raise ValueError("Missing reaction " + path)
         reaction.pop("anim_time_update", None)
@@ -356,25 +326,6 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
                                   "0.083": keys["0.05"], "2.5": keys["0.05"]}
         if path == "combat.hit_short":
             reaction["animation_length"] = 2.5
-        # Emit finite gait cycles. The host renews active tracks, so leaving
-        # battle or picking up a weapon always releases a mob to its own pack.
-        if path in gaits:
-            reaction["loop"] = False
-        if path.startswith("wither_skeleton.sword_attack"):
-            add_lead(reaction, .16)
-        elif path.startswith("combat.mob_onehand"):
-            add_lead(reaction, .08)
-        elif path.startswith("zombie.attack"):
-            add_lead(reaction, .1)
-        if path in mob_attacks:
-            add_lead(reaction, mob_attacks[path][1])
-        if path.startswith("combat.mob_greatsword"):
-            add_lead(reaction, {"combat.mob_greatsword_auto1": .25, "combat.mob_greatsword_auto2": .1,
-                                "combat.mob_greatsword1": .15}[path])
-        if path in {"undead.idle", "undead.walk", "wither_skeleton.chase"}:
-            # Preserve the archer's native draw, aim and release on both arms.
-            legs = {k: reaction["bones"][k] for k in ("leftleg", "rightleg")}
-            reactions["animation.epicfight.undead.archer_"+path.split(".")[-1]] = dict(reaction, bones=legs)
         reactions[victim] = reaction
     attacks = 96 + 2  # Damaging actions plus the trident call and catch
     if emotes:
@@ -891,7 +842,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
     ranged = ranged_assets(art) if player and art else {}
     from viewmodel import vanilla_items
     vanilla = {"minecraft:"+key: "textures/items/"+texture
-               for key, texture in vanilla_items(TIERS, False)}
+               for key, texture in vanilla_items(TIERS, True)}
     families = set(HANDLES)
     if player:
         families.add("trident")
@@ -952,6 +903,11 @@ def check_player_scope(archive, player=None, slim=False, art=None):
                 if file != PACK+"attachables/epicfight.trident.json" or desc != trident_attachment():
                     raise ValueError("Invalid player trident attachment in " + file)
                 continue
+            if player and item == "epicfight:mob_trident":
+                from weapon_pack import mob_trident_attachment
+                if file != PACK+"attachables/epicfight.mob_trident.json" or desc != mob_trident_attachment():
+                    raise ValueError("Invalid drowned trident attachment in " + file)
+                continue
             condition = GLOVE_ATTACHABLE if item == "epicfight:glove" else HELD_ATTACHABLE
             if (desc.get("item") != {item: held_owner(item)} or
                 (not item.startswith("epicfight:") and item not in vanilla) or
@@ -960,6 +916,15 @@ def check_player_scope(archive, player=None, slim=False, art=None):
                 (player and desc["render_controllers"] != [{"controller.render.item_default": condition}]) or
                 desc["geometry"]["default"] not in {"geometry.epicfight."+k for k in families}):
                 raise ValueError("Unscoped attachable in " + file)
+            continue
+        if relative == "models/entity/epicfight.enderman.geo.json":
+            from mob_pack import enderman_model
+            if json.loads(archive.read(file)) != enderman_model():
+                raise ValueError("Unexpected Enderman model")
+            continue
+        if relative in mob_rig.FILES:
+            if json.loads(archive.read(file)) != mob_rig.FILES[relative]():
+                raise ValueError("Unexpected mob model in " + file)
             continue
         if folder in {"entity", "entities", "animation_controllers", "models"}:
             raise ValueError("Unexpected entity override in " + file)
@@ -999,7 +964,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
         files = ["manifest.json", MOD + ".dll", "resources/animations.efac",
                  "resources/armatures.efrg", "resources/upstream-notices.json",
                  "resources/experimental-host-sword.flag"]
-        from mob_pack import bake
+        from mob_pack import bake, enderman_model
         mob_clips = bake(visuals, stage/"resources", ROOT/"build/core/exportMobs.exe")
         files.extend(["resources/mob.efrg","resources/mob.efac"])
         prefix = "mods/" + MOD + "/"
@@ -1034,6 +999,9 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             z.writestr(PACK + "animations/epicfight.animation.json", clips)
             z.writestr(PACK + "animations/epicfight.mobs.json",
                        json.dumps({"format_version":"1.8.0","animations":mob_clips},allow_nan=False))
+            z.writestr(PACK + "models/entity/epicfight.enderman.geo.json", json.dumps(enderman_model()))
+            for name, build in mob_rig.FILES.items():
+                z.writestr(PACK + name, json.dumps(build()))
             z.writestr(prefix + "resources/resource-playback.flag", "Use the EpicFight animation pack.")
             z.writestr(prefix + "icon.png", icon)
             z.write(ROOT / "ModMenuBE-MIT.txt", prefix + "ModMenuBE-MIT.txt")
@@ -1053,14 +1021,17 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if ({path for path in z.namelist() if path.endswith(".bounds")} != widths.keys()
                     or any(z.read(path) != data for path, data in widths.items())):
                 raise ValueError("Trail bounds do not match player meshes")
-            expected_count = ((271 if player else 227) + len(widths) + audio_count + 8
+            # Every vanilla axe, pickaxe, shovel and hoe has a mob grip.
+            tools = len(TOOLS)*(len(TIERS)+1) + bool(player)
+            expected_count = (tools + (271 if player else 227) + len(widths) + audio_count + 8
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0))
             from fracture_pack import MATERIALS
             faces = {PACK+f"particles/fracture_{block}_{plane}.particle.json"
                      for block in MATERIALS for plane in ("xy", "xz", "yz")}
             if not faces.issubset(z.namelist()):
                 raise ValueError("Missing fracture faces")
-            mob_files={prefix+"resources/mob.efac",prefix+"resources/mob.efrg",PACK+"animations/epicfight.mobs.json"}
+            mob_files={prefix+"resources/mob.efac",prefix+"resources/mob.efrg",PACK+"animations/epicfight.mobs.json",
+                       PACK+"models/entity/epicfight.enderman.geo.json", *(PACK+name for name in mob_rig.FILES)}
             if not mob_files.issubset(z.namelist()):
                 raise ValueError("Missing mob resources")
             expected_count += len(faces)+len(mob_files)

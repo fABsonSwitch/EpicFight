@@ -38,6 +38,8 @@
 #include "mc/world/attribute/BaseAttributeMap.h"
 #include "mc/world/attribute/AttributeInstanceConstRef.h"
 #include "ll/api/event/input/MouseInputEvent.h"
+#include "ll/api/service/TargetedBedrock.h"
+#include "mc/client/game/ClientInstance.h"
 #include "ll/api/mod/NativeMod.h"
 #include "ll/api/mod/RegisterHelper.h"
 #include "ll/api/memory/Hook.h"
@@ -1106,6 +1108,15 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
   ui.flushText(0.f,std::nullopt);
  }
 }
+// A paused world stops the player tick, so the sampled state can outlive the
+// gameplay screen. Menus must receive every press.
+static bool gameplayInput(){
+ if(!inputActive)return false;
+ auto client=ll::service::getClientInstance();
+ if(client&&client->isInGameInputEnabled()&&client->getMouseGrabbed())return true;
+ suspendInput();
+ return false;
+}
 static void listenInput(){
  auto& bus=ll::event::EventBus::getInstance();
  hudListener=bus.emplaceListener<ll::event::AfterUIRenderEvent>([](ll::event::AfterUIRenderEvent& event){
@@ -1113,6 +1124,7 @@ static void listenInput(){
   if(!fault)try{drawBattleHud(event);}catch(...){if(!fault.exchange(true))logger().warn("Combat HUD unavailable");}
  });
  keyboardListener=bus.emplaceListener<ll::event::KeyInputEvent>([](ll::event::KeyInputEvent& e){
+  if(!gameplayInput())return;
   int k=e.keyCode();
   if(k==VK_MENU)k=VK_LMENU;
   if(k==VK_SHIFT)k=VK_LSHIFT;
@@ -1122,7 +1134,7 @@ static void listenInput(){
   if(k==VK_SPACE&&bindings[11].key==k&&captureJump&&inputActive&&battle&&e.isDown())e.cancel();
  });
  mouseListener=bus.emplaceListener<ll::event::MouseInputEvent>([](ll::event::MouseInputEvent& e){
-  if(!inputActive)return;
+  if(!gameplayInput())return;
   auto action=e.actionButtonId();
   if(wheel::opened&&(action==0||action==7)){
    wheel::dx.fetch_add(e.dx());wheel::dy.fetch_add(e.dy());
@@ -2966,8 +2978,10 @@ static std::string animationName(std::string_view path){
  std::string name(path);std::replace(name.begin(),name.end(),'/','.');
  return "animation.epicfight."+name;
 }
-static void playReaction(Player& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0){
+static void playReaction(Player& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0,bool loop=false){
  if(!resourcePlayback||!poses)return;
+ // Mobs have Java's elbows and knees. Other players keep the vanilla skeleton.
+ if(!victim.isPlayer()&&!victim.isBaby())path=epic::undead::jointed(path);
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
  if(!packet||packet->getId()!=::MinecraftPacketIds::TriggerAnimation)return;
  auto& payload=static_cast<::AnimateEntityPacket&>(*packet);
@@ -2975,7 +2989,7 @@ static void playReaction(Player& player,::Actor& victim,std::string_view path,fl
  *payload.mAnimation=animationName(path);
  *payload.mNextState="default";
  *payload.mController="controller.animation.epicfight.reaction";
- *payload.mStopExpression=ticks?"query.anim_time >= "+std::to_string(.05f*ticks):"query.any_animation_finished";
+ *payload.mStopExpression=loop?std::string("0"):ticks?"query.anim_time >= "+std::to_string(.05f*ticks):"query.any_animation_finished";
  payload.mStopExpressionVersion=::MolangVersion::Latest;
  payload.mBlendOutTime=link;
  player.sendNetworkPacket(*packet);
@@ -2997,13 +3011,25 @@ static bool teleportKick(::Mob& mob,::Vec3 feet,::Vec3 delta){
  mob.teleport({x,y,z},mob.getDimensionId());
  return true;
 }
+// Looping gaits run until replaced. Hand the mob back to its own animations
+// whenever this controller stops owning it.
+static void releaseGait(ServerPlayer& player,std::uint64_t id,epic::undead::Series& action){
+ if(action.pose==epic::undead::Motion::none)return;
+ action.pose=epic::undead::Motion::none;
+ auto* entity=player.getLevel().getRuntimeEntity(::ActorRuntimeID{id},false);
+ if(entity&&entity->isAlive())playReaction(player,*entity,"undead/release",.15f);
+}
+static void releaseGaits(ServerPlayer& player){
+ for(auto& [id,action]:undead.nearby)releaseGait(player,id,action);
+ undead={};
+}
 static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsigned gen){
  using epic::undead::Motion;
  auto data=renderAssets.load();
  if(!mobCombat||!undeadEnabled||!enabled||!battle||!hostSwordEnabled||!resourcePlayback||!data||!activeWorld()){
-  undead={};return;
+  releaseGaits(player);return;
  }
- if(undead.owner!=owner||undead.gen!=gen){undead={};undead.owner=owner;undead.gen=gen;}
+ if(undead.owner!=owner||undead.gen!=gen){releaseGaits(player);undead.owner=owner;undead.gen=gen;}
  auto& group=undead.nearby;
  auto feet=player.getFeetPos();
  auto& level=player.getLevel();
@@ -3024,7 +3050,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto& action=it->second;
   auto* entity=level.getRuntimeEntity(::ActorRuntimeID{id},false);
   if(undead.tick-action.seen>5||!entity||!entity->isAlive()||!entity->hasCategory(::ActorCategory::Mob)||
-     !undead.controls(static_cast<::Mob&>(*entity),true)){it=group.erase(it);continue;}
+     !undead.controls(static_cast<::Mob&>(*entity),true)){releaseGait(player,id,action);it=group.erase(it);continue;}
   ++it;
   auto& mob=static_cast<::Mob&>(*entity);
   action.equip(epic::undead::select(mob.getTypeName(),mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName()));
@@ -3055,7 +3081,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto const& rig=slot<0?data->rig:data->mobRigs[slot].rig;
   auto const& cat=slot<0?data->catalog:data->mobRigs[slot].catalog;
   auto socket=slot<0?data->toolIndex:data->mobRigs[slot].socket;
-  if(action.aggressive!=goal){action.aggressive=goal;action.refresh=0;}
+  if(action.aggressive!=goal){action.aggressive=goal;if(!action.active)action.pose=Motion::none;}
   if(species==Body::enderman){
    auto rage=preciseHealth(mob)<mob.getMaxHealth()*.33f;
    if(rage!=action.rage){
@@ -3098,7 +3124,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    }
    continue;
   }
-  if(!action.special.empty()){action.special={};action.refresh=0;}
+  if(!action.special.empty()){action.special={};action.pose=Motion::none;}
 
   if(!action.attacking()){
    action.active=false;
@@ -3118,10 +3144,11 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     playReaction(player,mob,epic::undead::projected(phase.clip),float(phase.blend));
     if(mobDiagnostics)logger().info("EPIC_UNDEAD id={} attack={} range={} scale={}",id,phase.clip,std::hypot(d.x,d.z),action.scale);
    }else{
-    if(action.pose!=kind||undead.tick>=action.refresh){
+    // A new actor needs a moment to exist on the client before its first track.
+    if(action.settle<5)++action.settle;
+    else if(action.pose!=kind){
      auto gait=epic::undead::living(action.style,kind,species,action.rage,goal);
-     playReaction(player,mob,gait.clip,gait.blend);
-     action.refresh=undead.tick+gait.ticks;
+     playReaction(player,mob,gait.clip,gait.blend,0,true);
      action.pose=kind;
     }
     continue;

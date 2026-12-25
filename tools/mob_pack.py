@@ -6,6 +6,7 @@ import subprocess
 import zipfile
 import convert
 import rig_cache
+from mob_rig import JOINTS, STRIDE_JOINTS, finish, thin_keys
 
 CLIPS = {
     "piglin": "idle walk zombified_idle zombified_walk zombified_chase admire",
@@ -23,6 +24,82 @@ LEAD = {"swing_axe1": .2, "swing_axe2": .1, "swing_axe3": .1, "charge": .11,
         "attack1": .16, "attack2": .16, "attack3": .16, "mob_throw": .11}
 
 
+# Clips of the shared biped armature, with the source length in seconds and
+# the Java transition that the host waits for before the first frame.
+BIPED = {
+    "undead/idle": (2.6667, 0), "undead/walk": (.7833, 0),
+    "wither_skeleton/idle": (2.6667, 0), "wither_skeleton/walk": (.8667, 0), "wither_skeleton/chase": (.8667, 0),
+    "wither_skeleton/sword_attack1": (.75, .16), "wither_skeleton/sword_attack2": (.75, .16),
+    "wither_skeleton/sword_attack3": (.75, .16),
+    "zombie/idle": (2.6667, 0), "zombie/walk": (.7167, 0), "zombie/chase": (.5, 0),
+    "zombie/attack1": (.8833, .1), "zombie/attack2": (1., .1), "zombie/attack3": (1.05, .1),
+    "biped/combat/mob_onehand1": (.95, .08), "biped/combat/mob_onehand2": (.95, .08),
+    "biped/combat/mob_greatsword_auto1": (1.25, .25), "biped/combat/mob_greatsword_auto2": (1.7167, .1),
+    "biped/combat/mob_greatsword1": (2.2, .15),
+    "biped/combat/mob_uchigatana1": (.7, .05), "biped/combat/mob_uchigatana2": (.5667, .15),
+    "biped/combat/mob_uchigatana3": (.7, .15),
+    "biped/combat/mob_longsword1": (1.55, .15), "biped/combat/mob_longsword2": (1., .25),
+    "biped/combat/mob_tachi_special": (1., .15), "biped/combat/mob_spear_onehand": (1.1, .15),
+    "biped/combat/mob_spear_twohand1": (1., .15), "biped/combat/mob_spear_twohand2": (1., .15),
+    "biped/combat/mob_spear_twohand3": (1., .15),
+    "biped/combat/mob_dagger_onehand1": (.4167, .1), "biped/combat/mob_dagger_onehand2": (.45, .1),
+    "biped/combat/mob_dagger_onehand3": (.9167, .1),
+    "biped/combat/mob_dagger_twohand1": (1., .15), "biped/combat/mob_dagger_twohand2": (1.3333, .1),
+    "biped/combat/mob_sword_dual1": (1.1667, .1), "biped/combat/mob_sword_dual2": (1.1667, .1),
+    "biped/combat/mob_sword_dual3": (1.4, .1),
+    # Reactions have their own names. Players keep the vanilla-shaped clips.
+    "mob/interact/neutralized": (2., 0), "mob/interact/blade_rush_hit": (1.4, 0),
+    "mob/combat/hit_short": (.05, 0), "mob/combat/hit_long": (.75, 0), "mob/combat/knockdown": (2.3333, 0),
+}
+ALIASES = {"undead/idle": "biped/living/idle", "undead/walk": "biped/living/walk",
+           "biped/combat/mob_greatsword_auto1": "biped/combat/greatsword_auto1",
+           "biped/combat/mob_greatsword_auto2": "biped/combat/greatsword_auto2",
+           "mob/interact/neutralized": "biped/skill/guard_break1"}
+# Bows and crossbows are still drawn and aimed by Bedrock.
+ARCHERS = {"undead/archer_idle": "undead/idle", "undead/archer_walk": "undead/walk",
+           "undead/archer_chase": "wither_skeleton/chase"}
+HUMANOIDS = {"piglin", "illager", "witch", "biped/combat"}
+
+
+def source_clip(path):
+    path = ARCHERS.get(path, path)
+    path = ALIASES.get(path, path)
+    return "biped/"+path[4:] if path.startswith("mob/") else path
+
+
+# MovementAnimation.getPlaySpeed follows the entity's walk speed.
+STRIDE = "q.anim_time + q.delta_time * q.modified_move_speed * 1.16"
+GAITS = {"idle", "walk", "chase", "crawl", "zombified_idle", "zombified_walk", "zombified_chase",
+         "idle_aggressive", "rage_idle", "rage_walk"}
+
+
+# Java's Enderman bends 30-pixel limbs at their midpoint. Bedrock draws each
+# as one cube, which cannot reach a bent-knee pose without leaving the ground.
+# Keep the stock rest shape and texture, with one extra joint per limb.
+def enderman_model():
+    bones = [
+        {"name": "body", "reset": True, "pivot": [0, 38, 0],
+         "cubes": [{"origin": [-4, 26, -2], "size": [8, 12, 4], "uv": [32, 16]}]},
+        {"name": "head", "parent": "body", "pivot": [0, 24, 0],
+         "cubes": [{"origin": [-4, 24, -4], "size": [8, 8, 8], "uv": [0, 0]}]},
+        {"name": "hat", "parent": "head", "reset": True, "pivot": [0, 38, 0],
+         "cubes": [{"origin": [-4, 37.5, -4], "size": [8, 8, 8], "uv": [0, 16], "inflate": -.5}]}]
+    for name, lower, pivot, corner in (("rightArm", "rightelbow", [-3, 36, 0], [-4, 8, -1]),
+                                       ("leftArm", "leftelbow", [5, 36, 0], [4, 8, -1]),
+                                       ("rightLeg", "rightknee", [-2, 26, 0], [-3, -4, -1]),
+                                       ("leftLeg", "leftknee", [2, 26, 0], [1, -4, -1])):
+        x, y, z = corner
+        mirror = {"mirror": True} if name.startswith("left") else {}
+        bones.append({"name": name, "parent": "body", "reset": True, **mirror, "pivot": pivot,
+                      "cubes": [{"origin": [x, y+15, z], "size": [2, 15, 2], "uv": [56, 0]}]})
+        bones.append({"name": lower, "parent": name, **mirror, "pivot": [x+1, y+15, 0],
+                      "cubes": [{"origin": corner, "size": [2, 15, 2], "uv": [56, 15]}]})
+    bones.append({"name": "rightItem", "parent": "rightelbow", "pivot": [-6, 15, 1], "neverRender": True})
+    return {"format_version": "1.8.0", "geometry.enderman.v1.8": {
+        "visible_bounds_width": 6, "visible_bounds_height": 5, "visible_bounds_offset": [0, 1.5, 0],
+        "texturewidth": 64, "textureheight": 32, "bones": bones}}
+
+
 def mapping(model, group):
     if model == "spider":
         return ["body0 Root -", "head Head Root", "body1 Stomach Root"] + [
@@ -31,44 +108,83 @@ def mapping(model, group):
         return ["body Torso -", "neck Head_Root -", "head Head Head_Root", "mouth Chin Head"] + [
             f"leg{i} Leg_{side} -" for i,side in enumerate(("RB","LB","RF","LF"))]
     bones = ["body Chest -", "head Head Chest"]
-    for i, (side, suffix) in enumerate((("right","R"), ("left","L"))):
+    for side, suffix in (("right","R"), ("left","L")):
         bones.append(f"{side}arm Arm_{suffix} Chest")
-        if model not in ("vex","enderman") or i == 0:
-            bones.append(f"{side}item Tool_{suffix} Arm_{suffix}")
-        if model == "vex":
-            bones.append(f"{side}wing Wing_{suffix} Chest")
+        if model == "enderman":
+            bones.append(f"{side}elbow Hand_{suffix} Arm_{suffix}")
+            bones.append(f"{side}item Tool_{suffix} Hand_{suffix}")
+            bones.append(f"{side}leg Thigh_{suffix} Chest")
+            bones.append(f"{side}knee Leg_{suffix} Thigh_{suffix}")
         else:
-            leg = f"leg{i}" if group=="illager" else side+"leg"
-            bones.append(f"{leg} Thigh_{suffix} Chest")
+            if side == "right":
+                bones.append(f"{side}item Tool_{suffix} Arm_{suffix}")
+            bones.append(f"{side}wing Wing_{suffix} Chest")
     return bones
+
+
+def jointed(parts):
+    return [" ".join((name, joint, parent, *map(str, pivot))) for name, joint, parent, pivot in parts]
 
 
 def bake(jar, folder, exe):
     clips, rigs, requests = {}, {}, []
+
+    def request(path, model, mode, bones):
+        requests.append(f"{path} {source_clip(path)} {model} {mode} {len(bones)} "+" ".join(bones))
+
     with zipfile.ZipFile(jar) as z:
         for group, names in CLIPS.items():
             model = "biped" if group in ("illager","witch","biped/combat") else group
             key = "entity/"+model
             if key not in rigs:
                 rigs[key] = json.loads(z.read(convert.PREFIX+key+".json"))
-            bones = mapping(model,group)
             for name in names.split():
                 path = group+"/"+name
                 clips[path] = json.loads(z.read(convert.PREFIX+"animations/"+path+".json"))
-                requests.append(f"{path} {model} {len(bones)} "+" ".join(bones))
-    rig, library = folder/"mob.efrg", folder/"mob.efac"
-    rig.write_bytes(rig_cache.encode(rigs))
-    library.write_bytes(convert.encode(clips))
-    rows = subprocess.check_output([exe,rig,library], input="\n".join(requests), text=True)
+                if group in HUMANOIDS:
+                    request(path, model, "joints", jointed(JOINTS))
+                else:
+                    request(path, model, "trunk", mapping(model,group))
+        # The host reads these two files. Shared clips are for the export only.
+        rig, library = folder/"mob.efrg", folder/"mob.efac"
+        rig.write_bytes(rig_cache.encode(rigs))
+        library.write_bytes(convert.encode(clips))
+        for path in (*BIPED, *ARCHERS):
+            asset = source_clip(path)
+            clips.setdefault(asset, json.loads(z.read(convert.PREFIX+"animations/"+asset+".json")))
+            request(path, "biped", "joints", jointed(STRIDE_JOINTS if path in ARCHERS else JOINTS))
+    combined = folder/"mob_export.efac"
+    combined.write_bytes(convert.encode(clips))
+    rows = subprocess.check_output([exe,rig,combined], input="\n".join(requests), text=True)
     result = {}
     for row in rows.splitlines():
         if row.startswith("clip "):
             _, path, length, frames = row.split()
             key = "animation.epicfight."+path.removeprefix("biped/").replace("/",".")
             lead = LEAD.get(path.split("/")[-1],0)
+            if path in BIPED:
+                expected, lead = BIPED[path]
+                if abs(float(length)-expected) > .0001:
+                    raise ValueError(f"Unexpected length for {path}: {length}")
             clip = {"animation_length":round(float(length)+lead,6),"loop":False,
                     "override_previous_animation":True,"bones":{}}
+            gait = path.split("/")[-1].removeprefix("archer_")
+            if gait in GAITS:
+                clip["loop"] = True
+                if "idle" not in gait:
+                    clip["anim_time_update"] = STRIDE
             result[key] = clip
+            continue
+        if row.startswith("offset "):
+            _, frame, bone, *offset = row.split()
+            if path in ARCHERS and bone.endswith("leg"):
+                continue
+            stamp = str(round(lead+float(length)*int(frame)/int(frames),6))
+            channel = clip["bones"].setdefault(bone,{"rotation":{}}).setdefault("position",{})
+            point = [round(float(v),4) for v in offset]
+            if lead and frame=="0":
+                channel["0.0"] = point
+            channel[stamp] = point
             continue
         if row.startswith("pelvis "):
             _, frame, *offset = row.split()
@@ -91,8 +207,28 @@ def bake(jar, folder, exe):
         if lead and frame=="0":
             keys["0.0"] = rot
         keys[str(round(lead+float(length)*int(frame)/int(frames),6))] = rot
-    if len(result)!=len(clips) or not all(a["bones"] for a in result.values()):
+    if len(result)!=len(requests) or not all(a["bones"] for a in result.values()):
         raise ValueError("Incomplete mob animation export")
+    for line in requests:
+        path, _, _, mode, *_ = line.split()
+        clip = result["animation.epicfight."+path.removeprefix("biped/").replace("/",".")]
+        if mode != "joints":
+            continue
+        if path not in ARCHERS:
+            finish(clip)
+        if path == "mob/combat/hit_short":
+            # HitAnimation's link reaches the first pose at 50 ms, then the
+            # last 33 ms later. The host ends the hold.
+            for bone in clip["bones"].values():
+                for axis, keys in bone.items():
+                    if isinstance(keys, dict):
+                        bone[axis] = {"0.0": keys["0.0"], "0.05": keys["0.0"], "0.083": keys["0.05"], "2.5": keys["0.05"]}
+            clip["animation_length"] = 2.5
+        for bone in clip["bones"].values():
+            for axis, keys in bone.items():
+                if isinstance(keys, dict):
+                    bone[axis] = thin_keys(keys, .06 if axis == "rotation" else .012)
+    result["animation.epicfight.undead.release"] = {"loop": False, "animation_length": .05, "bones": {}}
     # Preserve the engine's Enderman base-pose offsets and angry jaw.
     # Replace only rotation channels, leaving the vanilla pivot adjustments in place.
     for key, clip in result.items():

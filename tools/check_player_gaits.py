@@ -90,8 +90,10 @@ def check_equipment_size(archive, base, animations):
             continue
         gates = {k: v for row in desc["scripts"]["animate"] for k, v in row.items()}
         owner = "(!q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
-        from weapon_pack import MELEE_MOBS, OWNER
-        if desc["identifier"].endswith("_sword") or desc["identifier"].startswith("epicfight:"):
+        from weapon_pack import MELEE_MOBS, OWNER, held_owner
+        if desc["item"][desc["identifier"]] != held_owner(desc["identifier"]):
+            raise ValueError((path, "unexpected owners"))
+        if held_owner(desc["identifier"]) != OWNER:
             assert all("'minecraft:"+name+"'" in desc["item"][desc["identifier"]] for name in MELEE_MOBS)
             owner = f"(!{OWNER} || {owner})"
         for camera, condition in (("world", "!c.is_first_person"), ("view", "c.is_first_person")):
@@ -462,6 +464,9 @@ def check_trident_layers(archive, base):
         name = desc["identifier"]
         if name.endswith(".player"):
             continue
+        owners = desc.get("item", {})
+        if isinstance(owners, dict) and owners and not any("'minecraft:player'" in rule for rule in owners.values()):
+            continue  # Mob grips never reach the player's camera.
         stock = next(iter(desc["render_controllers"][0].values()))
         if "c.owning_entity->v.ef_shield_wrist" not in stock:
             raise ValueError(("Stock weapon can overlap the first-person wrist", name))

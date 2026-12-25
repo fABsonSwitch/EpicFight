@@ -24,13 +24,16 @@ try{
  Put "$kit/mods/EpicFightLeviLamina/resources/animations.efac" 'fixture'
  Put "$kit/mods/EpicFightLeviLamina/resources/armatures.efrg" 'fixture'
  Put "$kit/resource_packs/EpicFight/animations/epicfight.animation.json" '{}'
+ Put "$kit/mods/EpicFightLeviLamina/resources/mob.efac" 'fixture'
+ Put "$kit/mods/EpicFightLeviLamina/resources/mob.efrg" 'fixture'
+ Put "$kit/resource_packs/EpicFight/animations/epicfight.mobs.json" '{}'
  Put "$kit/behavior_packs/EpicFight/manifest.json" '{}'
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../Install.ps1') -Destination $kit
  $installer=Join-Path $kit 'Install.ps1'
  & $installer -Instance $instance -World Test
- $entries=@(Get-Content -LiteralPath $list -Raw|ConvertFrom-Json)
+ $entries=@(Get-Content -LiteralPath $list -Raw|ConvertFrom-Json|ForEach-Object {$_})
  Check ($entries.Count -eq 1 -and $entries[0].pack_id -eq $id) 'Missing installed pack'
- $bpEntries=@(Get-Content -LiteralPath $bpList -Raw|ConvertFrom-Json)
+ $bpEntries=@(Get-Content -LiteralPath $bpList -Raw|ConvertFrom-Json|ForEach-Object {$_})
  Check ($bpEntries.Count -eq 1 -and $bpEntries[0].pack_id -eq $bpId) 'Missing installed behavior pack'
  Check ((Test-Path -LiteralPath $mod) -and (Test-Path -LiteralPath $pack) -and (Test-Path -LiteralPath $bp)) 'Incomplete install'
  & $installer -Instance $instance -World Test -Rollback
@@ -48,9 +51,9 @@ try{
  Put $bpList $original
  Start-Sleep -Milliseconds 5
  & $installer -Instance $instance -World Test
- $entries=@(Get-Content -LiteralPath $list -Raw|ConvertFrom-Json)
+ $entries=@(Get-Content -LiteralPath $list -Raw|ConvertFrom-Json|ForEach-Object {$_})
  Check ($entries.Count -eq 2 -and $entries[1].pack_id -eq $id) 'Previous pack not preserved'
- $bpEntries=@(Get-Content -LiteralPath $bpList -Raw|ConvertFrom-Json)
+ $bpEntries=@(Get-Content -LiteralPath $bpList -Raw|ConvertFrom-Json|ForEach-Object {$_})
  Check ($bpEntries.Count -eq 2 -and $bpEntries[1].pack_id -eq $bpId) 'Previous behavior pack not preserved'
  $installed=Get-Content -LiteralPath $list -Raw
  $installedBp=Get-Content -LiteralPath $bpList -Raw

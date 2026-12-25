@@ -92,6 +92,8 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
                             actor->getCarriedItem().getTypeName()=="minecraft:shield");
  auto const& geometry=geo.mGeoName->getString();
  if(actor&&!shield&&ol::shieldPart(geometry))return;
+ if(actor&&(!actor->getCarriedItem().isNull()||!actor->getOffhandSlot().isNull())&&
+    std::none_of(bones.begin(),bones.end(),[](auto const& b){return ol::wearerJoint(b.mName->getString());}))return;
  bool trace=false;
  if(actor&&mobCapture.load()&&id==geometryTarget()&&!bones.empty()&&
     ol::actorPart(bones.front().mName->getString(),shield)){

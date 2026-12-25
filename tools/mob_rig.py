@@ -1,0 +1,414 @@
+"""Jointed humanoid mobs with the vanilla rest shape, pivots and textures.
+
+The Java meshes bend at the elbows, the knees and the middle of the torso.
+Each vanilla cube is cut at the matching joint height. The upper half keeps
+its vanilla bone name, so stock animations, armor and held items still work.
+"""
+import math
+
+CHEST = [0, 17.82355, -.01514]
+ELBOW = 17.49683, -.01514
+KNEE = 6.18274, -.01533
+SOCKET = [6, 15, 1]
+# The robe of illagers, witches and zombie villagers hangs from the thighs.
+HEM, BELT, OVERLAP = 13.02, 11.24, .55
+
+# Target bone, driven joint, parent joint and the pivot in the geometry below.
+JOINTS = [("body", "Chest", "-", [0, 24, 0]),
+          ("abdomen", "Torso", "Chest", CHEST),
+          ("head", "Head", "Chest", [0, 24, 0])]
+for _side, _s, _x in (("right", "R", -1), ("left", "L", 1)):
+    JOINTS += [(_side+"arm", "Arm_"+_s, "Chest", [_x*5, 22, 0]),
+               (_side+"forearm", "Hand_"+_s, "Arm_"+_s, [_x*6, *ELBOW]),
+               (_side+"elbow", "Elbow_"+_s, "Arm_"+_s, [_x*6, *ELBOW]),
+               (_side+"item", "Tool_"+_s, "Hand_"+_s, [_x*SOCKET[0], *SOCKET[1:]]),
+               (_side+"leg", "Thigh_"+_s, "Chest", [_x*1.9, 12, 0]),
+               (_side+"shin", "Leg_"+_s, "Thigh_"+_s, [_x*1.9, *KNEE]),
+               (_side+"knee", "Knee_"+_s, "Thigh_"+_s, [_x*1.9, *KNEE])]
+# An archer keeps Bedrock's upper body. Its legs hang from an upright trunk.
+STRIDE_JOINTS = [(name, joint, "-" if name.endswith("leg") else parent, pivot)
+                 for name, joint, parent, pivot in JOINTS if name.endswith(("leg", "shin", "knee"))]
+
+
+def mirrored(faces):
+    faces["west"], faces["east"] = faces["east"], faces["west"]
+    for face in faces.values():
+        face["uv"][0] += face["uv_size"][0]
+        face["uv_size"][0] *= -1
+
+
+class Layer:
+    """One vanilla cube and its box UV, cut into sections by height."""
+    def __init__(self, origin, size, uv, inflate=0, mirror=False):
+        self.origin, self.size, self.uv = origin, size, uv
+        self.pad, self.mirror = inflate, mirror
+        self.top = origin[1]+size[1]
+        self.center = [origin[0]+size[0]/2, 0, origin[2]+size[2]/2]
+
+    def section(self, low=None, high=None, *, left=None, right=None, inset=0):
+        x, y, z = self.origin
+        w, _, d = self.size
+        u, v = self.uv
+        bottom, top = y if low is None else low, self.top if high is None else high
+        x0, x1 = x if left is None else left, x+w if right is None else right
+        row, rows, span = v+d+self.top-top, top-bottom, x1-x0
+        front, back = u+d+x0-x, u+2*d+w+x+w-x1
+        faces = {"north": [front, row, span, rows], "south": [back, row, span, rows],
+                 "east": [u, row, d, rows], "west": [u+d+w, row, d, rows],
+                 # A cut end shows the row beside it.
+                 "up": [front, v, span, d] if high is None else [front, row, span, .5],
+                 "down": [front+w, v+d, span, -d] if low is None else [front, row+rows-.5, span, .5]}
+        faces = {k: {"uv": f[:2], "uv_size": f[2:]} for k, f in faces.items()}
+        if self.mirror:
+            mirrored(faces)
+        side = self.pad-inset
+        # Inflation applies to the outside only. The halves meet at the cut.
+        y0, y1 = bottom-(self.pad if low is None else 0), top+(self.pad if high is None else 0)
+        xl, xr = x0-(side if left is None else -inset), x1+(side if right is None else -inset)
+        return {"origin": [xl, y0, z-side], "size": [xr-xl, y1-y0, d+2*side], "uv": faces}
+
+    def strip(self, height, start, span):
+        return {"uv": [start, self.uv[1]+self.size[2]+self.top-height-.02], "uv_size": [span, .04]}
+
+    def sides(self, height):
+        (u, _), (w, _, d) = self.uv, self.size
+        s = lambda start, span: self.strip(height, start, span)
+        return {"north": s(u+d, w), "south": s(u+2*d+w, w), "east": s(u, d), "west": s(u+d+w, d),
+                "up": s(u+d, w), "down": s(u+2*d+w, w)}
+
+    def hinge(self, height, depth):
+        """A 16-sided section that fills the outside of the bend."""
+        w, _, d = self.size
+        radius = d/2+self.pad-.015
+        half = radius*math.sin(math.pi/16), radius*math.cos(math.pi/16)
+        for i in range(8):
+            edge = w/2+self.pad-.008-.003*i
+            faces = self.sides(height)
+            if self.mirror:
+                mirrored(faces)
+            pivot = [self.center[0], height, self.center[2]+depth]
+            yield {"origin": [pivot[0]-edge, height-half[0], pivot[2]-half[1]],
+                   "size": [2*edge, 2*half[0], 2*half[1]], "uv": faces,
+                   "pivot": pivot, "rotation": [i*22.5, 0, 0]}
+
+    def slide(self, height, depth, rear):
+        """The insert that Java's Elbow and Knee joints push out of the bend."""
+        w, _, d = self.size
+        edge, reach = w/2+self.pad-.004, d/2+self.pad-.004
+        faces = self.sides(height)
+        outer = faces["south" if rear else "north"]
+        faces.update({k: {f: list(v) for f, v in outer.items()} for k in ("north", "south", "up", "down")})
+        for side in ("east", "west"):
+            # Only the half of the side texture that belongs to the insert.
+            face = faces[side]
+            if (side == "west") == rear:
+                face["uv"][0] += d/2
+            face["uv_size"][0] = d/2
+        if self.mirror:
+            mirrored(faces)
+        z = self.center[2]+depth
+        lip = .025
+        return {"origin": [self.center[0]-edge, height-(lip if rear else 0), z-lip if rear else z-reach],
+                "size": [2*edge, 3+(2*lip if rear else 0), reach+(lip if rear else 0)], "uv": faces}
+
+    def kneecap(self, height, depth):
+        # Spans the moving kneecap and the folded shin. The packager aims it.
+        w, _, d = self.size
+        edge = w/2+self.pad-.006
+        faces = self.sides(height)
+        for face in ("south", "up", "down"):
+            faces[face] = {f: list(v) for f, v in faces["north"].items()}
+        if self.mirror:
+            mirrored(faces)
+        z = self.center[2]+depth-d/2-self.pad+.006
+        return [self.center[0], height, z], {
+            "origin": [self.center[0]-edge, height, z], "size": [2*edge, 1, 1], "uv": faces}
+
+
+def model(identifier, texture, *, trunk, arms, legs, head, robe=None, extra=(), illager=False, bounds=(3, 3.5), only=None):
+    bones = []
+
+    def bone(name, parent, pivot, cubes=(), **more):
+        bones.append({"name": name, **({"parent": parent} if parent else {}), "pivot": list(pivot),
+                      **more, **({"cubes": list(cubes)} if cubes else {})})
+
+    bone("waist", None, [0, 12, 0])
+    upper, lower = [], []
+    height, depth = CHEST[1:]
+    for layer in trunk:
+        upper.append(layer.section(height))
+        lower.append(layer.section(None, height, inset=.012))
+        lower.extend(layer.hinge(height, depth))
+    if robe:
+        upper.append(robe.section(height))
+        lower.append(robe.section(BELT, height, inset=.012))
+        lower.extend(robe.hinge(height, depth))
+    bone("body", "waist", [0, 24, 0], upper)
+    bone("abdomen", "body", CHEST, lower)
+    for name, parent, pivot, cubes, *more in head:
+        bone(name, parent, pivot, cubes, **(more[0] if more else {}))
+    for side, sign in (("right", -1), ("left", 1)):
+        layers = arms[side]
+        y, z = ELBOW
+        shoulder, wrist = [], []
+        for layer in layers:
+            shoulder += [layer.section(y), *layer.hinge(y, z)]
+            wrist.append(layer.section(None, y, inset=.012))
+        if side in extra:
+            wrist.extend(extra[side])
+        bone(side+"Arm", "body", [sign*5, 22, 0], shoulder)
+        bone(side+"Forearm", side+"Arm", [sign*6, y, z], wrist)
+        bone(side+"Elbow", side+"Arm", [sign*6, y, z], [l.slide(y, z, True) for l in layers])
+        bone(side+"Item", side+"Forearm", [sign*SOCKET[0], *SOCKET[1:]])
+        layers = legs[side]
+        y, z = KNEE
+        thigh, shin = [], []
+        for layer in layers:
+            thigh += [layer.section(y), *layer.hinge(y, z)]
+            shin.append(layer.section(None, y, inset=.012))
+        hip = [sign*1.9, 12, 0]
+        owner = "body"
+        if illager:
+            # Bedrock's own gaits rotate leg0 and leg1.
+            owner = "leg0" if side == "right" else "leg1"
+            bone(owner, "body", hip)
+        bone(side+"Leg", owner, hip, thigh)
+        bone(side+"Shin", side+"Leg", [hip[0], y, z], shin)
+        bone(side+"Knee", side+"Leg", [hip[0], y, z], [l.slide(y, z, False) for l in layers])
+        pivot, cap = layers[0].kneecap(y, z)
+        bone(side+("KneeFront" if layers[0].size[2] == 4 else "KneeFrontThin"), side+"Knee", pivot, [cap])
+        if robe:
+            cut = {"right": OVERLAP} if side == "right" else {"left": -OVERLAP}
+            bone(side+"Skirt", "body", hip, [robe.section(None, HEM, inset=.03 if side == "right" else .045, **cut)])
+    if illager:
+        bone("arms", "body", [0, 22, 0], [
+            {"origin": [-8, 16, -2], "size": [4, 8, 4], "uv": [44, 22]},
+            {"origin": [4, 16, -2], "size": [4, 8, 4], "uv": [44, 22]},
+            {"origin": [-4, 16, -2], "size": [8, 4, 4], "uv": [40, 38]}])
+    if only:
+        # An unused bone still orients its children on a wearer without joints.
+        for part in bones:
+            if not only(part["name"]):
+                part.pop("cubes", None)
+    for part in bones:
+        for cube in part.get("cubes", ()):
+            for key in ("origin", "size", "pivot"):
+                if key in cube:
+                    cube[key] = [round(v, 5) for v in cube[key]]
+            if isinstance(cube["uv"], dict):
+                for face in cube["uv"].values():
+                    face.update({k: [round(v, 5) for v in face[k]] for k in ("uv", "uv_size")})
+    return {"description": {"identifier": identifier, "texture_width": texture[0], "texture_height": texture[1],
+                            "visible_bounds_width": bounds[0], "visible_bounds_height": bounds[1],
+                            "visible_bounds_offset": [0, bounds[1]/2-.25, 0]}, "bones": bones}
+
+
+def pair(right, uv, *, left=None, size=(4, 12, 4), inflate=0, mirror="left"):
+    """Both limbs of a layer. A single UV is shared, with one side mirrored."""
+    x, y, z = right
+    other = [-x-size[0], y, z]
+    left_uv = left or uv
+    shared = left is None
+    return {"right": [Layer([x, y, z], size, uv, inflate, shared and mirror == "right")],
+            "left": [Layer(other, size, left_uv, inflate, shared and mirror == "left")]}
+
+
+def stack(*layers):
+    return {side: [l for layer in layers for l in layer[side]] for side in ("right", "left")}
+
+
+def box(origin, size, uv, inflate=0):
+    cube = {"origin": origin, "size": size, "uv": uv}
+    return dict(cube, inflate=inflate) if inflate else cube
+
+
+NECK = [0, 24, 0]
+
+
+def skull(size=(8, 8, 8), inflate=0, hat=.5):
+    head = [("head", "body", NECK, [box([-4, 24, -4], list(size), [0, 0], inflate)])]
+    if hat is not None:
+        head.append(("hat", "head", NECK, [box([-4, 24, -4], [8, 8, 8], [32, 0], hat)]))
+    return head
+
+
+def torso(uv, depth=4, inflate=0):
+    return Layer([-4, 12, -depth/2], [8, 12, depth], uv, inflate)
+
+
+def gown():
+    return Layer([-4, 6, -3], [8, 18, 6], [0, 38], .5)
+
+
+def thin(identifier):
+    bone = {"size": (2, 12, 2)}
+    return model(identifier, (64, 32), trunk=[torso([16, 16])], head=skull(),
+                 arms=pair([-6, 12, -1], [40, 16], **bone), legs=pair([-3, 0, -1], [0, 16], **bone))
+
+
+def mob_models():
+    classic = dict(trunk=[torso([16, 16])], head=skull(), arms=pair([-8, 12, -2], [40, 16]),
+                   legs=pair([-3.9, 0, -2], [0, 16]))
+    models = [model("geometry.zombie.v1.8", (64, 32), **classic),
+              model("geometry.zombie.husk.v1.8", (64, 32), **classic),
+              thin("geometry.skeleton.v1.8"), thin("geometry.skeleton.stray.v1.8"),
+              thin("geometry.skeleton.wither.v1.8")]
+    models.append(model("geometry.stray.armor.v1.8", (64, 32), trunk=[torso([16, 16], inflate=.25)],
+                        head=skull(inflate=.25, hat=None), arms=pair([-8, 12, -2], [40, 16], inflate=.25),
+                        legs=pair([-3.9, 0, -2], [0, 16], inflate=.25)))
+    drowned = [Layer([-7, 12, -2], [4, 12, 4], [0, 16]), Layer([-7, 12, -2], [4, 12, 4], [48, 48], .5)]
+    models.append(model(
+        "geometry.zombie.drowned.v1.16", (64, 64),
+        trunk=[torso([16, 16]), torso([16, 32], inflate=.5)],
+        head=[("head", "body", NECK, [box([-4, 24, -4], [8, 8, 8], [0, 0], .5)]),
+              ("hat", "head", NECK, [box([-4, 24, -4], [8, 8, 8], [32, 0], 1)])],
+        arms={"right": drowned, "left": [Layer([4, 12, -2], [4, 12, 4], [40, 16]),
+                                         Layer([4, 12, -2], [4, 12, 4], [40, 32], .5)]},
+        legs=stack(pair([-4.05, 0, -2], [16, 48], left=[32, 48]),
+                   pair([-4.25, 0, -2], [0, 48], left=[0, 32], inflate=.25))))
+    nose = box([-1, 23, -6], [2, 4, 2], [24, 0])
+    for identifier, sleeve, hats in (
+            ("geometry.zombie.villager.v1.8", [44, 38],
+             [("hat", "head", NECK, [box([-4, 24, -4], [8, 8, 8], [32, 0], .5)])]),
+            ("geometry.zombie.villager_v2", [44, 22],
+             [("helmet", "head", NECK, [box([-4, 24, -4], [8, 10, 8], [32, 0], .5)]),
+              ("brim", "head", NECK, [box([-8, 16, -6], [16, 16, 1], [30, 47], .1)], {"rotation": [-90, 0, 0]})])):
+        models.append(model(identifier, (64, 64), trunk=[torso([16, 20], 6)], robe=gown(),
+                            head=[("head", "body", NECK, [box([-4, 24, -4], [8, 10, 8], [0, 0], .25),
+                                                          dict(nose, inflate=.25)]), *hats],
+                            arms=pair([-8, 12, -2], sleeve), legs=pair([-4, 0, -2], [0, 22])))
+    face = [("head", "body", NECK, [box([-4, 24, -4], [8, 10, 8], [0, 0])]), ("nose", "head", [0, 26, 0], [nose])]
+    for identifier, crossed in (("geometry.vindicator.v1.8", True), ("geometry.evoker.v1.8", True),
+                                ("geometry.pillager", False)):
+        models.append(model(identifier, (64, 64), trunk=[torso([16, 20], 6)], robe=gown(), head=face,
+                            arms=pair([-8, 12, -2], [40, 46]), illager=crossed,
+                            legs=pair([-4, 0, -2], [0, 22], mirror="left" if crossed else "right")))
+    models.append(witch(face))
+    skins = [([16, 16], 0), ([16, 32], .25)]
+    models.append(model(
+        "geometry.piglin", (64, 64), trunk=[torso(uv, inflate=pad) for uv, pad in skins],
+        head=[("head", "body", NECK, [box([-5, 24, -4], [10, 8, 8], [0, 0], -.02), box([-2, 24, -5], [4, 4, 1], [31, 1]),
+                                      box([2, 24, -5], [1, 2, 1], [2, 4]), box([-3, 24, -5], [1, 2, 1], [2, 0])]),
+              ("leftear", "head", [5, 30, 0], [box([4, 25, -2], [1, 5, 4], [51, 6])], {"rotation": [0, 0, -30]}),
+              ("rightear", "head", [-5, 30, 0], [box([-5, 25, -2], [1, 5, 4], [39, 6])], {"rotation": [0, 0, 30]}),
+              ("hat", "head", NECK, [])],
+        arms=stack(pair([-8, 12, -2], [40, 16], left=[32, 48]), pair([-8, 12, -2], [40, 32], left=[48, 48], inflate=.25)),
+        legs=stack(pair([-4, 0, -2], [0, 16], left=[16, 48]), pair([-4, 0, -2], [0, 32], left=[0, 48], inflate=.25))))
+    return {"format_version": "1.16.0", "minecraft:geometry": models}
+
+
+def witch(face):
+    """Java frees the witch's folded arms, using the sleeves and hands of her own texture."""
+    palm = {"uv": [16.4, 11.4], "uv_size": [.8, 1.1]}
+    hands = {side: [{"origin": [x, 10.5, -1.6], "size": [3.2, 1.5, 3.2],
+                     "uv": {f: {k: list(v) for k, v in palm.items()}
+                            for f in ("north", "south", "east", "west", "up", "down")}}]
+             for side, x in (("right", -7.6), ("left", 4.4))}
+    hats = [("hat", "head", [-5, 32.03125, -5], [box([-5, 32.05, -5], [10, 2, 10], [0, 64])]),
+            ("hat2", "hat", [1.75, 32, 2], [box([-3.25, 33.5, -3], [7, 4, 7], [0, 76])], {"rotation": [-3, 0, 1.5]}),
+            ("hat3", "hat2", [1.75, 35, 2], [box([-1.5, 36.5, -1], [4, 4, 4], [0, 87])], {"rotation": [-6, 0, 3]}),
+            ("hat4", "hat3", [1.75, 38, 2], [box([.25, 40, 1], [1, 2, 1], [0, 95], .25)], {"rotation": [-12, 0, 6]})]
+    head, (name, parent, pivot, cubes) = face
+    wart = box([0, 25, -6.75], [1, 1, 1], [0, 0], -.25)
+    data = model("geometry.villager.witch.v1.8", (64, 128), trunk=[torso([16, 20], 6)], robe=gown(),
+                 head=[head, (name, parent, pivot, [*cubes, wart]), *hats],
+                 arms=pair([-8, 12, -2], [44, 22]), legs=pair([-4, 0, -2], [0, 22]), extra=hands, illager=True,
+                 bounds=(3, 4))
+    # The sleeve texture is eight rows long. Its last rows cover the forearm.
+    for part in data["bones"]:
+        if part["name"].endswith("Forearm"):
+            for side in ("north", "south", "east", "west"):
+                face = part["cubes"][0]["uv"][side]
+                rows = face["uv_size"][1]
+                face["uv"][1] = round(34-rows, 5)
+    return data
+
+
+def armor_models():
+    """Vanilla armor plates that bend with a jointed wearer.
+
+    Each bone follows the wearer's bone of the same name. Without elbows or
+    knees to follow, a lower plate keeps its rest place under the upper one.
+    """
+    def plate(slot, pad, parts):
+        def worn(name):
+            return any(name.endswith(p) for p in parts) and not name.endswith(("KneeFront", "Item"))
+        return model("geometry.player.armor."+slot, (64, 32), trunk=[torso([16, 16], inflate=pad+.01*(pad == 1))],
+                     head=[("head", "body", NECK, [box([-4, 24, -4], [8, 8, 8], [0, 0], pad)]),
+                           ("hat", "head", NECK, [box([-4, 24, -4], [8, 8, 8], [32, 0], pad+.5)])],
+                     arms=pair([-8, 12, -2], [40, 16], inflate=pad), legs=pair([-3.9, 0, -2], [0, 16], inflate=pad),
+                     only=worn)
+    trunk, limbs = ("body", "abdomen"), ("Leg", "Shin", "Knee")
+    return {"format_version": "1.16.0", "minecraft:geometry": [
+        plate("helmet", 1, ("head", "hat")), plate("chestplate", 1, (*trunk, "Arm", "Forearm", "Elbow")),
+        plate("leggings", .5, (*trunk, *limbs)), plate("boots", 1, limbs)]}
+
+
+SHOWN = "((q.life_time - (v.ef_rig ?? -1.0)) < 0.25)"
+# Java never folds an illager's arms. Follow it while a combat clip plays,
+# then return to the stock visibility.
+ARMS = {"controller.render.vindicator": "q.is_angry || q.is_celebrating",
+        "controller.render.evoker": "q.is_casting || q.is_celebrating",
+        "controller.render.witch": "0"}
+
+
+def mob_controllers():
+    rules = {}
+    for name, stock in ARMS.items():
+        free = f"{SHOWN} || {stock}"
+        parts = [{"*": True}, {"arms": f"!({free})"}]
+        parts += [{side+part: free} for side in ("right", "left") for part in ("Arm", "Forearm", "Elbow")]
+        if name.endswith("vindicator"):
+            parts.append({"rightItem": f"{SHOWN} || q.is_angry"})
+        rules[name] = {"geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
+                       "part_visibility": parts, "textures": ["Texture.default"]}
+    return {"format_version": "1.8.0", "render_controllers": rules}
+
+
+def finish(clip):
+    """Complete the bones that follow another track of a humanoid clip."""
+    bones = clip["bones"]
+    for side, stock in (("right", "leg0"), ("left", "leg1")):
+        leg = bones[side+"leg"]
+        bones[side+"skirt"] = {axis: dict(track) for axis, track in leg.items()}
+        bones[stock] = {"rotation": [0, 0, 0], "position": [0, 0, 0]}
+        shin, knee = bones[side+"shin"]["rotation"], bones[side+"knee"]["position"]
+        for name, radius in (("kneefront", 1.994), ("kneefrontthin", .994)):
+            pitch, scale = {}, {}
+            for t, angles in shin.items():
+                flex = math.radians(max(0., min(155., math.remainder(angles[0], 360.))))
+                dy, dz = -knee[t][1]-radius*math.sin(flex), radius*(1-math.cos(flex))
+                length = math.hypot(dy, dz)
+                pitch[t] = [round(math.degrees(math.atan2(dy, dz)), 3) if length > .01 else 0, 0, 0]
+                scale[t] = [1, 1, round(max(.005, length), 4)]
+            bones[side+name] = {"rotation": pitch, "scale": scale}
+        for part in ("arm", "item"):
+            if side+part in bones:
+                bones[side+part]["scale"] = [1, 1, 1]
+    clip["anim_time_update"] = "v.ef_rig = q.life_time; return " + clip.get(
+        "anim_time_update", "q.anim_time + q.delta_time") + ";"
+
+
+FILES = {"models/entity/epicfight.mobs.geo.json": mob_models,
+         "models/entity/epicfight.mob_armor.geo.json": armor_models,
+         "render_controllers/epicfight.mobs.json": mob_controllers}
+
+
+def thin_keys(track, tolerance):
+    """Drop samples that linear interpolation reproduces within the tolerance."""
+    stamps = list(track)
+    times = [float(t) for t in stamps]
+    keep, start = [0], 0
+    while start < len(stamps)-1:
+        end = start+1
+        while end+1 < len(stamps):
+            a, b = track[stamps[start]], track[stamps[end+1]]
+            span = times[end+1]-times[start]
+            if any(abs(x+(y-x)*(times[i]-times[start])/span-z) > tolerance
+                   for i in range(start+1, end+1)
+                   for x, y, z in zip(a, b, track[stamps[i]])):
+                break
+            end += 1
+        keep.append(end)
+        start = end
+    return {stamps[i]: track[stamps[i]] for i in keep}

@@ -3,18 +3,11 @@
 #include <iostream>
 using namespace epic;
 using namespace epic::undead;
-int main(int argc,char** argv){
- assert(argc==3);
- auto models=rig::load(argv[1]);
- auto clips=cache::load(argv[2]);
- for(auto name:{"minecraft:piglin","minecraft:piglin_brute","minecraft:zombie_pigman","minecraft:pillager"}){
-  assert(select(name,"minecraft:golden_sword").pattern==Pattern::tool);
- }
- assert(select("minecraft:piglin","minecraft:crossbow").pattern==Pattern::archer);
- assert(select("minecraft:pillager","minecraft:crossbow").pattern==Pattern::archer);
- assert(select("minecraft:evocation_illager","").pattern==Pattern::archer);
- assert(select("minecraft:witch","minecraft:potion").pattern==Pattern::archer);
- assert(select("minecraft:cave_spider","").pattern==Pattern::spider);
+// Sweep each authored strike when rigs and clips are supplied. The branch
+// and equipment rules need no game assets, so CI always runs those.
+static void sweepClips(char const* rigs,char const* library){
+ auto models=rig::load(rigs);
+ auto clips=cache::load(library);
  for(std::string_view name:{"vindicator","enderman","spider","ravager","vex"}){
   auto style=select("minecraft:"+std::string(name),"minecraft:iron_axe");
   auto model="entity/"+std::string(name=="vindicator"?"biped":name);
@@ -37,6 +30,18 @@ int main(int argc,char** argv){
    assert(hits==(phase.clip=="enderman/kick_twice"?2:1));
   }
  }
+}
+int main(int argc,char** argv){
+ assert(argc==1||argc==3);
+ for(auto name:{"minecraft:piglin","minecraft:piglin_brute","minecraft:zombie_pigman","minecraft:pillager"}){
+  assert(select(name,"minecraft:golden_sword").pattern==Pattern::tool);
+ }
+ assert(select("minecraft:piglin","minecraft:crossbow").pattern==Pattern::archer);
+ assert(select("minecraft:pillager","minecraft:crossbow").pattern==Pattern::archer);
+ assert(select("minecraft:evocation_illager","").pattern==Pattern::archer);
+ assert(select("minecraft:witch","minecraft:potion").pattern==Pattern::archer);
+ assert(select("minecraft:cave_spider","").pattern==Pattern::spider);
+ if(argc==3)sweepClips(argv[1],argv[2]);
  Series s;
  s.equip({Pattern::spider});assert(!s.pick(2.5,0,0)&&s.pick(2.1,0,0)&&s.next==1);
  s.equip({Pattern::ravager});assert(s.pick(2.,.05f,.9f)&&s.next==2);

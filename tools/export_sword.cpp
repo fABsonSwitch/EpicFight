@@ -137,21 +137,10 @@ int main(int argc,char** argv){
                 "biped/living/hold_map_offhand","biped/living/hold_map_offhand_move",
                 "biped/living/hold_map_twohand","biped/living/hold_map_twohand_move","biped/living/shield_offhand",
                 "biped/living/shield_mainhand","biped/living/dig_mainhand"})names.insert(path);
- for(auto path:{"biped/combat/player_knockdown","biped/skill/knockdown_wakeup_left","biped/skill/knockdown_wakeup_right",
-                "biped/combat/mob_greatsword_auto1","biped/combat/mob_greatsword_auto2","biped/combat/mob_greatsword1"})names.insert(path);
- for(auto p:{"biped/combat/mob_uchigatana1","biped/combat/mob_uchigatana2","biped/combat/mob_uchigatana3"})names.insert(p);
- for(auto p:{"biped/combat/mob_longsword1","biped/combat/mob_longsword2"})names.insert(p);
- for(auto p:{"biped/combat/mob_tachi_special"})names.insert(p);
- for(auto p:{"biped/combat/mob_spear_onehand"})names.insert(p);
- for(auto p:{"biped/combat/mob_spear_twohand1","biped/combat/mob_spear_twohand2","biped/combat/mob_spear_twohand3"})names.insert(p);
- for(auto p:{"biped/combat/mob_dagger_onehand1","biped/combat/mob_dagger_onehand2","biped/combat/mob_dagger_onehand3"})names.insert(p);
- for(auto p:{"biped/combat/mob_dagger_twohand1","biped/combat/mob_dagger_twohand2"})names.insert(p);
- for(auto p:{"biped/combat/mob_sword_dual1","biped/combat/mob_sword_dual2","biped/combat/mob_sword_dual3"})names.insert(p);
- for(auto p:{"undead/idle","undead/walk","biped/combat/mob_onehand1","biped/combat/mob_onehand2",
-             "wither_skeleton/idle","wither_skeleton/walk","wither_skeleton/chase",
-             "wither_skeleton/sword_attack1","wither_skeleton/sword_attack2","wither_skeleton/sword_attack3",
-             "zombie/idle","zombie/walk","zombie/chase","zombie/attack1","zombie/attack2","zombie/attack3","biped/interact/neutralized","biped/interact/blade_rush_hit","biped/combat/hit_short","biped/combat/hit_long","biped/combat/knockdown"})
-  names.insert(p);
+ for(auto path:{"biped/combat/player_knockdown","biped/skill/knockdown_wakeup_left","biped/skill/knockdown_wakeup_right"})names.insert(path);
+ // Reactions of players on the vanilla skeleton. Mobs have jointed clips.
+ for(auto path:{"biped/interact/neutralized","biped/interact/blade_rush_hit","biped/combat/hit_short","biped/combat/hit_long","biped/combat/knockdown"})
+  names.insert(path);
  for(auto const& e:emote::clips)
   if(std::any_of(lib.clips.begin(),lib.clips.end(),[&](auto& c){return c.name==e.path;}))names.insert(e.path);
  names.insert("biped/skill/everlasting_allegiance_call");
@@ -207,12 +196,9 @@ int main(int argc,char** argv){
  for(auto path:names){
   if(path.empty())continue;
   auto sourceName=path=="biped/combat/player_knockdown"?"biped/combat/knockdown":
-                  path=="biped/combat/mob_greatsword_auto1"?"biped/combat/greatsword_auto1":
-                  path=="biped/combat/mob_greatsword_auto2"?"biped/combat/greatsword_auto2":
                   path=="biped/combat/player_hit_long"?"biped/combat/hit_long":
                   path=="biped/combat/player_hit"?"biped/combat/hit_short":
-                  path=="biped/interact/neutralized"?"biped/skill/guard_break1":
-                  path=="undead/idle"?"biped/living/idle":path=="undead/walk"?"biped/living/walk":path;
+                  path=="biped/interact/neutralized"?"biped/skill/guard_break1":path;
   auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==weapons::asset(sourceName);});
   if(clip==lib.clips.end()){std::cerr<<"Missing "<<path<<"\n";return 7;}
   auto bound=rig::bind(source,*clip);if(!bound)return 8;
@@ -223,14 +209,13 @@ int main(int argc,char** argv){
   bool moving=!path.starts_with("biped/combat/")||path.find("_aim_")!=path.npos;
   bool recall=path.starts_with("biped/skill/everlasting_allegiance_");
   bool mover=path.starts_with("biped/skill/phantom_ascent_")||path.starts_with("biped/skill/demolition_leap");
-  if(path.starts_with("biped/skill/knockdown_wakeup_")||path=="biped/living/death"||path=="biped/living/landing"||recall||mover||melee||path.starts_with("zombie/attack")||path.starts_with("wither_skeleton/sword_attack")||path=="biped/interact/neutralized"||
+  if(path.starts_with("biped/skill/knockdown_wakeup_")||path=="biped/living/death"||path=="biped/living/landing"||recall||mover||melee||path=="biped/interact/neutralized"||
      path.ends_with("uchigatana_scrap")||path.ends_with("liechtenauer_ready")||path.find("/roll_")!=path.npos||path.find("/step_")!=path.npos||path.ends_with("_hit")||path.find("_hit_active")!=path.npos||path.starts_with("biped/skill/guard_break"))moving=false;
   duration=std::max(.05,duration);
   for(auto const& action:reference::swordActions)if(action.clip==path)duration=action.duration;
   // Attacks hand their actual endpoint to the next controller.
   // A second fade through the bind pose cuts short the follow-through.
-  bool reaction=path.starts_with("undead/")||path.starts_with("wither_skeleton/")||
-                path.starts_with("biped/combat/mob_")||path.starts_with("zombie/")||path=="biped/interact/neutralized"||path=="biped/interact/blade_rush_hit"||path=="biped/combat/hit_short"||
+  bool reaction=path=="biped/interact/neutralized"||path=="biped/interact/blade_rush_hit"||path=="biped/combat/hit_short"||
                 path=="biped/combat/hit_long"||path=="biped/combat/knockdown";
   bool gesture=path.starts_with("biped/emote/");
   if(gesture)moving=path=="biped/emote/hopak";
@@ -257,11 +242,8 @@ int main(int argc,char** argv){
     for(size_t i=1;i<count;++i)if(mobProfile.bones[i].source>=0){
      auto a=pose.rotation[i];
      auto const& name=mobBones[i].name;
-     // Keep the projected arm rigid. Tool_R/L contribute their Java
-     // rotation relative to it, with position owned by the hand socket.
-     if((name=="rightitem"||name=="leftitem")&&!path.starts_with("biped/combat/mob_")&&
-        !path.starts_with("wither_skeleton/sword_attack")&&!path.starts_with("undead/")&&
-        !path.starts_with("wither_skeleton/"))continue;
+     // Keep the projected arm rigid, with the item in the hand socket.
+     if(name=="rightitem"||name=="leftitem")continue;
      std::cout<<frame<<" "<<name<<" "<<a[0]<<" "<<a[1]<<" "<<a[2]<<"\n";
      if(name=="waist"){
       auto y=(sample.model.front().m[7]-source.joints.front().bind.m[7])*16.;

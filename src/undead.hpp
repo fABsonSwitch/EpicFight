@@ -105,6 +105,15 @@ inline constexpr std::string_view projected(std::string_view path){
  if(path==greatsword[1].clip)return "biped/combat/mob_greatsword_auto2";
  return path;
 }
+// Reactions shared with players have a second export for jointed mobs.
+inline constexpr std::string_view jointed(std::string_view path){
+ if(path=="biped/combat/hit_short")return "mob/combat/hit_short";
+ if(path=="biped/combat/hit_long")return "mob/combat/hit_long";
+ if(path=="biped/combat/knockdown")return "mob/combat/knockdown";
+ if(path=="biped/interact/neutralized")return "mob/interact/neutralized";
+ if(path=="biped/interact/blade_rush_hit")return "mob/interact/blade_rush_hit";
+ return path;
+}
 using Family=weapons::Family;
 struct Style{
  Pattern pattern{Pattern::native};
@@ -182,42 +191,42 @@ inline bool canStart(collision::Vec delta,double eyes,double reach=1.8){
  return d>0&&d<reach*reach&&std::abs(delta.y)<eyes;
 }
 enum class Motion{none,idle,walk,chase,attack};
-struct Gait{std::string_view clip;unsigned ticks;float blend=.1f;};
+struct Gait{std::string_view clip;float blend=.1f;};
 inline Gait gait(Style s,Motion kind){
  if(s.pattern==Pattern::archer){
-  if(kind==Motion::idle)return {"undead/archer_idle",53};
-  if(kind==Motion::chase)return {"undead/archer_chase",17};
-  return {"undead/archer_walk",16};
+  if(kind==Motion::idle)return {"undead/archer_idle"};
+  if(kind==Motion::chase)return {"undead/archer_chase"};
+  return {"undead/archer_walk"};
  }
  if(s.pattern==Pattern::fist){
-  if(kind==Motion::idle)return {"zombie/idle",53};
-  if(kind==Motion::chase)return {"zombie/chase",10};
-  return {"zombie/walk",14};
+  if(kind==Motion::idle)return {"zombie/idle"};
+  if(kind==Motion::chase)return {"zombie/chase"};
+  return {"zombie/walk"};
  }
- if(s.pattern==Pattern::bones&&kind==Motion::chase)return {"wither_skeleton/chase",17,.36f};
- if(s.wither)return kind==Motion::idle?Gait{"wither_skeleton/idle",53}:Gait{"wither_skeleton/walk",17};
- return kind==Motion::idle?Gait{"undead/idle",53}:Gait{"undead/walk",16};
+ if(s.pattern==Pattern::bones&&kind==Motion::chase)return {"wither_skeleton/chase",.36f};
+ if(s.wither)return kind==Motion::idle?Gait{"wither_skeleton/idle"}:Gait{"wither_skeleton/walk"};
+ return kind==Motion::idle?Gait{"undead/idle"}:Gait{"undead/walk"};
 }
 inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
  bool rest=kind==Motion::idle;
  switch(species){
  case Body::piglin:
   if(s.pattern==Pattern::archer)break;
-  return rest?Gait{"piglin/idle",53}:Gait{"piglin/walk",16};
+  return rest?Gait{"piglin/idle"}:Gait{"piglin/walk"};
  case Body::zombified:
-  if(kind==Motion::chase)return {"piglin/zombified_chase",8};
-  return rest?Gait{"piglin/zombified_idle",53}:Gait{"piglin/zombified_walk",16};
+  if(kind==Motion::chase)return {"piglin/zombified_chase"};
+  return rest?Gait{"piglin/zombified_idle"}:Gait{"piglin/zombified_walk"};
  case Body::vindicator:
-  if(aggressive)return rest?Gait{"illager/idle_aggressive",53}:Gait{"illager/chase",17};
-  return rest?Gait{"illager/idle",53}:Gait{"illager/walk",17};
+  if(aggressive)return rest?Gait{"illager/idle_aggressive"}:Gait{"illager/chase"};
+  return rest?Gait{"illager/idle"}:Gait{"illager/walk"};
  case Body::evoker:case Body::witch:
-  return rest?Gait{"illager/idle",53}:Gait{"illager/walk",17};
- case Body::vex:return {"vex/idle",53};
- case Body::spider:return rest?Gait{"spider/idle",53}:Gait{"spider/crawl",7};
- case Body::ravager:return rest?Gait{"ravager/idle",53}:Gait{"ravager/walk",13};
+  return rest?Gait{"illager/idle"}:Gait{"illager/walk"};
+ case Body::vex:return {"vex/idle"};
+ case Body::spider:return rest?Gait{"spider/idle"}:Gait{"spider/crawl"};
+ case Body::ravager:return rest?Gait{"ravager/idle"}:Gait{"ravager/walk"};
  case Body::enderman:
-  if(rage)return rest?Gait{"enderman/rage_idle",53}:Gait{"enderman/rage_walk",16};
-  return rest?Gait{"enderman/idle",53}:Gait{"enderman/walk",16};
+  if(rage)return rest?Gait{"enderman/rage_idle"}:Gait{"enderman/rage_walk"};
+  return rest?Gait{"enderman/idle"}:Gait{"enderman/walk"};
  default:break;
  }
  return gait(s,kind);
@@ -331,8 +340,8 @@ struct Series{
  worldsword::ActorPose prior{};
  collision::Vec start{};
  double scale{};
- unsigned seen{},refresh{};
- void cancel(){selected=active=tracked=walking=false;pose=Motion::none;refresh=next=0;}
+ unsigned seen{},settle{};
+ void cancel(){selected=active=tracked=walking=false;pose=Motion::none;next=0;}
  void equip(Style value){
   if(value==style)return;
   cancel();style=value;index=next=cooldown=alternate=0;

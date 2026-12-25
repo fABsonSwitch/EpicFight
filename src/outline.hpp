@@ -1,5 +1,6 @@
 #pragma once
 #include "collision.hpp"
+#include <algorithm>
 #include <bitset>
 #include <cstdint>
 #include <numbers>
@@ -27,6 +28,16 @@ inline bool shieldPart(std::string_view name){
 // Projecting these cubes as actor bones places the weapon over the chest.
 inline bool actorPart(std::string_view name,bool shield){
  return !name.starts_with("epicfight_grip")&&(shield||!shieldPart(name));
+}
+// Held attachables have their own hierarchy in item space. Armour and the
+// body itself always include at least one of the wearer's main joints.
+inline bool wearerJoint(std::string_view name){
+ auto same=[&](std::string_view joint){
+  return name.size()==joint.size()&&std::equal(name.begin(),name.end(),joint.begin(),[](char a,char b){
+   return (a>='A'&&a<='Z'?char(a-'A'+'a'):a)==b;});
+ };
+ for(auto joint:{"head","body","body0","rightarm","rightleg","leftleg"})if(same(joint))return true;
+ return false;
 }
 inline bool skeleton(std::string_view type){
  return type=="minecraft:wither_skeleton"||type=="minecraft:skeleton"||type=="minecraft:stray"||type=="minecraft:bogged";
