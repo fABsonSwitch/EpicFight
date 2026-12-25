@@ -885,6 +885,33 @@ int main(){
      assert(g.intercept(1.)&&g.parried&&g.clip()=="biped/skill/guard_sword_hit_active2");
     }
    }
+   // Holding guard without another incoming hit cannot clear its accumulated penalty.
+   for(auto skill:{Id::guard,Id::parrying,Id::impact_guard}){
+    epic::guard::State held;
+    auto blade=pose(Family::LONGSWORD,Family::FIST);
+    for(int i=0;i<9;++i)held.tick(blade,skill);
+    assert(held.intercept(1.,Family::LONGSWORD));
+    auto penalty=held.penalty;assert(penalty>0.);
+    for(int i=0;i<80;++i)held.tick(blade,skill);
+    assert(held.penalty==penalty&&held.hits==1);
+    for(int i=0;i<40;++i)held.tick({},skill);
+    assert(held.penalty==penalty);
+    held.tick({},skill);assert(held.penalty==0.&&held.hits==0);
+   }
+   // A confirmed outgoing strike clears the accumulated block cost, but
+   // cannot refund stamina or shorten guard recovery.
+   for(auto skill:{Id::guard,Id::parrying,Id::impact_guard}){
+    epic::guard::State g;
+    auto blade=pose(Family::LONGSWORD,Family::FIST);
+    for(int i=0;i<9;++i)g.tick(blade,skill);
+    assert(g.intercept(1.,Family::LONGSWORD));
+    assert(g.intercept(1.,Family::LONGSWORD)&&g.penalty>0.&&g.hits==2);
+    auto stamina=g.stamina;auto reaction=g.reaction;auto parryTick=g.parryTick;
+    g.dealtDamage();
+    assert(g.penalty==0.&&g.hits==0&&g.stamina==stamina&&g.reaction==reaction&&g.parryTick==parryTick);
+    assert(g.intercept(1.,Family::LONGSWORD));
+    assert(std::abs(g.penalty-(skill==Id::impact_guard?.2:.6))<1.e-8&&g.hits==1);
+   }
    epic::guard::State timed;
    timed.tick(swordGuard,Id::parrying);timed.tick({},Id::parrying);
    timed.tick(swordGuard,Id::parrying);
