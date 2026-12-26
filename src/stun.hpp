@@ -250,12 +250,26 @@ struct State {
 // recovery target starts at zero until the first equipment change.
 struct MobState:State {
  bool observed{},configured{};
+ // EndermanPatch.preTickServer applies the effect once on entry. A
+ // persistent low health value must not renew it every tick.
+ unsigned immunity{};
+ bool endermanRage(bool active,int age,float health,float maximum,bool noAi){
+  bool low=maximum>0.f&&health/maximum<.33f;
+  if(!low){immunity=0;return false;}
+  if(active)return true;
+  if(age<=5)return false;
+  remaining=0;
+  knocked=heavy=moveBlocked=false;
+  immunity=noAi?0u:120000u;
+  return true;
+ }
  void observe(float innate,float worn,bool equipped){
   observed=true;
   if(equipped||worn>0)configured=true;
   equip(innate+worn);
  }
  void advance(){
+  if(immunity)--immunity;
   if(configured||falling)tick();
   else if(remaining)--remaining;
  }
@@ -264,7 +278,7 @@ struct MobState:State {
   // Even when getHitAnimation returns null the impact updates reduction
   // and velocity. Do not cancel a previous action (e.g. Ravager groggy).
   State next=*this;
-  auto hit=next.apply(strike,resistance);
+  auto hit=next.apply(strike,resistance,immunity>0);
   reduction=next.reduction;
   falling=next.falling;
   auto clip=reaction(name,hit.kind);

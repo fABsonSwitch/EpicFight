@@ -3470,6 +3470,19 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    }
   };
   if(action.trail&&!action.active){action.trail=false;ribbons::stopMob(id);}
+  // Rage conversion supersedes an existing stagger on the server tick
+  // after the threshold-crossing hit. That hit itself still reacts.
+  if(action.style.pattern==epic::undead::Pattern::ender){
+   auto& state=reactions.victims[id];
+   auto rage=state.endermanRage(action.rage,mob.mTickCount,preciseHealth(mob),float(mob.getMaxHealth()),
+                               mob.getStatusFlag(::ActorFlags::Noai));
+   if(rage!=action.rage){
+    action.cancel();action.restart();action.rage=rage;action.teleportDelay=0;action.teleportReady=false;
+    action.conversion=rage?20:0;
+    if(rage)play("enderman/convert_rage",.16f);
+    if(mobDiagnostics)logger().info("EPIC_ENDER_RAGE id={} active={} immunity={}",id,rage,state.immunity);
+   }
+  }
   if(reactions.held(id)){action.cancel();continue;}
   bool riding=vehicle!=nullptr;
   auto now=worldPose(mob);
@@ -3500,11 +3513,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto const& cat=slot<0?data->catalog:data->mobRigs[slot].catalog;
   auto socket=slot<0?data->toolIndex:data->mobRigs[slot].socket;
   if(species==Body::enderman){
-   auto rage=preciseHealth(mob)<mob.getMaxHealth()*.33f;
-   if(rage!=action.rage){
-    action.cancel();action.restart();action.rage=rage;action.teleportDelay=0;action.teleportReady=false;
-    if(rage){play("enderman/convert_rage",.16f);action.conversion=20;}
-   }
+   auto rage=action.rage;
    if(action.conversion){--action.conversion;continue;}
    if(action.teleportCooldown)--action.teleportCooldown;
    if(!goal||rage){action.teleportDelay=0;action.teleportReady=false;}

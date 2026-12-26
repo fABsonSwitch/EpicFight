@@ -191,6 +191,21 @@ int main(int argc,char** argv){
   assert(ender.reduction==0.f&&ender.receive("enderman",sword).ticks==10);
   ender.advance();
   assert(ender.reduction>.77f&&ender.reduction<.78f);
+  assert(!ender.endermanRage(false,5,12,40,false));
+  assert(!ender.endermanRage(false,6,33,100,false));
+  assert(ender.endermanRage(false,6,12,40,false)&&!ender.remaining&&ender.immunity==120000);
+  ender.advance();
+  assert(ender.endermanRage(true,7,12,40,false)&&ender.immunity==119999);
+  for(auto kind:{Kind::shortHit,Kind::longHit,Kind::knockdown})
+   assert(!ender.receive("enderman",{kind,4.f}).ticks);
+  assert(ender.receive("enderman",{Kind::hold,1.f}).ticks);
+  assert(ender.receive("enderman",{Kind::neutralize,1.f}).ticks==44);
+  assert(!ender.endermanRage(true,8,14,40,false)&&!ender.immunity);
+  assert(ender.receive("enderman",{Kind::longHit,1.f}).ticks);
+  assert(ender.endermanRage(false,9,10,40,true)&&!ender.immunity);
+  ender.immunity=1;
+  ender.advance();
+  assert(ender.endermanRage(true,120010,10,40,false)&&!ender.immunity);
   assert(MobState{}.receive("spider",sword).ticks==11);
   assert(MobState{}.receive("husk",sword).ticks==8);
   assert(MobState{}.receive("vex",sword).ticks==8);
