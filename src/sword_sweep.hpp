@@ -20,7 +20,8 @@ inline std::string_view socket(std::string_view path,double time){
  if(path=="biped/skill/relentless_combo"||path=="biped/skill/steel_whirlwind")return "Root";
  if((path=="biped/combat/mob_sword_dual1"||path=="biped/combat/mob_sword_dual2")&&time<.55)return "Tool_L";
  if(path=="biped/combat/mob_dagger_twohand1"&&time>=.29999&&time<.5)return "Tool_L";
- if(path=="dragon/attack4")return "Root";
+ if(path=="wither/rush"||path=="dragon/attack4")return "Root";
+ if(path=="wither/swirl"||path=="wither/backflip")return "Torso";
  if(path.starts_with("dragon/attack"))return path=="dragon/attack3"?"Leg_Front_L3":"Leg_Front_R3";
  if(path=="iron_golem/attack1"||path=="hoglin/attack")return "Head";
  if(path.starts_with("iron_golem/"))return path=="iron_golem/attack3"?"RA4":"LA4";
@@ -79,7 +80,8 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  if(path.starts_with("ravager/")){half={.8,.8,.8};offset={0,0,-.3};}
  if(path.starts_with("enderman/")){half={.4,path=="enderman/knee"?.4:.8,.4};offset={};}
  if(path=="vex/charge"){half={.4,.4,.95};offset={0,.2,-.85};}
- if(path=="dragon/attack4"){half={2,1.5,4};offset={0,1.5,-.5};}
+ if(path.starts_with("wither/")){half={.7,.9,.7};offset={0,1,-.35};}
+ else if(path=="dragon/attack4"){half={2,1.5,4};offset={0,1.5,-.5};}
  else if(path.starts_with("dragon/attack")){half={.8,1.6,.8};offset={0,-.6,.7};}
  out.center=pose::transformPoint(m,offset);
  std::array<double,3> scale{};
@@ -119,7 +121,7 @@ inline unsigned sampleTotal(std::string_view path,weapons::Family family,double 
  if(path=="dragon/attack4"||path=="iron_golem/attack1"||path=="zombie/attack3"||path=="biped/skill/revelation_twohand"||
     path=="biped/skill/relentless_combo"||path.ends_with("_dual_airslash")||
     path=="biped/skill/battojutsu"||path=="biped/combat/uchigatana_sheath_auto")return 1;
- unsigned base=family==weapons::Family::UCHIGATANA?5:3;
+ unsigned base=family==weapons::Family::UCHIGATANA||path.starts_with("wither/")?5:3;
  if(path=="iron_golem/attack3"||path=="iron_golem/attack4"||path=="hoglin/attack")base=2;
  int added=0;
  if(path=="biped/skill/steel_whirlwind"){base=4;added=4;}

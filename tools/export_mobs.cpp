@@ -19,7 +19,8 @@ struct Part{std::string name;int joint,parent;bool seam{},tool{};pose::Vec pivot
 static pose::Vec turn(pose::Matrix const& m,pose::Vec v){return pose::transformPoint(m,v)-pose::transformPoint(m,{});}
 static int exportJoints(rig::Rig const& src,rig::BoundClip const& bound,std::string const& path,std::vector<Part>& parts,double duration,int frames){
  rig::Sample sample;
- struct Frame{pose::Matrix rotation;pose::Vec pivot,place;};
+ struct Frame{pose::Matrix rotation;pose::Vec pivot,place;double scale=1.;};
+ bool const growing=path=="wither_skeleton/special_spawn";
  for(int i=0;i<=frames;++i){
   if(!rig::evaluate(src,bound,float(duration*i/frames),sample)){std::cerr<<"pose "<<path;return 4;}
   // The host moves the actor. Only the vertical root motion is visual.
@@ -30,8 +31,22 @@ static int exportJoints(rig::Rig const& src,rig::BoundClip const& bound,std::str
    if(p.seam){
     // Java slides the outside of a bent hinge along the upper limb.
     if(joint.parent<0)return 6;
-    auto inverse=source::inverseAffine(sample.model[joint.parent]);if(!inverse)return 6;
-    auto local=pose::transformPoint(*inverse,pose::transformPoint(sample.model[p.joint],{}));
+    // The minion starts at 1% scale with nested 1% joints. Use the
+    // local key directly rather than invert that near-singular product.
+    pose::Vec local{};
+    if(growing){
+     auto const& keys=bound.tracks[p.joint];
+     auto transform=joint.bind;
+     if(!keys.empty()){
+      auto key=source::sample(keys,float(duration*i/frames));if(!key)return 6;
+      auto m=source::sourceMatrix(*key);if(!m)return 6;
+      transform=pose::multiply(transform,*m);
+     }
+     local=pose::transformPoint(transform,{});
+    }else{
+     auto inverse=source::inverseAffine(sample.model[joint.parent]);if(!inverse)return 6;
+     local=pose::transformPoint(*inverse,pose::transformPoint(sample.model[p.joint],{}));
+    }
     auto extension=(local.y-joint.bind.m[7])*16.;
     if(!std::isfinite(extension))return 6;
     std::cout<<"offset "<<i<<" "<<p.name<<" 0 "<<-std::clamp(extension,0.,3.)<<" 0\n"<<i<<" "<<p.name<<" 0 0 0\n";
@@ -46,11 +61,17 @@ static int exportJoints(rig::Rig const& src,rig::BoundClip const& bound,std::str
    if(!m){std::cerr<<"rotation "<<path<<" "<<p.name<<" "<<i<<"\n";return 5;}
    // Held items sit on the Tool joint itself. Vanilla's socket is higher.
    Frame here{*m,p.pivot,p.tool?pose::transformPoint(sample.model[p.joint],{}):pose::transformPoint(skin,p.pivot)};
+   if(growing){
+    here.scale=std::hypot(skin.m[0],skin.m[4],skin.m[8]);
+    if(!std::isfinite(here.scale)||here.scale<1.e-9)return 6;
+    auto ratio=here.scale/(parent?parent->scale:1.);
+    std::cout<<"scale "<<i<<" "<<p.name<<" "<<ratio<<" "<<ratio<<" "<<ratio<<"\n";
+   }
    pose::Vec offset=here.place-p.pivot;
    auto local=*m;
    if(parent){
     auto back=retarget::transposeRotation(parent->rotation);
-    offset=turn(back,here.place-parent->place)-(p.pivot-parent->pivot);
+    offset=turn(back,here.place-parent->place)*(1./parent->scale)-(p.pivot-parent->pivot);
     local=pose::multiply(back,local);
    }else{offset.x-=travel.x;offset.z-=travel.z;}
    frame[p.joint]=here;

@@ -83,7 +83,10 @@
 #include "targeted_sword.hpp"
 #include "undead.hpp"
 #include "dragon.hpp"
+#include "wither.hpp"
 #include "mc/world/actor/monster/EnderDragon.h"
+#include "mc/world/actor/boss/WitherBoss.h"
+#include "mc/world/actor/projectile/WitherSkull.h"
 #include "mc/server/ServerPlayer.h"
 #include "mc/world/actor/ActorHurtResult.h"
 #include "mc/world/actor/ActorDamageSource.h"
@@ -257,6 +260,8 @@ struct SwordPoseAssets{
  std::array<MobPoseAssets,7> mobRigs;
  MobPoseAssets dragon;
  bool dragonReady{};
+ MobPoseAssets wither;
+ bool witherReady{};
  bool mobsReady{};
  epic::rig::Rig rig;
  epic::weaponpreview::Catalog catalog;
@@ -1019,6 +1024,12 @@ struct TrackedMobs {
 static TrackedMobs trackedMobs;
 // Catch native arrows and attacks outside the animation replay as well.
 // Replay and mob contacts have already classified the exact clip below.
+namespace witherfight {
+ static bool shielded(::Mob&,::ActorDamageSource const&);
+ static bool controls(::Actor&);
+ static bool bodyHit(Player&,::ActorDamageSource const&);
+ static bool skullImpact(::Actor&,::HitResult const&);
+}
 namespace dragonfight {
  static void emitBreath(LocalPlayer&);
  static bool shielded(::Mob&,::ActorDamageSource const&);
@@ -1028,7 +1039,7 @@ namespace dragonfight {
 LL_TYPE_INSTANCE_HOOK(ProneDamage,ll::memory::HookPriority::Normal,Mob,&Mob::$_hurt,::ActorHurtResult,
  ::ActorDamageSource const& source,float damage,::HurtParameters const& params){
  using Cause=::SharedTypes::Legacy::ActorDamageCause;
- if(damage>0&&dragonfight::shielded(*this,source))return noHostHit();
+ if(damage>0&&(dragonfight::shielded(*this,source)||witherfight::shielded(*this,source)))return noHostHit();
  if(damage>0&&reactions.blocked(*this)&&reactions.down(std::uint64_t(getRuntimeID().rawID))){
   bool replay=hostReplay&&dashTarget==this&&source.mCause==Cause::EntityAttack&&dashAttacker&&
               source.isEntitySource()&&getLevel().fetchEntity(source.getEntityUniqueID(),false)==dashAttacker;
@@ -1512,6 +1523,7 @@ static void registerTargetSettings(ModMenuApi const* api){
  }
 }
 #include "impact.inl"
+#include "boss_effects.inl"
 static void changeSetting(void* option,int value){
  std::lock_guard lock(previewMutex);
  if(option)static_cast<std::atomic<bool>*>(option)->store(value!=0);
@@ -2814,7 +2826,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    }
   }catch(...){logger().warn("Client audio unavailable");}
  }
- try{impacts::play(*this);dragonfight::emitBreath(*this);}catch(...){logger().warn("Client hit effects unavailable");}
+ try{impacts::play(*this);dragonfight::emitBreath(*this);bossfx::play(*this);}catch(...){logger().warn("Client hit effects unavailable");}
  struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};epic::movement::Climb climb{};bool rig{},low{};int width{-2};unsigned modeIndex{~0u},strideIndex{~0u};};
  static thread_local Observation previous;
  try{
@@ -3584,6 +3596,7 @@ static bool playReaction(Player& player,::Actor& victim,std::string_view path,fl
  if(jointed)moblink::start(victim.getRuntimeID().rawID,*payload.mAnimation,link,attack);
  payload.mBlendOutTime=jointed?0.f:link;
  player.sendNetworkPacket(*packet);
+ if(path.starts_with("wither/")||path.starts_with("dragon/"))bossfx::animation(victim,path);
  return true;
 }
 // Only replace the melee action. Navigation, hostility, sunlight, drops
@@ -3692,7 +3705,7 @@ LL_STATIC_HOOK(MobGoals,ll::memory::HookPriority::Normal,&GoalSelectorSystem::_t
  ::ActorOwnerComponent& owner){
  using epic::rangedmob::Spell;
  auto* a=owner.mActor.get();
- if(a&&dragonfight::controls(*a))return;
+ if(a&&(dragonfight::controls(*a)||witherfight::controls(*a)))return;
  if(!a||undead.nearby.empty()||!a->hasRuntimeID())return origin(owner);
  auto it=undead.nearby.find(std::uint64_t(a->getRuntimeID().rawID));
  if(it==undead.nearby.end())return origin(owner);
@@ -4794,6 +4807,7 @@ static std::string_view gripFor(gear::Family f){
 // contacts with the protected player, never another actor or a tile.
 LL_TYPE_INSTANCE_HOOK(DodgeImpact,ll::memory::HookPriority::Normal,ProjectileComponent,&ProjectileComponent::onHit,void,
  ::Actor& projectile,::HitResult const& hit){
+ if(enabled&&battle&&hostSwordEnabled&&!projectile.isClientSide()&&activeWorld()&&witherfight::skullImpact(projectile,hit))return;
  if(enabled&&battle&&hostSwordEnabled&&hit.mType==HitResultType::Entity&&activeWorld()){
   auto* actor=hit.getEntity();
   if(actor&&actor->isPlayer()&&actor->hasRuntimeID()&&rollAllowed(static_cast<Player&>(*actor))){
@@ -5239,10 +5253,11 @@ static void enduranceBeforeDamage(Player& player,::ActorDamageSource const& sour
  }else if(mobDiagnostics)logger().info("EPIC_SKILL endurance unpaid stamina={} cooldown={}",guardState.stamina,enduranceShield.remaining);
 }
 #include "dragon_runtime.inl"
+#include "wither_runtime.inl"
 LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Player::$_hurt,::ActorHurtResult,
  ::ActorDamageSource const& source,float damage,::HurtParameters const& params){
  using Cause=::SharedTypes::Legacy::ActorDamageCause;
- if(source.mCause==Cause::EntityAttack&&dragonfight::bodyHit(*this,source))return noHostHit();
+ if(source.mCause==Cause::EntityAttack&&(dragonfight::bodyHit(*this,source)||witherfight::bodyHit(*this,source)))return noHostHit();
  if(source.mCause==Cause::Fall&&enabled&&hostSwordEnabled&&activeWorld()&&damage>0&&hasRuntimeID()){
   std::lock_guard lock(previewMutex);
   if(localIdentity==epic::preview::Identity{std::uint64_t(getRuntimeID().rawID),int(getDimensionId())}){
@@ -6500,6 +6515,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    retireBolts(*this,gen);
    tickUndead(*this,id,gen);
    dragonfight::tick(*this,gen);
+   witherfight::tick(*this,gen);
   }
   if(fractureRadius>0&&battle&&gen==generation)groundImpact(*this,fracturePoint,fractureRadius,simpleFracture);
   if(thunder&&battle&&gen==generation)summonThunder(*this,selectedTarget.load());
@@ -7368,6 +7384,23 @@ class Mod{
        candidate->dragonReady=true;
        logger().info("EPIC_DRAGON rig ready, {} clips",motions.clips.size());
       }catch(std::exception const& e){logger().warn("Dragon resources unavailable: {}",e.what());}
+     }
+     auto witherRig=file.parent_path()/L"wither.efrg",witherLib=file.parent_path()/L"wither.efac";
+     if(std::filesystem::exists(witherRig)&&std::filesystem::exists(witherLib)){
+      try{
+       auto rigs=epic::rig::load(witherRig);
+       auto motions=epic::cache::load(witherLib);
+       auto& dst=candidate->wither;
+       if(rigs.size()!=1||rigs.front().name!="entity/wither"||rigs.front().joints.size()!=6)
+        throw std::runtime_error("invalid wither rig");
+       dst.rig=std::move(rigs.front());
+       for(auto const& clip:motions.clips)if(!dst.catalog.add(dst.rig,clip))
+        throw std::runtime_error("invalid wither clip "+std::string(clip.name));
+       for(auto const& clip:epic::wither::clips)if(!dst.catalog.find(clip.name))
+        throw std::runtime_error("missing wither clip "+std::string(clip.name));
+       candidate->witherReady=true;
+       logger().info("EPIC_WITHER rig ready, {} clips",motions.clips.size());
+      }catch(std::exception const& e){logger().warn("Wither resources unavailable: {}",e.what());}
      }
      auto mobRig=file.parent_path()/L"mob.efrg",mobLib=file.parent_path()/L"mob.efac";
      if(std::filesystem::exists(mobRig)&&std::filesystem::exists(mobLib)){

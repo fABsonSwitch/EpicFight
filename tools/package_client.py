@@ -917,7 +917,7 @@ def add_targets(jar, archive):
         archive.writestr(PACK+f"particles/epicfight_focus{suffix}.particle.json", json.dumps(data))
 
 
-def sword_audio(jar, archive):
+def sword_audio(jar, archive, visuals=None):
     events = {"slam_light": "sfx.slam_light", "slam_heavy": "sfx.slam_heavy", "endurance": "skill.endurance", "adaptive_skin_increase": "skill.adaptive_skin_increase", "adaptive_skin_decrease": "skill.adaptive_skin_decrease", "catharsis": "skill.catharsis", "emergency_escape": "skill.emergency_escape", "adrenaline": "skill.adrenaline", "vengeance": "skill.vengeance", "hypervitality": "skill.hypervitality", "forbidden_strength": "skill.forbidden_strength", "tumble": "skill.tumble", "rocket_jump": "skill.rocket_jump", "entity_move": "sfx.entity_move", "swordmaster": "skill.swordmaster", "technician": "skill.technician", "neutralize": "sfx.neutralize_mobs", "rod": "entity.weapon.whoosh_rod", "sheath": "entity.weapon.sword_in", "swing": "entity.weapon.whoosh", "small": "entity.weapon.whoosh_small", "hard": "entity.weapon.whoosh_hard", "sharp": "entity.weapon.whoosh_sharp", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll", "clash": "entity.hit.clash", "eviscerate": "entity.hit.eviscerate"}
     definitions = {}
     with zipfile.ZipFile(jar) as source:
@@ -940,6 +940,11 @@ def sword_audio(jar, archive):
             if name in ("slam_light", "slam_heavy"):
                 definitions["epicfight.sword."+name].update(category="block", min_distance=4,
                     max_distance=64 if name=="slam_light" else 100)
+    from boss_effects import sound_assets
+    audio, boss_events = sound_assets(visuals or jar)
+    for path, data in audio.items():
+        archive.writestr(PACK+path, data)
+    definitions.update(boss_events)
     archive.writestr(PACK + "sounds/sound_definitions.json", json.dumps({
         "format_version": "1.26.60", "sound_definitions": definitions}))
 
@@ -966,6 +971,21 @@ def check_player_scope(archive, player=None, slim=False, art=None):
         if relative in dragon_files and file == PACK+relative:
             if not validate_dragon_asset(relative, json.loads(archive.read(file))):
                 raise ValueError("Unexpected Dragon resource " + file)
+            continue
+        from wither_pack import FILES as wither_files, validate_wither_asset, wither_behavior_assets
+        from weapon_pack import BP
+        from boss_effects import BEAM, beam
+        if relative in wither_files and file == PACK+relative:
+            if not validate_wither_asset(relative, json.loads(archive.read(file))):
+                raise ValueError("Unexpected Wither resource " + file)
+            continue
+        if file == PACK+BEAM:
+            if json.loads(archive.read(file)) != beam():
+                raise ValueError("Unexpected beam effect")
+            continue
+        if file == BP+relative and relative in wither_behavior_assets():
+            if json.loads(archive.read(file)) != wither_behavior_assets()[relative]:
+                raise ValueError("Unexpected ghost definition")
             continue
         if relative in ranged and file == PACK+relative:
             if json.loads(archive.read(file)) != ranged.pop(relative):
@@ -1079,6 +1099,13 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
         mob_clips = bake(visuals, stage/"resources", ROOT/"build/core/exportMobs.exe")
         from dragon_pack import dragon_assets
         dragon = dragon_assets(visuals or jar, folder=stage/"resources")
+        from wither_pack import wither_assets, wither_behavior_assets
+        from weapon_pack import BP
+        from boss_effects import BEAM, beam, SOUNDS
+        wither = wither_assets(visuals or jar, folder=stage/"resources")
+        wither[BEAM] = beam()
+        ghosts = wither_behavior_assets()
+        files.extend(["resources/wither.efrg", "resources/wither.efac"])
         files.extend(["resources/mob.efrg","resources/mob.efac","resources/dragon.efrg","resources/dragon.efac"])
         prefix = "mods/" + MOD + "/"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
@@ -1099,7 +1126,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
             if player:
                 from equipment_outline import equipment_bounds
                 z.writestr(prefix+"resources/equipment.efob", equipment_bounds(z, visuals or jar))
-            sword_audio(jar, z)
+            sword_audio(jar, z, visuals)
             add_targets(visuals or jar, z)
             with zipfile.ZipFile(visuals or jar) as source:
                 z.writestr(prefix+"resources/skill_pages.txt", skill_pages(source))
@@ -1118,7 +1145,9 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
             z.writestr(PACK + "animations/epicfight.mobs.json",
                        json.dumps({"format_version":"1.8.0","animations":mob_clips},allow_nan=False))
             z.writestr(PACK + "models/entity/epicfight.enderman.geo.json", json.dumps(enderman_model()))
-            for name, asset in dragon.items():
+            for name, asset in ghosts.items():
+                z.writestr(BP+name,json.dumps(asset,separators=(",",":"),allow_nan=False))
+            for name, asset in (dragon | wither).items():
                 z.writestr(PACK+name,json.dumps(asset,separators=(",",":"),allow_nan=False))
             for name, build in mob_rig.FILES.items():
                 z.writestr(PACK + name, json.dumps(build()))
@@ -1133,7 +1162,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
                     raise ValueError("Unexpected ranged data for this profile: "+filename)
             if player and z.read(prefix+"resources/gait.txt") != (stage/"resources/gait.txt").read_bytes():
                 raise ValueError("Gait samples changed during packaging")
-            audio_count = 35
+            audio_count = 35 + len(SOUNDS)
             if sum(path.endswith(".ogg") for path in z.namelist()) != audio_count:
                 raise ValueError("Unexpected number of combat sounds")
             widths = {prefix+"resources/"+name+".bounds": trail_bounds(narrow).encode()
@@ -1162,7 +1191,9 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
                 raise ValueError("Missing fracture faces")
             mob_files={prefix+"resources/mob.efac",prefix+"resources/mob.efrg",PACK+"animations/epicfight.mobs.json",
                        PACK+"models/entity/epicfight.enderman.geo.json", *(PACK+name for name in mob_rig.FILES)}
-            mob_files.update(PACK+name for name in dragon)
+            mob_files.update(PACK+name for name in (dragon | wither))
+            mob_files.update(BP+name for name in ghosts)
+            mob_files.update({prefix+"resources/wither.efac",prefix+"resources/wither.efrg"})
             mob_files.update({prefix+"resources/dragon.efac",prefix+"resources/dragon.efrg"})
             if not mob_files.issubset(z.namelist()):
                 raise ValueError("Missing mob resources")
