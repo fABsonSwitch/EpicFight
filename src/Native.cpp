@@ -3683,6 +3683,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto now=worldPose(mob);
   auto box=actorBounds(mob);
   if(!now||!target||!box){action.cancel();continue;}
+  auto approachWidth=epic::undead::approachWidth(mob.getTypeName(),action.style.baby,2*box->half.x);
+  auto approachRadii=approachWidth*.5+target->half.x;
   auto pos=mob.getFeetPos();
   auto kind=action.locomotion(now->feet,goal);
   if(riding)kind=Motion::mount;
@@ -3799,14 +3801,14 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     auto travel=epic::rig::attackTravel(rig,cat.entries()[*index].pose,float(phase.recovery));
     if(!travel)continue;
     now->yawDegrees=yaw;
-    action.begin(*now,riding?0.:epic::targetedsword::dashScale(*now,*target,2*box->half.x,*travel,action.style.weaponReach()));
+    action.begin(*now,riding?0.:epic::targetedsword::dashScale(*now,*target,approachWidth,*travel,action.style.weaponReach()));
     auto link=phase.blend/action.speed();
     play(epic::undead::projected(phase.clip),float(link),true);
     if(slot<=0)action.trail=ribbons::startMob(player,mob,phase.clip,animationName(epic::undead::projected(phase.clip)),link,action.speed());
     if(mobDiagnostics)logger().info("EPIC_UNDEAD id={} attack={} range={} scale={}",id,phase.clip,std::hypot(d.x,d.z),action.scale);
    }else if(busy||action.awaitSelection(goal)){
     if(goal&&!riding&&action.style.pattern!=Pattern::vex&&mob.isOnGround()&&
-       distance<=action.clearance(box->half.x+target->half.x)+1.e-5){
+       distance<=action.clearance(approachRadii)+1.e-5){
      pursuit.stop=true;
      suspendPursuit(mob);
      auto& v=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
@@ -3837,7 +3839,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   if(!riding&&prev&&next&&(mob.isOnGround()||action.style.pattern==Pattern::vex||clip.spiderJump)){
    auto angle=now->yawDegrees*std::numbers::pi/180.;
    auto delta=action.lunge((*next-*prev)*action.scale,std::hypot(d.x,d.z),
-                            box->half.x+target->half.x,d.z*std::cos(angle)-d.x*std::sin(angle));
+                            approachRadii,d.z*std::cos(angle)-d.x*std::sin(angle));
    auto& v=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
    if(clip.spiderJump){
     auto dy=epic::rig::airDelta(rig,clip,float(action.at(action.age)),float(action.at(action.age+1)));
@@ -3937,6 +3939,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    auto victim=candidate->getRuntimeID();
    auto origin=mob.getFeetPos();
    bool checkShield=candidate==&player&&controlsShield(player);
+   bool groundedPlayer=candidate==&player&&player.isOnGround();
    auto defenderVelocity=*candidate->mBuiltInComponents->mStateVectorComponent->mPosDelta;
    bool youngBoar=species==Body::hoglin&&action.style.baby;
    bool heavy=species==Body::golem||(species==Body::hoglin&&!youngBoar);
@@ -3968,11 +3971,12 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    // overwrite the cleared movement from LivingEntityPatch.applyStun.
    if(live==&player&&after>0&&after<hp&&undead.defenderImpulse){
     auto& velocity=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
-    velocity=stunMotion(player,contactFeet-origin,*undead.defenderImpulse);
+    auto force=epic::undead::defenderMotion(struck,action.style.weapon,groundedPlayer,*undead.defenderImpulse);
+    velocity=stunMotion(player,contactFeet-origin,force);
     appliedStun=true;
     if(!heavy)sendDefenderMotion(player,velocity);
     if(mobDiagnostics)logger().info("EPIC_PLAYER_PUSH from={} force={} x={} y={} z={}",
-      id,*undead.defenderImpulse,velocity.x,velocity.y,velocity.z);
+      id,force,velocity.x,velocity.y,velocity.z);
    }
    if(checkShield&&live==&player&&shield.accepted&&after==hp&&mob.isAlive()){
     auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;

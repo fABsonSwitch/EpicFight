@@ -16,6 +16,22 @@ inline constexpr std::array oneHand{
  reference::SwordPhase{"biped/combat/mob_onehand1",.08,.45,.55,.66,.95,.95,1.},
  reference::SwordPhase{"biped/combat/mob_onehand2",.08,.45,.50,.61,.95,.95,1.}
 };
+// Zombie.BABY_DIMENSIONS uses half of EntityType.ZOMBIE's 0.6 width.
+// Bedrock reports 0.49. Use Java width for approach travel only.
+inline double approachWidth(std::string_view name,bool baby,double nativeWidth){
+ if(baby&&(name=="minecraft:zombie"||name=="minecraft:husk"||name=="minecraft:drowned"||
+    name=="minecraft:zombie_villager"||name=="minecraft:zombie_villager_v2"||
+    name=="minecraft:zombie_pigman"||name=="minecraft:zombified_piglin"))return .3;
+ return nativeWidth;
+}
+// In 21.17.3.1 the grounded player moved 0.220–0.224 on the first
+// tick of the iron sword combo (0.44 raw stun impulse). Convert once,
+// after armour and resistance, without reducing the actual stun.
+inline float defenderMotion(std::string_view clip,weapons::Family weapon,bool grounded,float impulse){
+ if(grounded&&weapon==weapons::Family::SWORD&&(clip==oneHand[0].clip||clip==oneHand[1].clip))
+  return impulse*.5f;
+ return impulse;
+}
 inline constexpr std::array skeleton{
  reference::SwordPhase{"wither_skeleton/sword_attack1",.16,.20,.30,.41,.70,.75,1.},
  reference::SwordPhase{"wither_skeleton/sword_attack2",.16,.25,.25,.36,.70,.75,1.},

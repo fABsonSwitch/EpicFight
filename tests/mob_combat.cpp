@@ -42,6 +42,24 @@ static void sweepClips(char const* rigs,char const* library){
 }
 int main(int argc,char** argv){
  {
+  for(auto id:{"zombie","husk","drowned","zombie_villager_v2","zombie_villager","zombie_pigman","zombified_piglin"}){
+   auto name="minecraft:"+std::string(id);
+   assert(approachWidth(name,true,.49)==.3);
+   assert(approachWidth(name,false,.6)==.6);
+  }
+  assert(approachWidth("minecraft:zoglin",true,.75)==.75);
+  Series s;s.equip(select("minecraft:zombie","minecraft:iron_sword"));
+  auto stop=s.clearance(.15+.3);
+  assert(std::abs(stop-.83)<1.e-6);
+  for(auto phase:oneHand){
+   auto push=defenderMotion(phase.clip,Family::SWORD,true,stun::impulse(.44f,40,0));
+   assert(std::abs(push-.22f)<1.e-6);
+   assert(defenderMotion(phase.clip,Family::AXE,true,.44f)==.44f);
+   assert(defenderMotion(phase.clip,Family::SWORD,false,.44f)==.44f);
+  }
+  assert(defenderMotion(skeleton[0].clip,Family::SWORD,true,.44f)==.44f);
+ }
+ {
   // CommonEntityPatchProvider's ordinary mob registrations. Bosses and
   // projectiles have separate patches. Include both Bedrock alias sets.
   for(auto id:{"zombie","creeper","enderman","skeleton","wither_skeleton","stray","zombified_piglin",
