@@ -121,16 +121,16 @@ jobs:
       - name: Inspect experimental native sword combat candidate
         shell: pwsh
         run: |
-          $dll = Get-ChildItem "bin/fABs Epic Fight" -Filter *.dll -Recurse | Select-Object -First 1
+          $dll = Get-ChildItem "bin/fABsEpicFight" -Filter *.dll -Recurse | Select-Object -First 1
           if (!$dll) { throw 'Native DLL missing' }
-          if (!(Test-Path "bin/fABs Epic Fight/manifest.json")) { throw 'Manifest missing' }
-          'EXPERIMENTAL SWORD COMBAT CANDIDATE. Local authorized asset conversion required. Host targeted damage is opt-in. Actual gameplay and multiplayer unverified.' | Set-Content "bin/fABs Epic Fight/STATUS.txt"
+          if (!(Test-Path "bin/fABsEpicFight/manifest.json")) { throw 'Manifest missing' }
+          'EXPERIMENTAL SWORD COMBAT CANDIDATE. Local authorized asset conversion required. Host targeted damage is opt-in. Actual gameplay and multiplayer unverified.' | Set-Content "bin/fABsEpicFight/STATUS.txt"
           Get-FileHash $dll.FullName -Algorithm SHA256
       - name: Assemble local Bedrock sword combat test kit
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path test-kit/tools -Force | Out-Null
-          Copy-Item "bin/fABs Epic Fight" test-kit/native -Recurse
+          Copy-Item "bin/fABsEpicFight" test-kit/native -Recurse
           Copy-Item tools/convert.py,tools/rig_cache.py,tools/prepare_local.py,tools/calibrate_player.py test-kit/tools/
           Copy-Item docs/sword-combat-quickstart.md test-kit/START-HERE.md
           Copy-Item docs/bedrock-test.md test-kit/DEVELOPMENT-NOTES.md
@@ -145,5 +145,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: EpicFight-native-EXPERIMENTAL-SWORD-COMBAT
-          path: bin/fABs Epic Fight/
+          path: bin/fABsEpicFight/
           if-no-files-found: error

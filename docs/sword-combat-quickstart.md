@@ -26,7 +26,7 @@ This compares the Java transition, anticipation, first damage window, recovery a
 
 The packager checks the original Forge hash, generates both caches and includes their notices. The checksum is beside the ZIP. The resource pack must be activated in the test world. Only package assets you have permission to convert and distribute.
 
-For native diagnostics without the resource pack, in the separate GitHub Actions kit use `python tools/prepare_local.py path/to/forge.jar native local-mod --experimental-host-sword`. Copy the resulting folder to `mods/fABs Epic Fight`. A code-only DLL without a usable rig leaves combat alone.
+For native diagnostics without the resource pack, in the separate GitHub Actions kit use `python tools/prepare_local.py path/to/forge.jar native local-mod --experimental-host-sword`. Copy the resulting folder to `mods/fABsEpicFight`. A code-only DLL without a usable rig leaves combat alone.
 
 ## Smoke test
 

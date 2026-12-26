@@ -44,7 +44,8 @@ struct Screen {
  bool available{},selecting{};
  void learn(){
   auto* e=lookup(detail);
-  if(book<0||!available||!e)return;
+  if(book<0||!available||!e||pending.skill!=Id::none)return;
+  click();
   if(passive(e->slot)&&!selecting){destination=0;selecting=true;return;}
   pending={detail,selecting?passives[destination]:e->slot};
  }
@@ -58,18 +59,21 @@ struct Screen {
   row=std::clamp(index,0,model.size-1);
   first=std::clamp(first,std::max(0,row-rows+1),row);
  }
- void choose(int index){
+ void choose(int index,bool pressed=false){
   if(index<0||index>=model.count)return;
   auto s=model.tabs[index];
   if(!passive(s)&&model.locked(s))return;
+  if(pressed)click();
   tab=index;category=s;first=0;row=-1;
   model.size=0;
  }
  void activate(bool details,bool remove){
   if(row<0||row>=model.size)return;
   auto id=model.choices[row];
-  if(details){detail=id;return;}
-  if(pending.skill==Id::none)pending=model.action(id,remove);
+  if(details){click();detail=id;return;}
+  if(pending.skill!=Id::none)return;
+  pending=model.action(id,remove);
+  if(pending.skill!=Id::none)click();
  }
  int hoverTab()const{
   if(x< -96||x>=-78||y< -82)return -1;
@@ -119,10 +123,10 @@ static bool key(int k,bool down){
   else if(s.model.count)s.choose(s.tab<0?0:(s.tab+d+s.model.count)%s.model.count);
  }else if(k==VK_RIGHT||k==VK_RETURN){
   if(s.row>=0)s.activate(k==VK_RIGHT,false);
-  else if(s.tab<0)s.choose(0);
+  else if(s.tab<0)s.choose(0,true);
   else s.focus(0);
  }else if(k==VK_DELETE)s.activate(false,true);
- else if(k>=49&&k<=53)s.choose(k-49);
+ else if(k>=49&&k<=53)s.choose(k-49,true);
  return true;
 }
 static bool pointer(int action,int data,int dx,int dy){
@@ -151,8 +155,12 @@ static bool pointer(int action,int data,int dx,int dy){
   s.mouse=true;
   if(action==1&&s.x>=80&&s.x<92&&s.y>=-80&&s.y<75&&s.model.last()){
    s.drag=true;s.scroll();
-  }else if(s.hoverTab()>=0)s.choose(s.hoverTab());
-  else{s.row=s.hoverRow();s.activate(action==2,s.overX());}
+  }else if(s.hoverTab()>=0){if(action==1)s.choose(s.hoverTab(),true);}
+  else{
+   s.row=s.hoverRow();
+   bool equipped=s.row>=0&&s.model.location(s.model.choices[s.row])!=Slot::count;
+   s.activate(action==2,equipped&&s.overX());
+  }
  }
  return true;
 }

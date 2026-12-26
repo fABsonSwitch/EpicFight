@@ -27,7 +27,7 @@ def parse(lines):
     groups = {}
     source = {}
     for line in lines:
-        if "[fABs Epic Fight]" not in line and "[EpicFightLeviLamina]" not in line:
+        if "[fABsEpicFight]" not in line and "[EpicFightLeviLamina]" not in line:
             continue
         match = SOURCE.search(line)
         if match:

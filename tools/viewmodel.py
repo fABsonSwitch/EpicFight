@@ -116,12 +116,9 @@ def add_mesh(avatar, models, poses, jar=None):
         bones.append(sheath_mesh(jar, left))
         from weapon_pack import shield_mesh
         bones.extend(shield_mesh(jar, wrist, left))
-        from ranged_items import ranged_assets
-        frames = ranged_assets(jar)["models/entity/epicfight.ranged.geo.json"]["minecraft:geometry"]
-        for model in frames:
-            kind = model["description"]["identifier"].split(".")[-1]
-            socket, grip = model["bones"]
-            delta = [a-b for a, b in zip(left, socket["pivot"])]
+        from ranged_items import ranged_grips
+        for kind, grip in ranged_grips(jar):
+            delta = [a-b for a, b in zip(left, [0, 24, 0])]
             grip.update(name=RANGED[kind], parent="leftItem",
                         pivot=[a+b for a, b in zip(grip["pivot"], delta)])
             for cube in grip["cubes"]:
@@ -198,7 +195,9 @@ def equip_player(player, entries, slim=False):
     for kind in RANGED:
         for i, texture in enumerate(frame_names(kind)):
             desc["textures"][f"ef_{kind}_{i}"] = texture
-        gate = ("((v.is_first_person && v.epicfight_rig && !v.ef_back) || (!v.is_first_person && v.ef_back)) && !q.is_invisible && "
+        # The local player owns Tool_L in both perspectives. A main-hand
+        # attachable cannot depend on an occupied offhand socket.
+        gate = ("((v.is_first_person && v.epicfight_rig && !v.ef_back) || (!v.is_first_person && v.ef_local)) && !q.is_invisible && "
                 f"q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:{kind}')")
         view = f"controller.render.epicfight.{kind}_view"
         desc["render_controllers"].extend([

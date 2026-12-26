@@ -7,9 +7,9 @@ Read-only diagnostic, not a playable port. Requires Bedrock 1.26.60.5, LeviLamin
 2. Place epic-fight-20.15.2-mc1.20.1-forge.jar beside START-HERE.md. Install Python 3.10+ if necessary.
 3. Open PowerShell in the extracted folder and run:
    ```powershell
-   python tools/prepare_local.py epic-fight-20.15.2-mc1.20.1-forge.jar native "fABs Epic Fight"
+   python tools/prepare_local.py epic-fight-20.15.2-mc1.20.1-forge.jar native "fABsEpicFight"
    ```
-4. Copy the generated `fABs Epic Fight` folder into the matching LeviLauncher mods folder. Remove older copies. It contains mob-calibration.flag and both caches. No rotation profile is generated; do not create one yet.
+4. Copy the generated `fABsEpicFight` folder into the matching LeviLauncher mods folder. Remove older copies. It contains mob-calibration.flag and both caches. No rotation profile is generated; do not create one yet.
 5. Use a fresh disposable world with cheats on, Normal difficulty, Creative mode and third person. Temporarily disable animation-changing packs/mods to measure the stock rig; keep a backup of your normal configuration.
 ## Player
 - Equip a vanilla diamond sword, swing at air, then swing at a zombie.

@@ -10,7 +10,7 @@ from weapon_pack import silhouette
 
 
 def camera_clips(archive):
-    data = archive.read("mods/fABs Epic Fight/resources/ranged.txt")
+    data = archive.read("mods/fABsEpicFight/resources/ranged.txt")
     rows = iter(data.decode("ascii").splitlines())
     if next(rows) != "EF_RANGED_1":
         raise ValueError("Unknown camera data")
@@ -52,7 +52,7 @@ def check_string(rig, tracks, pixels, masks, length):
 
 
 def check_mob_bow(pack):
-    rows = pack.read("mods/fABs Epic Fight/resources/equipment.efob").decode().splitlines()
+    rows = pack.read("mods/fABsEpicFight/resources/equipment.efob").decode().splitlines()
     row, = (line.split() for line in rows if line.startswith("minecraft:bow "))
     if row[1:3] != ["rightitem", "bow_standby"] or len(row) != 15:
         raise ValueError(("Unexpected skeleton bow socket", row))

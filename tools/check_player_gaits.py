@@ -570,7 +570,7 @@ def main(path, reference=None):
         combat = [m for m in armor["minecraft:geometry"]
                   if m["description"]["identifier"].startswith("geometry.epicfight.armor.")]
         helmet, = [m for m in combat if m["description"]["identifier"].endswith(".helmet")]
-        resources = "mods/fABs Epic Fight/resources/"
+        resources = "mods/fABsEpicFight/resources/"
         default = archive.read(resources+"jointed.flag")
         shapes = model["minecraft:geometry"]
         labels = {"geometry.epicfight.player": "classic", "geometry.epicfight.player.slim": "slim"}

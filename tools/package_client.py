@@ -712,8 +712,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 226], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 226],
+                "uuid": UUID, "version": [1, 0, 0], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [1, 0, 0],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -953,7 +953,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
     from armor_rig import armor_assets
     from ranged_items import ranged_assets
     armor = armor_assets(slim) if player else {}
-    ranged = ranged_assets(art) if player and art else {}
+    ranged = ranged_assets() if player and art else {}
     from viewmodel import vanilla_items
     vanilla = {"minecraft:"+key: "textures/items/"+texture
                for key, texture in vanilla_items(TIERS, True)}
@@ -1172,7 +1172,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
             import armor_rig
             # Every vanilla axe, pickaxe, shovel and hoe has a mob grip.
             tools = len(TOOLS)*(len(TIERS)+1) + bool(player)
-            expected_count = (tools + (271 if player else 227) + len(widths) + audio_count + 9
+            from ranged_items import ranged_assets
+            expected_count = (tools + (267 + len(ranged_assets()) if player else 227) + len(widths) + audio_count + 9
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0)
                               + len(armor_rig.HEADS)*len(armor_rig.SETS)
                               + len(armor_rig.MOB_SLOTS)*(len(armor_rig.SETS)-1))

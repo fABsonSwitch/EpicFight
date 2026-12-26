@@ -13,8 +13,8 @@ with tempfile.TemporaryDirectory() as tmp:
     root=pathlib.Path(tmp).resolve()
     mod=root/'ci'
     mod.mkdir()
-    (mod/'manifest.json').write_text(json.dumps({'name':'fABs Epic Fight','type':'native','entry':'EpicFightLeviLamina.dll'}))
-    (mod/'EpicFightLeviLamina.dll').write_bytes(b'not a real dll')
+    (mod/'manifest.json').write_text(json.dumps({'name':'fABsEpicFight','type':'native','entry':'fABsEpicFight.dll'}))
+    (mod/'fABsEpicFight.dll').write_bytes(b'not a real dll')
     out=root/'prepared'
     with patch.object(package.convert,'convert',fake_convert):
         assert package.prepare(root/'reference.jar',mod,out).samefile(out)
@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
         except ValueError:
             pass
         assert not (root/'failed').exists()
-    (mod/'manifest.json').write_text(json.dumps({'name':'fABs Epic Fight','type':'native','entry':'../outside.dll'}))
+    (mod/'manifest.json').write_text(json.dumps({'name':'fABsEpicFight','type':'native','entry':'../outside.dll'}))
     try:
         package.validate_mod(mod)
         raise AssertionError('path traversal accepted')

@@ -4,9 +4,9 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 28 crafting recipes and 5 smithing upgrades to a locally hosted Bedrock world.
 
-**Combat test · 0.1.0-beta.226**
+**fABs’ Epic Fight v1.0.0**
 
-Use a disposable world. Java skills, progression, armor effects and multiplayer playback are unfinished.
+Built for locally hosted worlds. Back up your world before installing. Multiplayer and exact Java parity remain unverified.
 
 [Releases](https://github.com/fABsonSwitch/EpicFight/releases) · [Changes](CHANGELOG.md) · [Compatibility](docs/compatibility.md) · [Java comparison](docs/parity.md)
 
@@ -32,7 +32,7 @@ The DLL applies to the instance. The installer activates the animation and weapo
 ### Manual installation
 
 1. Close Minecraft. Move the previous mod folder (`EpicFightLeviLamina` on older builds) outside `mods`. Keep the backup and copy its `config` folder into the new mod folder after extraction.
-2. Extract `EpicFight-client-windows-x64.zip` into the instance folder. Check for `mods/fABs Epic Fight/manifest.json`.
+2. Extract `EpicFight-client-windows-x64.zip` into the instance folder. Check for `mods/fABsEpicFight/manifest.json`.
 3. Copy the extracted `resource_packs/EpicFight` folder into the instance's `com.mojang/resource_packs` folder. Activate **EpicFight** in the test world's Resource Packs screen.
 4. Copy the extracted `behavior_packs/EpicFight` folder into `com.mojang/behavior_packs` and activate **EpicFight Weapons** in the same world.
 5. Start the world with other packs disabled. No commands or experiments are required.

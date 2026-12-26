@@ -6,13 +6,13 @@ class CalibrationTests(unittest.TestCase):
     def fixture(self):
         names = sorted(STOCK_NAMES)
         root = names.index("root")
-        lines = ["[fABs Epic Fight] Epic Fight: source joint Root id=0 parent=-1"]
+        lines = ["[fABsEpicFight] Epic Fight: source joint Root id=0 parent=-1"]
         for i, name in enumerate(sorted(set(MAPPING.values()) - {"Root"}), 1):
-            lines.append(f"[fABs Epic Fight] Epic Fight: source joint {name} id={i} parent=0")
-        lines.append("[fABs Epic Fight] EPIC_RIG_STATUS type=player hierarchy=9 resolved=true")
+            lines.append(f"[fABsEpicFight] Epic Fight: source joint {name} id={i} parent=0")
+        lines.append("[fABsEpicFight] EPIC_RIG_STATUS type=player hierarchy=9 resolved=true")
         for i, name in enumerate(names):
             p = -1 if i == root else root
-            lines.append(f"[fABs Epic Fight] EPIC_RIG_PARENT type=player hierarchy=9 index={i} name={name} parent={p}")
+            lines.append(f"[fABsEpicFight] EPIC_RIG_PARENT type=player hierarchy=9 index={i} name={name} parent={p}")
         return lines
 
     def test_order_and_profile(self):

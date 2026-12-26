@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.0 · fABs’ Epic Fight
+
+- Fight the Ender Dragon and Wither with new attacks, combat phases and animations.
+- Adjust the third-person camera with F7 and track enemies with a smoother lock-on.
+- Find skill books in structure chests and as drops from eligible mobs.
+- Install the native mod under `mods/fABsEpicFight`. Move the previous folder outside `mods` before upgrading and transfer your settings from `config`.
+
 ## 0.1.0-beta.226 · Mob joints
 
 - Added elbows, knees and a waist to 14 humanoid mob models, with armor split at the same joints.

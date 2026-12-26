@@ -10,7 +10,7 @@ $found=@(Get-ChildItem -LiteralPath "$root/Minecraft Bedrock/Users" -Filter leve
  Where-Object {$_.Directory.Parent.Name -eq 'minecraftWorlds' -and (Get-Content -LiteralPath $_.FullName -Raw).Trim() -eq $World})
 if($found.Count -ne 1){throw 'Use a unique name for your disposable test world.'}
 $folder=$found[0].Directory.FullName
-$mod="$root/mods/fABs Epic Fight"
+$mod="$root/mods/fABsEpicFight"
 $pack="$folder/resource_packs/EpicFight"
 $list="$folder/world_resource_packs.json"
 $bp="$folder/behavior_packs/EpicFight"
@@ -62,15 +62,15 @@ if($Rollback){
  return
 }
 if((Test-Path -LiteralPath $bp) -or (Test-Path -LiteralPath $marker) -or (Test-Path -LiteralPath $pack) -or (Test-Path -LiteralPath $mod)){throw 'Roll back or move the previous install outside the instance first.'}
-if(Get-ChildItem -LiteralPath "$root/mods" -Recurse -Filter EpicFightLeviLamina.dll){throw 'Duplicate EpicFight DLL found.'}
+if(Get-ChildItem -LiteralPath "$root/mods" -File -Recurse -Filter *.dll | Where-Object { $_.Name -in 'EpicFightLeviLamina.dll','fABsEpicFight.dll' }){throw 'Duplicate EpicFight DLL found.'}
 $hadList=Test-Path -LiteralPath $list -PathType Leaf
 $entries=@()
 if($hadList){$entries=@(Get-Content -LiteralPath $list -Raw|ConvertFrom-Json|ForEach-Object {if($_){$_}})}
 elseif(Test-Path -LiteralPath $list){throw 'Resource pack list path is not a file.'}
 if($entries.pack_id -contains $id){throw 'This world already uses EpicFight.'}
-$source="$PSScriptRoot/mods/fABs Epic Fight"
+$source="$PSScriptRoot/mods/fABsEpicFight"
 $resource="$PSScriptRoot/resource_packs/EpicFight"
-foreach($file in @("$bpSource/manifest.json","$source/EpicFightLeviLamina.dll","$source/resources/animations.efac","$source/resources/mob.efac","$source/resources/mob.efrg","$resource/animations/epicfight.mobs.json","$source/resources/armatures.efrg","$resource/animations/epicfight.animation.json")){
+foreach($file in @("$bpSource/manifest.json","$source/fABsEpicFight.dll","$source/resources/animations.efac","$source/resources/mob.efac","$source/resources/mob.efrg","$resource/animations/epicfight.mobs.json","$source/resources/armatures.efrg","$resource/animations/epicfight.animation.json")){
  if(!(Test-Path -LiteralPath $file -PathType Leaf)){throw "Missing $file"}
 }
 $behaviors=@()
@@ -84,9 +84,9 @@ New-Item -ItemType Directory -Path $backup|Out-Null
 if($hadList){Copy-Item -LiteralPath $list -Destination $backup}
 else{[IO.File]::WriteAllText("$backup/world_resource_packs.absent",'absent')}
 if(Test-Path $bpList){Copy-Item -LiteralPath $bpList -Destination $backup}
-$behaviors+=@{pack_id=$bpId;version=@(0,1,226)}
+$behaviors+=@{pack_id=$bpId;version=@(1,0,0)}
 [IO.File]::WriteAllText("$backup/installed-bp.json",(ConvertTo-Json -InputObject $behaviors -Depth 8))
-$entries+=@{pack_id=$id;version=@(0,1,226)}
+$entries+=@{pack_id=$id;version=@(1,0,0)}
 [IO.File]::WriteAllText("$backup/installed.json",(ConvertTo-Json -InputObject $entries -Depth 8))
 try{
  Copy-Item -LiteralPath $source -Destination $mod -Recurse

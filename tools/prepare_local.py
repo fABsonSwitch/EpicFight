@@ -7,14 +7,14 @@ import shutil
 import tempfile
 import convert
 
-MOD = "fABs Epic Fight"
+MOD = "fABsEpicFight"
 
 
 def validate_mod(mod):
     mod=mod.resolve(strict=True)
     manifest=json.loads((mod/'manifest.json').read_text(encoding='utf-8-sig'))
     if manifest.get('name')!=MOD or manifest.get('type')!='native':
-        raise ValueError('not the fABs Epic Fight native artifact')
+        raise ValueError('not the fABsEpicFight native artifact')
     entry=manifest.get('entry','')
     if not isinstance(entry,str) or not entry.lower().endswith('.dll') or pathlib.PureWindowsPath(entry).name!=entry or pathlib.Path(entry).name!=entry:
         raise ValueError('invalid native entry')
