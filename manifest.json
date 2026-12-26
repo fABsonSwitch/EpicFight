@@ -10,9 +10,9 @@
     }
   ],
   "author": "fABsonSwitch",
-  "description": "Grounded sword combat and local attack animations.",
+  "description": "Weapon combos, dodge rolls, skills and boss fights for locally hosted worlds.",
   "modmenu": {
-    "name": "EpicFight",
+    "name": "fABs Epic Fight",
     "icon": "icon.png",
     "links": {
       "source": "https://github.com/fABsonSwitch/EpicFight",

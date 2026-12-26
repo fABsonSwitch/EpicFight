@@ -1,6 +1,6 @@
-<p align="center"><img src="icon.png" width="146" alt="EpicFight"></p>
-
-# EpicFight
+<p align="center">
+  <img src="docs/banner.png" width="880" alt="fABs’ Epic Fight">
+</p>
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 28 crafting recipes and 5 smithing upgrades to a locally hosted Bedrock world.
 
@@ -31,8 +31,8 @@ The DLL applies to the instance. The installer activates the animation and weapo
 
 ### Manual installation
 
-1. Close Minecraft. Move any previous EpicFight folder outside `mods`. Keep its config for rollback.
-2. Extract `EpicFight-client-windows-x64.zip` into the instance folder. Check for `mods/EpicFightLeviLamina/manifest.json`.
+1. Close Minecraft. Move the previous mod folder (`EpicFightLeviLamina` on older builds) outside `mods`. Keep the backup and copy its `config` folder into the new mod folder after extraction.
+2. Extract `EpicFight-client-windows-x64.zip` into the instance folder. Check for `mods/fABs Epic Fight/manifest.json`.
 3. Copy the extracted `resource_packs/EpicFight` folder into the instance's `com.mojang/resource_packs` folder. Activate **EpicFight** in the test world's Resource Packs screen.
 4. Copy the extracted `behavior_packs/EpicFight` folder into `com.mojang/behavior_packs` and activate **EpicFight Weapons** in the same world.
 5. Start the world with other packs disabled. No commands or experiments are required.
@@ -55,7 +55,7 @@ Learn Guard before reading **Parrying** or **Impact Guard** in Survival. Parryin
 
 Armor affects recovery. The [weapon reference](docs/weapons-reference.md) lists attack speeds, armor weights and differences from Java.
 
-Open **F8 → EpicFight** to change the following settings. Reset restores the combat switches, controls and 20-block focus range. The mod chooses transition times automatically from the Java animations.
+Open **F8 → fABs Epic Fight** to change the following settings. Reset restores the combat switches, controls and 20-block focus range. The mod chooses transition times automatically from the Java animations.
 
 In a local world, use **middle mouse** to lock or release. Switch with **Left Arrow** and **Right Arrow**, or flick sideways with snapping enabled. Hold **Mouse 5** to look around and aim at a different mob. The overhead marker shows focus. **Target highlight** outlines the focused mob in red. You can switch the marker and outline off separately in ModMenuBE.
 
@@ -63,7 +63,7 @@ Use **Targeting** to change the range, indicators, health bars and snapping. **H
 
 **TPS Setup** controls the rear camera. **On Aiming** moves the camera over your shoulder when you aim. **Always** keeps the offset in combat, and **Disabled** keeps the regular rear view. Set the lock-on range separately under **Targeting** (5–25 blocks).
 
-Press **F7** in combat to preview the view. Click the arrows to move the camera. Drag the zoom slider or use the mouse wheel. **Exit** or **Esc** saves the view. Keyboard shortcuts are **arrow keys** to move, **Page Up / Down** to zoom, **Home** to cycle modes and **Enter** to save. The preview always shows the adjusted view. Choose **Always** in **F8 → EpicFight → TPS Setup → Third-person camera** to keep that view when you stop aiming. You can rebind TPS Setup under **Controls**.
+Press **F7** in combat to preview the view. Click the arrows to move the camera. Drag the zoom slider or use the mouse wheel. **Exit** or **Esc** saves the view. Keyboard shortcuts are **arrow keys** to move, **Page Up / Down** to zoom, **Home** to cycle modes and **Enter** to save. The preview always shows the adjusted view. Choose **Always** in **F8 → fABs Epic Fight → TPS Setup → Third-person camera** to keep that view when you stop aiming. You can rebind TPS Setup under **Controls**.
 
 With an **axe**, hold attack while facing a mob or open air for **The Guillotine**. The axe arcs down onto one target. Aim at a block to use the axe normally. A separate skill key also works over blocks. The skill costs 24 charge in Survival.
 
@@ -127,7 +127,7 @@ In battle mode, hover over a weapon to compare styles, attack speed, impact and 
 
 Under **Controls**, set **Attack** and **Weapon innate skill** to the same key to tap for a basic attack or hold for a skill. Both start on Mouse 1. To use different keys, change either action. **Extra attack key** is an optional shortcut for basic attacks. Tools can still mine with Mouse 1. The mod leaves normal controls active outside battle mode.
 
-With the NeoForge emotes installed, stand still in third person. Hold **Y**, point to an emote and release. You can also tap **Y** and press **1–6**. Move to stop Hopak. Change the six slots under **F8 → EpicFight → Emotes**.
+With the NeoForge emotes installed, stand still in third person. Hold **Y**, point to an emote and release. You can also tap **Y** and press **1–6**. Move to stop Hopak. Change the six slots under **F8 → fABs Epic Fight → Emotes**.
 
 You can also change lock, left, right, free shift, guard, dodge, Skills, Mover, combat mode and the settings shortcut. Other duplicate assignments swap keys. If a shared key is still in use, the displaced action becomes unbound. A targeting action bound to middle mouse takes priority over Creative Pick Block while targeting is active.
 

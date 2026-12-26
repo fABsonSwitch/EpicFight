@@ -7,15 +7,14 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from prepare_local import prepare
+from prepare_local import MOD, prepare
 from editor_assets import editor_assets, skill_pages
 from weapon_pack import BINDING, HANDLES, OWNER, held_owner, TIERS, add_weapons, check_recipes, grip_animations
 from viewmodel import TOOLS
 import mob_rig
 
 ROOT = Path(__file__).resolve().parents[1]
-MOD = "EpicFightLeviLamina"
-ICON = "820e75c5ff10bc3b86eec66346c16809e32f8d6fe965f220966e898849a19fdc"
+ICON = "84ccd67b163dca01f23c11c9c38d02403b9b0a286d07c8a48a4c52254d30f127"
 
 
 PACK = "resource_packs/EpicFight/"
@@ -1092,7 +1091,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
         manifest = json.loads((stage / "manifest.json").read_text())
         if manifest["platform"] != "client" or manifest["modmenu"]["icon"] != "icon.png":
             raise ValueError("Unexpected client metadata")
-        files = ["manifest.json", MOD + ".dll", "resources/animations.efac",
+        files = ["manifest.json", manifest["entry"], "resources/animations.efac",
                  "resources/armatures.efrg", "resources/upstream-notices.json",
                  "resources/experimental-host-sword.flag"]
         from mob_pack import bake, enderman_model

@@ -175,7 +175,7 @@ def check_swing_audio(pack, jar_path):
 
 def check_trails(pack, jar_path):
     from trail_pack import TEXTURES, trail_data
-    registry = pack.read("mods/EpicFightLeviLamina/resources/trails.txt")
+    registry = pack.read("mods/fABs Epic Fight/resources/trails.txt")
     with zipfile.ZipFile(jar_path) as jar:
         # The two art profiles share the windows and particle artwork.
         # The optional NeoForge profile has 23 different item properties.
@@ -224,7 +224,7 @@ def main():
             check_trails(pack, args.jar)
             check_swing_audio(pack, args.jar)
             check_impacts(pack, args.jar)
-            check_emotes(tracks, "mods/EpicFightLeviLamina/resources/emotes.flag" in pack.namelist())
+            check_emotes(tracks, "mods/fABs Epic Fight/resources/emotes.flag" in pack.namelist())
         for name, (lead, end) in expected.items():
             check_clip(name, tracks[name], lead, end)
             if ".skill.battojutsu" in name:

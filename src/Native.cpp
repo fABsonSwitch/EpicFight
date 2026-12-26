@@ -1089,7 +1089,7 @@ LL_TYPE_INSTANCE_HOOK(StunAttack,ll::memory::HookPriority::Normal,Mob,&Mob::$att
  }
  return origin(target,cause);
 }
-static constexpr char modId[]="EpicFightLeviLamina";
+static constexpr char modId[]="fABs Epic Fight";
 static ModMenuApi const* menuApi(){
  auto dll=GetModuleHandleW(L"ModMenuBE.dll");
  auto get=dll?reinterpret_cast<ModMenu_GetApiFn>(GetProcAddress(dll,"ModMenu_GetApi")):nullptr;
@@ -1579,7 +1579,7 @@ static void setupSettings(){
  }
  else if(in.is_open()){hostCombat=false;battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
  auto api=menuApi();
- if(!api||!api->beginScreen(modId,"EpicFight"))return;
+ if(!api||!api->beginScreen(modId,modId))return;
  auto read=[](void* p)->int{return static_cast<std::atomic<bool>*>(p)->load();};
  api->addBool(modId,"battle","Host melee combat","Delay melee damage until blade contact in locally hosted worlds.",read,changeSetting,&hostCombat);
  api->addBool(modId,"undead","Mob combat","Enable supported mob melee and movement in locally hosted worlds.",read,changeSetting,&mobCombat);

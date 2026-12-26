@@ -6,7 +6,7 @@ $work = Join-Path $repo ("build/installer-" + [guid]::NewGuid().ToString("N"))
 $stage = "$work/package"
 $instance = "$work/fixture"
 $world = "$instance/Minecraft Bedrock/Users/local/games/com.mojang/minecraftWorlds/range"
-$mod = "mods/EpicFightLeviLamina"
+$mod = "mods/fABs Epic Fight"
 $pack = "resource_packs/EpicFight"
 $items = "behavior_packs/EpicFight"
 
@@ -30,6 +30,13 @@ function Test-SameFile([string]$A, [string]$B) {
 if ($Archive) {
     Expand-Archive -LiteralPath $Archive -DestinationPath $stage
     Test-SameFile "$repo/Install.ps1" "$stage/Install.ps1"
+    $native = Get-Content -Raw -LiteralPath "$stage/$mod/manifest.json" | ConvertFrom-Json
+    if ("mods/$($native.name)" -cne $mod -or $native.entry -cne "EpicFightLeviLamina.dll" -or
+        !(Test-Path -LiteralPath "$stage/$mod/$($native.entry)" -PathType Leaf)) { throw 'Native entry mismatch' }
+    if (Test-Path -LiteralPath "$stage/mods/EpicFightLeviLamina") { throw 'Duplicate legacy mod folder' }
+    foreach ($icon in @("$mod/icon.png","$pack/pack_icon.png","$items/pack_icon.png")) {
+        Test-SameFile "$repo/icon.png" "$stage/$icon"
+    }
 } else {
     foreach ($file in @("$mod/EpicFightLeviLamina.dll", "$mod/resources/animations.efac",
                       "$mod/resources/armatures.efrg", "$mod/resources/mob.efrg", "$mod/resources/mob.efac",

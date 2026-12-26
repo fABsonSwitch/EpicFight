@@ -10,7 +10,7 @@ $found=@(Get-ChildItem -LiteralPath "$root/Minecraft Bedrock/Users" -Filter leve
  Where-Object {$_.Directory.Parent.Name -eq 'minecraftWorlds' -and (Get-Content -LiteralPath $_.FullName -Raw).Trim() -eq $World})
 if($found.Count -ne 1){throw 'Use a unique name for your disposable test world.'}
 $folder=$found[0].Directory.FullName
-$mod="$root/mods/EpicFightLeviLamina"
+$mod="$root/mods/fABs Epic Fight"
 $pack="$folder/resource_packs/EpicFight"
 $list="$folder/world_resource_packs.json"
 $bp="$folder/behavior_packs/EpicFight"
@@ -68,7 +68,7 @@ $entries=@()
 if($hadList){$entries=@(Get-Content -LiteralPath $list -Raw|ConvertFrom-Json|ForEach-Object {if($_){$_}})}
 elseif(Test-Path -LiteralPath $list){throw 'Resource pack list path is not a file.'}
 if($entries.pack_id -contains $id){throw 'This world already uses EpicFight.'}
-$source="$PSScriptRoot/mods/EpicFightLeviLamina"
+$source="$PSScriptRoot/mods/fABs Epic Fight"
 $resource="$PSScriptRoot/resource_packs/EpicFight"
 foreach($file in @("$bpSource/manifest.json","$source/EpicFightLeviLamina.dll","$source/resources/animations.efac","$source/resources/mob.efac","$source/resources/mob.efrg","$resource/animations/epicfight.mobs.json","$source/resources/armatures.efrg","$resource/animations/epicfight.animation.json")){
  if(!(Test-Path -LiteralPath $file -PathType Leaf)){throw "Missing $file"}
