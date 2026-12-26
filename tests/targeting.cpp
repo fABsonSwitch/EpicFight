@@ -191,8 +191,14 @@ int main(){
  assert(full.visible(Mode::combined,true,1)&&hurt.visible(Mode::combined,false,1));
  assert(!full.visible(Mode::combined,false,1)&&!hurt.visible(Mode::combined,true,NAN));
  assert(hurt.fraction()==.7f&&full.fraction()==1.f&&Reading{}.fraction()==0.f);
- assert(faction("minecraft:blaze").row==20&&faction("minecraft:zombie").row==10);
- assert(faction("minecraft:villager_v2").sheet==2&&faction("minecraft:cow").row==0);
+ for(auto id:{"minecraft:blaze","minecraft:bogged","minecraft:villager_v2","minecraft:cow","armor_stand"}){
+  auto art=faction(id);assert(art.sheet==2&&art.row==0&&art.fallback);
+ }
+ assert(!faction("iron_golem").fallback&&faction("iron_golem").sheet==2);
+ assert(faction("vex").row==40&&faction("evocation_illager").row==40);
+ assert(faction("zoglin").sheet==2&&faction("zoglin").row==20);
+ assert(faction("minecraft:zombie").row==10&&faction("witch").sheet==1);
+ assert(faction("player").sheet==1&&faction("hoglin").sheet==1);
  FocusRay ray{{0,1,0},{0,0,1},20.};
  ray.offer(1,{{0,1,20.5},{.5,.5,.5}});
  ray.offer(2,{{.61,1,3},{.6,.5,.5}});

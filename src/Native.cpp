@@ -2029,12 +2029,12 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
   if(health.frames&&edge>fraction){
    static const HashedString damage("epicfight:health_loss"),width("variable.ef_loss"),
     green("variable.ef_loss_g"),red("variable.ef_loss_r"),blue("variable.ef_loss_b"),alpha("variable.ef_loss_a");
-   bool cold=art.sheet==1&&art.row==20,neutral=art.sheet==1&&art.row==0;
+   bool neutral=art.sheet==1&&art.row==0;
    vars.setMolangVariable(width,::MolangScriptArg(edge-fraction));
-   vars.setMolangVariable(red,::MolangScriptArg(cold?183.f/255:1.f));
-   vars.setMolangVariable(green,::MolangScriptArg(cold?227.f/255:neutral?1.f:0.f));
-   vars.setMolangVariable(blue,::MolangScriptArg(cold?1.f:0.f));
-   vars.setMolangVariable(alpha,::MolangScriptArg(cold?1.f:100.f/255));
+   vars.setMolangVariable(red,::MolangScriptArg(1.f));
+   vars.setMolangVariable(green,::MolangScriptArg(neutral?1.f:0.f));
+   vars.setMolangVariable(blue,::MolangScriptArg(0.f));
+   vars.setMolangVariable(alpha,::MolangScriptArg(art.fallback?1.f:100.f/255));
    level.addParticleEffect(damage,pos+left*(.5f*(1.f-fraction-edge))-look*.003f,vars);
   }
   if(float current=reading.shieldFill();current>0){
@@ -2496,7 +2496,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  auto dist=mob->getFeetPos()-feet;
  if(dist.x*dist.x+dist.y*dist.y+dist.z*dist.z>=400.)return;
  static const HashedString marker("epicfight:focus");
- if(targetIndicator)level.addParticleEffect(marker,::Vec3(float(c.x),float(c.y+box->half.y+.45),float(c.z)),*player.mMolangVariables);
+ if(targetIndicator&&!player.mClient.getOptions().getHideHud())level.addParticleEffect(marker,::Vec3(float(c.x),float(c.y+box->half.y+.45),float(c.z)),*player.mMolangVariables);
 
 }
 // Vanilla adjusts body yaw again after normalTick. Publish the same

@@ -65,18 +65,22 @@ struct Reading {
  float fill() const {return std::max(1.f/32,fraction()*gold().scale);}
 };
 
-struct Art {int sheet=1,row=0;};
+// CommonEntityPatchProvider registers specific LivingEntityPatch types.
+// GlobalMobPatch only extends HurtableEntityPatch. Like an unpatched
+// entity it gets the second atlas and an opaque red damage flash.
+struct Art {int sheet=1,row=0;bool fallback=false;};
 inline Art faction(std::string_view name){
  if(name.starts_with("minecraft:"))name.remove_prefix(10);
- if(name=="zombie_pigman"||name=="zombified_piglin")return {2,20};
+ if(name=="zoglin"||name=="zombie_pigman"||name=="zombified_piglin")return {2,20};
  if(name=="wither_skeleton")return {2,10};
- if(name=="villager"||name=="villager_v2"||name=="wandering_trader"||name=="iron_golem")return {2,0};
+ if(name=="iron_golem")return {2,0};
  if(name=="piglin"||name=="piglin_brute")return {1,50};
- if(name=="pillager"||name=="vindicator"||name=="evocation_illager"||name=="ravager")return {1,40};
+ if(name=="vex"||name=="evoker"||name=="pillager"||name=="vindicator"||name=="evocation_illager"||name=="ravager")return {1,40};
  if(name=="enderman")return {1,30};
- if(name=="blaze")return {1,20};
  if(name=="zombie"||name=="husk"||name=="drowned"||name=="skeleton"||name=="stray"||
-    name=="bogged"||name=="zombie_villager"||name=="zombie_villager_v2")return {1,10};
- return {};
+    name=="zombie_villager"||name=="zombie_villager_v2")return {1,10};
+ if(name=="player"||name=="creeper"||name=="hoglin"||name=="witch"||
+    name=="spider"||name=="cave_spider")return {};
+ return {2,0,true};
 }
 } // namespace epic::health
