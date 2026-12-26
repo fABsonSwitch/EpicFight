@@ -82,6 +82,19 @@ int main(){
   assert(near(arsenal::armor("minecraft:turtle_helmet"),5.));
   assert(near(armorValue("example:turtle_helmet"),0.)&&near(arsenal::armor("example:turtle_helmet"),0.));
   assert(near(armorValue("minecraft:netherite_leggings"),4.5f));
+  assert(near(bodyWeight("minecraft:husk",true),bodyWeight("minecraft:husk",false)/4));
+  assert(near(bodyWeight("zoglin",true),bodyWeight("zoglin",false)/4));
+  assert(near(bodyWeight("piglin",true)+arsenal::armor("minecraft:iron_boots"),16.83332f));
+  armor::Defense cloth;
+  double weight=0,stunArmor=0;
+  for(int i=0;i<4;++i){
+   auto part=armor::strayCloth("minecraft:stray",i);
+   assert(cloth.add(part));
+   weight+=arsenal::armor(part);
+   stunArmor+=armorValue(part);
+  }
+  assert(near(weight,4)&&near(stunArmor,1.2f)&&cloth.points==6&&cloth.toughness==0);
+  assert(armor::strayCloth("minecraft:skeleton",0).empty()&&armor::strayCloth("minecraft:stray",3).empty());
   State victim;
   auto hit=victim.apply(strike(0,1.4f));
   assert(hit.kind==Kind::shortHit&&hit.ticks()==8&&near(hit.push,.39f));
@@ -442,6 +455,10 @@ int main(){
  }
  assert(arsenal::armor("minecraft:netherite_chestplate")==25);
  assert(arsenal::modifiedSpeed(2.4,40)==2.4);
+ assert(arsenal::modifiedSpeed(2.4,100,-1)==2.4);
+ assert(std::abs(arsenal::modifiedSpeed(2.4,100,50)-2.2)<1e-5);
+ assert(arsenal::modifiedSpeed(.6,100)==.6);
+ assert(arsenal::modifiedSpeed(2.4,100,101)==arsenal::modifiedSpeed(2.4,100));
  assert(std::abs(arsenal::modifiedSpeed(2.4,100)-2.)<1e-5);
  // PlayerPatch.getModifiedAttackSpeed at 100 weight (full diamond).
  for(auto [item,expected]:std::initializer_list<std::pair<std::string_view,double>>{

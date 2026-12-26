@@ -145,11 +145,22 @@ constexpr int negation(string_view name,bool shield,string_view clip){
  return base;
 }
 
+// StrayPatch equips cloth on join. Bedrock draws those layers on the
+// entity skin. Actual equipment replaces the corresponding cloth slot.
+constexpr string_view strayCloth(string_view actor,int slot){
+ if(actor!="minecraft:stray"&&actor!="stray")return {};
+ return slot==0?"epicfight:stray_hat":slot==1?"epicfight:stray_robe":
+        slot==2?"epicfight:stray_pants":"";
+}
+
 struct Defense {
  int points{},toughness{};
  // Unknown equipment retains the native calculation.
  constexpr bool add(string_view item){
   if(item.empty()||item=="minecraft:air")return true;
+  if(item=="epicfight:stray_hat"){++points;return true;}
+  if(item=="epicfight:stray_robe"){points+=3;return true;}
+  if(item=="epicfight:stray_pants"){points+=2;return true;}
   if(!item.starts_with("minecraft:"))return false;
   item.remove_prefix(10);
   if(item=="turtle_helmet"){points+=2;return true;}

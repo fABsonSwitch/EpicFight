@@ -653,8 +653,10 @@ LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::get
                                     ::SharedTypes::Legacy::ActorDamageCause::EntityAttack)||!source.isEntitySource()||
     getLevel().fetchEntity(source.getEntityUniqueID(),false)!=dashAttacker)return native;
  epic::armor::Defense armor;
- for(int i=0;i<4;++i)
-  if(!armor.add(getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName()))return native;
+ for(int i=0;i<4;++i){
+  auto const& piece=getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i));
+  if(!armor.add(piece.isNull()?epic::armor::strayCloth(getTypeName(),i):std::string_view(piece.getTypeName())))return native;
+ }
  armor.natural(getTypeName(),getArmorValue());
  int bypass=contact?contact->negation:negationPercent;
  auto input=contact&&contact->impaling?epic::armor::thrownDelta(amount,getTypeName(),contact->impaling):amount;
@@ -873,9 +875,10 @@ struct MobReactions {
   bool equipped=!mob.getCarriedItem().isNull()||!mob.getOffhandSlot().isNull();
   for(int i=0;i<4;++i){
    auto const& piece=mob.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i));
-   if(piece.isNull())continue;
+   auto const& name=piece.getTypeName();
+   auto item=piece.isNull()?epic::armor::strayCloth(mob.getTypeName(),i):std::string_view(name);
+   if(item.empty())continue;
    equipped=true;
-   auto const& item=piece.getTypeName();
    worn+=epic::stun::armorValue(item);
    if(weight)*weight+=epic::arsenal::armor(item);
   }
@@ -3797,7 +3800,7 @@ static bool reactToHit(Player& player,::Actor& victim,epic::stun::Strike strike,
  if(!epic::stun::fighter(name)||victim.isPlayer()||!victim.hasRuntimeID()||
     victim.getVehicle()||!victim.isAlive()||!victim.hasCategory(ActorCategory::Mob))return false;
  auto id=std::uint64_t(victim.getRuntimeID().rawID);
- double weight=bulk(name)*37.037;
+ double weight=bodyWeight(name,static_cast<::Mob&>(victim).isBaby());
  auto& state=reactions.observe(victim,id,&weight);
  auto before=state.reduction;
  auto resistance=knockbackResistance(victim);
