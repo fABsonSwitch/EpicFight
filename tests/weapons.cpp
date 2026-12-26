@@ -1,5 +1,6 @@
 #include "locomotion.hpp"
 #include "guard.hpp"
+#include "stun.hpp"
 #include "impact.hpp"
 #include "skills.hpp"
 #include "armor_damage.hpp"
@@ -125,7 +126,14 @@ int main(){
  using epic::dodge::sampledDirection;
  using epic::dodge::tap;
  enum class Cause { EntityAttack, Projectile, RamAttack, Charging, MaceSmash, Thorns,
-                    Magic, EntityExplosion, Fireworks, Fall, SonicBoom, Void };
+                    Magic, EntityExplosion, Fireworks, Fall, SonicBoom, Void, BlockExplosion, Override };
+ for(auto cause:{Cause::Projectile,Cause::EntityAttack,Cause::SonicBoom}){
+  assert(epic::stun::blocksProne(cause,true,false));
+  assert(!epic::stun::blocksProne(cause,false,false));
+  assert(!epic::stun::blocksProne(cause,true,true));
+ }
+ for(auto cause:{Cause::Magic,Cause::EntityExplosion,Cause::BlockExplosion,Cause::Fireworks,Cause::Void,Cause::Override})
+  assert(!epic::stun::blocksProne(cause,true,false));
  for(auto cause:{Cause::EntityAttack,Cause::Projectile,Cause::RamAttack,
                  Cause::Charging,Cause::MaceSmash,Cause::Thorns}){
   assert(epic::dodge::accepts(cause,true));
@@ -704,6 +712,10 @@ int main(){
    assert(leftStrike("biped/skill/relentless_combo",i)==(i%2==0));
    assert(leftStrike("biped/skill/dancing_edge",i)==(i==1));
   }
+  static_assert(itemBonus("minecraft:mace")==5.f);
+  static_assert(negation("minecraft:mace",false,"biped/combat/axe_auto1")==50);
+  static_assert(negation("minecraft:iron_axe",false,"illager/swing_axe1")==20);
+  static_assert(negation("other:mace",false,"illager/swing_axe1")==0);
   static_assert(itemBonus("minecraft:iron_axe")==8.f);
   static_assert(itemBonus("minecraft:stone_axe")==8.f);
   static_assert(itemBonus("minecraft:golden_axe")==6.f);
@@ -730,6 +742,9 @@ int main(){
   assert(std::abs(armor.reduce(10.f,0)-3.f)<1.e-5f);
   assert(std::abs(armor.reduce(10.f,20)-4.24f)<1.e-5f);
   assert(armor.reduce(10.f,110)==10.f);
+  // Half of ten bypasses. The remaining five use 18.75 effective armour.
+  assert(std::abs(armor.reduce(10.f,50)-6.25f)<1.e-5f);
+  assert(std::abs(protectedDelta(*armor.healthDelta(-10.f,50),4)+5.25f)<1.e-5f);
   armor.natural("minecraft:husk",22);
   assert(!armor.healthDelta(6.f,0)&&!armor.healthDelta(0.f,0)&&!armor.healthDelta(NAN,40));
   assert(std::abs(*armor.healthDelta(-6.f,0)+1.2f)<1.e-5f);
@@ -908,6 +923,13 @@ int main(){
      assert(g.intercept(1.)&&g.parried&&g.clip()=="biped/skill/guard_sword_hit_active2");
     }
    }
+   epic::guard::State heavy;
+   heavy.tick(swordGuard);
+   auto impact=epic::stun::impact("minecraft:iron_sword",false,2);
+   assert(heavy.intercept(1.,Family::SWORD,Source::melee,impact));
+   assert(std::abs(heavy.stamina-(15.-.6*1.736))<.00001);
+   assert(heavy.intercept(1.,Family::SWORD,Source::melee,4.));
+   assert(std::abs(heavy.stamina-(15.-.6*1.736-1.2*4.))<.00001);
    // Holding guard without another incoming hit cannot clear its accumulated penalty.
    for(auto skill:{Id::guard,Id::parrying,Id::impact_guard}){
     epic::guard::State held;

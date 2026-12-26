@@ -64,6 +64,11 @@ inline constexpr double bulk(string_view id){
         n=="ravager"?1.95*2.2:n=="wither_skeleton"?.7*2.4:n=="skeleton"||n=="stray"?.6*1.99:n=="enderman"?.6*2.9:
         n=="spider"?1.4*.9:n=="cave_spider"?.7*.5:n=="vex"?.4*.8:n=="creeper"?.6*1.7:.6*1.95;
 }
+// LivingEntityPatch.onJoinWorld reads both dimensions at standing
+// scale. Equipment is added afterwards and keeps its full weight.
+inline constexpr double bodyWeight(string_view id,bool baby){
+ return bulk(id)*37.037*(baby?.25:1.);
+}
 enum class Kind { none, shortHit, longHit, hold, knockdown, neutralize };
 struct Strike {Kind kind;float impact;};
 // Clip for each species, and the ticks of a stagger with a fixed length.
@@ -121,6 +126,9 @@ inline unsigned mobTicks(Clip clip,Reaction hit){
  return unsigned(std::ceil((hit.time+clip.link+length)*20.f-1.e-5f));
 }
 inline float armorValue(string_view item){
+ if(item=="epicfight:stray_hat")return .2f;
+ if(item=="epicfight:stray_robe")return .6f;
+ if(item=="epicfight:stray_pants")return .4f;
  armor::Defense piece;
  if(!piece.add(item)||!piece.points)return 0;
  if(item=="minecraft:turtle_helmet")return .375f*piece.points;
@@ -160,6 +168,7 @@ inline float impact(string_view item,bool shield,int knockback=0,float base=.5f)
    value+=family==F::SPEAR&&shield?oneHand[i]:row.bonus[i];
  }else if(item=="epicfight:glove")value+=.7f;
  else if(family==F::UCHIGATANA)value+=.6f;
+ else if(item=="minecraft:mace")value+=3.5f;
  else if(family==F::TRIDENT)value+=1.3f;
  return value*(1+.12f*std::max(0,knockback));
 }
@@ -184,6 +193,17 @@ inline Strike strike(unsigned clip,float base){
 constexpr bool finisher(string_view clip){
  return clip=="biped/combat/greatsword_dash"||clip=="biped/combat/spear_twohand_airslash"||
         clip=="biped/combat/greatsword_airslash"||clip=="iron_golem/attack2";
+}
+// KnockdownAnimation blocks an entity source except for explosions,
+// magic, bypass damage and a tagged finisher. A block consumes a strike.
+template<class Cause>
+constexpr bool blocksProne(Cause cause,bool attacker,bool finisherHit){
+ if(!attacker||finisherHit)return false;
+ switch(cause){
+ case Cause::EntityExplosion:case Cause::BlockExplosion:case Cause::Fireworks:
+ case Cause::Magic:case Cause::Void:case Cause::Override:return false;
+ default:return true;
+ }
 }
 struct State {
  float armor{},reduction{};
@@ -241,12 +261,26 @@ struct State {
 // recovery target starts at zero until the first equipment change.
 struct MobState:State {
  bool observed{},configured{};
+ // EndermanPatch.preTickServer applies the effect once on entry. A
+ // persistent low health value must not renew it every tick.
+ unsigned immunity{};
+ bool endermanRage(bool active,int age,float health,float maximum,bool noAi){
+  bool low=maximum>0.f&&health/maximum<.33f;
+  if(!low){immunity=0;return false;}
+  if(active)return true;
+  if(age<=5)return false;
+  remaining=0;
+  knocked=heavy=moveBlocked=false;
+  immunity=noAi?0u:120000u;
+  return true;
+ }
  void observe(float innate,float worn,bool equipped){
   observed=true;
   if(equipped||worn>0)configured=true;
   equip(innate+worn);
  }
  void advance(){
+  if(immunity)--immunity;
   if(configured||falling)tick();
   else if(remaining)--remaining;
  }
@@ -255,7 +289,7 @@ struct MobState:State {
   // Even when getHitAnimation returns null the impact updates reduction
   // and velocity. Do not cancel a previous action (e.g. Ravager groggy).
   State next=*this;
-  auto hit=next.apply(strike,resistance);
+  auto hit=next.apply(strike,resistance,immunity>0);
   reduction=next.reduction;
   falling=next.falling;
   auto clip=reaction(name,hit.kind);

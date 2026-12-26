@@ -82,6 +82,19 @@ int main(){
   assert(near(arsenal::armor("minecraft:turtle_helmet"),5.));
   assert(near(armorValue("example:turtle_helmet"),0.)&&near(arsenal::armor("example:turtle_helmet"),0.));
   assert(near(armorValue("minecraft:netherite_leggings"),4.5f));
+  assert(near(bodyWeight("minecraft:husk",true),bodyWeight("minecraft:husk",false)/4));
+  assert(near(bodyWeight("zoglin",true),bodyWeight("zoglin",false)/4));
+  assert(near(bodyWeight("piglin",true)+arsenal::armor("minecraft:iron_boots"),16.83332f));
+  armor::Defense cloth;
+  double weight=0,stunArmor=0;
+  for(int i=0;i<4;++i){
+   auto part=armor::strayCloth("minecraft:stray",i);
+   assert(cloth.add(part));
+   weight+=arsenal::armor(part);
+   stunArmor+=armorValue(part);
+  }
+  assert(near(weight,4)&&near(stunArmor,1.2f)&&cloth.points==6&&cloth.toughness==0);
+  assert(armor::strayCloth("minecraft:skeleton",0).empty()&&armor::strayCloth("minecraft:stray",3).empty());
   State victim;
   auto hit=victim.apply(strike(0,1.4f));
   assert(hit.kind==Kind::shortHit&&hit.ticks()==8&&near(hit.push,.39f));
@@ -335,6 +348,29 @@ int main(){
   assert(a.claim(*ah,1,prior)&&b.claim(*bh,1,prior));
   assert(!a.claim(*ah,1,prior)&&!b.claim(*bh,1,prior));
  }
+ {
+  for(auto weapon:{"minecraft:iron_axe","minecraft:iron_sword"}){
+   targetedsword::State sweep;
+   auto r=request();r.weapon=weapon;
+   assert(sweep.begin(r));
+   std::optional<targetedsword::Contact> c;
+   for(int i=0;i<20&&!c;++i)c=sweep.tick(attacker,r.weapon,at);
+   assert(c&&c->limit==(r.weapon.ends_with("_axe")?1u:2u));
+   targetedsword::ThrustHit previous;
+   assert(sweep.claim(*c,101,previous));
+   assert(sweep.resolve(*c,101,false));
+   assert(!sweep.claim(*c,101,previous));
+   for(unsigned n=0;n<c->limit;++n){
+    assert(sweep.claim(*c,111+n,previous));
+    assert(sweep.resolve(*c,111+n,true));
+    assert(!sweep.resolve(*c,111+n,false));
+   }
+   assert(!sweep.claim(*c,120,previous));
+   auto next=sweep.tick(attacker,r.weapon,at);
+   assert(!sweep.resolve(*c,111,false));
+   if(next)assert(!sweep.claim(*next,101,previous)&&!sweep.claim(*next,120,previous));
+  }
+ }
  assert(!state.begin(request(0)));
  auto air=request(0);air.sweepOnly=true;
  assert(state.begin(air));assert(state.begin(request(3)));
@@ -442,6 +478,10 @@ int main(){
  }
  assert(arsenal::armor("minecraft:netherite_chestplate")==25);
  assert(arsenal::modifiedSpeed(2.4,40)==2.4);
+ assert(arsenal::modifiedSpeed(2.4,100,-1)==2.4);
+ assert(std::abs(arsenal::modifiedSpeed(2.4,100,50)-2.2)<1e-5);
+ assert(arsenal::modifiedSpeed(.6,100)==.6);
+ assert(arsenal::modifiedSpeed(2.4,100,101)==arsenal::modifiedSpeed(2.4,100));
  assert(std::abs(arsenal::modifiedSpeed(2.4,100)-2.)<1e-5);
  // PlayerPatch.getModifiedAttackSpeed at 100 weight (full diamond).
  for(auto [item,expected]:std::initializer_list<std::pair<std::string_view,double>>{

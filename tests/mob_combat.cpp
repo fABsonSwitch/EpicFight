@@ -42,6 +42,44 @@ static void sweepClips(char const* rigs,char const* library){
 }
 int main(int argc,char** argv){
  {
+  // CommonEntityPatchProvider's ordinary mob registrations. Bosses and
+  // projectiles have separate patches. Include both Bedrock alias sets.
+  for(auto id:{"zombie","creeper","enderman","skeleton","wither_skeleton","stray","zombified_piglin",
+               "zombie_villager","husk","spider","cave_spider","iron_golem","vindicator","evoker","witch",
+               "drowned","pillager","ravager","vex","piglin","piglin_brute","hoglin","zoglin",
+               "zombie_pigman","zombie_villager_v2","evocation_illager"})
+   assert(known("minecraft:"+std::string(id)));
+  assert(!known("minecraft:bogged")&&!known("minecraft:cow"));
+  for(auto id:{"zombie","husk","drowned","piglin","zombie_pigman","zombie_villager_v2","hoglin","zoglin"}){
+   auto name="minecraft:"+std::string(id);
+   auto style=select(name,"");
+   assert(style.modelScale()==1.);
+   Series s;s.equip(style);s.begin({{},0},1.);
+   style.baby=true;s.equip(style);
+   assert(!s.active&&s.style.modelScale()==.5);
+   auto walk=living(style,Motion::walk,body(name),false,false);
+   assert((walk.clip=="undead/baby_run")==(name=="minecraft:piglin"));
+  }
+ }
+ {
+  auto horse="minecraft:skeleton_horse";
+  auto sword="minecraft:iron_sword";
+  Series s;
+  s.equip(rider("minecraft:skeleton",sword,"",horse));
+  assert(s.style.pattern==Pattern::mounted&&s.style.range()==1.8);
+  auto can=[&](double r,bool level){return s.think(r,level,s.busy(),[]{return 0.f;});};
+  assert(!can(1.8,true)&&!can(1.,false)&&can(1.79,true));
+  s.begin({{},0},0.);
+  assert(!can(1.,true)&&s.phase().clip=="biped/combat/sword_mount_attack");
+  s.equip(rider("minecraft:skeleton",sword,"",""));
+  assert(!s.active&&s.style.pattern==Pattern::bones);
+  assert(rider("minecraft:husk",sword,"","minecraft:boat").pattern==Pattern::tool);
+  assert(rider("minecraft:vindicator",sword,"","minecraft:ravager").phases().empty());
+  assert(rider("minecraft:skeleton","minecraft:bow","",horse).phases().empty());
+  assert(rider("minecraft:zombie","epicfight:uchigatana","",horse).phases().empty());
+  assert(rider("minecraft:drowned","minecraft:trident","",horse).pattern==Pattern::mounted);
+ }
+ {
   using namespace epic::rangedmob;
   static_assert(tridentSpread(1)==10&&tridentSpread(2)==6&&tridentSpread(3)==2);
   Series drowned;
@@ -153,6 +191,21 @@ int main(int argc,char** argv){
   assert(ender.reduction==0.f&&ender.receive("enderman",sword).ticks==10);
   ender.advance();
   assert(ender.reduction>.77f&&ender.reduction<.78f);
+  assert(!ender.endermanRage(false,5,12,40,false));
+  assert(!ender.endermanRage(false,6,33,100,false));
+  assert(ender.endermanRage(false,6,12,40,false)&&!ender.remaining&&ender.immunity==120000);
+  ender.advance();
+  assert(ender.endermanRage(true,7,12,40,false)&&ender.immunity==119999);
+  for(auto kind:{Kind::shortHit,Kind::longHit,Kind::knockdown})
+   assert(!ender.receive("enderman",{kind,4.f}).ticks);
+  assert(ender.receive("enderman",{Kind::hold,1.f}).ticks);
+  assert(ender.receive("enderman",{Kind::neutralize,1.f}).ticks==44);
+  assert(!ender.endermanRage(true,8,14,40,false)&&!ender.immunity);
+  assert(ender.receive("enderman",{Kind::longHit,1.f}).ticks);
+  assert(ender.endermanRage(false,9,10,40,true)&&!ender.immunity);
+  ender.immunity=1;
+  ender.advance();
+  assert(ender.endermanRage(true,120010,10,40,false)&&!ender.immunity);
   assert(MobState{}.receive("spider",sword).ticks==11);
   assert(MobState{}.receive("husk",sword).ticks==8);
   assert(MobState{}.receive("vex",sword).ticks==8);

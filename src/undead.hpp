@@ -145,8 +145,14 @@ inline unsigned strikeLimit(std::string_view mob,std::string_view main,std::stri
  if(mob=="minecraft:iron_golem"||mob=="minecraft:hoglin"||mob=="minecraft:zoglin")return 4;
  return arsenal::baseTargets(main,weapons::classify(off));
 }
-enum class Pattern{native,golem,hoglin,axeChain,spider,ravager,ender,vex,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired};
+inline constexpr auto mountedAttack=[]{
+ for(auto p:arsenal::phases)if(p.clip=="biped/combat/sword_mount_attack")return std::array{p};
+ return std::array<reference::SwordPhase,1>{};
+}();
+static_assert(mountedAttack[0].preDelay==.2&&mountedAttack[0].contact==.25);
+enum class Pattern{native,golem,hoglin,axeChain,spider,ravager,ender,vex,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired,mounted};
 inline constexpr std::string_view projected(std::string_view path){
+ if(path==mountedAttack[0].clip)return "biped/combat/mob_sword_mount_attack";
  if(path==greatsword[0].clip)return "biped/combat/mob_greatsword_auto1";
  if(path==greatsword[1].clip)return "biped/combat/mob_greatsword_auto2";
  return path;
@@ -164,7 +170,7 @@ using Family=weapons::Family;
 struct Style{
  Pattern pattern{Pattern::native};
  Family weapon{Family::unknown};
- bool wither{},caveSpider{},glove{};
+ bool wither{},caveSpider{},glove{},baby{};
  // MoveCoordFunctions reads the capability of the attacking hand.
  // WeaponCapability.Builder defaults to .2, with two preset overrides.
  // An empty hand uses CapabilityItem.EMPTY, even on the fist moveset.
@@ -178,10 +184,11 @@ struct Style{
    default:return 0.;
   }
  }
- double modelScale()const{return wither?1.2:caveSpider?.7:1.;}
+ double modelScale()const{return (baby?.5:1.)*(wither?1.2:caveSpider?.7:1.);}
  bool operator==(Style const&)const=default;
  std::span<reference::SwordPhase const> phases()const{
   switch(pattern){
+   case Pattern::mounted:return mountedAttack;
    case Pattern::axeChain:return axes;
    case Pattern::spider:return arachnid;
    case Pattern::golem:return golemAttacks;
@@ -208,7 +215,7 @@ struct Style{
  double range()const{switch(pattern){
    case Pattern::great:case Pattern::polearm:case Pattern::spear:return 3.;
    case Pattern::paired:case Pattern::katana:case Pattern::longblade:case Pattern::tachi:return 2.5;
-   case Pattern::fist:return 1.8;
+   case Pattern::mounted:case Pattern::fist:return 1.8;
    default:return 2.;
   }}
 };
@@ -251,6 +258,24 @@ inline Style select(std::string_view name,std::string_view item,std::string_view
  default:return {Pattern::native,family};
  }
 }
+// HumanoidMobPatch.setAIAsMounted uses infantry goals on non-horse
+// vehicles. Illagers and piglins override it with an empty method.
+inline Style rider(std::string_view name,std::string_view item,std::string_view off,std::string_view vehicle){
+ auto s=select(name,item,off);
+ if(vehicle.empty())return s;
+ auto species=body(name);
+ if(species!=Body::standard&&species!=Body::zombified&&species!=Body::witch)return {};
+ if(!weapons::jumpingMount(vehicle))return s;
+ // isArmed checks SwordItem (including TieredWeaponItem), DiggerItem
+ // and TridentItem. Uchigatana and glove extend WeaponItem instead.
+ switch(s.weapon){
+ case Family::AXE:case Family::HOE:case Family::PICKAXE:case Family::SHOVEL:
+ case Family::SWORD:case Family::TRIDENT:case Family::GREATSWORD:case Family::LONGSWORD:
+ case Family::SPEAR:case Family::TACHI:case Family::DAGGER:
+  s.pattern=Pattern::mounted;return s;
+ default:s.pattern=Pattern::native;return s;
+ }
+}
 inline bool canStart(collision::Vec delta,double eyes,double reach=1.8){
  auto d=collision::dot(delta,delta);
  return d>0&&d<reach*reach&&std::abs(delta.y)<eyes;
@@ -286,6 +311,7 @@ inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
  switch(species){
  case Body::creeper:return rest?Gait{"creeper/idle"}:Gait{"creeper/walk"};
  case Body::piglin:
+  if(s.baby&&!rest)return {"undead/baby_run"};
   if(s.pattern==Pattern::archer&&aggressive)break;
   return rest?Gait{"piglin/idle"}:Gait{"piglin/walk"};
  case Body::zombified:
@@ -403,7 +429,7 @@ struct Series{
  bool think(double distance,bool level,bool busy,Random random,double angle=0.){
   // DROWNED_TRIDENT repeats the one-handed spear thrust, but only
   // within 1.8 blocks. The normal spear series has a longer reach.
-  if(style.pattern==Pattern::spear&&style.weapon==Family::TRIDENT){
+  if(style.pattern==Pattern::mounted||(style.pattern==Pattern::spear&&style.weapon==Family::TRIDENT)){
    next=0;
    return !busy&&level&&inRange(distance,0.,1.8);
   }
@@ -547,7 +573,7 @@ struct Series{
   auto world=[&](float,double fraction){
    auto frame=worldsword::interpolate(before,now,fraction);
    auto transform=frame?worldsword::modelToWorld(*frame):std::nullopt;
-   // WitherSkeletonPatch and CaveSpiderPatch scale all three basis vectors.
+   // LivingEntityPatch applies age scale before species adjustments.
    // Leave world translation and the behavior's 2-block test unchanged.
    if(transform&&style.modelScale()!=1.)
     for(unsigned row=0;row<3;++row)for(unsigned col=0;col<3;++col)

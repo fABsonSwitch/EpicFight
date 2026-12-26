@@ -245,6 +245,21 @@ int main(int argc,char** argv){
   assert(stride.advance(.05,0,true,false,gaits)&&stride.index==3);
   assert(stride.advance(.05,0,false,false,gaits)&&stride.index==4);
   using aimpose::Motion;
+  for(auto move:{"bow_aim_mid","bow_shot_mid","javelin_aim_mid","javelin_throw_mid",
+                 "crossbow_aim_mid","crossbow_shot_mid","crossbow_reload"}){
+   auto clip=std::string("animation.epicfight.combat.")+move;
+   bool aim=std::string_view(move)!="crossbow_reload";
+   assert(aimpose::rangedLayer(aim,clip));
+   for(auto motion:{Motion::mount,Motion::sit,Motion::jump,Motion::fall,Motion::swim,Motion::glide,
+                    Motion::floating,Motion::hover,Motion::forward,Motion::backward}){
+    auto mask=aimpose::itemMask(clip,motion,aimpose::overlay(clip,aim));
+    assert(aimpose::gaitJoint(mask,"rightleg")&&aimpose::gaitJoint(mask,"leftshin"));
+    assert(!aimpose::gaitJoint(mask,"leftitem")&&aimpose::gaitJoint(mask,"body")==!aim);
+    stride.advance(.05,.5f,false,false,gaits,motion);
+    assert(stride.index==unsigned(motion));
+   }
+  }
+  assert(!aimpose::rangedLayer(false,"animation.epicfight.skill.guard_sword"));
   auto digging="animation.epicfight.living.dig_mainhand";
   auto diggingMask=aimpose::overlay(digging,false);
   assert(diggingMask==Overlay::upper);
@@ -647,7 +662,8 @@ int main(int argc,char** argv){
   assert(select("minecraft:stray","minecraft:iron_sword").pattern==Pattern::bones);
   assert(select("minecraft:husk","minecraft:iron_hoe").pattern==Pattern::tool);
   assert(select("minecraft:drowned","minecraft:iron_pickaxe").pattern==Pattern::tool);
-  for(auto style:{select("minecraft:zombie","epicfight:iron_tachi"),
+  for(auto style:{undead::rider("minecraft:skeleton","minecraft:iron_sword","","minecraft:skeleton_horse"),
+                  select("minecraft:zombie","epicfight:iron_tachi"),
                   select("minecraft:zombie_villager_v2","epicfight:iron_longsword"),
                   select("minecraft:husk","epicfight:uchigatana"),
                   select("minecraft:zombie","epicfight:diamond_spear","minecraft:shield"),

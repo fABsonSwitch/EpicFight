@@ -109,6 +109,11 @@ inline bool gaitJoint(Overlay mask,std::string_view name){
  return name=="waist"||name.ends_with("leg")||name.ends_with("shin")||name.find("knee")!=name.npos;
 }
 enum class Motion : unsigned { ground=4, jump, fall, floating, swim, glide, hover, forward, backward, mount, sit };
+// The seven ranged masks apply to ALL living motions. Only the
+// crossbow reload uses the narrower arms mask.
+inline bool rangedLayer(bool aiming,std::string_view clip){
+ return aiming||clip=="animation.epicfight.combat.crossbow_reload";
+}
 inline Overlay itemMask(std::string_view clip,Motion motion,Overlay mask){
  if(clip=="animation.epicfight.living.dig_mainhand"&&(motion==Motion::swim||motion==Motion::glide))
   return Overlay::arms;
