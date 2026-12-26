@@ -1,6 +1,7 @@
 // A focused actor may be animated on a worker. Only copy values across
 // the geometry, world camera and HUD passes. Never retain engine pointers.
 namespace ol=epic::outline;
+namespace moblink {static bool shown(std::uint64_t id);}
 // Bound equipment has a local pivot. Resolve its sections once per gear
 // change on the client, then use the animated wearer matrices on the worker.
 struct FocusGear {
@@ -32,6 +33,36 @@ static void prepareFocusGear(::Actor const& actor,aim::Id id,unsigned gen){
  if(last&&last->id==id&&last->gen==gen&&last->slots==slots)return;
  auto gear=std::make_shared<FocusGear>();
  gear->id=id;gear->gen=gen;gear->slots=slots;
+ if(type=="minecraft:stray"){
+  auto coat=gearBounds.pieces.find("layer:stray");
+  if(coat!=gearBounds.pieces.end())try{
+   if(auto client=ll::service::getClientInstance()){
+    auto image=client->getResourcePackManager().loadTexture(::ResourceLocation{::Core::PathView("textures/entity/skeleton/stray_overlay")});
+    for(auto const& p:coat->second){
+     if(gear->parts.size()>=384)break;
+     double coverage=1;
+     bool forearm=p.joint.ends_with("forearm"),shin=p.joint.ends_with("shin");
+     if((forearm||shin)&&image.imageFormat==mce::ImageFormat::RGBA8Unorm){
+      // The joint split leaves the bottom quarter-pixel of inflation.
+      double rows=std::abs(p.y.y)-.25;
+      coverage=ol::panelCoverage(image.mWidth,image.mHeight,{image.mImageBytes.data(),image.mImageBytes.size()},
+                                 forearm?40:0,32-rows,rows);
+     }
+     if(coverage>0)gear->parts.push_back({p.joint,p.corners(0,1,1-coverage,1)});
+    }
+   }
+  }catch(...){/* Preserve the skeleton when the clothing texture is unavailable. */}
+ }
+ double sleeve=1;
+ auto material=ol::armorAtlas(slots[1],"_chestplate");
+ if(!material.empty())try{
+  if(auto client=ll::service::getClientInstance()){
+   std::string path="textures/models/armor/"+std::string(material)+"_1";
+   auto image=client->getResourcePackManager().loadTexture(::ResourceLocation{::Core::PathView(path)});
+   if(image.imageFormat==mce::ImageFormat::RGBA8Unorm)
+    sleeve=ol::sleeveCoverage(image.mWidth,image.mHeight,{image.mImageBytes.data(),image.mImageBytes.size()});
+  }
+ }catch(...){/* Keep the whole panel when the atlas isn't available. */}
  for(unsigned i=1;i<slots.size();++i){
   auto found=gearBounds.pieces.find(slots[i]);
   if(found==gearBounds.pieces.end())continue;
@@ -40,6 +71,10 @@ static void prepareFocusGear(::Actor const& actor,aim::Id id,unsigned gen){
    auto emit=[&](ol::Corners box){
     if(gear->parts.size()<384)gear->parts.push_back({i==5?"leftitem":p.joint,box});
    };
+   if(i==1&&(p.joint=="rightarm"||p.joint=="leftarm")){
+    if(sleeve>0)emit(p.corners(0,1,1-sleeve,1));
+    continue;
+   }
    if(p.texture=="-"){emit(p.corners());continue;}
    auto client=ll::service::getClientInstance();
    if(!client)continue;
@@ -78,12 +113,13 @@ static void prepareFocusGear(::Actor const& actor,aim::Id id,unsigned gen){
  if(mobCapture)logger().info("EPIC_GEAR id={} main={} sections={}",id,slots[4],gear->parts.size());
  focusGear.store(std::move(gear));
 }
-static void appendFocusGear(aim::Id id,std::vector<::BoneOrientation> const& bones,std::vector<ol::Corners>& model){
+static void appendFocusGear(aim::Id id,std::vector<::BoneOrientation> const& bones,std::vector<ol::Corners>& model,ol::ArmVisibility visible){
  auto gear=focusGear.load();
  if(!gear||gear->id!=id||gear->gen!=generation.load()||gear->parts.empty())return;
  for(auto const& bone:bones){
   auto name=bone.mName->getString();
   for(auto& c:name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+  if(!visible.accepts(name)||(!visible.item&&name=="rightitem"))continue;
   for(auto const& p:gear->parts)if(p.joint==name){
    if(model.size()>=512)return;
    auto const& m=*bone.mMatrix->_m;
@@ -201,12 +237,19 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
  }
  auto gear=actor&&id==highlightTarget.load()?focusGear.load():nullptr;
  bool helmet=gear&&gear->id==id&&gear->gen==generation.load()&&gear->helmet;
+ ol::ArmVisibility visible;
+ if(actor){
+  auto const& type=actor->getTypeName();
+  if(type=="minecraft:vindicator"||type=="minecraft:evocation_illager"||type=="minecraft:evoker"||type=="minecraft:witch")
+   visible=ol::arms(type,moblink::shown(id),actor->getStatusFlag(::ActorFlags::Angry),
+                    actor->getStatusFlag(::ActorFlags::Casting),actor->getStatusFlag(::ActorFlags::Celebrating));
+ }
  for(auto const& part:*geo.mModelParts){
   int i=part.mBoneOrientationIndex;
   if(i<0||size_t(i)>=bones.size())continue;
   auto const& m=*bones[i].mMatrix->_m;
   auto const& joint=bones[i].mName->getString();
-  if(actor&&!ol::actorPart(joint,shield))continue;
+  if(actor&&(!ol::actorPart(joint,shield)||!visible.accepts(joint)))continue;
   if(helmet&&(joint=="hat"||joint=="head"))continue;
   if(body){
    auto name=bones[i].mName->getString();
@@ -268,7 +311,7 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
  if(body){ribbons::body(id,model,wrists);return;}
  if(actor&&id==highlightTarget.load()&&std::any_of(bones.begin(),bones.end(),[](auto const& b){
   auto const& n=b.mName->getString();return n=="rightItem"||n=="rightitem";}))
-  appendFocusGear(id,bones,model);
+  appendFocusGear(id,bones,model,visible);
  auto& f=outlineFrame;
  std::unique_lock lock(f.mutex,std::try_to_lock);
  if(!lock)return;

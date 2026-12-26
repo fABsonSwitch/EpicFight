@@ -102,6 +102,14 @@ int main(){
   assert(renderScale("minecraft:wither_skeleton",1.2,.864,2.412)>1.19999&&renderScale("minecraft:wither_skeleton",1.2,.864,2.412)<1.20001);
   assert(renderScale("minecraft:wither_skeleton",1.,.864,1.)==1.);
   assert(renderScale("minecraft:husk",.5,.864,2.412)==.5);
+  assert(renderScale("minecraft:vindicator",1.,.6,1.9)==.9375);
+  auto idle=arms("minecraft:vindicator",false,false,false,false);
+  assert(idle.accepts("arms")&&!idle.accepts("rightforearm")&&!idle.item);
+  auto swing=arms("minecraft:vindicator",true,false,false,false);
+  assert(!swing.accepts("arms")&&swing.accepts("leftelbow")&&swing.item);
+  assert(!arms("minecraft:vindicator",false,false,false,true).item);
+  assert(arms("minecraft:evocation_illager",false,false,true,false).separate);
+  assert(arms("minecraft:stray",false,false,false,false).item);
   camera.scale=1;
   camera.yaw=180;
   assert(camera.project(box,poly)&&poly[0].x<.5&&poly[4].x>poly[0].x);
@@ -110,6 +118,12 @@ int main(){
   assert(helmetAtlas("minecraft:golden_helmet")=="gold");
   assert(helmetAtlas("minecraft:chainmail_helmet")=="chain");
   assert(helmetAtlas("custom:iron_helmet").empty());
+  assert(armorAtlas("minecraft:iron_chestplate","_chestplate")=="iron");
+  std::vector<std::uint8_t> sleeve(64*32*4);
+  assert(sleeveCoverage(64,32,sleeve)==0.);
+  sleeve[4*(24*64+55)+3]=255;
+  assert(sleeveCoverage(64,32,sleeve)==5./6);
+  assert(sleeveCoverage(128,64,sleeve)==1.);
   std::vector<std::uint8_t> helmet(64*32*4);
   helmet[4*(8*64+8)+3]=255;
   helmet[4*(8*64+10)+3]=255;

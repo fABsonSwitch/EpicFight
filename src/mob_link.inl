@@ -20,6 +20,15 @@ struct Track {
 static std::mutex mutex;
 static std::unordered_map<std::uint64_t,Track> tracks;
 static unsigned world{};
+static bool shown(std::uint64_t id){
+ std::lock_guard guard(mutex);
+ auto it=tracks.find(id);
+ if(world!=generation.load()||it==tracks.end())return false;
+ auto now=nowMillis();
+ for(auto const& [_,rig]:it->second.rigs)
+  if(now-rig.updated<250)return true;
+ return false;
+}
 static void forget(std::uint64_t id){
  std::lock_guard guard(mutex);
  tracks.erase(id);

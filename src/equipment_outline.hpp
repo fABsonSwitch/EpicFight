@@ -33,14 +33,31 @@ struct BoundPiece {
 // geometry.player.armor1 has an inflated head and a second, larger hat.
 // Only opaque armour texels contribute to Java's entity outline. The
 // unarmoured head remains visible through gaps between these faces.
-inline std::string_view helmetAtlas(std::string_view id){
- if(!id.starts_with("minecraft:")||!id.ends_with("_helmet"))return {};
- auto material=id.substr(10,id.size()-17);
+inline std::string_view armorAtlas(std::string_view id,std::string_view slot){
+ if(!id.starts_with("minecraft:")||!id.ends_with(slot))return {};
+ auto material=id.substr(10,id.size()-10-slot.size());
  if(material=="golden")return "gold";
  if(material=="chainmail")return "chain";
  if(material=="iron"||material=="diamond"||material=="netherite"||
     material=="copper"||material=="leather"||material=="turtle")return material;
  return {};
+}
+inline std::string_view helmetAtlas(std::string_view id){return armorAtlas(id,"_helmet");}
+// Upper arm panels use the first six rows of the sleeve. Do not project
+// transparent rows past the cuff. Test all four sides of the texture.
+inline double panelCoverage(unsigned w,unsigned h,std::span<std::uint8_t const> rgba,
+                            unsigned u,double start,double length){
+ if(!w||w>2048||w%64||h<32*(w/64)||h>2048||rgba.size()!=4*w*h||
+    u>48||!(start>=20&&length>0&&start+length<=32.001))return 1;
+ auto scale=w/64;
+ auto bottom=std::min(h,unsigned(std::ceil((start+length)*scale)));
+ for(unsigned y=bottom;y>start*scale;--y)
+  for(unsigned x=u*scale;x<(u+16)*scale;++x)
+   if(rgba[((y-1)*w+x)*4+3])return std::min(1.,(double(y)/scale-start)/length);
+ return 0;
+}
+inline double sleeveCoverage(unsigned w,unsigned h,std::span<std::uint8_t const> rgba){
+ return panelCoverage(w,h,rgba,40,20,6);
 }
 template<class Emit>
 void helmetFaces(unsigned w,unsigned h,std::span<std::uint8_t const> rgba,Emit emit){

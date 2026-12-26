@@ -20,10 +20,28 @@ inline bool guideVisible(std::string_view type){
 // bounds reflect the definition's 0.72 x 2.01 box. Use that ratio once,
 // and only when both dimensions agree (e.g. no crouch or pose change).
 inline double renderScale(std::string_view type,double current,double width,double height){
+ // The client entity applies this after Actor::mScale.
+ if(type=="minecraft:vindicator")return current*.9375;
  if(type!="minecraft:wither_skeleton")return current;
  auto x=width/.72,y=height/2.01;
  if(!(x>0&&y>0&&std::isfinite(y)&&std::abs(x-y)<.002))return current;
  return y;
+}
+struct ArmVisibility {
+ bool separate{true},item{true},folded{true};
+ bool accepts(std::string_view bone)const{
+  if(bone=="arms")return folded;
+  if(bone=="rightarm"||bone=="leftarm"||bone=="rightforearm"||bone=="leftforearm"||
+     bone=="rightelbow"||bone=="leftelbow")return separate;
+  return true;
+ }
+};
+// Keep the outline in step with the visibility expressions in mob_rig.
+inline ArmVisibility arms(std::string_view type,bool animated,bool angry,bool casting,bool celebrating){
+ bool axe=type=="minecraft:vindicator",spell=type=="minecraft:evocation_illager"||type=="minecraft:evoker";
+ if(!axe&&!spell&&type!="minecraft:witch")return {};
+ bool free=animated||(axe&&(angry||celebrating))||(spell&&(casting||celebrating));
+ return {free,!axe||animated||angry,!free};
 }
 inline bool shieldPart(std::string_view name){
  return name=="shield"||name.starts_with("shield_")||name.ends_with("_shield")||
