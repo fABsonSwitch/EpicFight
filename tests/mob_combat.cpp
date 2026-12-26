@@ -41,10 +41,35 @@ static void sweepClips(char const* rigs,char const* library){
  }
 }
 int main(int argc,char** argv){
+ {
+  SightMemory sight;
+  assert(sightBudget("minecraft:vindicator","minecraft:player",false)==60);
+  assert(sightBudget("minecraft:evocation_illager","minecraft:player",false)==300);
+  assert(sightBudget("minecraft:husk","minecraft:villager_v2",false)==0);
+  assert(sightBudget("minecraft:ravager","minecraft:villager_v2",false)==60);
+  assert(sightBudget("minecraft:piglin_brute","minecraft:player",false)==0);
+  assert(sight.keep(7,60,true));
+  for(int i=0;i<30;++i)assert(sight.keep(7,60,false));
+  assert(!sight.keep(7,60,false));
+  assert(sight.keep(7,60,true)&&sight.unseen==0);
+  assert(sight.keep(7,300,false));
+  for(int i=1;i<150;++i)assert(sight.keep(7,60,false));
+  assert(!sight.keep(7,60,false));
+  assert(sight.keep(8,60,false)&&sight.unseen==2&&sight.limit==60);
+  assert(sight.keep(0,0,false)&&sight.target==0);
+ }
  static_assert(stun::baseArmor("minecraft:enderman")==8);
  static_assert(stun::baseArmor("minecraft:piglin_brute")==8);
  static_assert(stun::baseArmor("minecraft:wither_skeleton")==6);
  static_assert(stun::baseArmor("minecraft:creeper")==1);
+ static_assert(stun::resistanceFloor("minecraft:iron_golem",0)==1.f);
+ static_assert(stun::resistanceFloor("minecraft:ravager",0)==.75f);
+ static_assert(stun::resistanceFloor("minecraft:hoglin",0)==.6f);
+ static_assert(stun::resistanceFloor("minecraft:zoglin",0)==.6f);
+ static_assert(stun::resistanceFloor("minecraft:player",4)==.4f);
+ assert(stun::impulse(.3f,40,0)==.3f);
+ assert(std::abs(stun::impulse(.3f,102,.4f)-.07058824f)<1.e-6f);
+ assert(stun::impulse(.3f,40,1)==0.f&&stun::impulse(.3f,0,0)==0.f);
  {
   using namespace stun;
   constexpr Strike sword{Kind::shortHit,1.4f};

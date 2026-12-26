@@ -5,6 +5,7 @@
 #include "aim_pose.hpp"
 #include "trail_depth.hpp"
 #include <fstream>
+#include <filesystem>
 #include <sstream>
 #include "undead.hpp"
 #include "targeted_sword.hpp"
@@ -514,11 +515,32 @@ int main(int argc,char** argv){
      double rate=shared?1.:std::round(p.duration*1000.)/1000.;
      auto strips=trail::build(registry,*b,catalog,p.clip,item,off,p.blend/rate,rate);
      assert(strips.size()==count);
-     for(auto const& strip:strips)assert(strip.keys.size()>1&&strip.keys.back().time>strip.keys.front().time);
+     unsigned window=0;
+     for(auto const& w:registry.windows){
+      if(w.path!=weapons::asset(p.clip))continue;
+      assert(window<strips.size());
+      auto const& strip=strips[window++];
+      assert(strip.keys.size()>1&&strip.keys.back().time>strip.keys.front().time);
+      assert(strip.hand==(w.joint=="Tool_L"?1:0));
+      assert(near(strip.keys.front().time,(p.blend+w.start)/rate));
+      assert(near(strip.keys.back().time,(p.blend+w.end)/rate));
+      assert(!strip.sockets.empty());
+     }
+     assert(window==count);
+     if(count==2){
+      // Interrupt after the first window starts but before the second one.
+      auto first=strips[0].keys.front().time,second=strips[1].keys.front().time;
+      if(first<second){
+       double cut=(first+second)*.5;
+       assert(trail::stopEmission(strips[0],cut));
+       assert(!trail::stopEmission(strips[1],cut));
+      }
+     }
     }
    };
    swings(undead::skeleton,"minecraft:stone_sword","",{1,1,1});
    swings(undead::oneHand,"minecraft:iron_sword","",{1,1});
+   swings(undead::oneHand,"minecraft:golden_axe","",{1,1});
    swings(undead::dagger,"epicfight:iron_dagger","",{1,1,1});
    swings(undead::knives,"epicfight:iron_dagger","epicfight:iron_dagger",{0,2});
    swings(undead::paired,"minecraft:iron_sword","minecraft:iron_sword",{2,2,2});
@@ -528,6 +550,29 @@ int main(int argc,char** argv){
    swings(undead::polearm,"epicfight:iron_spear","",{1,1,0});
    swings(undead::spear,"epicfight:iron_spear","minecraft:shield",{0});
    swings(undead::axes,"minecraft:iron_axe","",{0,0,0});
+   auto folder=std::filesystem::path(argv[3]).parent_path();
+   if(std::filesystem::exists(folder/"mob.efrg")){
+    auto models=rig::load(folder/"mob.efrg");
+    auto clips=cache::load(folder/"mob.efac");
+    auto model=std::find_if(models.begin(),models.end(),[](auto& m){return m.name=="entity/biped";});
+    assert(model!=models.end());
+    weaponpreview::Catalog axes;
+    registry.addVindicatorAxes(undead::axes);
+    for(auto const& phase:undead::axes){
+     auto c=std::find_if(clips.clips.begin(),clips.clips.end(),[&](auto& v){return v.name==phase.clip;});
+     assert(c!=clips.clips.end()&&axes.add(*model,*c));
+     double rate=std::round(phase.duration*1000.)/1000.;
+     auto run=[&](std::string_view item){
+      return trail::build(registry,*model,axes,phase.clip,item,"",phase.blend/rate,rate);
+     };
+     assert(run("minecraft:iron_sword").empty());
+     auto strips=run("minecraft:iron_axe");
+     assert(strips.size()==1&&strips[0].hand==0&&strips[0].skin.life==6);
+     assert(strips[0].skin.r==216&&strips[0].skin.b==216);
+     assert(near(strips[0].keys.front().time,(phase.blend+phase.preDelay)/rate));
+     assert(near(strips[0].keys.back().time,(phase.blend+phase.contact)/rate));
+    }
+   }
    auto tachi=sample("biped/combat/tachi_auto1","epicfight:iron_tachi");
    assert(tachi.size()==1&&tachi.front().sockets.size()>=25);
    // At 459 ms the Java spline leads the actual tachi by 0.283 blocks.

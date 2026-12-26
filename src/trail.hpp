@@ -1,5 +1,6 @@
 #pragma once
 #include "weapon_preview.hpp"
+#include "sword_reference.hpp"
 #include <istream>
 
 namespace epic::trail {
@@ -35,6 +36,14 @@ struct Item {std::string name;Skin skin;};
 struct Registry {
  std::vector<Item> items;
  std::vector<Window> windows;
+ // Bedrock addition. The Vindicator has no Java particle metadata. Keep
+ // its own contact timing, with the six-tick life of mob_onehand1/2.
+ void addVindicatorAxes(std::span<reference::SwordPhase const> phases){
+  Skin axe;
+  axe.life=6;
+  for(auto const& phase:phases)
+   windows.push_back({std::string(phase.clip),"Tool_R",phase.preDelay,phase.contact,-1.,axe});
+ }
  bool load(std::istream& in){
   int count,clips;
   if(!(in>>count>>clips)||count!=44||clips!=89)return false;
@@ -111,6 +120,7 @@ inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::
  auto const& entry=catalog.entries()[*index];
  for(auto const& w:registry.windows){
   if(w.path!=weapons::asset(path)||w.end<=offset)continue;
+  if(path.starts_with("illager/swing_axe")&&weapons::classify(main)!=weapons::Family::AXE)continue;
   auto item=w.joint=="Tool_L"?off:main;
   auto skin=registry.skin(item).apply(w.patch);
   if(!skin.complete())continue;

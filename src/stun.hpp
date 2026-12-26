@@ -23,6 +23,18 @@ inline constexpr bool reacts(string_view id){
  return humanoid(id)||n=="enderman"||n=="spider"||n=="cave_spider"||n=="vex"||n=="creeper";
 }
 inline constexpr bool fighter(string_view id){return reacts(id)||plain(id)=="ravager";}
+// Attribute baselines from the 1.21.1 entity builders and ArmorMaterials.
+inline constexpr float resistanceFloor(string_view id,unsigned netherite){
+ auto n=plain(id);
+ float base=n=="iron_golem"?1.f:n=="ravager"?.75f:n=="hoglin"||n=="zoglin"?.6f:0.f;
+ return std::min(1.f,base+.1f*std::min(netherite,4u));
+}
+// VanillaEntityEventHooks scales the impulse by weight first, then
+// HurtableEntityPatch.knockBackEntity applies resistance once.
+inline float impulse(float push,double weight,float resistance){
+ if(!(push>0.f&&weight>0.)||!std::isfinite(weight)||!std::isfinite(push))return 0;
+ return push*(40.f/float(weight))*(1.f-std::clamp(resistance,0.f,1.f));
+}
 // Attributes that initAttributes gives a species before equipment.
 inline constexpr float baseArmor(string_view id){
  auto n=plain(id);

@@ -1,6 +1,7 @@
 #pragma once
 #include "targeted_sword.hpp"
 #include "arsenal.hpp"
+#include <optional>
 
 namespace epic::undead {
 // MobCombatBehaviors.HUMANOID_FIST. Java loops the series, allowing
@@ -276,7 +277,36 @@ struct Chain{
  unsigned first,count;
 };
 #include "mob_profiles.inc"
+// TargetGoal.canContinueToUse runs on the two-tick goal clock. A zero
+// budget leaves non-sight goals and brain-managed targets with their AI.
+inline unsigned sightBudget(std::string_view mob,std::string_view target,bool retaliation){
+ auto kind=body(mob);
+ if(kind==Body::piglin||kind==Body::zombified||kind==Body::enderman||kind==Body::vex||
+    kind==Body::witch||kind==Body::creeper)return 0;
+ if(retaliation)return 300;
+ if(target=="minecraft:player")return kind==Body::evoker?300:60;
+ if(target=="minecraft:iron_golem"&&kind!=Body::evoker)return 60;
+ if((kind==Body::vindicator||kind==Body::ravager)&&
+    (target=="minecraft:villager"||target=="minecraft:villager_v2"||target=="minecraft:wandering_trader"))return 60;
+ return 0;
+}
+struct SightMemory{
+ std::uint64_t target{};
+ unsigned unseen{},limit{};
+ bool keep(std::uint64_t id,unsigned budget,bool clear){
+  if(!id||!budget){*this={};return true;}
+  if(id!=target){target=id;unseen=0;limit=budget;}
+  limit=std::max(limit,budget);
+  if(clear)unseen=0;
+  else if(unseen<=limit)unseen+=2;
+  return unseen<=limit;
+ }
+};
 struct Series{
+ SightMemory sight{};
+ std::uint64_t targetId{};
+ // Bedrock reports the Ravager's shield stun on the following host tick.
+ std::optional<std::array<float,2>> pendingShield{};
  unsigned teleportDelay{},teleportCooldown{},conversion{},gesture{};
  bool rage{},teleportReady{};
  std::string_view special{};

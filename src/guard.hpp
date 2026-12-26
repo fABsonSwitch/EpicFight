@@ -3,6 +3,7 @@
 #include "skills.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace epic::guard {
 // Default GuardSkill parameters for ordinary non-Epic melee sources.
@@ -16,6 +17,41 @@ constexpr bool superior(weapons::Family f){
  return f==GREATSWORD||f==SPEAR||f==LONGSWORD||f==TACHI;
 }
 enum class Source {melee,projectile,explosion,magic};
+// LivingEntity.isDamageSourceBlocked uses head yaw only. A source on
+// the side plane, directly above, or behind the defender is not covered.
+inline bool shieldFaces(double yaw,double dx,double dz){
+ auto angle=yaw*std::acos(-1.)/180.;
+ auto distance=std::hypot(dx,dz);
+ // Bedrock positions are floats. Discard one unit of roundoff on the plane.
+ return distance>=1.e-4&&dz*std::cos(angle)-dx*std::sin(angle)>std::numeric_limits<float>::epsilon()*distance;
+}
+// Ravager.blockedByShield uses Entity.push on stun and strongKnockback
+// otherwise. Both add to existing velocity without a resistance multiplier.
+template<class Vector>
+inline Vector ravagerImpulse(Vector toSource,bool stunned){
+ auto x=toSource.x,z=toSource.z;
+ if(!stunned){
+  auto scale=4.f/std::max(.001f,x*x+z*z);
+  return {-x*scale,.2f,-z*scale};
+ }
+ auto largest=std::max(std::abs(x),std::abs(z));
+ if(largest<.01f)return {0,0,0};
+ auto root=std::sqrt(largest);
+ auto scale=.05f/root*std::min(1.f,1.f/root);
+ return {-x*scale,0,-z*scale};
+}
+// LivingEntity.blockedByShield calls knockback on the shield bearer.
+// This is distinct from the skill guard's enchantment-based recoil.
+template<class Vector>
+inline Vector shieldRecoil(Vector velocity,Vector toSource,float resistance,bool grounded){
+ auto strength=.5f*(1.f-std::clamp(resistance,0.f,1.f));
+ auto distance=std::hypot(toSource.x,toSource.z);
+ if(!(strength>0.f&&distance>0.f))return velocity;
+ velocity.x=velocity.x*.5f-toSource.x/distance*strength;
+ velocity.z=velocity.z*.5f-toSource.z/distance*strength;
+ if(grounded)velocity.y=std::min(.4f,velocity.y*.5f+strength);
+ return velocity;
+}
 // GuardSkill and ParryingSkill replace the incoming push for a living
 // offender with the enchantment delta. Java 1.21.1 adds one per level.
 inline float push(bool living,int knockback,bool parried,float resistance){

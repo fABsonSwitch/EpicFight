@@ -32,6 +32,7 @@ struct MobTrail {
  View view;
  double playback{};
  std::int64_t poseTime{};
+ bool cut{};
  double clock(std::int64_t now)const{
   return poseTime?playback+.001*double(now-poseTime):.001*double(now-action->start);
  }
@@ -159,7 +160,8 @@ static void start(::ServerPlayer& player,std::string_view path,std::string_view 
 }
 static void cut(std::uint64_t actor,std::int64_t now){
  for(auto& entry:mobs){
-  if(entry.action->actor!=actor)continue;
+  if(entry.action->actor!=actor||entry.cut)continue;
+  entry.cut=true;
   auto clock=entry.clock(now);
   auto action=std::make_shared<Action>(*entry.action);
   action->finish=0;
@@ -180,9 +182,15 @@ static bool startMob(::Player& player,::Mob& mob,std::string_view path,std::stri
  auto now=nowMillis();
  auto assets=renderAssets.load();
  Motion motion;
- if(assets&&!assets->trails.windows.empty())
-  motion=build(assets->trails,assets->rig,assets->catalog,path,mob.getCarriedItem().getTypeName(),
+ if(assets&&!assets->trails.windows.empty()){
+  // Illager animations are bound in the mob library, not the shared
+  // humanoid catalog used by Piglin Brutes and other tool wielders.
+  bool axe=path.starts_with("illager/swing_axe");
+  auto const& rig=axe?assets->mobRigs[0].rig:assets->rig;
+  auto const& catalog=axe?assets->mobRigs[0].catalog:assets->catalog;
+  motion=build(assets->trails,rig,catalog,path,mob.getCarriedItem().getTypeName(),
                mob.getOffhandSlot().getTypeName(),link,rate);
+ }
  std::lock_guard lock(mutex);
  cut(id,now);
  std::erase_if(mobs,[&](auto const& e){return e.action->gen!=generation||.001*double(now-e.action->start)>e.action->finish+.5;});
@@ -203,7 +211,7 @@ static void sampleMob(std::uint64_t id,std::string_view name,std::string_view fr
  std::unique_lock lock(mutex,std::try_to_lock);
  if(!lock||!std::isfinite(time)||time<0)return;
  auto it=std::find_if(mobs.rbegin(),mobs.rend(),[&](auto const& e){return e.action->actor==id;});
- if(it==mobs.rend()||(it->action->name!=name&&it->action->name!=friendly))return;
+ if(it==mobs.rend()||it->cut||(it->action->name!=name&&it->action->name!=friendly))return;
  auto now=nowMillis();
  // The previous swing can use the same clip until the packet arrives.
  if(std::abs(double(time)-.001*double(now-it->action->start))>.25)return;
@@ -241,6 +249,7 @@ struct Frame {
  std::vector<Attachment> attachments;
  std::shared_ptr<Action const> source;
  std::int64_t stamp{};
+ unsigned emitted{};
  double clock{};
  bool first{};
 };
@@ -255,7 +264,7 @@ static void bodyShadows(View const& view,std::vector<epic::trail::Box> const& bo
   if(shadow.create(box))shadows.push_back(shadow);
  }
 }
-struct Painted {size_t vertices{};double gap=-1.;};
+struct Painted {size_t vertices{};double gap=-1.;unsigned strips{};};
 static Painted paint(::MinecraftUIRenderContext& ui,float width,float height,View const& view,std::vector<Shadow> const& shadows,
  Frame& frame,Motion const& motion,double age,Hands const* wrists=nullptr){
  Painted result;
@@ -321,6 +330,7 @@ static Painted paint(::MinecraftUIRenderContext& ui,float width,float height,Vie
    }
    ::MeshHelpers::renderMeshImmediately(screen,tess,mat,source,::OffscreenCaptureDescription{});
    result.vertices+=vertices.size();
+   if(i<32)result.strips|=1u<<i;
    if(gap>=0)result.gap=gap;
  }
  return result;
@@ -338,7 +348,9 @@ static void renderMobs(::MinecraftUIRenderContext& ui,float width,float height){
   std::unique_lock lock(mutex,std::try_to_lock);
   if(!lock)return;
   for(auto const& e:mobs)
-   if(e.action->gen==generation&&now-e.view.time<100&&e.view.time>=e.action->start&&e.clock(now)<e.action->finish)live.push_back(e);
+   // AnimationTrailParticle only creates curves on the matching animation.
+   // A queued server attack is not proof that the client has played it.
+   if(e.poseTime&&e.action->gen==generation&&now-e.view.time<100&&e.view.time>=e.action->start&&e.clock(now)<e.action->finish)live.push_back(e);
   if(!camera.first&&now-camera.time<60&&now-shapeTime<60){self=camera;boxes=bodyBoxes;}
  }
  std::erase_if(frames,[&](auto const& f){return std::none_of(live.begin(),live.end(),[&](auto const& e){return e.serial==f.first;});});
@@ -355,10 +367,14 @@ static void renderMobs(::MinecraftUIRenderContext& ui,float width,float height){
   frame.clock=seconds;
   frame.history.push(seconds,{e.view.origin+e.view.cameraPos,e.view.yaw});
   auto painted=paint(ui,width,height,e.view,shadows,frame,e.action->motion,seconds);
-  if(painted.vertices&&mobDiagnostics&&!frame.stamp){
-   frame.stamp=now;
-   logger().info("EPIC_MOB_TRAIL id={} clip={} vertices={} time={} clipClock={} scale={} shadows={}",
-                 e.action->actor,e.action->name,painted.vertices,seconds,e.poseTime!=0,e.view.scale,shadows.size());
+  if(mobDiagnostics&&(painted.strips&~frame.emitted)){
+   for(size_t i=0;i<e.action->motion.size()&&i<32;++i){
+    if(!(painted.strips&~frame.emitted&(1u<<i)))continue;
+    logger().info("EPIC_MOB_TRAIL id={} clip={} vertices={} time={} clipClock={} scale={} shadows={} swing={} strip={} hand={}",
+                  e.action->actor,e.action->name,painted.vertices,seconds,e.poseTime!=0,e.view.scale,shadows.size(),
+                  e.serial,i,e.action->motion[i].hand);
+   }
+   frame.emitted|=painted.strips;
   }
  }
 }
