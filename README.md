@@ -1,4 +1,17 @@
-# EpicFight-LeviLamina
+<p align="center">
+  <img src="docs/banner.png" width="880" alt="fABs’ Epic Fight">
+</p>
+
+Chain weapon attacks, dodge a strike or hold your ground with a timed guard. fABs’ Epic Fight brings action combat to Minecraft Bedrock on Windows through LeviLamina.
+
+[Download a build](https://github.com/fABsonSwitch/EpicFight/releases) · [Installation and controls](https://github.com/fABsonSwitch/EpicFight/blob/feat/combat-runtime/README.md) · [Report an issue](https://github.com/fABsonSwitch/EpicFight/issues)
+
+Use the versions and installation instructions listed with your download. Back up your world before enabling a new build.
+
+## Development
+
+The [combat runtime branch](https://github.com/fABsonSwitch/EpicFight/tree/feat/combat-runtime) contains the current implementation. The notes below describe the earlier test kit on this branch.
+
 Native Windows x64 Minecraft Bedrock 1.26.60.5 port development, referencing Epic Fight 20.15.2.
 ## Experimental sword combat candidate
 The Windows client target pins LeviLamina 26.60.13 and LLVM major 22. Original biped animation clips are bound locally and the native renderer attempts combat-only playback on compatible rigs. The optional host-side targeted sword path defers a normal sword attack until a swept original collider intersects the selected living non-player target, then replays native damage once. Actual Minecraft playback, damage and multiplayer are not verified; this is not a full Epic Fight release. See [test kit quickstart](docs/sword-combat-quickstart.md).
