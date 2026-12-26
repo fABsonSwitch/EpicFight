@@ -11,6 +11,10 @@
 #include "ll/api/event/input/KeyInputEvent.h"
 #include "ll/api/event/render/UIRenderEvent.h"
 #include "mc/client/gui/GuiData.h"
+#include "mc/client/gui/screens/SceneFactory.h"
+#include "mc/client/gui/screens/ScreenView.h"
+#include "mc/client/gui/screens/UIScene.h"
+#include "mc/client/gui/screens/interfaces/ISceneStack.h"
 #include "mc/client/gui/CaretMeasureData.h"
 #include "mc/client/gui/TextMeasureData.h"
 #include "mc/deps/minecraft_renderer/renderer/TexturePtr.h"
@@ -1095,7 +1099,7 @@ static std::atomic<std::int64_t> skillsPressed{},bookPressed{};
 static std::atomic<bool> holdingBook{};
 static std::atomic<epic::skills::Id> learnedGuard{},learnedMover{};
 static std::atomic<epic::skills::Id> learnedDodge{};
-static ll::event::ListenerPtr keyboardListener,mouseListener,hudListener,leaveListener,commandListener;
+static ll::event::ListenerPtr keyboardListener,mouseListener,previewListener,hudListener,leaveListener,commandListener;
 namespace skillmenu { static void registerCommands(); }
 static thread_local std::unordered_map<mce::UUID,epic::skills::SlotLocks> skillSessions;
 static std::int64_t hudTime{};
@@ -1123,6 +1127,7 @@ namespace indicators {static void render(::UIRenderContext&,float,float);}
 static void drawOutline(::MinecraftUIRenderContext&,float,float,int,int);
 static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  if(!enabled||!inputActive||!resourcePlayback||!activeWorld())return;
+ if(tps::editing)return;
  if(skillpanel::opened){
   auto name=event.screenView().getScreenName();
   if(name=="hud_screen"||name=="hud.hud_screen"){
@@ -1174,7 +1179,6 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  auto pixels=*gui->mScreenSizeData->clientScreenSize;
  drawOutline(event.uiRenderContext(),size.x,size.y,int(pixels.x),int(pixels.y));
  if(hideHud)return;
- if(tps::editing){tps::draw(ui,size.x);return;}
  if(!frame.bar()&&!frame.skill()&&!frame.leaping&&!frame.passive())return;
  ::HashedString material("ui_textured_and_glcolor");
  ::mce::Color white(1.f,1.f,1.f,1.f);
@@ -1292,7 +1296,7 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
 static bool gameplayInput(){
  if(!inputActive)return false;
  auto client=ll::service::getClientInstance();
- if(client&&client->isInGameInputEnabled()&&client->getMouseGrabbed())return true;
+ if(client&&(tps::editing||(client->isInGameInputEnabled()&&client->getMouseGrabbed())))return true;
  suspendInput();
  return false;
 }
@@ -1303,6 +1307,21 @@ static void listenInput(){
  });
  leaveListener=bus.emplaceListener<ll::event::PlayerDisconnectEvent>([](ll::event::PlayerDisconnectEvent& event){
   skillSessions.erase(event.self().getUuid());
+ });
+ tps::behindHook=tps::PreviewWorld::hook(true)==0;
+ tps::exitHook=tps::PreviewExit::hook(true)==0;
+ logger().info("TPS scene world={} exit={}",tps::behindHook,tps::exitHook);
+ previewListener=bus.emplaceListener<ll::event::BeforeUIRenderEvent>([](ll::event::BeforeUIRenderEvent& event){
+  if(!tps::editing)return;
+  auto& ui=event.uiRenderContext();
+  if(!tps::top(ui.mClient))return;
+  event.cancel();
+  UIScene const& current=ui.mCurrentScene;
+  if(static_cast<AbstractScene const*>(&current)!=tps::dialog.load())return;
+  auto& view=event.screenView();
+  auto size=view.mSize.get();
+  tps::draw(ui,size.x,size.y,ui.mClient.getGuiData()->mInvGuiScale,view.mPointerLocationPrevious.get());
+  if(tps::apply)tps::requestClose(ui.mClient);
  });
  hudListener=bus.emplaceListener<ll::event::AfterUIRenderEvent>([](ll::event::AfterUIRenderEvent& event){
   static std::atomic<bool> fault{};
@@ -1323,6 +1342,10 @@ static void listenInput(){
  mouseListener=bus.emplaceListener<ll::event::MouseInputEvent>([](ll::event::MouseInputEvent& e){
   if(!gameplayInput())return;
   auto action=e.actionButtonId();
+  if(tps::editing){
+   if(tps::pointer(action,e.buttonData(),e.x(),e.y()))e.cancel();
+   return;
+  }
   if(skillpanel::pointer(action,e.buttonData(),e.dx(),e.dy())){e.cancel();return;}
   if(wheel::opened&&(action==0||action==7)){
    wheel::dx.fetch_add(e.dx());wheel::dy.fetch_add(e.dy());
@@ -1361,8 +1384,10 @@ static bool removeInput(){
  suspendInput();
  keyEvents=false;mouseEvents=false;
  auto& bus=ll::event::EventBus::getInstance();
- for(auto* p:{&keyboardListener,&mouseListener,&hudListener,&leaveListener,&commandListener})if(*p&&bus.removeListener(*p))p->reset();
- return !keyboardListener&&!mouseListener&&!hudListener&&!leaveListener&&!commandListener;
+ for(auto* p:{&previewListener,&keyboardListener,&mouseListener,&hudListener,&leaveListener,&commandListener})if(*p&&bus.removeListener(*p))p->reset();
+ if(tps::behindHook&&tps::PreviewWorld::unhook(true))tps::behindHook=false;
+ if(tps::exitHook&&tps::PreviewExit::unhook(true))tps::exitHook=false;
+ return !tps::behindHook&&!tps::exitHook&&!previewListener&&!keyboardListener&&!mouseListener&&!hudListener&&!leaveListener&&!commandListener;
 }
 static void sampleInput(){
  inputActive=true;
@@ -1480,7 +1505,7 @@ static void changeSetting(void* option,int value){
  if(!battle){stance.cancel();suppressSprint=false;}
  wheel::playback={};wheel::reset();generation.fetch_add(1);hostSlots={};dash={};dodge={};mover={};captureJump=false;guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";rangedPose={};localAudio=0;impacts::clear();previewClock.clear();renderMailbox.clear();
 }
-static void saveSettings(void*){
+static bool writeSettings(){
  try{
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
@@ -1493,10 +1518,13 @@ static void saveSettings(void*){
   out<<' '<<bloodEffects.load()<<' '<<tooltipKey.load()<<' '<<mobCombat.load()<<' '<<mobDiagnostics.load();
   tps::save(out);
   out<<'\n';out.close();
-  if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
-   logger().warn("Could not save combat.cfg");
- }catch(...){logger().warn("Combat settings unavailable");}
+  if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+   logger().warn("Could not save combat.cfg");return false;
+  }
+  return true;
+ }catch(...){logger().warn("Combat settings unavailable");return false;}
 }
+static void saveSettings(void*){writeSettings();}
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version;bool mode,visuals,move=true,hands=true,normal=true;
@@ -2309,7 +2337,15 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  auto& options=player.mClient.getOptions();
  if(tps::editing&&(!input||tps::cancel||tps::apply||targetState.gen!=gen||
     targetState.owner!=owner||player.isSpectator()||options.getPlayerViewPerspective()!=1)){
-  if(tps::apply&&!tps::cancel)saveSettings(nullptr);
+  if(tps::dialog.load()){
+   tps::requestClose(player.mClient);
+   if(tps::dialog.load()&&targetState.gen==gen&&targetState.owner==owner)return;
+   tps::dialog=nullptr;
+  }
+  if(tps::apply&&!tps::cancel){
+   auto cfg=tps::settings();
+   if(writeSettings())logger().info("TPS settings saved mode={} x={} y={} zoom={}",cfg.mode,cfg.horizontal,cfg.vertical,cfg.distance);
+  }
   else tps::assign(before);
   if(options.getPlayerViewPerspective()==1)options.setPlayerViewPerspective(priorView);
   tps::editing=false;tps::cancel=false;tps::apply=false;
@@ -2332,8 +2368,8 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  if(bindings[14].press()&&!wheel::opened&&!tps::editing){
   before=tps::settings();priorView=options.getPlayerViewPerspective();
-  options.setPlayerViewPerspective(1);
-  tps::apply=false;tps::cancel=false;tps::editing=true;
+  if(tps::begin(player.mClient))options.setPlayerViewPerspective(1);
+  else logger().warn("Camera settings screen unavailable");
  }
  if(tps::editing){
   auto eye=VanillaOffsetSystem::getCameraPosition(player,1.f);
@@ -2734,6 +2770,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
  if(enabled&&hasRuntimeID())localShieldActor=std::uint64_t(getRuntimeID().rawID);
  movementTick(*this,false,[&]{ShieldTick scope(*this);origin();});
  if(!enabled.load())return;
+ skillpanel::playClicks(*this);
  auto audio=localAudio.exchange(0);
  if(audio&&battle&&hasRuntimeID()&&isAlive()){
   try{
@@ -2922,7 +2959,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    auto menu=menuApi();
    bool inMenu=menu&&menu->isMenuOpen&&menu->isMenuOpen();
    bool input=!inMenu&&focus==GetCurrentProcessId()&&activeWorld()&&!sleeping&&
-    mClient.isInGameInputEnabled()&&mClient.getMouseGrabbed();
+    (tps::editing||(mClient.isInGameInputEnabled()&&mClient.getMouseGrabbed()));
    static thread_local bool lastInput=false,previousInputReported=false;
    bool accepting=input&&hostSwordEnabled&&nowMillis()-lastHostTick.load()<=350&&!isSpectator();
    if(accepting!=lastInput||!previousInputReported){
@@ -7467,6 +7504,8 @@ public:
    }catch(...){disable();return false;}
  }
  bool disable(){
+   tps::editing=false;
+   tps::dialog=nullptr;
    if(auto api=menuApi())api->unregister(modId);
    enabled=false;mobCapture=false;undeadEnabled=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=removeInput();selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;
    if(outlineModelHook){if(OutlineModel::unhook(true))outlineModelHook=false;else ok=false;}

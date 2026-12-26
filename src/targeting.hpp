@@ -55,7 +55,7 @@ struct CameraSettings {
  int mode{1},horizontal{-5},vertical{},distance{6};
  bool active(bool aiming)const{return mode==2||(mode==1&&aiming);}
  bool valid()const{
-  return mode>=0&&mode<=2&&horizontal>=-10&&horizontal<=10&&vertical>=-2&&vertical<=5&&distance>=6&&distance<=10;
+  return mode>=0&&mode<=2&&horizontal>=-10&&horizontal<=10&&vertical>=-2&&vertical<=5&&distance>=3&&distance<=10;
  }
 };
 // setupCamera offsets the sample rays, but measures every contact

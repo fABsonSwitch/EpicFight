@@ -408,6 +408,7 @@ int main(){
   assert(shoulderAxis(0,0,0).x==-1.&&std::abs(shoulderAxis(0,0,90).z+1.)<1e-8);
   assert(shoulderAxis(-.5,0,0).z==-1.);
 
+  for(int n=2;n<=11;++n)assert((CameraSettings{1,0,0,n}.valid())==(n>=3&&n<=10));
   CameraSettings always{2,10,5,10};
   assert(always.valid()&&always.active(false)&&!CameraSettings{}.active(false));
   auto idle=zoom.offset(1,always);

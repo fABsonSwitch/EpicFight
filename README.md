@@ -63,7 +63,7 @@ Use **Targeting** to change the range, indicators, health bars and snapping. **H
 
 **TPS Setup** controls the rear camera. **On Aiming** moves the camera over your shoulder when you aim. **Always** keeps the offset in combat, and **Disabled** keeps the regular rear view. Set the lock-on range separately under **Targeting** (5–25 blocks).
 
-Press **F7** in combat to preview the view. Use the **arrow keys** to move the camera, **Page Up** to zoom in and **Page Down** to zoom out. **Home** cycles the mode. Press **Enter** to save or **Esc** to cancel. You can rebind TPS Setup under **Controls**.
+Press **F7** in combat to preview the view. Click the arrows to move the camera. Drag the zoom slider or use the mouse wheel. **Exit** or **Esc** saves the view. Keyboard shortcuts are **arrow keys** to move, **Page Up / Down** to zoom, **Home** to cycle modes and **Enter** to save. You can rebind TPS Setup under **Controls**.
 
 With an **axe**, hold attack while facing a mob or open air for **The Guillotine**. The axe arcs down onto one target. Aim at a block to use the axe normally. A separate skill key also works over blocks. The skill costs 24 charge in Survival.
 

@@ -3,6 +3,18 @@ namespace skillpanel {
 using namespace epic::skills;
 using namespace epic::skills::editor;
 static std::atomic<bool> opened{};
+// Input can close the panel before the next client tick. Keep its click
+// independent of the page lifetime and out of the world sound channel.
+static std::atomic<unsigned> clicks{};
+static void click(){clicks.fetch_add(1,std::memory_order_relaxed);}
+static void playClicks(LocalPlayer& player){
+ auto count=clicks.exchange(0,std::memory_order_relaxed);
+ if(!count)return;
+ try{
+  auto engine=player.getLevel().getSoundPlayer();
+  for(unsigned i=0;i<count;++i)engine->playUI("random.click",.25f,1.f);
+ }catch(...){logger().warn("Skill menu audio unavailable");}
+}
 static std::mutex mutex;
 struct Description {std::string body;std::vector<std::string> stats;};
 static std::array<Description,entries.size()+1> descriptions;
