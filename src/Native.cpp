@@ -2377,6 +2377,94 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  state.shoulder=shoulderInstalled&&perspective==1&&state.camera.active(zoomed);
  if(state.shoulder)state.sideClearance=cameraClearance(player,eye,look,state.zoom,state.camera);
  indicators::captureShoulder=state.shoulder;
+ auto& level=player.getLevel();
+ auto feet=player.getFeetPos();
+ auto rot=player.getRotation();
+ if(perspective==2)look=look*(-1.f);
+ double range=targetRange.load();
+ auto find=[&](aim::Id id)->Actor*{return id?level.getRuntimeEntity(::ActorRuntimeID{id},false):nullptr;};
+ bool freeLook=bindings[3].down();
+ focusStage="camera";
+ auto& camera=player.mClient.getCamera();
+ auto origin=eye;
+ if(perspective==1||perspective==2){
+  // A simulation tick can precede the first camera frame. Use the
+  // default distance until a matching third-person position arrives.
+  origin=eye-look*4.f;
+  auto const& pos=camera.mPosition;
+  ::Vec3 view{pos->x,pos->y,pos->z};
+  if(state.shoulder){
+   // Use the same clipped end point as the render hook.
+   auto offset=state.zoom.offset(0.,state.camera,state.sideClearance);
+   auto side=cameraRight(player,look)*float(offset.side)+::Vec3(0,float(offset.up),0);
+   origin=origin+look*float(offset.forward)+side;
+   // mPosition may be relative to the render origin. Use the same world
+   // coordinates as the lock marker, including near walls.
+   std::lock_guard lock(indicators::mutex);
+   auto const& frame=indicators::camera;
+   if(frame.gen==gen&&nowMillis()-frame.time<75)view=frame.eye;
+  }
+  auto offset=eye-view;
+  double back=offset.x*look.x+offset.y*look.y+offset.z*look.z;
+  if(back>0.01&&back<=6&&offset.x*offset.x+offset.y*offset.y+offset.z*offset.z<=back*back+(state.shoulder?6.25:.25))origin=view;
+ }
+ // Region queries return a borrowed span which visibility checks
+ // can reuse. Keep only IDs and reuse the allocation across ticks.
+ static thread_local std::vector<aim::Id> ids;
+ auto capture=[&](auto const& candidates){
+  ids.clear();
+  for(auto actor:candidates)
+   if(actor&&actor->hasRuntimeID()&&actor->hasCategory(ActorCategory::Mob))
+    ids.push_back(actor->getRuntimeID().rawID);
+ };
+ auto prepareShot=[&](aim::Id target,epic::collision::Vec point){
+  auto desired=aim::angles(point.x-feet.x,point.y-eye.y,point.z-feet.z);
+  std::lock_guard lock(shotMutex);
+  auto now=nowMillis();
+  auto prior=lockedShot.owner==owner&&lockedShot.gen==gen&&lockedShot.slot==player.getSelectedItemSlot()&&now-lockedShot.time<100
+      ?lockedShot.eyes:aim::Aim{rot.x,rot.y};
+  lockedShot={owner,gen,target,player.getSelectedItemSlot(),now,aim::shooterTurn(prior,desired)};
+ };
+ // Aim from the camera even if the player has turned off target selection.
+ // Never publish a target or claim combat input in build mode.
+ auto pickRay=[&]{
+  // Vanilla mouse-over stops at interaction reach. Java separately
+  // picks living entities along the camera ray up to the focus range.
+  focusStage="region";
+  auto& blocks=player.getDimension().getBlockSourceFromMainChunkSource();
+  auto end=origin+look*float(range);
+  focusStage="outline";
+  auto hit=blocks.clip(origin,end,false,::ShapeType::Outline,int(range*2)+4,false,false,&player,
+      [](::BlockSource const&,::Block const&,bool){return true;},false);
+  double limit=range;
+  if(hit.mType==HitResultType::Tile){
+   auto delta=hit.mPos-origin;
+   limit=std::min(limit,std::sqrt(double(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z)));
+  }
+  aim::FocusRay ray{{origin.x,origin.y,origin.z},{look.x,look.y,look.z},limit};
+  end=origin+look*float(limit);
+  ::AABB bounds(
+   ::Vec3{std::min(origin.x,end.x)-1,std::min(origin.y,end.y)-1,std::min(origin.z,end.z)-1},
+   ::Vec3{std::max(origin.x,end.x)+1,std::max(origin.y,end.y)+1,std::max(origin.z,end.z)+1});
+  focusStage="candidates";
+  auto candidates=blocks.fetchEntities(&player,bounds,true,false);
+  capture(candidates);
+  focusStage="visibility";
+  for(auto id:ids){
+   auto* actor=find(id);
+   if(!actor||actor==&player||actor->isSpectator()||actor->hasCategory(ActorCategory::NonTargetable)||
+      epic::targetedsword::sameVehicle<::Actor>(&player,actor))continue;
+   auto box=actorBounds(*actor);
+   if(!box)continue;
+   ray.offer(id,*box);
+  }
+  if(state.shoulder&&ranged&&(!battle||!freeLook)){
+   double distance=ray.id||hit.mType==HitResultType::Tile?ray.limit:30.+45.*std::clamp(-rot.x/30.,0.,1.);
+   prepareShot(0,ray.start+ray.direction*distance);
+  }
+  return ray;
+ };
+ if(state.shoulder&&ranged&&(!battle||!targetEnabled))pickRay();
  if(!battle){
   drawHealth(player,owner,gen,0);
   sampleShield(player,owner.actor,!pole&&!holdingBook&&bindings[4].down());
@@ -2499,19 +2587,12 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool requested=toggle;
  int side=int(bindings[2].press())-int(bindings[1].press());
  int motion=mouseTravel.exchange(0);
- auto& level=player.getLevel();
- auto feet=player.getFeetPos();
- auto rot=player.getRotation();
- if(perspective==2)look=look*(-1.f);
- double range=targetRange.load();
- bool freeLook=bindings[3].down();
  bool lockedBefore=state.locked;
  auto previous=state.id;
  if(state.locked&&targetSnap&&!freeLook){
   auto snap=state.snap.update(motion);
   if(!side)side=snap;
  }else state.snap={};
- auto find=[&](aim::Id id)->Actor*{return id?level.getRuntimeEntity(::ActorRuntimeID{id},false):nullptr;};
  auto valid=[&](Actor* mob,bool switching=false){
   if(!mob||mob==&player||!mob->hasRuntimeID()||mob->isPlayer()||!mob->hasCategory(ActorCategory::Mob)||
      mob->hasCategory(ActorCategory::NonTargetable)||mob->getDimensionId()!=player.getDimensionId()||
@@ -2524,88 +2605,14 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
    return player.canSee(::Vec3(float(p.x),float(p.y),float(p.z)),::ShapeType::Collision);
   });
  };
- focusStage="camera";
- auto& camera=player.mClient.getCamera();
- auto origin=eye;
- if(perspective==1||perspective==2){
-  // A simulation tick can precede the first camera frame. Use the
-  // default distance until a matching third-person position arrives.
-  origin=eye-look*4.f;
-  auto const& pos=camera.mPosition;
-  ::Vec3 view{pos->x,pos->y,pos->z};
-  if(state.shoulder){
-   // Use the same clipped end point as the render hook.
-   auto offset=state.zoom.offset(0.,state.camera,state.sideClearance);
-   auto side=cameraRight(player,look)*float(offset.side)+::Vec3(0,float(offset.up),0);
-   origin=origin+look*float(offset.forward)+side;
-   // mPosition may be relative to the render origin. Use the same world
-   // coordinates as the lock marker, including near walls.
-   std::lock_guard lock(indicators::mutex);
-   auto const& frame=indicators::camera;
-   if(frame.gen==gen&&nowMillis()-frame.time<75)view=frame.eye;
-  }
-  auto offset=eye-view;
-  double back=offset.x*look.x+offset.y*look.y+offset.z*look.z;
-  if(back>0.01&&back<=6&&offset.x*offset.x+offset.y*offset.y+offset.z*offset.z<=back*back+(state.shoulder?6.25:.25))origin=view;
- }
  if(!targetEnabled){drawHealth(player,owner,gen,0);state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;combatTarget=0;return;}
  auto* current=find(state.id);
  bool replace=state.locked&&targetSnap&&(!current||!current->isAlive());
  if(!valid(current)){state.id=0;state.locked=false;current=nullptr;}
  if(toggle&&lockedBefore){state.locked=false;toggle=false;replace=false;}
- // Region queries return a borrowed span which visibility checks
- // can reuse. Keep only IDs and reuse the allocation across ticks.
- static thread_local std::vector<aim::Id> ids;
- auto capture=[&](auto const& candidates){
-  ids.clear();
-  for(auto actor:candidates)
-   if(actor&&actor->hasRuntimeID()&&actor->hasCategory(ActorCategory::Mob))
-    ids.push_back(actor->getRuntimeID().rawID);
- };
- auto prepareShot=[&](aim::Id target,epic::collision::Vec point){
-  auto desired=aim::angles(point.x-feet.x,point.y-eye.y,point.z-feet.z);
-  std::lock_guard lock(shotMutex);
-  auto now=nowMillis();
-  auto prior=lockedShot.owner==owner&&lockedShot.gen==gen&&now-lockedShot.time<100
-      ?lockedShot.eyes:aim::Aim{rot.x,rot.y};
-  lockedShot={owner,gen,target,player.getSelectedItemSlot(),now,aim::shooterTurn(prior,desired)};
- };
  if(!replace&&(!state.locked||freeLook)){
-  // Vanilla mouse-over stops at interaction reach. Java separately
-  // picks living entities along the camera ray up to the focus range.
-  focusStage="region";
-  auto& blocks=player.getDimension().getBlockSourceFromMainChunkSource();
-  auto end=origin+look*float(range);
-  focusStage="outline";
-  auto hit=blocks.clip(origin,end,false,::ShapeType::Outline,int(range*2)+4,false,false,&player,
-      [](::BlockSource const&,::Block const&,bool){return true;},false);
-  double limit=range;
-  if(hit.mType==HitResultType::Tile){
-   auto delta=hit.mPos-origin;
-   limit=std::min(limit,std::sqrt(double(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z)));
-  }
-  aim::FocusRay ray{{origin.x,origin.y,origin.z},{look.x,look.y,look.z},limit};
-  end=origin+look*float(limit);
-  ::AABB bounds(
-   ::Vec3{std::min(origin.x,end.x)-1,std::min(origin.y,end.y)-1,std::min(origin.z,end.z)-1},
-   ::Vec3{std::max(origin.x,end.x)+1,std::max(origin.y,end.y)+1,std::max(origin.z,end.z)+1});
-  focusStage="candidates";
-  auto candidates=blocks.fetchEntities(&player,bounds,true,false);
-  capture(candidates);
-  focusStage="visibility";
-  for(auto id:ids){
-   auto* actor=find(id);
-   if(!actor||actor==&player||actor->isSpectator()||actor->hasCategory(ActorCategory::NonTargetable)||
-      epic::targetedsword::sameVehicle<::Actor>(&player,actor))continue;
-   auto box=actorBounds(*actor);
-   if(!box)continue;
-   ray.offer(id,*box);
-  }
+  auto ray=pickRay();
   auto* nearest=find(ray.id);
-  if(state.shoulder&&ranged&&!freeLook){
-   double distance=ray.id||hit.mType==HitResultType::Tile?ray.limit:30.+45.*std::clamp(-rot.x/30.,0.,1.);
-   prepareShot(0,ray.start+ray.direction*distance);
-  }
   state.id=ray.resolve(state.id,nearest&&nearest->getTypeName()=="minecraft:armor_stand",
                        [&](aim::Id){return valid(nearest);});
   if(state.id&&!state.locked){
@@ -2618,7 +2625,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
    }
   }
   if(state.id&&state.id!=previous&&state.id==ray.id)
-   logger().info("EPIC_RAY focus={} distance={:.3f} limit={:.3f}",ray.id,ray.limit,limit);
+   logger().info("EPIC_RAY focus={} distance={:.3f} range={:.3f}",ray.id,ray.limit,range);
  }
  if((toggle&&!state.id)||replace||(side&&state.locked)){
   focusStage="switch";
@@ -4838,7 +4845,7 @@ LL_TYPE_INSTANCE_HOOK(LaunchVelocity,ll::memory::HookPriority::Normal,Projectile
 LL_TYPE_INSTANCE_HOOK(ProjectileShot,ll::memory::HookPriority::Normal,Spawner,&Spawner::$spawnProjectile,Actor*,
  ::BlockSource& region,::ActorDefinitionIdentifier const& definition,::Actor* actor,::Vec3 const& position,::Vec3 const& direction){
  auto* result=origin(region,definition,actor,position,direction);
- if(!enabled||!battle||!result||!actor||!actor->isPlayer()||actor->isClientSide()||!actor->hasRuntimeID())return result;
+ if(!enabled||!result||!actor||!actor->isPlayer()||actor->isClientSide()||!actor->hasRuntimeID())return result;
  if(result->hasRuntimeID()){
   auto& shooter=static_cast<::Player&>(*actor);
   LockedShot shot;
@@ -4846,14 +4853,18 @@ LL_TYPE_INSTANCE_HOOK(ProjectileShot,ll::memory::HookPriority::Normal,Spawner,&S
   if(shot.target==selectedTarget&&shot.gen==generation.load()&&
      shot.owner.actor==actor->getRuntimeID().rawID&&shot.owner.dimension==int(actor->getDimensionId())&&
      shot.slot==shooter.getSelectedItemSlot()&&nowMillis()-shot.time<100){
-   auto family=gear::classify(shooter.getCarriedItem().getTypeName());
-   if(family==gear::Family::CROSSBOW||family==gear::Family::BOW||family==gear::Family::TRIDENT||addonShooter(shooter.getCarriedItem())){
+   auto eligible=[](ItemStack const& item){
+    auto family=gear::classify(item.getTypeName());
+    return family==gear::Family::CROSSBOW||family==gear::Family::BOW||family==gear::Family::TRIDENT||addonShooter(item);
+   };
+   if(eligible(shooter.getCarriedItem())||eligible(shooter.getOffhandSlot())){
     auto rot=actor->getRotation();
     pendingShots[nextShot++%pendingShots.size()]={std::uint64_t(result->getRuntimeID().rawID),
       shot.gen,nowMillis(),{rot.x,rot.y},shot.eyes};
    }
   }
  }
+ if(!battle)return result;
  auto& player=static_cast<::Player&>(*actor);
  using F=gear::Family;
  auto weapon=gear::classify(player.getCarriedItem().getTypeName());
