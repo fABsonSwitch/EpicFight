@@ -363,8 +363,51 @@ struct SlotLocks{
   }
  }
 };
-// Keep the probability mass of other Forge drops separate. Adding a
-// skill to the catalog must not increase an existing book's drop rate.
+// One ordinary roll per credited mob death. The last entry alone can
+// have fractional weight in the 21.17.3.1 entity tables.
+inline constexpr float bookChance=.025f;
+struct MobBooks {
+ string_view table;
+ std::array<Id,7> entries;
+ float lastWeight=1.f;
+ constexpr Id select(float pick)const{
+  if(!(pick>=0&&pick<1))return Id::none;
+  std::size_t n=0;
+  while(n<entries.size()&&entries[n]!=Id::none)++n;
+  if(!n)return Id::none;
+  auto index=std::size_t(pick*(float(n-1)+lastWeight));
+  return entries[std::min(index,n-1)];
+ }
+};
+// Bedrock extension. Use the seven common books for mobs without a
+// registered Java pool. Never infer a Java type from a custom suffix.
+inline constexpr std::array commonBooks{Id::berserker,Id::stamina_pillager,Id::technician,
+ Id::swordmaster,Id::guard,Id::step,Id::roll};
+inline constexpr MobBooks customMobBooks{"custom_mobs",commonBooks};
+inline constexpr MobBooks otherMobBooks{"other_mobs",commonBooks};
+constexpr MobBooks mobBooks(string_view type){
+ using enum Id;
+ if(type.empty()||type.starts_with(':')||type.ends_with(':'))return {};
+ if(!type.starts_with("minecraft:"))return type.find(':')==type.npos?MobBooks{}:customMobBooks;
+ type.remove_prefix(10);
+ if(type=="player"||type=="armor_stand"||type=="npc"||type=="wither")return {};
+ if(type=="zombie"||type=="husk"||type=="drowned")
+  return {"zombie",{berserker,stamina_pillager,roll,step,guard,endurance},.5f};
+ if(type=="skeleton"||type=="stray")
+  return {"skeleton",{swordmaster,technician,roll,step,guard,emergency_escape},.5f};
+ if(type=="spider"||type=="cave_spider")return {"spider",{roll,step,guard}};
+ if(type=="creeper")return {"creeper",{hypervitality,impact_guard}};
+ if(type=="enderman")return {"enderman",{hypervitality,forbidden_strength,endurance,emergency_escape,parrying,impact_guard}};
+ if(type=="vindicator")return {"vindicator",{hypervitality,berserker,guard,step,roll}};
+ if(type=="pillager")return {"pillager",{hypervitality,stamina_pillager,guard,step,roll}};
+ if(type=="witch")return {"witch",{forbidden_strength,berserker}};
+ if(type=="evocation_illager"||type=="evoker")return {"evoker",{parrying,impact_guard}};
+ if(type=="piglin")return {"piglin",{swordmaster,stamina_pillager,guard,step,roll}};
+ if(type=="piglin_brute")return {"piglin_brute",{hypervitality,parrying,endurance,impact_guard}};
+ if(type=="zombie_pigman"||type=="zombified_piglin")return {"zombified_piglin",{berserker,stamina_pillager,guard,step,roll}};
+ if(type=="wither_skeleton")return {"wither_skeleton",{swordmaster,stamina_pillager,guard,step,roll,death_harvest},.75f};
+ return otherMobBooks;
+}
 constexpr Id rareDrop(string_view actor,float chance,float pick){
  if(actor=="minecraft:wither")return Id::death_harvest;
  if((actor=="minecraft:evocation_illager"||actor=="minecraft:evoker")&&chance>=0&&chance<.1f)
@@ -372,28 +415,6 @@ constexpr Id rareDrop(string_view actor,float chance,float pick){
  return Id::none;
 }
 constexpr Id drop(string_view actor,float chance,float pick){
- if(!(chance>=0&&chance<.025f&&pick>=0&&pick<1.f))return Id::none;
- if(actor.starts_with("minecraft:"))actor.remove_prefix(10);else return Id::none;
- if(actor=="creeper")return pick>=.5f?Id::impact_guard:Id::hypervitality;
- if(actor=="enderman")return pick>=5.f/6?Id::impact_guard:pick>=4.f/6?Id::parrying:pick<1.f/6?Id::hypervitality:pick<2.f/6?Id::forbidden_strength:pick>=.5f?Id::emergency_escape:Id::endurance;
- if(actor=="piglin_brute")return pick>=.75f?Id::impact_guard:pick>=.25f&&pick<.5f?Id::parrying:pick<.25f?Id::hypervitality:Id::endurance;
- if(actor=="evocation_illager"||actor=="evoker")return pick<.5f?Id::parrying:Id::impact_guard;
- if(actor=="witch")return pick>=.5f?Id::berserker:Id::forbidden_strength;
- if(actor=="spider"||actor=="cave_spider")return pick<1.f/3?Id::roll:pick<2.f/3?Id::step:Id::guard;
- if(actor=="zombie"||actor=="husk"||actor=="drowned"||actor=="skeleton"||actor=="stray"){
-  auto v=pick*5.5f;
-  bool bones=actor=="skeleton"||actor=="stray";
-  if(v<1)return bones?Id::swordmaster:Id::berserker;
-  return v<2?(bones?Id::technician:Id::stamina_pillager):v<3?Id::roll:v<4?Id::step:v<5?Id::guard:bones?Id::emergency_escape:Id::endurance;
- }
- if(actor=="wither_skeleton"||actor=="vindicator"||actor=="pillager"||actor=="piglin"||actor=="zombie_pigman"){
-  auto v=pick*(actor=="wither_skeleton"?5.75f:5.f);
-  if(v<1){
-   if(actor=="wither_skeleton"||actor=="piglin")return Id::swordmaster;
-   return actor=="zombie_pigman"?Id::berserker:Id::hypervitality;
-  }
-  return v<2?(actor=="vindicator"?Id::berserker:Id::stamina_pillager):v<3?Id::guard:v<4?Id::step:v<5?Id::roll:actor=="wither_skeleton"?Id::death_harvest:Id::none;
- }
- return Id::none;
+ return chance>=0&&chance<bookChance?mobBooks(actor).select(pick):Id::none;
 }
 }

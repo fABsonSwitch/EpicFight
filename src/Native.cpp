@@ -5578,10 +5578,21 @@ LL_TYPE_INSTANCE_HOOK(SkillChest,ll::memory::HookPriority::Normal,LootTable,&Loo
  });
  logger().info("EPIC_CHEST table={} free={} added={}",pool->table,before,before-free);
 }
+static bool mobLootEnabled(::GameRules const& rules){
+ // The published index is not a stable key in the live rule registry.
+ for(auto const& entry:*rules.mGameRules){
+  auto const& name=*entry.mName;
+  if(name!="domobloot"&&name!="doMobLoot"&&name!="minecraft:do_mob_loot"&&name!="do_mob_loot")continue;
+  if(auto value=std::get_if<bool>(&*entry.mValue))return *value;
+ }
+ static std::atomic<bool> warned{};
+ if(!warned.exchange(true))logger().warn("Cannot resolve doMobLoot. Mob book drops suspended.");
+ return false;
+}
 LL_TYPE_INSTANCE_HOOK(SkillDrop,ll::memory::HookPriority::Normal,Mob,&Mob::$die,void,::ActorDamageSource const& cause){
- if(enabled&&hostSwordEnabled&&activeWorld()&&!isClientSide()&&!isPlayer()&&cause.isEntitySource()){
+ if(enabled&&hostSwordEnabled&&activeWorld()&&!isClientSide()&&!isPlayer()){
   auto& level=getLevel();
-  auto* killer=level.fetchEntity(cause.getEntityUniqueID(),false);
+  auto* killer=cause.isEntitySource()?level.fetchEntity(cause.getEntityUniqueID(),false):nullptr;
   if(killer&&killer->isPlayer()){
    using enum epic::skills::Id;
    auto traits=traitsOf(*killer);
@@ -5599,11 +5610,12 @@ LL_TYPE_INSTANCE_HOOK(SkillDrop,ll::memory::HookPriority::Normal,Mob,&Mob::$die,
     logger().info("EPIC_SKILL vengeance ticks={}",revenge.remaining);
    }
   }
-  ::GameRuleId loot{};
-  loot.mValue=int(::GameRules::GameRulesIndex::DoMobLoot);
-  if(killer&&killer->isPlayer()&&level.getGameRules().getBool(loot,false)){
+  // Killed-by-player credit can outlive the last direct hit. Keep this
+  // separate from the direct-kill skill triggers above.
+  if((!killer||!killer->isPlayer())&&mLastHurtByPlayerTime>0)
+   killer=level.fetchEntity(*mLastHurtByPlayerId,false);
+  if(killer&&killer->isPlayer()){
    auto& rng=level.getRandom();
-   auto chance=rng.nextFloat();
    auto grant=[&](epic::skills::Id skill){
     auto* book=epic::skills::lookup(skill);
     if(!book)return;
@@ -5612,12 +5624,7 @@ LL_TYPE_INSTANCE_HOOK(SkillDrop,ll::memory::HookPriority::Normal,Mob,&Mob::$die,
     if(!item.isNull()&&item.getTypeName()==book->book&&spawnAtLocation(item,.25f))
      logger().info("EPIC_SKILL dropped={} mob={}",book->name,getTypeName());
    };
-   auto const& type=getTypeName();
-   if(chance<.025f)grant(epic::skills::drop(type,chance,rng.nextFloat()));
-   if(type=="minecraft:wither"||type=="minecraft:evocation_illager"||type=="minecraft:evoker"){
-    auto rare=rng.nextFloat();
-    grant(epic::skills::rareDrop(type,rare,rng.nextFloat()));
-   }
+   epic::loot::generateMob(getTypeName(),true,mobLootEnabled(level.getGameRules()),rng,grant);
   }
  }
  origin(cause);

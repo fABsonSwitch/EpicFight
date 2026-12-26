@@ -97,6 +97,10 @@ With the keyboard, use **1–5** for the visible categories, **Right** to enter 
 
 In Survival, use a held skill book to learn and equip its skill. Learning consumes one book. Changing a slot starts a five-minute cooldown. Using another book can bypass the timer. Creative shows all 23 learnable skills and ignores the timer.
 
+Mobs can drop skill books alongside their usual loot when a player gets credit for the kill and `doMobLoot` is enabled. Most kills have a 2.5% chance. Evokers have an additional 10% chance for Death Harvest or Emergency Escape. The Wither always drops Death Harvest on a qualifying kill.
+
+Mobs without a dedicated Epic Fight table, including passive animals and add-on mobs, share a pool of seven equally likely books. They can drop Berserker, Stamina Pillager, Technician, Swordmaster, Guard, Step or Roll. Add-on authors can keep their existing loot tables.
+
 You can equip three different passive skills. Choose a slot when you read the book. Swordmaster speeds up sword, longsword, tachi and uchigatana attacks. Berserker increases attack speed and damage as you lose health. Stamina Pillager restores stamina on kills. Technician refunds a successful dodge.
 
 In Creative, try **Bonebreaker** against a tough enemy. Each successive hit deals 10% more damage, up to 80%. **Vengeance** marks an attacker and gives you a damage bonus that fades over ten seconds after you defeat them. **Adrenaline Fiend** restarts stamina recovery on a kill.

@@ -679,7 +679,43 @@ int main(){
   static_assert(drop("minecraft:zombie",.024f,.5f)==Id::roll);
   static_assert(drop("minecraft:spider",.024f,.5f)==Id::step);
   static_assert(drop("minecraft:zombie_pigman",0,.5f)==Id::guard);
-  static_assert(drop("other:spider",0,.5f)==Id::none);
+  static_assert(drop("other:spider",0,.5f)==Id::swordmaster);
+  static_assert(mobBooks("other:wither").table=="custom_mobs");
+  static_assert(mobBooks("minecraft:cow").table=="other_mobs");
+  static_assert(drop("minecraft:wither",0,0)==Id::none);
+  static_assert(drop("minecraft:wither_skeleton",0,.869f)==Id::roll);
+  static_assert(drop("minecraft:wither_skeleton",0,.870f)==Id::death_harvest);
+  static_assert(drop("minecraft:zombified_piglin",0,0)==Id::berserker);
+  static_assert(drop("minecraft:armor_stand",0,0)==Id::none);
+  static_assert(drop("minecraft:player",0,0)==Id::none);
+  static_assert(drop("other:mob",.025f,0)==Id::none);
+  static_assert(drop("other:mob",.02499f,.999f)==Id::roll);
+  struct BookRandom {
+   float v[4];
+   int n=0;
+   float nextFloat(){assert(n<4);return v[n++];}
+  };
+  for(auto type:{"minecraft:cow","minecraft:ender_dragon","minecraft:ravager","other:wither","example:new_mob"}){
+   int hits=0;
+   for(int i=0;i<10000;++i){
+    BookRandom rng{{i/10000.f,(i%7+.5f)/7}};
+    auto add=[&](Id skill){assert(skill==commonBooks[i%7]&&lookup(skill));++hits;};
+    epic::loot::generateMob(type,false,true,rng,add);
+    epic::loot::generateMob(type,true,false,rng,add);
+    assert(rng.n==0);
+    epic::loot::generateMob(type,true,true,rng,add);
+   }
+   assert(hits==250);
+  }
+  {
+   BookRandom rng{{.024f,.5f,.099f,.25f}};
+   std::vector<Id> rolls;
+   auto add=[&](Id id){rolls.push_back(id);};
+   epic::loot::generateMob("minecraft:wither",true,true,rng,add);
+   assert(rolls.size()==1&&rolls[0]==Id::death_harvest&&rng.n==0);
+   epic::loot::generateMob("minecraft:evocation_illager",true,true,rng,add);
+   assert(rolls.size()==3&&rolls[1]==Id::impact_guard&&rolls[2]==Id::death_harvest);
+  }
   assert(!l.allowed(Id::step,99,false,Id::none));
   assert(l.allowed(Id::step,99,true,Id::none));
   l.read("epicfight.equipped.step.20x");
