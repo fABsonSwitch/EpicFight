@@ -3178,7 +3178,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      continue;
     }
     // EndermanTeleportMove runs on Java's two-tick goal clock.
-    if(!action.teleportReady&&(undead.tick+id)%2==0&&std::hypot(d.x,d.y,d.z)>=8.){
+    if(!action.teleportReady&&(undead.tick+id)%2==0&&
+       epic::undead::teleportTarget({d.x,d.y,d.z},mob.getEyePos().y-pos.y)){
      bool first=random.nextFloat()<.1f,second=random.nextFloat()<.1f;
      if(first||second){
       action.next=first&&(!second||random.nextFloat()<.5f)?4:5;

@@ -129,6 +129,10 @@ int main(int argc,char** argv){
  assert(!s.think(2.5,true,false,roll(0))&&s.think(2.1,true,false,roll(0))&&clip(s)=="spider/jump_attack");
  s.equip({Pattern::ravager});
  assert(s.think(2.3,true,false,roll(.05f))&&clip(s)=="ravager/attack3");
+ static_assert(!inRange(1.6,1.6,5.)&&inRange(1.61,1.6,5.)&&!inRange(5.,1.6,5.));
+ assert(!teleportTarget({8,0,0},2.55)&&!teleportTarget({100,0,0},2.55));
+ assert(teleportTarget({8.01,0,0},2.55)&&teleportTarget({0,0,99.99},2.55));
+ assert(!teleportTarget({9,2.55,0},2.55)&&!teleportTarget({9,-3,0},2.55));
  s.equip({Pattern::ender});assert(s.think(4.5,true,false,roll(.15f))&&clip(s)=="enderman/rush_kick");
  assert(!s.think(4.5,true,false,roll(0)));
  s.restart();s.rage=true;

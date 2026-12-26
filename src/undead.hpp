@@ -260,6 +260,14 @@ inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
 }
 // CombatBehaviors: a step is one Behavior, a chain is one BehaviorSeries.
 struct Step{double low,high;float chance;std::string_view clip;};
+// TargetInDistance uses strict comparisons at both ends. Teleport has
+// its own goal, but the same distance and eye-height predicates.
+inline constexpr bool inRange(double distance,double low,double high){
+ return low<distance&&distance<high;
+}
+inline bool teleportTarget(collision::Vec delta,double eyes){
+ return std::abs(delta.y)<eyes&&inRange(std::hypot(delta.x,delta.y,delta.z),8.,100.);
+}
 struct Chain{
  Pattern pattern;
  bool rage;
@@ -323,7 +331,7 @@ struct Series{
   auto step=[&](int i)->Step const&{return steps[list[i].first+slots[i].step];};
   auto allowed=[&](int i){
    auto const& s=step(i);
-   return (s.chance>=1.f||random()<s.chance)&&level&&distance>=s.low&&distance<s.high;
+   return (s.chance>=1.f||random()<s.chance)&&level&&inRange(distance,s.low,s.high);
   };
   auto choose=[&](int i){
    auto clip=step(i).clip;
