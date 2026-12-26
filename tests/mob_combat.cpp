@@ -42,6 +42,20 @@ static void sweepClips(char const* rigs,char const* library){
 }
 int main(int argc,char** argv){
  {
+  using namespace epic::rangedmob;
+  Throw shot;
+  assert(shot.ready(true,true,50));
+  for(int t=1;t<=23;++t)assert(shot.step()==(t==12));
+  for(int i=1;i<50;++i)assert(!shot.ready(true,true,50));
+  assert(shot.ready(true,true,50));
+  static_assert(choose({8,8,false,false,false,false},0)==Potion::slow);
+  static_assert(choose({8,8,false,true,false,false},0)==Potion::poison);
+  static_assert(choose({3,7,false,false,false,false},.24f)==Potion::weak);
+  static_assert(choose({3,7,false,false,false,false},.25f)==Potion::harm);
+  static_assert(choose({8,4,true,false,false,false},0)==Potion::heal);
+  static_assert(choose({8,5,true,false,false,false},0)==Potion::regen);
+ }
+ {
   assert(protectedAlly("minecraft:husk","minecraft:skeleton",false));
   assert(!protectedAlly("minecraft:husk","minecraft:skeleton",true));
   assert(!protectedAlly("minecraft:husk","minecraft:wither_skeleton",false));

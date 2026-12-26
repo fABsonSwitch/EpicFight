@@ -1,5 +1,6 @@
 #pragma once
 #include "targeted_sword.hpp"
+#include "ranged_mob.hpp"
 #include "arsenal.hpp"
 #include <optional>
 
@@ -346,6 +347,7 @@ struct SightMemory{
  }
 };
 struct Series{
+ rangedmob::Throw throwing;
  SightMemory sight{};
  std::uint64_t targetId{};
  // Bedrock reports the Ravager's shield stun on the following host tick.
@@ -477,7 +479,7 @@ struct Series{
  bool awaitSelection(bool pursuing){
   return active&&pursuing&&style.pattern!=Pattern::vex&&ended++<2;
  }
- void cancel(){active=tracked=walking=false;gaitClip={};next=ended=0;}
+ void cancel(){active=tracked=walking=throwing.active=false;gaitClip={};next=ended=0;}
  void restart(){slots={};current=-1;}
  void equip(Style value){
   if(value==style)return;

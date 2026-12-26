@@ -124,6 +124,11 @@
 #include "mc/world/actor/projectile/ThrownTrident.h"
 #include "mc/entity/components/RiptideTridentSpinAttackComponent.h"
 #include "mc/world/level/Spawner.h"
+#include "mc/world/actor/ActorDefinitionIdentifier.h"
+#include "mc/world/actor/ai/goal/GoalId.h"
+#include "mc/world/actor/ai/goal/RangedAttackGoal.h"
+#include "mc/entity/components/PrioritizedGoal.h"
+#include "mc/entity/components/GoalSelectorComponent.h"
 #include "mc/network/MinecraftPackets.h"
 #include "mc/network/packet/AnimateEntityPacket.h"
 #include "mc/network/packet/SetActorMotionPacket.h"
@@ -3173,6 +3178,57 @@ static void suspendPursuit(::Mob& mob){
  if(auto control=context.tryGetComponent<::MoveControlComponent>())control->mHasWanted=false;
 }
 static bool reactToHit(Player&,::Actor&,epic::stun::Strike,std::optional<::Vec3>);
+// Keep the native target and navigation goals. Defer the shooter's next
+// burst only while the host is driving this mob's animated throw.
+static bool deferRangedAttack(::Mob& mob,bool report){
+ auto goals=mob.getEntityContext().tryGetComponent<::GoalSelectorComponent>();
+ if(!goals)return false;
+ for(auto& [id,entry]:*goals->mGoalMap){
+  auto* base=entry.mGoal.get();
+  if(!base)continue;
+  auto const& name=*base->mName;
+  if(report)logger().info("EPIC_RANGED goal={} active={}",name,entry.mUsed);
+  if(name!="ranged_attack"&&name!="behavior.ranged_attack"&&name!="minecraft:behavior.ranged_attack")continue;
+  auto& attack=static_cast<::RangedAttackGoal&>(*base);
+  if(attack.mReloadBurstTicks<4)attack.mReloadBurstTicks=4;
+  return true;
+ }
+ return false;
+}
+static void throwPotion(::Mob& mob,::Actor& enemy){
+ using namespace epic::rangedmob;
+ auto& level=mob.getLevel();
+ auto& random=level.getRandom();
+ auto feet=mob.getFeetPos();
+ auto offset=enemy.getFeetPos()-feet;
+ auto motion=*enemy.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+ double x=offset.x+motion.x,z=offset.z+motion.z,range=std::hypot(x,z);
+ double y=enemy.getEyePos().y-1.100000023841858-feet.y+.2*range;
+ Target t{range,preciseHealth(enemy),raider(enemy.getTypeName()),enemy.getEffect(2u)!=nullptr,
+          enemy.getEffect(19u)!=nullptr,enemy.getEffect(18u)!=nullptr};
+ auto potion=choose(t,1.f);
+ if(potion==Potion::harm&&range<=3.&&!t.weak)potion=choose(t,random.nextFloat());
+ auto v=shoot(x,y,z,.75,8.,random);
+ auto origin=mob.getEyePos();
+ origin.y-=.1f;
+ auto& region=mob.getDimension().getBlockSourceFromMainChunkSource();
+ ::ActorDefinitionIdentifier definition("minecraft:splash_potion");
+ ::Vec3 velocity(v.x,v.y,v.z);
+ auto* projectile=level.getSpawner().spawnProjectile(region,definition,&mob,origin,velocity);
+ if(!projectile){
+  if(mobDiagnostics)logger().warn("EPIC_POTION spawn failed");
+  return;
+ }
+ projectile->setAuxValue(int(potion));
+ *projectile->mBuiltInComponents->mStateVectorComponent->mPosDelta=velocity;
+ if(auto component=projectile->getEntityContext().tryGetComponent<::ProjectileComponent>()){
+  component->mGravity=.05f;component->mInertiaMod=.99f;component->mLiquidInertia=.8f;
+ }
+ mob.playSound(region,::SharedTypes::Legacy::LevelSoundEvent::Throw,origin,-1);
+ if(mobDiagnostics)logger().info("EPIC_POTION id={} aux={} range={} hp={} slow={} poison={} weak={} x={} y={} z={}",
+   mob.getRuntimeID().rawID,int(potion),range,t.health,t.slow,t.poison,t.weak,v.x,v.y,v.z);
+ if(t.raider)mob.setTarget(nullptr);
+}
 static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsigned gen){
  using epic::undead::Motion;
  auto data=renderAssets.load();
@@ -3229,11 +3285,14 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   }
   auto target=goal?actorBounds(*enemy):observer;
   auto feet=goal?enemy->getFeetPos():player.getFeetPos();
-  if(targetId!=action.targetId){
+  bool targetChanged=targetId!=action.targetId;
+  if(targetChanged){
    if(mobDiagnostics)logger().info("EPIC_MOB_TARGET id={} previous={} target={} type={}",id,action.targetId,
        targetId,goal?enemy->getTypeName():"none");
    action.targetId=targetId;
   }
+  bool witchThrow=mob.getTypeName()=="minecraft:witch"&&!mob.getVehicle()&&
+                  deferRangedAttack(mob,mobDiagnostics&&targetChanged);
   if(epic::stun::fighter(mob.getTypeName()))reactions.observe(mob,id);
   // Bedrock updates walking acceleration after this callback even with
   // an empty path. Release the temporary speed modifier on every exit
@@ -3342,6 +3401,23 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    continue;
   }
   if(!action.special.empty()){action.special={};action.gaitClip={};}
+
+  if(witchThrow){
+   auto& shot=action.throwing;
+   bool eligible=goal&&epic::undead::inRange(std::hypot(d.x,d.y,d.z),0.,10.)&&
+                 std::abs(d.y)<mob.getEyePos().y-pos.y;
+   if(shot.ready(goal&&(undead.tick+id)%2==0,eligible,50)){
+    action.gaitClip={};
+    play("biped/combat/mob_throw",.11f,true);
+   }
+   if(shot.active){
+    pursuit.stop=true;
+    suspendPursuit(mob);
+    if(goal){mob.setYBodyRotation(float(yaw));mob.setYHeadRot(float(yaw));}
+    if(shot.step()&&goal)throwPotion(mob,*enemy);
+    continue;
+   }
+  }
 
   if(!action.attacking()){
    bool busy=action.busy();
