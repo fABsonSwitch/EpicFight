@@ -4424,10 +4424,11 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
    }
   }
  }
+ // AbstractClientPlayerPatch resolves the item layer independently
+ // from mount, swim, flight and ground motion.
+ if(jointplay::hasAim&&!event.empty())return track(event,rangedPose.variant);
  if(auto* ride=player.getVehicle())
   return gear::jumpingMount(ride->getTypeName())?living("MOUNT","mount"):living("SIT","sit");
- if(jointplay::hasAim&&event=="AIM"&&(player.isSwimming()||player.isGliding()||player.isFlying()))
-  return track(event);
  if(player.isGliding()||player.getStatusFlag(::ActorFlags::Damagenearbymobs)||
     player.getEntityContext().tryGetComponent<::RiptideTridentSpinAttackComponent>())
   return living("FLY","fly");

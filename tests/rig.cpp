@@ -245,6 +245,21 @@ int main(int argc,char** argv){
   assert(stride.advance(.05,0,true,false,gaits)&&stride.index==3);
   assert(stride.advance(.05,0,false,false,gaits)&&stride.index==4);
   using aimpose::Motion;
+  for(auto move:{"bow_aim_mid","bow_shot_mid","javelin_aim_mid","javelin_throw_mid",
+                 "crossbow_aim_mid","crossbow_shot_mid","crossbow_reload"}){
+   auto clip=std::string("animation.epicfight.combat.")+move;
+   bool aim=std::string_view(move)!="crossbow_reload";
+   assert(aimpose::rangedLayer(aim,clip));
+   for(auto motion:{Motion::mount,Motion::sit,Motion::jump,Motion::fall,Motion::swim,Motion::glide,
+                    Motion::floating,Motion::hover,Motion::forward,Motion::backward}){
+    auto mask=aimpose::itemMask(clip,motion,aimpose::overlay(clip,aim));
+    assert(aimpose::gaitJoint(mask,"rightleg")&&aimpose::gaitJoint(mask,"leftshin"));
+    assert(!aimpose::gaitJoint(mask,"leftitem")&&aimpose::gaitJoint(mask,"body")==!aim);
+    stride.advance(.05,.5f,false,false,gaits,motion);
+    assert(stride.index==unsigned(motion));
+   }
+  }
+  assert(!aimpose::rangedLayer(false,"animation.epicfight.skill.guard_sword"));
   auto digging="animation.epicfight.living.dig_mainhand";
   auto diggingMask=aimpose::overlay(digging,false);
   assert(diggingMask==Overlay::upper);
