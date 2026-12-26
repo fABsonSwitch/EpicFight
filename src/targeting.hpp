@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <string_view>
 
 namespace epic::targeting {
 using Id = std::uint64_t;
@@ -22,6 +23,14 @@ struct Aim {
 };
 
 inline double delta(double degrees) { return std::remainder(degrees, 360.); }
+
+// Item use samples the active TPS ray, independently of whether the item
+// has a zoom capability. Instant throws do not start a new zoom.
+constexpr bool instantThrow(std::string_view id){
+ return id=="minecraft:splash_potion"||id=="minecraft:lingering_potion"||
+        id=="minecraft:egg"||id=="minecraft:snowball"||id=="minecraft:ender_pearl"||
+        id=="minecraft:experience_bottle"||id=="minecraft:wind_charge";
+}
 
 // MixinGui centres a 15-unit sprite with a nine-unit cross. The three
 // regions must be disjoint because the material inverts the scene colour.
@@ -146,11 +155,23 @@ inline Aim turnInput(Aim current, Aim goal) {
  auto next=turn(current,goal);
  return {current.pitch-next.pitch,delta(next.yaw-current.yaw)};
 }
-// Java rotLerp interpolates the two tick endpoints at a constant rate.
-inline Aim frameInput(Aim current,Aim endpoint,double seconds,double remaining){
- double fraction=remaining>0?std::clamp(seconds/remaining,0.,1.):0.;
- return {(current.pitch-endpoint.pitch)*fraction,delta(endpoint.yaw-current.yaw)*fraction};
-}
+// The client tick can fall either side of the 50 ms boundary. Keep the
+// Java turn rate until the next sample, without a zero-motion tail frame.
+struct TrackingTurn {
+ Aim target{},perTick{};
+ void sample(Aim current,Aim goal){
+  target=goal;
+  perTick=turnInput(current,goal);
+ }
+ Aim advance(Aim current,double seconds)const{
+  auto move=[&](double rate,double left){
+   if(rate*left<=0||!(seconds>0))return 0.;
+   return std::copysign(std::min(std::abs(left),std::abs(rate)*seconds*20.),rate);
+  };
+  return {move(perTick.pitch,current.pitch-std::clamp(target.pitch,-89.9,89.9)),
+          move(perTick.yaw,delta(target.yaw-current.yaw))};
+ }
+};
 
 // Nearest hit on the camera ray. The caller clips its length at the
 // first block outline. Combat contact always uses the separate sweep.
@@ -256,6 +277,28 @@ struct Pick {
   if(!candidate || candidate==exclude || !(distanceSquared>=0 && distanceSquared<range*range)
      || !(std::abs(x)<=1.) || (side && (side>0)!=(x>0.)))return;
   if(std::abs(x)<best){id=candidate;best=std::abs(x);}
+ }
+};
+
+// EpicFightCameraAPI.turnCamera scales locked mouse rotation by .005
+// instead of .15. Keep sub-count input across events on each axis.
+struct LockedMouse {
+ Id target{};
+ int x{},y{};
+ void filter(Id lock,bool freeLook,bool snapping,short& dx,short& dy){
+  if(target!=lock||freeLook||!snapping){
+   target=lock;
+   x=y=0;
+  }
+  if(!lock||freeLook)return;
+  if(!snapping){dx=dy=0;return;}
+  auto scale=[](short& delta,int& carry){
+   carry+=delta;
+   delta=static_cast<short>(carry/30);
+   carry%=30;
+  };
+  scale(dx,x);
+  scale(dy,y);
  }
 };
 

@@ -1110,6 +1110,7 @@ static std::atomic<bool> inputActive{},keyEvents{},mouseEvents{};
 static std::atomic<bool> bloodEffects{true};
 static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> mouseTravel{};
+static std::atomic<aim::Id> selectedTarget{},highlightTarget{},combatTarget{};
 #include "emote_wheel.inl"
 #include "skill_editor.inl"
 #include "trail_view.inl"
@@ -1351,7 +1352,13 @@ static void listenInput(){
    wheel::dx.fetch_add(e.dx());wheel::dy.fetch_add(e.dy());
    e.cancel();return;
   }
-  if((action==0||action==7)&&e.dx())mouseTravel.fetch_add(e.dx());
+  if((action==0||action==7)&&!e.isCancelled()){
+   // Snapping still sees the original motion before the camera consumes it.
+   if(e.dx())mouseTravel.fetch_add(e.dx());
+   static thread_local aim::LockedMouse mouse;
+   mouse.filter(enabled&&battle&&targetEnabled?selectedTarget.load():0,
+                bindings[3].down(),targetSnap,e.dx(),e.dy());
+  }
   auto code=aim::mouseKey(action);
   if(!code||e.isCancelled())return;
   if(wheel::input(code,e.buttonData()!=0)){e.cancel();return;}
@@ -1427,7 +1434,6 @@ static std::string_view keyLabel(int key){
  return labels.substr(0,labels.find('\0'));
 }
 static std::atomic<int> targetRange{20},healthMode{3};
-static std::atomic<aim::Id> selectedTarget{},highlightTarget{},combatTarget{};
 #include "indicators.inl"
 #include "focus_outline.inl"
 static std::atomic<std::int64_t> lastHostTick{};
@@ -2124,8 +2130,8 @@ struct TargetState {
  unsigned trackTicks{};
  aim::Snap snap;
  aim::Zoom zoom;
- aim::Aim goal;
- double remaining{};
+ aim::TrackingTurn turn;
+ bool freshGoal{};
  aim::CameraSettings camera;
  bool tracking{},shoulder{};
  float sideClearance{1.f};
@@ -2153,6 +2159,7 @@ struct LockedShot {
  int slot{};
  std::int64_t time{};
  aim::Aim eyes{};
+ bool instant{};
 };
 static LockedShot lockedShot;
 static bool addonShooter(ItemStack const& stack){
@@ -2181,8 +2188,13 @@ LL_TYPE_INSTANCE_HOOK(AimFrame,ll::memory::HookPriority::Normal,ClientInstance,&
   auto* p=getLocalPlayer();
   if(p&&p->hasRuntimeID()&&p->getRuntimeID().rawID==state.owner.actor&&isInGameInputEnabled()&&getMouseGrabbed()){
    auto rot=p->getRotation();
-   auto step=aim::frameInput({rot.x,rot.y},state.goal,elapsed*.001,state.remaining);
-   state.remaining=std::max(0.,state.remaining-elapsed*.001);
+   // Bedrock consumes the previous frame's turn after the tick callback.
+   // Start each new interval from the rotation the camera actually reached.
+   if(state.freshGoal){
+    state.turn.sample({rot.x,rot.y},state.turn.target);
+    state.freshGoal=false;
+   }
+   auto step=state.turn.advance({rot.x,rot.y},elapsed*.001);
    if(std::isfinite(step.pitch)&&std::isfinite(step.yaw))p->localPlayerTurn({float(step.pitch),float(step.yaw)});
   }
  }
@@ -2412,6 +2424,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool offhand=!source;
  if(offhand)source=zoomSource(player.getOffhandSlot());
  bool ranged=source!=0;
+ bool instant=aim::instantThrow(player.getCarriedItem().getTypeName())||
+              aim::instantThrow(player.getOffhandSlot().getTypeName());
+ bool canShoot=ranged||instant;
  bool zoomed=state.zoom.update(ranged,source==2?
     (offhand?chargedBolt(player.getOffhandSlot()):loadedCrossbow(player)):player.getItemUseDuration()>0);
  auto perspective=options.getPlayerViewPerspective();
@@ -2470,7 +2485,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   auto now=nowMillis();
   auto prior=lockedShot.owner==owner&&lockedShot.gen==gen&&lockedShot.slot==player.getSelectedItemSlot()&&now-lockedShot.time<100
       ?lockedShot.eyes:aim::Aim{rot.x,rot.y};
-  lockedShot={owner,gen,target,player.getSelectedItemSlot(),now,aim::shooterTurn(prior,desired)};
+  lockedShot={owner,gen,target,player.getSelectedItemSlot(),now,instant?desired:aim::shooterTurn(prior,desired),instant};
  };
  // Aim from the camera even if the player has turned off target selection.
  // Never publish a target or claim combat input in build mode.
@@ -2505,13 +2520,13 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
    if(!box)continue;
    ray.offer(id,*box);
   }
-  if(state.shoulder&&ranged&&(!battle||!freeLook)){
+  if(state.shoulder&&canShoot&&(!battle||!freeLook)){
    double distance=ray.id||hit.mType==HitResultType::Tile?ray.limit:30.+45.*std::clamp(-rot.x/30.,0.,1.);
    prepareShot(0,ray.start+ray.direction*distance);
   }
   return ray;
  };
- if(state.shoulder&&ranged&&(!battle||!targetEnabled))pickRay();
+ if(state.shoulder&&canShoot&&(!battle||!targetEnabled))pickRay();
  if(!battle){
   drawHealth(player,owner,gen,0);
   sampleShield(player,owner.actor,!pole&&!holdingBook&&bindings[4].down());
@@ -2734,10 +2749,10 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   auto next=aim::turnInput({rot.x,rot.y},goal);
   if(std::isfinite(next.pitch)&&std::isfinite(next.yaw)){
    state.tracking=true;
-   state.goal=aim::turn({rot.x,rot.y},goal);
-   state.remaining=.05;
+   state.turn.target=goal;
+   state.freshGoal=true;
    state.lastGoal=nowMillis();
-   if(state.shoulder&&ranged)prepareShot(state.id,aim::aimPoint({targetEye.x,targetEye.y,targetEye.z},c,distanceSq));
+   if(state.shoulder&&canShoot)prepareShot(state.id,aim::aimPoint({targetEye.x,targetEye.y,targetEye.z},c,distanceSq));
    if(!frameInstalled||state.lastGoal-lastAimFrame>75)
     player.localPlayerTurn({float(next.pitch),float(next.yaw)});
    if(state.trackTicks==0||state.trackTicks==1||state.trackTicks==10||state.trackTicks==30){
@@ -4905,7 +4920,15 @@ LL_TYPE_INSTANCE_HOOK(ProjectileShot,ll::memory::HookPriority::Normal,Spawner,&S
     auto family=gear::classify(item.getTypeName());
     return family==gear::Family::CROSSBOW||family==gear::Family::BOW||family==gear::Family::TRIDENT||addonShooter(item);
    };
-   if(eligible(shooter.getCarriedItem())||eligible(shooter.getOffhandSlot())){
+   // The last bottle or egg can have left the inventory by this callback.
+   auto thrown=[&]{
+    using T=::ActorType;
+    return result->isType(T::ThrownPotion)||result->isType(T::LingeringPotion)||
+           result->isType(T::ExperiencePotion)||result->isType(T::ThrownEgg)||
+           result->isType(T::Snowball)||result->isType(T::Enderpearl)||
+           result->isType(T::WindChargeProjectile);
+   };
+   if((shot.instant&&thrown())||eligible(shooter.getCarriedItem())||eligible(shooter.getOffhandSlot())){
     auto rot=actor->getRotation();
     pendingShots[nextShot++%pendingShots.size()]={std::uint64_t(result->getRuntimeID().rawID),
       shot.gen,nowMillis(),{rot.x,rot.y},shot.eyes};

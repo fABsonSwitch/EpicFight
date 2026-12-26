@@ -442,6 +442,22 @@ int main(){
   assert(std::abs(track(1,true,true).pitch-angles(0,-19./36,1.8).pitch)<1.e-6);
  }
  Snap snap;
+ {
+  LockedMouse mouse;
+  int horizontal=0,vertical=0;
+  for(int i=0;i<60;++i){
+   short x=1,y=-2;
+   mouse.filter(9,false,true,x,y);
+   horizontal+=x;vertical+=y;
+  }
+  assert(horizontal==2&&vertical==-4);
+  short x=29,y=-29;
+  mouse.filter(9,false,true,x,y);assert(!x&&!y);
+  x=1;y=-1;mouse.filter(10,false,true,x,y);assert(!x&&!y);
+  x=90;y=-90;mouse.filter(10,false,false,x,y);assert(!x&&!y);
+  x=34;y=-14;mouse.filter(10,true,true,x,y);assert(x==34&&y==-14);
+  mouse.filter(0,false,false,x,y);assert(x==34&&y==-14);
+ }
  assert(std::abs(step.yaw-179.8)<1e-6);
  assert(turn({0,0},{50,120}).yaw==30.);
  assert(turn({0,0},{50,120}).pitch==20.);
@@ -456,15 +472,24 @@ int main(){
  assert(turnInput({0,0},{40,10}).pitch==-16.);
  for(int frames:{1,2,3,6,12}){
   Aim rot{0,179};
-  auto endpoint=turn(rot,{40,-179});
+  TrackingTurn tracking;
+  tracking.sample(rot,{40,-179});
   for(int i=0;i<frames;++i){
-   auto step=frameInput(rot,endpoint,.05/frames,(frames-i)*.05/frames);
+   auto step=tracking.advance(rot,.05/frames);
    assert(std::abs(step.yaw-.8/frames)<1e-6);
    rot.pitch-=step.pitch;rot.yaw+=step.yaw;
   }
   assert(std::abs(rot.pitch-16.)<1e-6&&std::abs(rot.yaw-179.8)<1e-6);
  }
- assert(std::abs(frameInput({0,0},turn({0,0},{0,150}),.025,.05).yaw-15.)<1e-6);
+ {
+  TrackingTurn tracking;
+  tracking.sample({0,0},{0,150});
+  assert(std::abs(tracking.advance({0,0},.025).yaw-15.)<1e-6);
+  assert(std::abs(tracking.advance({0,30},.010).yaw-6.)<1e-6);
+  assert(tracking.advance({0,149},.016).yaw==1.);
+  assert(tracking.advance({0,151},.016).yaw==0.);
+  assert(tracking.advance({0,0},0.).yaw==0.);
+ }
  {
   auto point=aimPoint({0,1.7,6},{0,.95,6},36);
   assert(std::abs(point.y-.95)<1e-7);
@@ -475,6 +500,14 @@ int main(){
   auto middle=launch({0,0,1},{0,0},eyes);
   assert(std::abs(dot(side,side)-1.04)<1e-7&&std::abs(dot(side,middle)-1)<1e-7);
   assert(shooterTurn({0,170},{50,-140}).yaw==200.);
+  for(auto name:{"minecraft:splash_potion","minecraft:lingering_potion","minecraft:experience_bottle",
+                 "minecraft:ender_pearl","minecraft:snowball","minecraft:egg","minecraft:wind_charge"})
+   assert(instantThrow(name));
+  assert(!instantThrow("minecraft:potion")&&!instantThrow("minecraft:bow")&&!instantThrow("custom:egg"));
+  // Preserve the throw's upward angle, including near a wall.
+  auto bottle=launch({0,.17,.47},{0,0},angles(-1,0,1));
+  assert(std::abs(bottle.x+bottle.z)<1e-6&&std::abs(bottle.y-.17)<1e-6);
+  assert(std::abs(dot(bottle,bottle)-(.17*.17+.47*.47))<1e-6);
  }
  for(int i=0;i<100;++i){
   step=turn(step,{0,double(i%2?140:-130)});
