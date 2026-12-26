@@ -631,10 +631,21 @@ int main(){
   for(int i=0;i<12;++i)assert(!tick({},true).launch);
   auto early=tick({},true);
   assert(early.launch&&early.amount==10&&early.velocity.y==1.25f);
-  assert(std::abs(stamina.stamina-13.8)<.0001&&m.protectedDamage(5)==2.5f&&m.protectedDamage(5)==2.5f);
+  assert(std::abs(stamina.stamina-12.6)<.0001&&m.protectedDamage(5)==2.5f&&m.protectedDamage(5)==2.5f);
   m={};
   for(int i=0;i<=40;++i)tick({i==0,true},true);
   assert(m.amount==40&&tick({},true).velocity.y==2.f);
+  auto tap=[&](bool creative,double weight,double available){
+   m={};stamina.stamina=available;
+   Event result{};
+   for(int i=0;i<=13;++i)result=m.tick(skill,{i==0,false},true,true,-70,0,0,stamina,creative,{},0,nullptr,weight);
+   return result;
+  };
+  assert(tap(true,40,15).amount==10&&std::abs(stamina.stamina-13.2)<.0001);
+  assert(tap(false,60,15).amount==10&&std::abs(stamina.stamina-12.)<.0001);
+  assert(!tap(false,60,.8).launch&&stamina.stamina==.8);
+  assert(tap(false,40,.8).launch&&stamina.stamina==0&&m.amount==0);
+  stamina={};
   auto north=leap(40,0,180);
   assert(std::abs(north.x)<1e-6&&north.z< -1.92f&&north.y>.70f);
   m={};

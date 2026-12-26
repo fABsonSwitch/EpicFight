@@ -5773,7 +5773,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     auto boost=selectedMover==epic::skills::Id::phantom_ascent&&mover.input.jump?getEffect(8u):nullptr;
     movement=flight.tick(selectedMover,mover.input,isOnGround(),canMove,getRotation().x,
                          pose?pose->yawDegrees:0.,boost?.1*(1+boost->mAmplifier):0.,guardState,isCreative(),
-                         hostTraits,preciseHealth(*this),pay);
+                         hostTraits,preciseHealth(*this),pay,
+                         selectedMover==epic::skills::Id::demolition_leap&&!wasCharging&&(mover.input.press||mover.input.held)
+                          ?loadout(*this).weight:40.);
     mover.input.press=false;
     if(!inputActive)mover.input={};
     if(movement.launch||movement.jump){

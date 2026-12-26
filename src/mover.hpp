@@ -44,7 +44,7 @@ struct State{
   return skill==Id::demolition_leap?damage*.5f:damage;
  }
  template<class Pay=std::nullptr_t> Event tick(Id skill,Input in,bool ground,bool allowed,double pitch,double yaw,double boost,
-            guard::State& stamina,bool creative,skills::Bonuses traits={},double hp=0.,Pay pay=nullptr){
+            guard::State& stamina,bool creative,skills::Bonuses traits={},double hp=0.,Pay pay=nullptr,double weight=40.){
   if(skill!=equipped){*this={};equipped=skill;}
   if(lock)--lock;
   if(animation)--animation;
@@ -71,22 +71,35 @@ struct State{
    return {};
   }
   if(skill!=Id::demolition_leap||!ground){key={};holding=false;return {};}
+  auto chargeCost=[&](double amountDue,bool drain=false){
+   auto bill=skills::price(amountDue,stamina.stamina,hp,creative?skills::Bonuses{}:traits);
+   if(!bill.allowed){
+    if(!drain)return false;
+    bill={stamina.stamina,0,true};
+   }
+   if constexpr(std::is_same_v<Pay,std::nullptr_t>){
+    stamina.stamina-=bill.stamina;
+    stamina.sinceSpend=0;
+   }else if(!pay(bill))return false;
+   hp-=bill.health;
+   return true;
+  };
   if(!holding){
    auto action=in.shared?key.update(in.press,in.held):in.press?innate::Action::skill:innate::Action::none;
    if(action==innate::Action::attack)return {{},{},false,true};
-   if(action!=innate::Action::skill||(!creative&&!skills::price(.6,stamina.stamina,hp,traits).allowed))return {};
+   if(action!=innate::Action::skill)return {};
+   // SkillContainer.requestHold consumes during canUse in Survival,
+   // then runs the resource consumer in both modes. Only startup scales.
+   auto startup=.6*weight/40.;
+   if(!creative&&!chargeCost(startup))return {};
+   if(!chargeCost(startup,true))return {};
    charge=amount=0;holding=true;released=!in.held;
    return {"biped/skill/demolition_leap_charge",{}};
   }
   // PlayerPatch caps the integer tick count at 40. The expiry check
   // in Skill.updateContainer uses the uncapped floating-point clock.
   if(++charge>80){holding=false;return {};}
-  if(std::min(40u,charge)%5==0&&amount<40){
-   if(creative)amount+=5;
-   else if constexpr(std::is_same_v<Pay,std::nullptr_t>){
-    if(stamina.stamina>=.6){stamina.stamina-=.6;stamina.sinceSpend=0;amount+=5;}
-   }else if(pay(skills::price(.6,stamina.stamina,hp,traits)))amount+=5;
-  }
+  if(std::min(40u,charge)%5==0&&amount<40&&chargeCost(.6))amount+=5;
   if(!in.held)released=true;
   if(!released||charge<=12)return {};
   holding=false;lock=8;animation=20;protection=skill;
