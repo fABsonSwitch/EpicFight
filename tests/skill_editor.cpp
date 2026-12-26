@@ -1,8 +1,16 @@
 #include "skill_editor.hpp"
 #include <cassert>
+#include <vector>
 using namespace epic::skills;
 using namespace epic::skills::editor;
 int main(){
+ std::vector<string_view> lines;
+ auto collect=[&](string_view line){lines.push_back(line);};
+ wrapLines("Right-click to guard against frontal attacks. Continued guarding will consume more stamina.",148,collect);
+ assert((lines==std::vector<string_view>{"Right-click to guard against","frontal attacks. Continued","guarding will consume more","stamina."}));
+ lines.clear();
+ wrapLines("ii WW\n\nabc",12,collect);
+ assert((lines==std::vector<string_view>{"ii","WW","","ab","c"}));
  Loadout s;
  auto view=[&](Slot slot,bool creative=true){return snapshot(s,12,creative,0,slot);};
  assert(view(Slot::guard,false).count==0);

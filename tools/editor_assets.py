@@ -50,7 +50,8 @@ def skill_pages(source):
             args = [params["max_duration"] // 20]
         values = iter(f"{v:g}" if isinstance(v, (float, int)) else v for v in args)
         desc = re.sub(r"%[ds]", lambda _: next(values), desc).replace("%%", "%")
-        desc = " ".join(re.sub(r"§.", "", desc).split())
+        # Keep explicit paragraph breaks inside a single TSV field.
+        desc = r"\n".join(" ".join(line.split()) for line in re.sub(r"§.", "", desc).splitlines())
         stats = []
         if name in {"roll", "step", "demolition_leap"}:
             stats.append(f"Stamina  {params['consumption']:g}")

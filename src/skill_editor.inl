@@ -17,6 +17,8 @@ static void load(std::filesystem::path const& path){
   for(auto& e:entries)if(e.name==name){
    auto& page=descriptions[unsigned(e.id)];
    std::getline(fields,page.body,'\t');
+   for(auto pos=page.body.find("\\n");pos!=std::string::npos;pos=page.body.find("\\n",pos+1))
+    page.body.replace(pos,2,"\n");
    while(std::getline(fields,stat,'\t'))page.stats.push_back(stat);
   }
  }
@@ -171,18 +173,16 @@ static void render(::UIRenderContext& ui,float w,float h){
   ui.flushImages(white,1.f,material);
  };
  auto text=[&](float x,float y,float a,std::string value,::mce::Color color,bool center=false){
-  auto rect=box(x,y,a,11);
+  // Bedrock's debug font adds a one-unit top bearing.
+  auto rect=box(x,y-1,a,11);
   auto align=center?::ui::TextAlignment::Center: ::ui::TextAlignment::Left;
   ui.drawDebugText(rect,std::move(value),color,1.f,align,::TextMeasureData{z,0.f,false,false,false,align},::CaretMeasureData{-1,false});
  };
- auto wrap=[&](float x,float y,std::string_view value,unsigned chars){
-  while(!value.empty()){
-   auto n=value.size()<=chars?value.size():value.rfind(' ',chars);
-   if(n==std::string_view::npos)n=chars;
-   text(x,y,145,std::string(value.substr(0,n)),black);y+=11;
-   value.remove_prefix(n);
-   if(!value.empty()&&value.front()==' ')value.remove_prefix(1);
-  }
+ auto wrap=[&](float x,float y,std::string_view value,int width,int step){
+  wrapLines(value,width,[&](std::string_view line){
+   if(!line.empty())text(x,y,float(width),std::string(line),black);
+   y+=step;
+  });
  };
  ::RectangleArea screen{0.f,w,0.f,h};
  ui.fillRectangle(screen,black,.62f);
@@ -193,14 +193,14 @@ static void render(::UIRenderContext& ui,float w,float h){
   image("skillbook",-160,-73,12,12,u,211,9,9);
   image("skillbook",-28,-73,12,12,u+9,211,-9,9);
   image(e->name,-122,-99,68,68);
-  text(-160,-7,144,std::string(e->title),black,true);
-  text(-160,8,144,"("+title(e->slot)+")",black,true);
+  text(-158,-8,144,std::string(e->title),black,true);
+  text(-158,7,144,"("+title(e->slot)+")",black,true);
   auto& info=descriptions[unsigned(e->id)];
-  wrap(19,-99,info.body.empty()?e->summary:std::string_view(info.body),24);
+  wrap(16,-96,info.body.empty()?e->summary:std::string_view(info.body),148,9);
   float line=27;
   if(e->slot==Slot::guard){
    image("skillbook",-158,line-2,13,13,32,205,10,10);
-   text(-141,line,125,"Impact × guard penalty",black);line+=18;
+   text(-142,line,125,"Impact × guard penalty",black);line+=18;
   }
   for(auto& stat:info.stats){
    bool cost=stat.find('+')==std::string::npos;
@@ -212,7 +212,7 @@ static void render(::UIRenderContext& ui,float w,float h){
    auto value=split==std::string::npos?std::string{}:stat.substr(split+2);
    if(cost&&value.find('.')==std::string::npos)value+=".0";
    if(!cost&&label=="Stamina")label="Max Stamina";
-   text(-141,line,125,value+" "+label,black);line+=18;
+   text(-142,line,125,value+" "+label,black);line+=18;
   }
   if(s.book>=0&&!s.available&&m.location(e->id)==Slot::count&&
      (e->id==Id::parrying||e->id==Id::impact_guard))text(-158,line,144,"Requires Guard",black);
@@ -260,7 +260,7 @@ static void render(::UIRenderContext& ui,float w,float h){
   }
  }else{
   image("skill_edit",-104,-100,208,200,0,0,208,200);
-  if(!m.count)wrap(-65,-72,"You have not learned any skills yet! You can learn skills by acquiring skill books from looting mobs and chests.",23);
+  if(!m.count)wrap(-65,-72,"You have not learned any skills yet! You can learn skills by acquiring skill books from looting mobs and chests.",140,10);
   int hover=s.mouse?s.hoverTab():(s.row<0?s.tab:-1);
   for(int i=0;i<m.count;++i){
    float y=-82.f+i*18;

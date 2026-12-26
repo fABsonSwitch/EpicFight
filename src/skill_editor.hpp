@@ -5,6 +5,31 @@ namespace epic::skills::editor {
 inline constexpr std::array categories{Slot::dodge,Slot::passive1,Slot::guard,Slot::mover,Slot::identity};
 inline constexpr std::array labels{"Dodge","Passive","Guard","Mobility","Identity"};
 inline constexpr int rows=6;
+// Default English font advances in GUI pixels, including character spacing.
+// The book splits text at 148 and the empty editor at 140.
+constexpr int advance(char c){
+ if(string_view("!',.:;i|").find(c)!=string_view::npos)return 2;
+ if(c=='`'||c=='l')return 3;
+ if(string_view(" \"()*I[]t{}").find(c)!=string_view::npos)return 4;
+ if(string_view("<>fk").find(c)!=string_view::npos)return 5;
+ return c=='@'||c=='~'?7:6;
+}
+template<class Emit> void wrapLines(string_view value,int limit,Emit emit){
+ while(!value.empty()){
+  int width=0;
+  std::size_t n=0,space=string_view::npos;
+  for(;n<value.size()&&value[n]!='\n';++n){
+   if(value[n]==' ')space=n;
+   if((width+=advance(value[n]))>limit){
+    n=space==string_view::npos?std::max<std::size_t>(n,1):space;
+    break;
+   }
+  }
+  emit(value.substr(0,n));
+  value.remove_prefix(n);
+  if(!value.empty()&&(value.front()==' '||value.front()=='\n'))value.remove_prefix(1);
+ }
+}
 struct Request {
  Id skill{};
  Slot slot{Slot::count};
