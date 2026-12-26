@@ -338,14 +338,26 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   auto gen=generation.load();
   std::optional<epic::targetedsword::Contact> contact;
+  std::string mainhand,offhand;
   {
    std::lock_guard lock(previewMutex);
    auto* slot=hostSlot(id,false);if(!slot)return;
    auto p=hostEligible(*this)?worldPose(*this):std::nullopt;
    if(!p||!swordPoses){slot->state.clear();return;}
-   contact=slot->state.tick(id,getCarriedItem().getTypeName(),*p,getOffhandSlot().getTypeName());
+   mainhand=getCarriedItem().getTypeName();
+   offhand=getOffhandSlot().getTypeName();
+   contact=slot->state.tick(id,mainhand,*p,offhand);
   }
   if(!contact)return;
+  // Recheck the same identity and equipment before consuming the contact
+  // and immediately before native replay. A different eligible sword or
+  // offhand is not permission to replay the previous attack.
+  auto stillEligible=[&](){
+   return hostEligible(*this)&&
+    static_cast<std::uint64_t>(getRuntimeID().rawID)==id.actor&&
+    static_cast<int>(getDimensionId())==id.dimension&&
+    getCarriedItem().getTypeName()==mainhand&&getOffhandSlot().getTypeName()==offhand;
+  };
   auto actors=getLevel().getRuntimeActorList();if(actors.size()>4096)return;
   ::Actor* target=nullptr;
   for(auto* a:actors)if(a&&a->hasRuntimeID()&&static_cast<std::uint64_t>(a->getRuntimeID().rawID)==contact->target){
@@ -361,9 +373,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(clip>=epic::reference::sword.size()||clip>=swordPoses->catalog.entries().size())return;
    if(!epic::targetedsword::touches(*contact,swordPoses->rig,swordPoses->catalog.entries()[clip].pose,
       swordPoses->toolIndex,*b,collisionPoseScratch,sweepScratch)){trace(Trace::hostMiss,"contact interval did not intersect selected target or sample rejected");return;}
-   if(!slot->state.consume(*contact))return;
+   if(!stillEligible()||!slot->state.consume(*contact))return;
   }
-  if(!hostEligible(*this)||!target->isAlive()||!enabled.load()||!hostSwordEnabled.load()||gen!=generation.load())return;
+  if(!stillEligible()||!target->isAlive()||!target->hasRuntimeID()||
+     static_cast<std::uint64_t>(target->getRuntimeID().rawID)!=contact->target||
+     target->getDimensionId()!=getDimensionId()||!enabled.load()||
+     !hostSwordEnabled.load()||gen!=generation.load())return;
   struct Replay{
    epic::targetedsword::ReplayGate gate;
    epic::targetedsword::ReplayGate* previous;
