@@ -286,11 +286,20 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
  ::BaseActorRenderContext* ctx=data.mContext;
  bool trails=ribbons::visible();
  bool mobTrails=ribbons::mobsActive();
- if(!ctx||!enabled||!inputActive||(!trails&&(!id||!targetEnabled)))return origin(data);
+ bool labels=indicators::visible.load();
+ if(!ctx||!enabled||!inputActive||(!labels&&!trails&&(!id||!targetEnabled)))return origin(data);
  auto& cam=ctx->mScreenContext.camera;
  auto* impl=ctx->mImpl.get();
  if(!impl||cam.projectionMatrixStack->stack->empty())return origin(data);
  auto proj=cam.getProjectionMatrix();
+ if(labels){
+  std::lock_guard lock(indicators::mutex);
+  auto point=[](auto const& v){return ::Vec3(float(v.x),float(v.y),float(v.z));};
+  indicators::camera=indicators::Camera{generation.load(),nowMillis(),point(*impl->mCameraPosition),
+                      point(*cam.mForward),point(*cam.mRight),point(*cam.mUp),
+                      std::abs(proj[0][0]),std::abs(proj[1][1]),float(ctx->mFrameAlpha)};
+ }
+ if(!trails&&(!id||!targetEnabled))return origin(data);
  auto vec=[](auto const& v)->ol::Vec{return {v.x,v.y,v.z};};
  ol::Nearby nearby;
  std::optional<ol::Camera> focus;

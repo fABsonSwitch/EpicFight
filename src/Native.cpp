@@ -1107,9 +1107,22 @@ static void dispatchButton(int code,bool down){
  if(!code||!inputActive)return;
  for(auto& b:bindings)if(b.key==code)b.button.update(down);
 }
+namespace indicators {static void render(::UIRenderContext&,float,float);}
 static void drawOutline(::MinecraftUIRenderContext&,float,float,int,int);
 static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
- if(!enabled||(!battle&&!wheel::opened)||!inputActive||!resourcePlayback||!activeWorld())return;
+ if(!enabled||!inputActive||!resourcePlayback||!activeWorld())return;
+ if(!wheel::opened){
+  auto name=event.screenView().getScreenName();
+  if(name=="hud_screen"||name=="hud.hud_screen"){
+   auto& ui=event.uiRenderContext();
+   auto gui=ui.mClient.getGuiData();
+   if(!ui.mClient.getOptions().getHideHud()&&gui->mScreenSizeDataValid){
+    auto size=*gui->mScreenSizeData->clientUIScreenSize;
+    if(size.x>=120&&size.y>=48)indicators::render(ui,size.x,size.y);
+   }
+  }
+ }
+ if(!battle&&!wheel::opened)return;
  epic::hud::Frame frame;
  {
   std::unique_lock lock(previewMutex,std::try_to_lock);
@@ -1359,6 +1372,7 @@ static std::string_view keyLabel(int key){
 }
 static std::atomic<int> targetRange{20},healthMode{3};
 static std::atomic<aim::Id> selectedTarget{},highlightTarget{},combatTarget{};
+#include "indicators.inl"
 #include "focus_outline.inl"
 static std::atomic<std::int64_t> lastHostTick{};
 static void resetTargetSettings(){
@@ -1987,89 +2001,56 @@ static void readHealth(ServerPlayer& player,epic::preview::Identity id,unsigned 
 
 static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,aim::Id focus){
  using namespace epic::health;
- auto mode=static_cast<Mode>(healthMode.load());
- if(mode==Mode::none||!resourcePlayback||player.mClient.getOptions().getHideHud())return;
- HealthFrame frame;
- {std::lock_guard lock(healthMutex);frame=healthFrame;}
- if(frame.owner!=owner||frame.gen!=gen||nowMillis()-frame.time>300)return;
+ indicators::Frame labels{gen,nowMillis()};
+ if(!resourcePlayback||player.mClient.getOptions().getHideHud()){
+  indicators::publish(std::move(labels));return;
+ }
  auto& level=player.getLevel();
- auto eye=player.getEyePos();
  auto feet=player.getFeetPos();
- auto look=player.getViewVector(1.f);
- auto yaw=player.getRotation().y*std::numbers::pi/180.;
- ::Vec3 left{float(std::cos(yaw)),0.f,float(std::sin(yaw))};
- if(player.mClient.getOptions().getPlayerViewPerspective()==2)left=left*(-1.f);
- static const HashedString back1("epicfight:bar1"),front1("epicfight:hp1"),
-                           back2("epicfight:bar2"),front2("epicfight:hp2"),
-                           row("variable.ef_health_row"),fill("variable.ef_health_fill");
- for(size_t i=0;i<frame.count;++i){
-  auto const& [id,reading,health,shield,absorption]=frame.mobs[i];
-  bool self=id==owner.actor;
-  if(self&&!player.mClient.getOptions().getPlayerViewPerspective())continue;
-  auto* mob=self?&player:level.getRuntimeEntity(::ActorRuntimeID{id},false);
-  if(!mob||!mob->isAlive()||mob->isInvisible()||mob->getDimensionId()!=player.getDimensionId()||mob==player.getVehicle())continue;
-  auto d=mob->getFeetPos()-feet;
-  if(!reading.visible(mode,id==focus,d.x*d.x+d.y*d.y+d.z*d.z))continue;
-  auto box=actorBounds(*mob);if(!box)continue;
-  auto c=box->center;
-  ::Vec3 pos{float(c.x),float(c.y+box->half.y+.25),float(c.z)};
-  auto dir=pos-eye;
-  auto len=std::hypot(dir.x,dir.z);
-  if(!self&&(len<.001f||dir.x*look.x+dir.y*look.y+dir.z*look.z<0))continue;
-  auto art=faction(mob->getTypeName());
-  auto fraction=reading.fill();
-  auto& vars=*mob->mMolangVariables;
-  vars.setMolangVariable(row,::MolangScriptArg(float(art.row)));
-  vars.setMolangVariable(fill,::MolangScriptArg(fraction));
-  // The two adjacent strips share a camera plane. Separate point-facing
-  // billboards intersect and mask part of the fill when viewed up close.
-  if(fraction<1.f)level.addParticleEffect(art.sheet==1?back1:back2,pos-left*(.5f*fraction),vars);
-  level.addParticleEffect(art.sheet==1?front1:front2,pos+left*(.5f*(1.f-fraction)),vars);
-  int index=0;
-  for(auto bits=reading.icons;bits;bits&=bits-1){
-   auto p=icon(std::popcount(reading.icons),index++);
-   auto name="epicfight:status_"+std::to_string(std::countr_zero(bits));
-   level.addParticleEffect(HashedString(name.c_str()),pos+left*p.left+::Vec3(0,p.y,0),vars);
-  }
-  if(auto band=reading.gold();band.end>band.begin){
-   static const HashedString gold("epicfight:absorption"),loss("epicfight:absorption_loss"),
-    start("variable.ef_gold_start"),span("variable.ef_gold_width");
-   auto offset=player.mClient.getOptions().getPlayerViewPerspective()==2?.003f:-.003f;
-   vars.setMolangVariable(start,::MolangScriptArg(band.begin));
-   vars.setMolangVariable(span,::MolangScriptArg(band.end-band.begin));
-   level.addParticleEffect(gold,pos+left*(.5f*(1-band.begin-band.end))+look*offset,vars);
-   if(absorption.frames&&band.loss>0){
-    vars.setMolangVariable(span,::MolangScriptArg(band.loss));
-    level.addParticleEffect(loss,pos+left*(.5f-band.end+.5f*band.loss)+look*(2*offset),vars);
-   }
-  }
-  float edge=std::min(31.f/32,reading.animated/reading.max);
-  if(health.frames&&edge>fraction){
-   static const HashedString damage("epicfight:health_loss"),width("variable.ef_loss"),
-    green("variable.ef_loss_g"),red("variable.ef_loss_r"),blue("variable.ef_loss_b"),alpha("variable.ef_loss_a");
-   bool neutral=art.sheet==1&&art.row==0;
-   vars.setMolangVariable(width,::MolangScriptArg(edge-fraction));
-   vars.setMolangVariable(red,::MolangScriptArg(1.f));
-   vars.setMolangVariable(green,::MolangScriptArg(neutral?1.f:0.f));
-   vars.setMolangVariable(blue,::MolangScriptArg(0.f));
-   vars.setMolangVariable(alpha,::MolangScriptArg(art.fallback?1.f:100.f/255));
-   level.addParticleEffect(damage,pos+left*(.5f*(1.f-fraction-edge))-look*.003f,vars);
-  }
-  if(float current=reading.shieldFill();current>0){
-   static const HashedString track("epicfight:shield_track"),full("epicfight:shield_fill"),
-    loss("epicfight:shield_loss"),ratio("variable.ef_stun_ratio"),lost("variable.ef_stun_loss");
-   auto line=pos-::Vec3(0,.0644140625f,0);
-   vars.setMolangVariable(ratio,::MolangScriptArg(current));
-   if(current<1)level.addParticleEffect(track,line-left*(.5f*current),vars);
-   level.addParticleEffect(full,line+left*(.5f*(1-current)),vars);
-   auto old=std::clamp(reading.animatedShield/reading.maximumShield,0.f,1.f);
-   if(shield.frames&&old>current){
-    vars.setMolangVariable(lost,::MolangScriptArg(old-current));
-    auto offset=player.mClient.getOptions().getPlayerViewPerspective()==2?.003f:-.003f;
-    level.addParticleEffect(loss,line+left*(.5f*(1-current-old))+look*offset,vars);
+ if(focus&&targetIndicator){
+  auto* mob=level.getRuntimeEntity(::ActorRuntimeID{focus},false);
+  if(mob&&mob->isAlive()&&!mob->isInvisible()){
+   auto d=mob->getFeetPos()-feet;
+   auto box=actorBounds(*mob);
+   if(box&&d.x*d.x+d.y*d.y+d.z*d.z<400.f){
+    auto c=box->center;
+    ::Vec3 pos{float(c.x),float(c.y+box->half.y+.45),float(c.z)};
+    if(player.canSee(pos,::ShapeType::Collision)){
+     auto item=indicators::attach(*mob,pos);
+     item.marker=true;
+     if(mob->mTickCount%2==0){
+      auto patched=!faction(mob->getTypeName()).fallback;
+      std::lock_guard lock(previewMutex);
+      item.flash=hudGeneration==gen&&hudFrame.flash(focus,mob->mTickCount,patched);
+     }
+     labels.labels.push_back(item);
+    }
    }
   }
  }
+ auto mode=static_cast<Mode>(healthMode.load());
+ HealthFrame frame;
+ if(mode!=Mode::none){std::lock_guard lock(healthMutex);frame=healthFrame;}
+ if(frame.owner==owner&&frame.gen==gen&&nowMillis()-frame.time<=300){
+  for(size_t i=0;i<frame.count;++i){
+   auto const& [id,reading,health,shield,absorption]=frame.mobs[i];
+   bool self=id==owner.actor;
+   if(self&&!player.mClient.getOptions().getPlayerViewPerspective())continue;
+   auto* mob=self?&player:level.getRuntimeEntity(::ActorRuntimeID{id},false);
+   if(!mob||!mob->isAlive()||mob->isInvisible()||mob->getDimensionId()!=player.getDimensionId()||mob==player.getVehicle())continue;
+   auto d=mob->getFeetPos()-feet;
+   if(!reading.visible(mode,id==focus,d.x*d.x+d.y*d.y+d.z*d.z))continue;
+   auto box=actorBounds(*mob);if(!box)continue;
+   auto c=box->center;
+   ::Vec3 pos{float(c.x),float(c.y+box->half.y+.25),float(c.z)};
+   if(!self&&!player.canSee(pos,::ShapeType::Collision))continue;
+   auto item=indicators::attach(*mob,pos);
+   item.hp=reading;item.art=faction(mob->getTypeName());
+   item.damage=health.frames!=0;item.goldLoss=absorption.frames!=0;item.shieldLoss=shield.frames!=0;
+   labels.labels.push_back(item);
+  }
+ }
+ indicators::publish(std::move(labels));
 }
 
 struct TargetState {
@@ -2512,19 +2493,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
    ++state.trackTicks;
   }
  }
- if(!resourcePlayback)return;
- auto dist=mob->getFeetPos()-feet;
- if(dist.x*dist.x+dist.y*dist.y+dist.z*dist.z>=400.)return;
- if(targetIndicator&&!player.mClient.getOptions().getHideHud()){
-  static const HashedString marker("epicfight:focus"),flash("epicfight:focus_flash");
-  bool alternate=false;
-  if(mob->mTickCount%2==0){
-   auto patched=!epic::health::faction(mob->getTypeName()).fallback;
-   std::lock_guard lock(previewMutex);
-   alternate=hudGeneration==gen&&hudFrame.flash(state.id,mob->mTickCount,patched);
-  }
-  level.addParticleEffect(alternate?flash:marker,::Vec3(float(c.x),float(c.y+box->half.y+.45),float(c.z)),*player.mMolangVariables);
- }
+
 
 }
 // Vanilla adjusts body yaw again after normalTick. Publish the same
