@@ -6,7 +6,7 @@ import subprocess
 import zipfile
 import convert
 import rig_cache
-from mob_rig import JOINTS, STRIDE_JOINTS, RAVAGER, finish, thin_keys
+from mob_rig import Layer, JOINTS, STRIDE_JOINTS, RAVAGER, finish, thin_keys
 
 CLIPS = {
     "piglin": "idle walk zombified_idle zombified_walk zombified_chase admire",
@@ -90,31 +90,51 @@ STILL = ("idle", "fall", "mount")
 STAGGERS = {"mob/combat/hit_short", "enderman/hit_short", "creeper/hit_short", "spider/hit", "vex/hit"}
 
 
-# Java's Enderman bends 30-pixel limbs at their midpoint. Bedrock draws each
-# as one cube, which cannot reach a bent-knee pose without leaving the ground.
-# Keep the stock rest shape and texture, with one extra joint per limb.
+# EndermanMesh bind positions in texture pixels. The hips descend from
+# Root independently of the trunk. In particular a chest twist is not a
+# rotation of both legs, and Head_Top moves independently of the jaw.
+ENDERMAN = [("root", "Root", "-", [0, 30.4908, 0]),
+            ("abdomen", "Torso", "Root", [0, 31.2908, 0]),
+            ("body", "Chest", "Torso", [0, 36.0908, 0]),
+            ("head", "Head", "Chest", [0, 42.4908, 0]),
+            ("hat", "Head_Top", "Head", [0, 45.6328, 0])]
+for _side, _s, _x in (("right", "R", -1), ("left", "L", 1)):
+    ENDERMAN += [
+        (_side+"shoulder", "Shoulder_"+_s, "Chest", [0, 42.4908, 0]),
+        (_side+"arm", "Arm_"+_s, "Shoulder_"+_s, [_x*5.015, 41.099, 0]),
+        (_side+"elbow", "Hand_"+_s, "Arm_"+_s, [_x*5.015, 27.0147, 0]),
+        (_side+"item", "Tool_"+_s, "Hand_"+_s, [_x*5.015, 12.1382, .48]),
+        (_side+"elbowcap", "Elbow_"+_s, "Arm_"+_s, [_x*5.015, 27.0147, 0]),
+        (_side+"leg", "Thigh_"+_s, "Root", [_x*2, 29.5065, 0]),
+        (_side+"knee", "Leg_"+_s, "Thigh_"+_s, [_x*2, 15, 0]),
+        (_side+"kneecap", "Knee_"+_s, "Thigh_"+_s, [_x*2, 15, 0])]
+
+
 def enderman_model():
-    bones = [
-        {"name": "body", "reset": True, "pivot": [0, 38, 0],
-         "cubes": [{"origin": [-4, 26, -2], "size": [8, 12, 4], "uv": [32, 16]}]},
-        {"name": "head", "parent": "body", "pivot": [0, 24, 0],
-         "cubes": [{"origin": [-4, 24, -4], "size": [8, 8, 8], "uv": [0, 0]}]},
-        {"name": "hat", "parent": "head", "reset": True, "pivot": [0, 38, 0],
-         "cubes": [{"origin": [-4, 37.5, -4], "size": [8, 8, 8], "uv": [0, 16], "inflate": -.5}]}]
-    for name, lower, pivot, corner in (("rightArm", "rightelbow", [-3, 36, 0], [-4, 8, -1]),
-                                       ("leftArm", "leftelbow", [5, 36, 0], [4, 8, -1]),
-                                       ("rightLeg", "rightknee", [-2, 26, 0], [-3, -4, -1]),
-                                       ("leftLeg", "leftknee", [2, 26, 0], [1, -4, -1])):
-        x, y, z = corner
-        mirror = {"mirror": True} if name.startswith("left") else {}
-        bones.append({"name": name, "parent": "body", "reset": True, **mirror, "pivot": pivot,
-                      "cubes": [{"origin": [x, y+15, z], "size": [2, 15, 2], "uv": [56, 0]}]})
-        bones.append({"name": lower, "parent": name, **mirror, "pivot": [x+1, y+15, 0],
-                      "cubes": [{"origin": corner, "size": [2, 15, 2], "uv": [56, 15]}]})
-    bones.append({"name": "rightItem", "parent": "rightelbow", "pivot": [-6, 15, 1], "neverRender": True})
-    return {"format_version": "1.8.0", "geometry.enderman.v1.8": {
-        "visible_bounds_width": 6, "visible_bounds_height": 5, "visible_bounds_offset": [0, 1.5, 0],
-        "texturewidth": 64, "textureheight": 32, "bones": bones}}
+    torso = Layer([-4, 30, -2], [8, 12, 4], [32, 16])
+    parts = {"abdomen": [torso.section(high=36)], "body": [torso.section(low=36)],
+             "head": [{"origin": [-4, 42, -4], "size": [8, 8, 8], "uv": [0, 16], "inflate": -.5}],
+             "hat": [{"origin": [-4, 42, -4], "size": [8, 8, 8], "uv": [0, 0]}]}
+    for side, sign in (("right", -1), ("left", 1)):
+        for upper, lower, x, y in (("arm", "elbow", 5, 12), ("leg", "knee", 2, 0)):
+            limb = Layer([sign*x-1, y, -1], [2, 30, 2], [56, 0], mirror=sign>0)
+            mid = y+15
+            parts[side+upper] = [limb.section(low=mid), *limb.hinge(mid, 0)]
+            parts[side+lower] = [limb.section(high=mid)]
+            parts[side+lower+"cap"] = [limb.slide(mid, 0, upper=="arm")]
+    bones, names = [], {}
+    for name, joint, parent, pivot in ENDERMAN:
+        bone = {"name": name, "pivot": pivot}
+        if parent != "-":
+            bone["parent"] = names[parent]
+        if name in parts:
+            bone["cubes"] = parts[name]
+        names[joint] = name
+        bones.append(bone)
+    return {"format_version": "1.12.0", "minecraft:geometry": [{
+        "description": {"identifier": "geometry.enderman.v1.8", "texture_width": 64, "texture_height": 32,
+                        "visible_bounds_width": 6, "visible_bounds_height": 5, "visible_bounds_offset": [0, 1.5, 0]},
+        "bones": bones}]}
 
 
 def spider_mesh(model):
@@ -183,15 +203,9 @@ def mapping(model, group):
     bones = ["body Chest -", "head Head Chest"]
     for side, suffix in (("right","R"), ("left","L")):
         bones.append(f"{side}arm Arm_{suffix} Chest")
-        if model == "enderman":
-            bones.append(f"{side}elbow Hand_{suffix} Arm_{suffix}")
-            bones.append(f"{side}item Tool_{suffix} Hand_{suffix}")
-            bones.append(f"{side}leg Thigh_{suffix} Chest")
-            bones.append(f"{side}knee Leg_{suffix} Thigh_{suffix}")
-        else:
-            if side == "right":
-                bones.append(f"{side}item Tool_{suffix} Arm_{suffix}")
-            bones.append(f"{side}wing Wing_{suffix} Chest")
+        if side == "right":
+            bones.append(f"{side}item Tool_{suffix} Arm_{suffix}")
+        bones.append(f"{side}wing Wing_{suffix} Chest")
     return bones
 
 
@@ -218,10 +232,11 @@ def bake(jar, folder, exe):
                 clips[path] = json.loads(z.read(convert.PREFIX+"animations/"+path+".json"))
                 if model == "spider":
                     request(path, model, "mesh", spider_parts)
-                elif model == "ravager":
-                    if {row[1] for row in RAVAGER} != set(rigs[key]["armature"]["joints"]):
-                        raise ValueError("Ravager joint list does not match the source rig")
-                    request(path, model, "joints", jointed(RAVAGER))
+                elif model in ("ravager", "enderman"):
+                    parts = RAVAGER if model == "ravager" else ENDERMAN
+                    if {row[1] for row in parts} != set(rigs[key]["armature"]["joints"]):
+                        raise ValueError(f"{model} joint list does not match the source rig")
+                    request(path, model, "joints", jointed(parts))
                 elif group in HUMANOIDS:
                     request(path, model, "joints", jointed(JOINTS))
                 else:
@@ -268,12 +283,6 @@ def bake(jar, folder, exe):
                 channel["0.0"] = point
             channel[stamp] = point
             continue
-        if row.startswith("pelvis "):
-            _, frame, *offset = row.split()
-            channel = clip["bones"].setdefault("body",{"rotation":{}}).setdefault("position",{})
-            stamp = str(round((lead+float(length)*int(frame)/int(frames))/speed,6))
-            channel[stamp] = [round(float(v),4) for v in offset]
-            continue
         frame, bone, *angles = row.split()
         rot = [round(float(v),4) for v in angles]
         if len(rot)!=3 or not all(map(math.isfinite,rot)):
@@ -287,7 +296,7 @@ def bake(jar, folder, exe):
     for line in requests:
         path, _, _, mode, *_ = line.split()
         clip = result["animation.epicfight."+path.removeprefix("biped/").replace("/",".")]
-        if mode == "joints" and path not in ARCHERS and not path.startswith("ravager/"):
+        if mode == "joints" and path not in ARCHERS and not path.startswith(("ravager/", "enderman/")):
             finish(clip)
         if path in STAGGERS:
             # HitAnimation's link reaches the first pose at 50 ms, then the
@@ -309,13 +318,4 @@ def bake(jar, folder, exe):
                     bone[axis] = thin_keys(keys, .06 if axis == "rotation" else .012)
     result["animation.epicfight.undead.release"] = {"loop": False, "animation_length": .05,
                                                    "bones": {"waist": {"rotation": [0, 0, 0]}}}
-    # Preserve the engine's Enderman base-pose offsets and angry jaw.
-    # Replace only rotation channels, leaving the vanilla pivot adjustments in place.
-    for key, clip in result.items():
-        if not key.startswith("animation.epicfight.enderman."):
-            continue
-        clip["override_previous_animation"] = False
-        for bone in clip["bones"].values():
-            for stamp, angles in bone["rotation"].items():
-                bone["rotation"][stamp] = [f"{a} - this" for a in angles]
     return result

@@ -1123,6 +1123,24 @@ class PackScope(unittest.TestCase):
         kept = thin_keys(curve, .01)
         self.assertEqual(list(kept), [str(i/60) for i in (0, 20, 21, 40)])
 
+    def test_enderman_joint_paths(self):
+        from mob_pack import ENDERMAN, enderman_model
+        model = enderman_model()["minecraft:geometry"][0]
+        bones = {b["name"]: b for b in model["bones"]}
+        names = {joint: name for name, joint, _, _ in ENDERMAN}
+        self.assertEqual(len(names), 21)
+        self.assertEqual(set(bones), set(names.values()))
+        for name, _, parent, pivot in ENDERMAN:
+            self.assertEqual(bones[name].get("parent"), names.get(parent))
+            self.assertEqual(bones[name]["pivot"], pivot)
+        for side in ("left", "right"):
+            self.assertEqual(bones[side+"leg"]["parent"], "root")
+            self.assertEqual(bones[side+"arm"]["parent"], side+"shoulder")
+            self.assertEqual(bones[side+"knee"]["cubes"][0]["origin"][1], 0)
+            self.assertEqual(bones[side+"elbow"]["cubes"][0]["origin"][1], 12)
+        self.assertEqual(bones["hat"]["parent"], "head")
+        self.assertEqual(bones["hat"]["cubes"][0]["uv"], [0, 0])
+
     def test_ravager_hinges(self):
         from mob_rig import RAVAGER, ravager_model
         geometry = ravager_model()["minecraft:geometry"][0]
