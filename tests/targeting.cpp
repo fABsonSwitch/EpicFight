@@ -252,6 +252,26 @@ int main(){
  assert(frame({47,0},false,false).pitch==47.);
  assert(frame({7,0},true,true).pitch==7.);
  assert(frame({7,87},true,false).yaw==87.);
+ {
+  Zoom zoom;
+  assert(!zoom.update(false,true)); // food and other unrelated item use
+  for(int i=1;i<=9;++i)assert(zoom.update(true,true)&&zoom.ticks==std::min(i,8));
+  assert(zoom.update(true,false)&&zoom.delay==8);
+  for(int i=0;i<8;++i)assert(zoom.update(true,false)&&zoom.ticks==8);
+  for(int i=7;i>0;--i)assert(zoom.update(true,false)&&zoom.ticks==i);
+  assert(!zoom.update(true,false));
+  assert(zoom.update(true,true)&&zoom.ticks==1);
+  assert(zoom.update(false,false)&&zoom.ticks==2&&zoom.delay==1);
+  assert(zoom.update(false,false)&&zoom.ticks==2&&zoom.delay==0);
+  assert(zoom.update(false,false)&&zoom.ticks==1);
+  assert(!zoom.update(false,false)&&zoom.ticks==0);
+  auto track=[](double z,bool rear,bool aiming){
+   return trackingGoal({0,2,0},{0,2,-4},{0,2,z},{0,1,z},z*z,rear,aiming);
+  };
+  assert(track(8,false,true).pitch==0&&track(8,true,false).pitch==30);
+  assert(std::abs(track(8,true,true).pitch-angles(0,-1,12).pitch)<1.e-6);
+  assert(std::abs(track(1,true,true).pitch-angles(0,-19./36,1.8).pitch)<1.e-6);
+ }
  Snap snap;
  assert(std::abs(step.yaw-179.8)<1e-6);
  assert(turn({0,0},{50,120}).yaw==30.);

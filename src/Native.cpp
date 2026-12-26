@@ -1963,6 +1963,7 @@ struct TargetState {
  bool locked{};
  unsigned trackTicks{};
  aim::Snap snap;
+ aim::Zoom zoom;
  epic::innate::Gesture gesture;
 };
 static thread_local TargetState targetState;
@@ -2094,7 +2095,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   releaseShield();changeSetting(&battle,next);
   if(autoPerspective)player.mClient.getOptions().setPlayerViewPerspective(next?1:0);
   logger().info("EPIC_MODE combat={} perspective={}",next,player.mClient.getOptions().getPlayerViewPerspective());
-  state.gen=generation.load();state.gesture={};
+  state.gen=generation.load();state.gesture={};state.zoom={};
   state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;combatTarget=0;
   for(unsigned i=0;i<std::size(bindings);++i)if(i!=6&&i!=7)bindings[i].button.clear();
   mouseTravel=0;
@@ -2220,6 +2221,10 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool requested=toggle;
  int side=int(bindings[2].press())-int(bindings[1].press());
  int motion=mouseTravel.exchange(0);
+ auto zoomFamily=gear::classify(player.getCarriedItem().getTypeName());
+ bool crossbow=zoomFamily==gear::Family::CROSSBOW;
+ bool zoomed=state.zoom.update(crossbow||pole||zoomFamily==gear::Family::BOW,
+    crossbow?player.getCarriedItem().mChargedItem!=nullptr:player.getItemUseDuration()>0);
  if(!targetEnabled){drawHealth(player,owner,gen,0);state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;combatTarget=0;return;}
  auto& level=player.getLevel();
  auto eye=player.getEyePos();
@@ -2373,8 +2378,10 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
     mob->getTypeName(),float(mob->mScale),box->half.x*2.,box->half.y*2.);
  auto c=box->center;
  if(state.locked&&!freeLook){
-  auto d=mob->getEyePos()-eye;
-  auto goal=aim::frame(aim::angles(d.x,d.y,d.z),perspective==1,player.getItemUseDuration()>0);
+  auto targetEye=mob->getEyePos(),separation=mob->getFeetPos()-feet;
+  auto goal=aim::trackingGoal({eye.x,eye.y,eye.z},{origin.x,origin.y,origin.z},
+   {targetEye.x,targetEye.y,targetEye.z},c,separation.x*separation.x+separation.y*separation.y+
+   separation.z*separation.z,perspective==1,zoomed);
   auto next=aim::turnInput({rot.x,rot.y},goal);
   if(std::isfinite(next.pitch)&&std::isfinite(next.yaw)){
    ::Vec2 step(float(next.pitch),float(next.yaw));

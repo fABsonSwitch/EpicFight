@@ -39,6 +39,40 @@ inline Aim frame(Aim eyes,bool rear,bool aiming) {
  return eyes;
 }
 
+// EpicFightCameraAPI advances the previous zoom before processing
+// the current tick's weapon capability. Losing the capability ends
+// zoom sooner than releasing a weapon that is still equipped.
+struct Zoom {
+ int ticks{},delay{};
+ bool entering{};
+ bool update(bool capable,bool aiming){
+  if(ticks>0){
+   if(delay>0)--delay;
+   else ticks=std::min(8,ticks+(entering?1:-1));
+  }
+  if(capable&&aiming){
+   entering=true;
+   if(!ticks)ticks=1;
+  }else if(entering){
+   entering=false;
+   delay=capable?8:1;
+  }
+  return ticks>0;
+ }
+};
+
+inline Aim trackingGoal(collision::Vec eye,collision::Vec camera,collision::Vec targetEye,
+                        collision::Vec center,double distanceSquared,bool rear,bool zoomed){
+ if(rear&&zoomed){
+  double cameraWeight=.2+.8*std::clamp((distanceSquared-1.)/17.,0.,1.);
+  double centerWeight=.5+.5*std::clamp(distanceSquared/18.,0.,1.);
+  eye=eye+(camera-eye)*cameraWeight;
+  targetEye=targetEye+(center-targetEye)*centerWeight;
+ }
+ auto d=targetEye-eye;
+ return frame(angles(d.x,d.y,d.z),rear,zoomed);
+}
+
 inline Aim turn(Aim current, Aim goal) {
  auto step = [](double diff) {
   return std::clamp(delta(diff)*.4,-30.,30.);
