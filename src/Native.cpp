@@ -1,5 +1,12 @@
 #include "ll/api/Versions.h"
 #include "ll/api/event/EventBus.h"
+#include "ll/api/command/CommandHandle.h"
+#include "ll/api/command/CommandRegistrar.h"
+#include "ll/api/event/command/ServerCommandRegisterEvent.h"
+#include "mc/server/commands/CommandOrigin.h"
+#include "mc/server/commands/CommandOutput.h"
+#include "mc/server/commands/CommandPermissionLevel.h"
+#include "mc/server/commands/CommandSelector.h"
 #include "ll/api/event/player/PlayerDisconnectEvent.h"
 #include "ll/api/event/input/KeyInputEvent.h"
 #include "ll/api/event/render/UIRenderEvent.h"
@@ -1078,7 +1085,8 @@ static std::atomic<std::int64_t> skillsPressed{},bookPressed{};
 static std::atomic<bool> holdingBook{};
 static std::atomic<epic::skills::Id> learnedGuard{},learnedMover{};
 static std::atomic<epic::skills::Id> learnedDodge{};
-static ll::event::ListenerPtr keyboardListener,mouseListener,hudListener,leaveListener;
+static ll::event::ListenerPtr keyboardListener,mouseListener,hudListener,leaveListener,commandListener;
+namespace skillmenu { static void registerCommands(); }
 static thread_local std::unordered_map<mce::UUID,epic::skills::SlotLocks> skillSessions;
 static std::int64_t hudTime{};
 static unsigned hudGeneration{};
@@ -1247,6 +1255,9 @@ static bool gameplayInput(){
 }
 static void listenInput(){
  auto& bus=ll::event::EventBus::getInstance();
+ commandListener=bus.emplaceListener<ll::event::ServerCommandRegisterEvent>([](ll::event::ServerCommandRegisterEvent&){
+  skillmenu::registerCommands();
+ });
  leaveListener=bus.emplaceListener<ll::event::PlayerDisconnectEvent>([](ll::event::PlayerDisconnectEvent& event){
   skillSessions.erase(event.self().getUuid());
  });
@@ -1304,8 +1315,8 @@ static bool removeInput(){
  suspendInput();
  keyEvents=false;mouseEvents=false;
  auto& bus=ll::event::EventBus::getInstance();
- for(auto* p:{&keyboardListener,&mouseListener,&hudListener,&leaveListener})if(*p&&bus.removeListener(*p))p->reset();
- return !keyboardListener&&!mouseListener&&!hudListener&&!leaveListener;
+ for(auto* p:{&keyboardListener,&mouseListener,&hudListener,&leaveListener,&commandListener})if(*p&&bus.removeListener(*p))p->reset();
+ return !keyboardListener&&!mouseListener&&!hudListener&&!leaveListener&&!commandListener;
 }
 static void sampleInput(){
  inputActive=true;
@@ -5073,6 +5084,7 @@ static void refresh(Player& player,Loadout const& state){
  auto guardSkill=state.equipped(Slot::guard);
  learnedGuard=player.isCreative()&&guardSkill==Id::none?Id::guard:guardSkill;
 }
+#include "skill_commands.inl"
 static void select(Player& player,Id chosen,int bookSlot,Slot target){
  if(!enabled||!hostSwordEnabled||!activeWorld()||!player.isAlive()||player.isSpectator()||player.isClientSide())return;
  auto* entry=lookup(chosen);
@@ -5129,7 +5141,7 @@ static void open(Player& player,Id pageId=Id::none,bool useBook=false){
  unsigned options=0;
  for(auto const& entry:entries){
   if(page&&entry.id!=page->id)continue;
-  bool known=state.knows(entry.id);
+  bool known=state.knows(entry.id)&&!(skillSessions[player.getUuid()].hidden&bit(entry.id));
   if(!page&&!known&&!player.isCreative())continue;
   auto isPassive=passive(entry.slot);
   if(state.equipped(entry.slot)==entry.id||(isPassive&&state.bonuses().has(entry.id))){

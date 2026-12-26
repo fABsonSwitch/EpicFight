@@ -10,11 +10,28 @@
 
 namespace epic::skills {
 using std::string_view;
-enum class Slot { dodge,guard,passive1,passive2,passive3,mover,identity,count };
+enum class Slot { dodge,guard,passive1,passive2,passive3,passive4,passive5,passive6,passive7,passive8,
+                  passive9,passive10,passive11,passive12,passive13,passive14,passive15,passive16,mover,identity,count };
 inline constexpr std::array passives{Slot::passive1,Slot::passive2,Slot::passive3};
 enum class Id { none,roll,step,guard,swordmaster,berserker,stamina_pillager,technician,parrying,impact_guard,phantom_ascent,demolition_leap,hypervitality,forbidden_strength,adrenaline_fiend,bonebreaker,vengeance,adaptive_skin,catharsis,emergency_escape,death_harvest,endurance,revelation,meteor_slam };
-constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<=Slot::passive3;}
+constexpr bool passive(Slot slot){return slot>=Slot::passive1&&slot<=Slot::passive16;}
 constexpr unsigned number(Slot slot){return 1+unsigned(slot)-unsigned(Slot::passive1);}
+constexpr Slot passiveSlot(string_view index){
+ if(index.empty()||index.size()>2||index.front()=='0')return Slot::count;
+ unsigned n=0;
+ for(char c:index){
+  if(c<'0'||c>'9')return Slot::count;
+  n=n*10+unsigned(c-'0');
+ }
+ return n<=16?Slot(unsigned(Slot::passive1)+n-1):Slot::count;
+}
+constexpr Slot slotNamed(string_view name){
+ if(name=="dodge")return Slot::dodge;
+ if(name=="guard")return Slot::guard;
+ if(name=="identity")return Slot::identity;
+ if(name=="mover")return Slot::mover;
+ return name.starts_with("passive")?passiveSlot(name.substr(7)):Slot::count;
+}
 constexpr unsigned bit(Id id){return 1u<<unsigned(id);}
 struct Bonuses{
  unsigned mask{};
@@ -262,6 +279,11 @@ constexpr Id fromBook(string_view name){
  for(auto& e:entries)if(name==e.book)return e.id;
  return Id::none;
 }
+constexpr Entry const* skillNamed(string_view name,Slot slot){
+ if(name.starts_with("epicfight:"))name.remove_prefix(10);
+ for(auto& e:entries)if(name==e.name&&(e.slot==slot||(passive(slot)&&passive(e.slot))))return &e;
+ return nullptr;
+}
 inline std::string learned(Entry const& e){return "epicfight.learned."+std::string(e.name);}
 struct Selection {Id id{};std::uint64_t until{};std::string tag;};
 struct Loadout{
@@ -277,9 +299,11 @@ struct Loadout{
    auto target=e.slot;
    if(passive(target)){
     auto suffix=tag.substr(prefix.size());
-    if(suffix.size()<3||suffix[1]!='.'||suffix[0]<'1'||suffix[0]>'3')return;
-    target=passives[suffix[0]-'1'];
-    prefix.append(suffix.substr(0,2));
+    auto separator=suffix.find('.');
+    if(separator==string_view::npos)return;
+    target=passiveSlot(suffix.substr(0,separator));
+    if(target==Slot::count)return;
+    prefix.append(suffix.substr(0,separator+1));
    }
    std::uint64_t end{};
    auto last=tag.data()+tag.size();
@@ -297,7 +321,8 @@ struct Loadout{
  }
  Bonuses bonuses()const{
   Bonuses out;
-  for(auto slot:passives)if(auto id=equipped(slot);id!=Id::none)out.mask|=bit(id);
+  for(unsigned i=unsigned(Slot::passive1);i<=unsigned(Slot::passive16);++i)
+   if(auto id=equipped(Slot(i));id!=Id::none)out.mask|=bit(id);
   return out;
  }
  // SkillBookScreen checks the currently equipped prerequisite. A real
@@ -323,9 +348,12 @@ struct Loadout{
 // PlayerSkills.copyFrom carries locks through respawn, but write/read
 // only carry the selected skills. Ignore old saved deadlines after login.
 struct SlotLocks{
+ // A slot-only command removes the client copy until the next sync.
+ unsigned hidden{};
  struct Lock{Id skill{};std::uint64_t until{};};
  std::array<Lock,std::size_t(Slot::count)> locks{};
  void replace(Slot slot,Id skill,std::uint64_t now){
+  hidden&=~bit(skill);
   locks[std::size_t(slot)]={skill,now+cooldown};
  }
  void apply(Loadout& state)const{

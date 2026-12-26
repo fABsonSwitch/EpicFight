@@ -694,7 +694,18 @@ int main(){
   assert(respawn.equipped(Slot::dodge)==Id::roll&&respawn.allowed(Id::step,100,false,Id::none));
   assert(l.allowed(Id::guard,100,false,Id::guard));
   assert(!l.allowed(Id::berserker,100,true,Id::none,Slot::dodge));
-  l.read("epicfight.equipped.berserker.4.100");
+  static_assert(slotNamed("passive16")==Slot::passive16&&slotNamed("passive17")==Slot::count);
+  static_assert(slotNamed("passive0")==Slot::count&&slotNamed("passive01")==Slot::count);
+  static_assert(!skillNamed("other:roll",Slot::dodge)&&!skillNamed("epicfight:roll",Slot::guard));
+  static_assert(skillNamed("epicfight:berserker",Slot::passive16)->id==Id::berserker);
+  Loadout expanded;
+  expanded.read(learned(*lookup(Id::berserker)));
+  expanded.read(Loadout::choice(*lookup(Id::berserker),Slot::passive16));
+  assert(expanded.bonuses().maximum()==21&&expanded.equipped(Slot::passive16)==Id::berserker);
+  session.hidden=bit(Id::roll);
+  session.replace(Slot::dodge,Id::roll,0);
+  assert(!session.hidden);
+  l.read("epicfight.equipped.berserker.17.100");
   for(auto slot:passives)assert(l.get(slot).id==Id::none);
   auto equip=[&](Id id,Slot slot){
    auto* e=lookup(id);
