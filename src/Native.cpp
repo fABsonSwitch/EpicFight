@@ -2151,6 +2151,10 @@ LL_TYPE_INSTANCE_HOOK(AimFrame,ll::memory::HookPriority::Normal,ClientInstance,&
  }
  return origin(initialized,allowUpdate);
 }
+static ::Vec3 cameraRight(::Actor const& actor,::Vec3 view){
+ auto side=aim::shoulderAxis(view.x,view.z,actor.getRotation().y);
+ return {float(side.x),0.f,float(side.z)};
+}
 LL_STATIC_HOOK(AimShoulder,ll::memory::HookPriority::Normal,&VanillaOffsetSystem::getCameraPosition,
  ::Vec3,::Actor const& actor,float alpha){
  auto at=origin(actor,alpha);
@@ -2159,9 +2163,7 @@ LL_STATIC_HOOK(AimShoulder,ll::memory::HookPriority::Normal,&VanillaOffsetSystem
     !actor.hasRuntimeID()||actor.getRuntimeID().rawID!=state.owner.actor)return at;
  auto shift=state.zoom.offset(alpha,state.camera,state.sideClearance);
  auto view=actor.getViewVector(alpha);
- auto length=std::hypot(view.x,view.z);
- if(!(length>.001f))return at;
- auto side=::Vec3(-view.z/length,0,view.x/length);
+ auto side=cameraRight(actor,view);
  return at+view*float(shift.forward)+side*float(shift.side)+::Vec3(0,float(shift.up),0);
 }
 // The integrated client and host share the local actor runtime ID. Never
@@ -2270,23 +2272,20 @@ static bool showGuide(LocalPlayer& player,bool locked){
 }
 
 static thread_local char const* focusStage="input";
-static float cameraClearance(LocalPlayer& player,::Vec3 look,aim::Zoom const& zoom,aim::CameraSettings cfg){
- auto length=std::hypot(look.x,look.z);
- if(!(length>.001f))return 1.f;
+static float cameraClearance(LocalPlayer& player,::Vec3 eye,::Vec3 look,aim::Zoom const& zoom,aim::CameraSettings cfg){
  auto offset=zoom.offset(0.,cfg,1.,true);
- auto delta=look*float(offset.forward-4.)+::Vec3(-look.z/length,0,look.x/length)*float(offset.side)
+ auto delta=look*float(offset.forward-4.)+cameraRight(player,look)*float(offset.side)
            +::Vec3(0,float(offset.up),0);
  float span=std::sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);
  auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
- auto eye=player.getEyePos();
  float fraction=1.f;
  for(int i=0;span>.001f&&i<8;++i){
   auto start=eye+::Vec3(i&1?.1f:-.1f,i&2?.1f:-.1f,i&4?.1f:-.1f);
   auto hit=region.clip(start,start+delta,false,::ShapeType::CollisionForCamera,8,false,false,&player,
     [](::BlockSource const&,::Block const&,bool){return true;},false);
   if(hit.mType==HitResultType::Tile){
-   auto d=hit.mPos-start;
-   fraction=std::min(fraction,std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z)/span);
+   auto d=hit.mPos-eye;
+   fraction=std::min(fraction,float(aim::cameraFraction(d.x,d.y,d.z,span)));
   }
  }
  return fraction;
@@ -2298,7 +2297,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  static thread_local aim::CameraSettings before;
  static thread_local int priorView{};
  auto& options=player.mClient.getOptions();
- if(tps::editing&&(!input||!battle||tps::cancel||tps::apply||targetState.gen!=gen||
+ if(tps::editing&&(!input||tps::cancel||tps::apply||targetState.gen!=gen||
     targetState.owner!=owner||player.isSpectator()||options.getPlayerViewPerspective()!=1)){
   if(tps::apply&&!tps::cancel)saveSettings(nullptr);
   else tps::assign(before);
@@ -2321,14 +2320,15 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   interceptAttack=false;walkRequested=false;
   return;
  }
- if(battle&&bindings[14].press()&&!wheel::opened&&!tps::editing){
+ if(bindings[14].press()&&!wheel::opened&&!tps::editing){
   before=tps::settings();priorView=options.getPlayerViewPerspective();
   options.setPlayerViewPerspective(1);
   tps::apply=false;tps::cancel=false;tps::editing=true;
  }
  if(tps::editing){
-  state.camera=tps::settings();state.camera.mode=2;state.shoulder=true;
-  state.sideClearance=cameraClearance(player,player.getViewVector(1.f),{},state.camera);
+  auto eye=VanillaOffsetSystem::getCameraPosition(player,1.f);
+  state.camera=tps::settings();state.camera.mode=2;state.shoulder=shoulderInstalled;
+  state.sideClearance=cameraClearance(player,eye,player.getViewVector(1.f),{},state.camera);
   indicators::captureShoulder=true;
   state.zoom={};state.locked=false;state.tracking=false;state.id=0;
   selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;
@@ -2355,6 +2355,28 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   return;
  }
  bool pole=player.getCarriedItem().getTypeName()=="minecraft:trident";
+ // Java chooses the main hand's zoom capability first, then the offhand.
+ // The TPS camera is independent of the combat input and lock-on modes.
+ auto zoomSource=[](ItemStack const& item){
+  auto kind=gear::classify(item.getTypeName());
+  if(kind==gear::Family::CROSSBOW)return 2;
+  return kind==gear::Family::BOW||kind==gear::Family::TRIDENT||addonShooter(item)?1:0;
+ };
+ int source=zoomSource(player.getCarriedItem());
+ bool offhand=!source;
+ if(offhand)source=zoomSource(player.getOffhandSlot());
+ bool ranged=source!=0;
+ bool zoomed=state.zoom.update(ranged,source==2?
+    (offhand?chargedBolt(player.getOffhandSlot()):loadedCrossbow(player)):player.getItemUseDuration()>0);
+ auto perspective=options.getPlayerViewPerspective();
+ auto look=player.getViewVector(1.f);
+ // Sample before enabling AimShoulder. Actor::getEyePos is offset
+ // from the actual camera pivot, even when stationary.
+ auto eye=VanillaOffsetSystem::getCameraPosition(player,1.f);
+ state.camera=tps::settings();
+ state.shoulder=shoulderInstalled&&perspective==1&&state.camera.active(zoomed);
+ if(state.shoulder)state.sideClearance=cameraClearance(player,eye,look,state.zoom,state.camera);
+ indicators::captureShoulder=state.shoulder;
  if(!battle){
   drawHealth(player,owner,gen,0);
   sampleShield(player,owner.actor,!pole&&!holdingBook&&bindings[4].down());
@@ -2477,20 +2499,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool requested=toggle;
  int side=int(bindings[2].press())-int(bindings[1].press());
  int motion=mouseTravel.exchange(0);
- auto zoomFamily=gear::classify(player.getCarriedItem().getTypeName());
- bool crossbow=zoomFamily==gear::Family::CROSSBOW;
- bool ranged=crossbow||pole||zoomFamily==gear::Family::BOW||addonShooter(player.getCarriedItem());
- bool zoomed=state.zoom.update(ranged,
-    crossbow?loadedCrossbow(player):player.getItemUseDuration()>0);
  auto& level=player.getLevel();
- auto eye=player.getEyePos();
  auto feet=player.getFeetPos();
- auto perspective=player.mClient.getOptions().getPlayerViewPerspective();
- state.camera=tps::settings();
- state.shoulder=shoulderInstalled&&perspective==1&&state.camera.active(zoomed)&&battle;
- indicators::captureShoulder=state.shoulder;
  auto rot=player.getRotation();
- auto look=player.getViewVector(1.f);
  if(perspective==2)look=look*(-1.f);
  double range=targetRange.load();
  bool freeLook=bindings[3].down();
@@ -2524,13 +2535,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   ::Vec3 view{pos->x,pos->y,pos->z};
   if(state.shoulder){
    // Use the same clipped end point as the render hook.
-   auto length=std::hypot(look.x,look.z);
-   state.sideClearance=cameraClearance(player,look,state.zoom,state.camera);
-   if(length>.001f){
-    auto offset=state.zoom.offset(0.,state.camera,state.sideClearance);
-    auto side=::Vec3(-look.z/length,0,look.x/length)*float(offset.side)+::Vec3(0,float(offset.up),0);
-    origin=origin+look*float(offset.forward)+side;
-   }
+   auto offset=state.zoom.offset(0.,state.camera,state.sideClearance);
+   auto side=cameraRight(player,look)*float(offset.side)+::Vec3(0,float(offset.up),0);
+   origin=origin+look*float(offset.forward)+side;
    // mPosition may be relative to the render origin. Use the same world
    // coordinates as the lock marker, including near walls.
    std::lock_guard lock(indicators::mutex);

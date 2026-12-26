@@ -342,7 +342,15 @@ int main(){
  assert(frame({7,0},true,true).pitch==7.);
  assert(frame({7,87},true,false).yaw==87.);
  {
+  // Measured in Java from the camera pivot at 27.786528 degrees.
   Zoom zoom;
+  auto reference=zoom.offset(0.,{2,-5,0,6});
+  assert(reference.side==1.&&4.-reference.forward==3.);
+  assert(std::abs(cameraFraction(.1,.1,-1.5,3.)-std::sqrt(2.27)/3.)<1e-8);
+  assert(cameraFraction(0,0,6,3)==1.&&cameraFraction(0,0,0,0)==1.);
+  assert(shoulderAxis(0,0,0).x==-1.&&std::abs(shoulderAxis(0,0,90).z+1.)<1e-8);
+  assert(shoulderAxis(-.5,0,0).z==-1.);
+
   CameraSettings always{2,10,5,10};
   assert(always.valid()&&always.active(false)&&!CameraSettings{}.active(false));
   auto idle=zoom.offset(1,always);

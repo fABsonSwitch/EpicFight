@@ -49,6 +49,17 @@ struct CameraSettings {
   return mode>=0&&mode<=2&&horizontal>=-10&&horizontal<=10&&vertical>=-2&&vertical<=5&&distance>=6&&distance<=10;
  }
 };
+// setupCamera offsets the sample rays, but measures every contact
+// from the unshifted eye. At vertical pitch the yaw still defines right.
+inline double cameraFraction(double x,double y,double z,double span){
+ return span>.001?std::min(1.,std::sqrt(x*x+y*y+z*z)/span):1.;
+}
+inline collision::Vec shoulderAxis(double x,double z,double yaw){
+ auto length=std::hypot(x,z);
+ if(length>.001)return {-z/length,0.,x/length};
+ auto angle=yaw*std::numbers::pi/180.;
+ return {-std::cos(angle),0.,-std::sin(angle)};
+}
 struct Zoom {
  int ticks{},delay{};
  bool entering{};
