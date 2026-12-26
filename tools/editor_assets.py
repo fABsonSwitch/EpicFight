@@ -36,7 +36,7 @@ def skill_pages(source):
         elif name == "stamina_pillager":
             args = [params["regen_rate"]]
         elif name == "impact_guard":
-            args = [100 * params["damage_reducer"]]
+            args = [f'{100 * params["damage_reducer"]:.1f}']
         elif name == "phantom_ascent":
             args = [params["extra_jumps"]]
         elif name == "bonebreaker":
@@ -45,7 +45,7 @@ def skill_pages(source):
             args = [100 * params["damage_bonus"]]*2 + [params["max_duration"] // 20]
         elif name == "adaptive_skin":
             args = [100 * params["damage_resistance"], params["max_resistance_stack"],
-                    "Melee, projectile, fire, magic, explosion"]
+                    "- Melee\n- Projectile\n- Fire\n- Magic\n- Explosion"]
         elif name == "endurance":
             args = [params["max_duration"] // 20]
         values = iter(f"{v:g}" if isinstance(v, (float, int)) else v for v in args)
@@ -55,7 +55,14 @@ def skill_pages(source):
         stats = []
         if name in {"roll", "step", "demolition_leap"}:
             stats.append(f"Stamina  {params['consumption']:g}")
-        for mod in params.get("attribute_modifiers", []):
+        # 21.17.3.1 only shows modifiers successfully decoded by the
+        # current attribute codec. Several data files still use legacy UUIDs.
+        order = ["max_health", "stamina_regen", "stamina", "attack_damage", "attack_speed"]
+        def rank(mod):
+            return order.index(mod["attribute"].split(":")[-1].split(".")[-1])
+        for mod in sorted(params.get("attribute_modifiers", []), key=rank):
+            if not mod.get("id") or mod["operation"] not in {"add_value", "add_multiplied_total", "add_multiplied_base"}:
+                continue
             stat = mod["attribute"].split(":")[-1].split(".")[-1].replace("_", " ").title()
             amount = mod["amount"]
             ratio = "multipl" in mod["operation"]

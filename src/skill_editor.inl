@@ -180,7 +180,10 @@ static void render(::UIRenderContext& ui,float w,float h){
  };
  auto wrap=[&](float x,float y,std::string_view value,int width,int step){
   wrapLines(value,width,[&](std::string_view line){
-   if(!line.empty())text(x,y,float(width),std::string(line),black);
+   if(!line.empty()){
+    bool italic=(s.detail==Id::meteor_slam||s.detail==Id::revelation)&&y< -78;
+    text(x,y,float(width),italic?"\xC2\xA7o"+std::string(line)+"\xC2\xA7r":std::string(line),black);
+   }
    y+=step;
   });
  };
@@ -193,15 +196,25 @@ static void render(::UIRenderContext& ui,float w,float h){
   image("skillbook",-160,-73,12,12,u,211,9,9);
   image("skillbook",-28,-73,12,12,u+9,211,-9,9);
   image(e->name,-122,-99,68,68);
-  text(-158,-8,144,std::string(e->title),black,true);
-  text(-158,7,144,"("+title(e->slot)+")",black,true);
+  // Java centers with integer division. The native Center alignment
+  // shifts odd-width headings half a GUI pixel left at larger scales.
+  auto heading=[&](int y,std::string value){
+   int width=0;
+   for(char c:value)width+=advance(c);
+   text(float(-86-width/2),float(y),144,value,black);
+  };
+  heading(-8,std::string(e->title));
+  heading(7,"("+title(e->slot)+")");
   auto& info=descriptions[unsigned(e->id)];
   wrap(16,-96,info.body.empty()?e->summary:std::string_view(info.body),148,9);
   float line=27;
-  if(e->slot==Slot::guard){
-   image("skillbook",-158,line-2,13,13,32,205,10,10);
-   text(-142,line,125,"Impact × guard penalty",black);line+=18;
-  }
+  int countCosts=0;
+  costs(e->id,[&](int icon,std::string_view label){
+   image("skillbook",-158,line-2,13,13,float(icon),205,10,10);
+   text(-142,line,130,std::string(label),black);
+   line+=16;++countCosts;
+  });
+  line=float(attributeStart(countCosts));
   for(auto& stat:info.stats){
    bool cost=stat.find('+')==std::string::npos;
    float column=stat.starts_with("Max Health")?22:stat.starts_with("Attack Damage")?52:
@@ -212,16 +225,17 @@ static void render(::UIRenderContext& ui,float w,float h){
    auto value=split==std::string::npos?std::string{}:stat.substr(split+2);
    if(cost&&value.find('.')==std::string::npos)value+=".0";
    if(!cost&&label=="Stamina")label="Max Stamina";
-   text(-142,line,125,value+" "+label,black);line+=18;
+   if(e->id==Id::demolition_leap&&cost)label="per second";
+   text(-142,line,130,value+" "+label,black);line+=16;
   }
   if(s.book>=0&&!s.available&&m.location(e->id)==Slot::count&&
      (e->id==Id::parrying||e->id==Id::impact_guard))text(-158,line,144,"Requires Guard",black);
-  if(e->slot==Slot::guard||e->id==Id::swordmaster){
+  if(weaponList(e->id)){
    text(21,50,140,"Available Weapon Types",black);
    image("skillbook",20,60,130,22,0,223,104,17);
    int count=0;
    auto item=[&](std::string_view texture,std::string_view label){
-    float x=24+21.25f*count++;
+    float x=std::floor(24+21.25f*count++);
     image(texture,x,63,16,16);
     if(s.mouse&&s.x>=x&&s.x<x+19&&s.y>=61&&s.y<=81){
      fill(x,44,6*label.size()+7,15,::mce::Color(.07f,.025f,.1f,1.f));
@@ -230,14 +244,21 @@ static void render(::UIRenderContext& ui,float w,float h){
    };
    auto tachi=[&]{item("items/epicfight/iron_tachi_gui","Tachi");};
    auto longsword=[&]{item("items/epicfight/iron_longsword_gui","Longsword");};
-   if(e->id==Id::impact_guard){
+   if(e->id==Id::emergency_escape){
+    item("items/epicfight/uchigatana_gui","Uchigatana");item("items/iron_sword","Sword");
+    item("items/epicfight/iron_dagger","Dagger");
+   }else if(e->id==Id::impact_guard||e->id==Id::meteor_slam){
     longsword();tachi();item("items/epicfight/iron_spear_gui","Spear");
    }else{
     tachi();item("items/epicfight/uchigatana_gui","Uchigatana");
     if(e->id==Id::guard)item("items/iron_axe","Axe");
     longsword();item("items/iron_sword","Sword");
    }
-   if(e->id==Id::guard||e->id==Id::impact_guard)item("items/epicfight/iron_greatsword_gui","Greatsword");
+   if(e->id==Id::guard||e->id==Id::impact_guard||e->id==Id::meteor_slam)item("items/epicfight/iron_greatsword_gui","Greatsword");
+   if(count==6){
+    fill(20,83,130,4,::mce::Color(227.f/255,214.f/255,182.f/255,1.f));
+    fill(21,84,128,2,::mce::Color(194.f/255,183.f/255,156.f/255,1.f));
+   }
   }
   if(s.book>=0){
    bool applied=m.location(e->id)!=Slot::count;

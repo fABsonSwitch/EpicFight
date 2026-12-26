@@ -3,7 +3,7 @@
 
 namespace epic::skills::editor {
 inline constexpr std::array categories{Slot::dodge,Slot::passive1,Slot::guard,Slot::mover,Slot::identity};
-inline constexpr std::array labels{"Dodge","Passive","Guard","Mobility","Identity"};
+inline constexpr std::array labels{"Dodge","Passive","Guard","Mover","Identity"};
 inline constexpr int rows=6;
 // Default English font advances in GUI pixels, including character spacing.
 // The book splits text at 148 and the empty editor at 140.
@@ -29,6 +29,25 @@ template<class Emit> void wrapLines(string_view value,int limit,Emit emit){
   value.remove_prefix(n);
   if(!value.empty()&&(value.front()==' '||value.front()=='\n'))value.remove_prefix(1);
  }
+}
+// SkillBookScreen has two independent lists. Costs use a different
+// atlas row from attributes. The second list begins after a growing gap.
+template<class Emit> void costs(Id id,Emit emit){
+ switch(id){
+  case Id::guard:case Id::impact_guard:case Id::parrying:emit(32,"Impact x guard penalty");break;
+  case Id::emergency_escape:emit(42,"5.0s");break;
+  case Id::endurance:emit(42,"12s");emit(32,"30% of current stamina");break;
+  case Id::forbidden_strength:emit(22,"Stamina requirement");break;
+  case Id::hypervitality:emit(32,"20% of weapon charge");break;
+  case Id::meteor_slam:emit(32,"Fall damage");break;
+  case Id::phantom_ascent:emit(42,"0.2s");break;
+  default:break;
+ }
+}
+constexpr int attributeStart(int costs){return 27+20*costs;}
+constexpr bool weaponList(Id id){
+ return id==Id::guard||id==Id::parrying||id==Id::impact_guard||id==Id::swordmaster||
+        id==Id::meteor_slam||id==Id::emergency_escape;
 }
 struct Request {
  Id skill{};
