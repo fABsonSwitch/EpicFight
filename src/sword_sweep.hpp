@@ -47,13 +47,16 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  collision::OBB out{};
  auto half=collision::swordHalf,offset=collision::swordOffset;
  using F=weapons::Family;
+ // Animations assigns these presets even when a different weapon triggers the skill.
+ if(path=="biped/skill/greatsword_slam")family=F::GREATSWORD;
+ if(path=="biped/skill/sharp_stab")family=F::LONGSWORD;
  switch(family){
- case F::GREATSWORD:half={.5,.8,1};offset.z=-1;break;
+ case F::GREATSWORD:half={.3,.5,1};offset.z=-1.2;break;
  case F::TRIDENT:case F::SPEAR:half={.6,.6,1};offset.z=-1;break;
  case F::DAGGER:half.z=.6;offset.z=-.1;break;
  case F::FIST:half.z=.4;offset.z=0;break;
- case F::LONGSWORD:half.z=.8;offset.z=-.75;break;
- case F::TACHI:half.z=.95;offset.z=-.95;break;
+ case F::LONGSWORD:half={.2,.4,.85};offset.z=-.85;break;
+ case F::TACHI:half={.2,.4,1.05};offset.z=-1.05;break;
  case F::UCHIGATANA:offset.z=-.7;break;
  case F::AXE:case F::HOE:case F::PICKAXE:case F::SHOVEL:half.z=.55;offset.z=-.25;break;
  default:break;
@@ -65,7 +68,6 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  if(path=="biped/skill/steel_whirlwind"){half={1.8,.6,1.5};offset={0,1,-.5};}
  if(path.starts_with("biped/skill/blade_rush_")||path.starts_with("biped/skill/tsunami")){half={.8,.5,1};offset={0,1,-.6};}
  if(path.starts_with("zombie/attack")){half={.4,.4,.4};offset={0,0,path=="zombie/attack3"?-.3:0.};}
- if(path=="biped/skill/greatsword_slam"){half={.5,.8,1};offset={0,0,-1};}
  if(path=="biped/skill/revelation_normal"){half={.4,.4,.4};offset={};}
  if(path=="biped/skill/revelation_twohand"||path=="biped/skill/relentless_combo"){half={.4,.4,.5};offset={0,1.25,-.85};}
  if(path=="iron_golem/attack1"){half={.4,.4,.4};offset={0,0,-.3};}
@@ -119,7 +121,7 @@ inline unsigned sampleTotal(std::string_view path,weapons::Family family,double 
  if(path=="biped/skill/steel_whirlwind"){base=4;added=4;}
  else if(path.starts_with("biped/skill/blade_rush_")||path.starts_with("biped/skill/tsunami"))base=2;
  else if(path=="biped/skill/battojutsu_dash"||path=="biped/combat/uchigatana_sheath_dash")base=5;
- else if(path=="biped/skill/revelation_normal"||path=="biped/skill/greatsword_slam")base=3;
+ else if(path=="biped/skill/revelation_normal"||path=="biped/skill/greatsword_slam"||path=="biped/skill/sharp_stab")base=3;
  else if(path=="biped/combat/tachi_auto1")added=3;
  else if(path.starts_with("biped/skill/rushing_tempo"))added=2;
  else if(path=="biped/skill/sweeping_edge")added=1;

@@ -5,6 +5,19 @@ bool near(double a,double b){return std::abs(a-b)<1e-6;}
 int main(){
  using F=epic::weapons::Family;
  using epic::sweep::sampleTotal;
+ auto checkBlade=[](F family,std::string_view clip,double width,double height,double length,double z){
+  auto b=sweep::box(pose::Matrix{},false,family,clip);
+  assert(b&&near(b->half.x,width)&&near(b->half.y,height)&&near(b->half.z,length)&&near(b->center.z,z));
+  assert(intersects(*b,{{0,0,z-length},{.01,.01,.01}}));
+  assert(!intersects(*b,{{0,0,z-length-.02},{.01,.01,.01}}));
+  assert(!intersects(*b,{{width+.02,0,z},{.01,.01,.01}}));
+  assert(sampleTotal(clip,family,1)==3);
+ };
+ checkBlade(F::GREATSWORD,"biped/combat/greatsword_dash",.3,.5,1,-1.2);
+ checkBlade(F::LONGSWORD,"biped/combat/longsword_auto1",.2,.4,.85,-.85);
+ checkBlade(F::TACHI,"biped/combat/tachi_auto2",.2,.4,1.05,-1.05);
+ checkBlade(F::SPEAR,"biped/skill/greatsword_slam",.3,.5,1,-1.2);
+ checkBlade(F::UCHIGATANA,"biped/skill/sharp_stab",.2,.4,.85,-.85);
  assert(sampleTotal("biped/combat/tachi_auto1",F::TACHI,1)==6);
  assert(sampleTotal("biped/combat/tachi_auto1",F::TACHI,1.25)==8);
  assert(sampleTotal("biped/combat/tachi_auto2",F::TACHI,1)==3);
