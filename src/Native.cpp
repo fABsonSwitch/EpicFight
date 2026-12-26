@@ -2366,11 +2366,11 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   logger().info("EPIC_FOCUS target={} locked={} side={}",state.id,state.locked,side);
  combatTarget=state.id;
  selectedTarget=state.locked?state.id:0;
- highlightTarget=state.id&&showGuide(player,state.locked)?state.id:0;
+ auto* mob=find(state.id);
+ highlightTarget=mob&&epic::outline::guideVisible(mob->getTypeName())&&showGuide(player,state.locked)?state.id:0;
  focusStage="health";
  drawHealth(player,owner,gen,state.id);
  focusStage="tracking";
- auto* mob=find(state.id);
  if(!mob)return;
  auto box=actorBounds(*mob);
  if(!box)return;

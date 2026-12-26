@@ -31,6 +31,8 @@ int main(){
   assert(wearerJoint("rightArm")&&wearerJoint("body")&&wearerJoint("head"));
   assert(!wearerJoint("epicfight_grip")&&!wearerJoint("shield")&&!wearerJoint("rightitem")&&!wearerJoint("bow"));
   assert(skeleton("minecraft:wither_skeleton")&&!skeleton("minecraft:zombie"));
+  assert(guideVisible("minecraft:husk")&&guideVisible("minecraft:cow"));
+  assert(!guideVisible("minecraft:armor_stand")&&!guideVisible("minecraft:ender_dragon"));
   Camera camera{{0,0,10},{0,0,1},{-1,0,0},{0,1,0},1,1};
   Nearby nearby;
   auto actor=[&](std::uint64_t id,double z){
