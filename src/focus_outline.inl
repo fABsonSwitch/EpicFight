@@ -299,7 +299,7 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
  return origin(data);
 }
 
-static void drawOutline(::UIRenderContext& ui,float w,float h){
+static void drawOutline(::MinecraftUIRenderContext& ui,float w,float h,int width,int height){
  auto id=highlightTarget.load();
  if(!id||!targetGuide||!targetEnabled||!highlightHook)return;
  static thread_local std::vector<ol::Corners> boxes;
@@ -314,13 +314,30 @@ static void drawOutline(::UIRenderContext& ui,float w,float h){
   camera=f.camera;boxes=f.boxes;
  }
  static thread_local ol::Mask mask;
- if(!mask.begin(int(w*2),int(h*2)))return;
+ if(!mask.begin(width,height))return;
  ol::Polygon poly;
  for(auto const& box:boxes)if(camera.project(box,poly))mask.add(poly);
- ::mce::Color color(1.f,0.f,0.f,1.f);
- mask.edge([&](float x0,float y0,float x1,float y1){
-  ::RectangleArea r{};
-  r._x0=x0*w;r._x1=x1*w;r._y0=y0*h;r._y1=y1*h;
-  ui.fillRectangle(r,color,1.f);
- });
+ ::ScreenContext& screen=ui.mScreenContext;
+ ::Tessellator& tess=screen.tessellator;
+ if(tess.mTessellating)return;
+ // Batch the gradient instead of issuing a draw call per boundary pixel.
+ static thread_local std::vector<ol::Mask::Span> spans;
+ spans.clear();
+ mask.edge([&](ol::Mask::Span span){spans.push_back(span);});
+ if(spans.empty())return;
+ ::mce::MaterialPtr mat(::mce::RenderMaterialGroup::common(),::HashedString("ui_fill_gradient"));
+ float sx=w/width,sy=h/height;
+ constexpr std::size_t batch=8192;
+ for(std::size_t i=0;i<spans.size();i+=batch){
+  auto end=std::min(spans.size(),i+batch);
+  tess.begin({},::mce::PrimitiveMode::TriangleList,int((end-i)*6),false);
+  for(auto j=i;j<end;++j){
+   auto const& span=spans[j];
+   float x=span.x*sx,r=span.end*sx,y=span.y*sy,b=(span.y+1)*sy;
+   tess.color(span.shade.red/125.f,0.f,0.f,span.shade.alpha/4.f);
+   tess.vertex(x,y,0.f);tess.vertex(x,b,0.f);tess.vertex(r,b,0.f);
+   tess.vertex(x,y,0.f);tess.vertex(r,b,0.f);tess.vertex(r,y,0.f);
+  }
+  ::MeshHelpers::renderMeshImmediately(screen,tess,mat,::OffscreenCaptureDescription{});
+ }
 }

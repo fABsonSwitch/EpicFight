@@ -112,19 +112,32 @@ int main(){
    for(int i=0;i<8;++i)poly[i]={(i&1)?r:l,(i&2)?b:t};
    mask.add(poly);
   };
-  assert(mask.begin(100,100));
-  rect(.2,.2,.6,.6);rect(.4,.2,.8,.6);
-  rect(.9,.9,.92,.92);
-  int pixels=0;
-  auto count=[&](float x,float y,float r,float b){
-   assert(x>=0&&r<=1&&y>=0&&b<=1);
-   assert(r<=.2001||x>=.7999||b<=.2001||y>=.5999);
-   pixels+=int(std::round((r-x)*100)*std::round((b-y)*100));
-  };
-  mask.edge(count);
-  assert(pixels==208);
+  // Fullscreen 3440x1440 Java reference, straight edge at x=1638.
+  // Overlapping boxes must not leave internal lines.
+  for(auto [w,h]:{std::pair{3440,1440},std::pair{1920,1080},std::pair{856,480}}){
+   assert(mask.begin(w,h));
+   int l=w==3440?1638:w/2;
+   rect(double(l)/w,.25,double(l+40)/w,.75);
+   rect(double(l+15)/w,.25,double(l+60)/w,.75);
+   std::array<int,8> profile{};
+   int samples=0;
+   mask.edge([&](Mask::Span s){
+    assert(s.x>=0&&s.x<s.end&&s.end<=w&&s.y>=0&&s.y<h);
+    if(s.y!=h/2)return;
+    for(int x=s.x;x<s.end;++x){
+     assert(s.shade.alpha==4);
+     if(x<l+30)profile.at(x-l+4)=int(std::round(s.shade.red*255./125.));
+     ++samples;
+    }
+   });
+   assert(samples==12);
+   assert((profile==std::array<int,8>{0,10,51,102,153,204,245,0}));
+  }
   assert(mask.begin(50,50));
-  pixels=0;mask.edge(count);assert(!pixels);
+  rect(0,0,1,1);
+  mask.edge([](Mask::Span){assert(false);}); // clamp at viewport edges
+  assert(mask.begin(50,50));
+  mask.edge([](Mask::Span){assert(false);});
   assert(!mask.begin(0,0));
  }
  using namespace epic::health;

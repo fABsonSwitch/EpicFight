@@ -1,7 +1,7 @@
 #pragma once
 #include "collision.hpp"
 #include <algorithm>
-#include <bitset>
+#include <vector>
 #include <cstdint>
 #include <numbers>
 #include <string_view>
@@ -101,17 +101,19 @@ struct Nearby {
  }
 };
 
-// Build a mask of the union of all projected cuboids. Taking its outer
+// Build a mask of the union of all projected cuboids. Taking its
 // edge only after the union avoids seams between overlapping limbs.
 class Mask {
- static constexpr int maxWidth=1280,maxHeight=800;
- using Row=std::bitset<maxWidth>;
- std::array<Row,maxHeight+2> rows{};
+ std::vector<std::vector<unsigned char>> rows;
  int width{},height{},top{},bottom{},left{},right{};
 public:
  bool begin(int w,int h){
-  for(int y=top;y<bottom;++y)rows[y+1].reset();
-  width=std::clamp(w,0,maxWidth);height=std::clamp(h,0,maxHeight);
+  if(w<=0||h<=0||w>16384||h>16384||std::int64_t(w)*h>67108864)return false;
+  if(width!=w||height!=h){
+   rows.resize(h);
+   for(auto& line:rows)line.assign(w,0);
+  }else for(int y=top;y<bottom;++y)std::fill(rows[y].begin()+left,rows[y].begin()+right,0);
+  width=w;height=h;
   top=height;bottom=0;left=width;right=0;
   return width&&height;
  }
@@ -134,39 +136,62 @@ public:
    }
    int start=pixel(x0,width),end=pixel(x1,width);
    if(start>=end)continue;
-   for(int x=start;x<end;++x)rows[y+1].set(x);
+   std::fill(rows[y].begin()+start,rows[y].begin()+end,1);
    left=std::min(left,start);right=std::max(right,end);
    top=std::min(top,y);bottom=std::max(bottom,y+1);
   }
  }
- template<class Draw> void edge(Draw draw)const{
+ // Java evaluates alpha differences on both sides of the silhouette.
+ // The two linear-filtered blur passes each cover five physical pixels.
+ // RGB is averaged, while opacity accumulates half the edge samples.
+ struct Shade {int red{},alpha{};};
+ struct Span {int x,y,end;Shade shade;};
+ template<class Draw> void edge(Draw draw){
   if(bottom<=top)return;
-  // Combine identical runs on consecutive scanlines into a single UI call.
-  struct Run{int a,b,start;};
-  std::array<Run,maxWidth/2+1> a,b;
-  auto* prev=a.data();auto* next=b.data();
-  unsigned count=0;
-  auto flush=[&](Run run,int y){
-   draw(float(run.a)/width,float(run.start)/height,float(run.b)/width,float(y)/height);
-  };
-  for(int y=std::max(0,top-1);y<std::min(height,bottom+1);++y){
-   auto const& center=rows[y+1];
-   auto line=((center<<1)|(center>>1)|rows[y]|rows[y+2])&~center;
-   unsigned index=0,size=0;
-   int x=std::max(0,left-1),end=std::min(width,right+1);
-   if(line.any())while(x<end){
-    if(!line[x]){++x;continue;}
-    int first=x++;
-    while(x<end&&line[x])++x;
-    while(index<count&&prev[index].a<first)flush(prev[index++],y);
-    int start=y;
-    if(index<count&&prev[index].a==first&&prev[index].b==x)start=prev[index++].start;
-    next[size++]={first,x,start};
+  int x0=std::max(0,left-3),x1=std::min(width,right+3);
+  int y0=std::max(0,top-3),y1=std::min(height,bottom+3);
+  int length=x1-x0;
+  // Five horizontal results suffice for the vertical pass. Work only
+  // within the bounding rectangle of this target, even on an ultrawide.
+  scratch.resize(5*length);
+  for(int row=y0-2;row<y1+2;++row){
+   int y=std::clamp(row,0,height-1);
+   auto& up=rows[std::max(0,y-1)];
+   auto& mid=rows[y];
+   auto& down=rows[std::min(height-1,y+1)];
+   auto sample=[&](int x){
+    x=std::clamp(x,0,width-1);
+    int n=mid[x]+up[x]+down[x]+mid[std::max(0,x-1)]+mid[std::min(width-1,x+1)];
+    return Shade{n,int(n!=0&&n!=5)};
+   };
+   Shade taps[5]{},sum{};
+   auto* line=scratch.data()+((row-y0+2)%5)*length;
+   for(int x=x0-2;x<x1+2;++x){
+    auto& old=taps[(x-x0+2)%5];
+    auto now=sample(x);
+    sum.red+=now.red-old.red;sum.alpha+=now.alpha-old.alpha;
+    old=now;
+    if(x>=x0+2)line[x-x0-2]={sum.red,std::min(2,sum.alpha)};
    }
-   while(index<count)flush(prev[index++],y);
-   std::swap(prev,next);count=size;
+   if(row<y0+2)continue;
+   Span run{x0,row-2,x0,{}};
+   for(int x=x0;x<x1;++x){
+    Shade s{};
+    for(int j=0;j<5;++j){
+     auto tap=scratch[j*length+x-x0];
+     s.red+=tap.red;s.alpha+=tap.alpha;
+    }
+    s.alpha=std::min(4,s.alpha);
+    if(s.alpha!=run.shade.alpha||s.red!=run.shade.red){
+     if(run.shade.alpha)draw(run);
+     run={x,row-2,x,s};
+    }
+    ++run.end;
+   }
+   if(run.shade.alpha)draw(run);
   }
-  for(unsigned i=0;i<count;++i)flush(prev[i],std::min(height,bottom+1));
  }
+private:
+ std::vector<Shade> scratch;
 };
 }

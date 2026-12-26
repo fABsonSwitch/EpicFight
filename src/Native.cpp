@@ -1107,7 +1107,7 @@ static void dispatchButton(int code,bool down){
  if(!code||!inputActive)return;
  for(auto& b:bindings)if(b.key==code)b.button.update(down);
 }
-static void drawOutline(::UIRenderContext&,float,float);
+static void drawOutline(::MinecraftUIRenderContext&,float,float,int,int);
 static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  if(!enabled||(!battle&&!wheel::opened)||!inputActive||!resourcePlayback||!activeWorld())return;
  epic::hud::Frame frame;
@@ -1122,16 +1122,18 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  auto screen=event.screenView().getScreenName();
  if(screen!="hud_screen"&&screen!="hud.hud_screen")return;
  auto& client=event.uiRenderContext().mClient;
- if(client.getOptions().getHideHud())return;
+ bool hideHud=client.getOptions().getHideHud();
  auto gui=client.getGuiData();
  if(!gui->mScreenSizeDataValid)return;
  auto size=*gui->mScreenSizeData->clientUIScreenSize;
  if(!(size.x>=120&&size.y>=48))return;
  ::UIRenderContext& ui=event.uiRenderContext();
- if(wheel::opened){wheel::render(ui,size.x,size.y);return;}
+ if(wheel::opened){if(!hideHud)wheel::render(ui,size.x,size.y);return;}
  if(!battle)return;
- ribbons::render(event.uiRenderContext(),size.x,size.y);
- drawOutline(ui,size.x,size.y);
+ if(!hideHud)ribbons::render(event.uiRenderContext(),size.x,size.y);
+ auto pixels=*gui->mScreenSizeData->clientScreenSize;
+ drawOutline(event.uiRenderContext(),size.x,size.y,int(pixels.x),int(pixels.y));
+ if(hideHud)return;
  if(!frame.bar()&&!frame.skill()&&!frame.leaping&&!frame.passive())return;
  ::HashedString material("ui_textured_and_glcolor");
  ::mce::Color white(1.f,1.f,1.f,1.f);
