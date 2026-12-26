@@ -343,10 +343,16 @@ int main(){
  assert(frame({7,87},true,false).yaw==87.);
  {
   Zoom zoom;
+  CameraSettings always{2,10,5,10};
+  assert(always.valid()&&always.active(false)&&!CameraSettings{}.active(false));
+  auto idle=zoom.offset(1,always);
+  assert(idle.side==-2.&&idle.up==1.&&idle.forward==-1.);
+  assert(!(CameraSettings{1,0,-3,8}.valid()));
   assert(zoom.offset(.5).forward==0.);
   assert(!zoom.update(false,true)); // food and other unrelated item use
   for(int i=1;i<=9;++i)assert(zoom.update(true,true)&&zoom.ticks==std::min(i,8));
   assert(zoom.offset(.5).side==1.&&std::abs(zoom.offset(.5).forward-1.7)<1e-6);
+  assert(zoom.offset(.5,{0,-5,0,6}).side==0.);
   assert(zoom.update(true,false)&&zoom.delay==8);
   for(int i=0;i<8;++i)assert(zoom.update(true,false)&&zoom.ticks==8);
   for(int i=7;i>0;--i)assert(zoom.update(true,false)&&zoom.ticks==i);
@@ -378,13 +384,15 @@ int main(){
  assert(turnInput({0,0},{40,10}).pitch==-16.);
  for(int frames:{1,2,3,6,12}){
   Aim rot{0,179};
+  auto endpoint=turn(rot,{40,-179});
   for(int i=0;i<frames;++i){
-   auto step=frameInput(rot,{40,-179},.05/frames);
+   auto step=frameInput(rot,endpoint,.05/frames,(frames-i)*.05/frames);
+   assert(std::abs(step.yaw-.8/frames)<1e-6);
    rot.pitch-=step.pitch;rot.yaw+=step.yaw;
   }
   assert(std::abs(rot.pitch-16.)<1e-6&&std::abs(rot.yaw-179.8)<1e-6);
  }
- assert(std::abs(frameInput({0,0},{0,150},.025).yaw-15.)<1e-6);
+ assert(std::abs(frameInput({0,0},turn({0,0},{0,150}),.025,.05).yaw-15.)<1e-6);
  {
   auto point=aimPoint({0,1.7,6},{0,.95,6},36);
   assert(std::abs(point.y-.95)<1e-7);
@@ -441,6 +449,10 @@ int main(){
  assert(readKeys(conflictY,12,wheel,known)&&wheel[13]==0);
  std::istringstream wheelKeys("4 37 39 6 2 0 5 0 164 1 75 32 1 78");
  assert(readKeys(wheelKeys,13,wheel,known)&&wheel[13]==78);
+ std::array<int,15> cameraKeys{};
+ cameraKeys[14]=118;
+ std::istringstream oldCamera("4 37 39 6 2 0 5 0 164 1 75 32 1 89 3");
+ assert(readKeys(oldCamera,16,cameraKeys,[](int){return true;})&&cameraKeys[14]==118&&(oldCamera>>health)&&health==3);
  std::array<int,13> custom{4,37,39,6,2,0,5,0,164,1,75,32,1};
  std::istringstream legacy11("4 37 39 6 2 0 5 0 164 1 75 32 2 1");
  assert(readKeys(legacy11,11,custom,known)&&custom[attackKey]==1&&custom[skillKey]==1);

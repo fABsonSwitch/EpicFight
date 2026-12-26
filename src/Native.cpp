@@ -1063,6 +1063,7 @@ static ModMenuApi const* menuApi(){
  return get?get(1):nullptr;
 }
 namespace aim=epic::targeting;
+#include "camera_setup.inl"
 struct Binding {
  char const* id;
  char const* title;
@@ -1080,7 +1081,8 @@ static Binding bindings[]{
  {"mode_key","Switch combat mode",VK_XBUTTON1},{"settings_key","Open EpicFight settings",0},
  {"dodge_key","Dodge",VK_LMENU},{"innate_key","Weapon innate skill",VK_LBUTTON},
  {"skills_key","Skills",'K'},{"mover_key","Mover",VK_SPACE},
- {"primary_attack","Attack",VK_LBUTTON},{"emote_wheel","Emotes",'Y'}
+ {"primary_attack","Attack",VK_LBUTTON},{"emote_wheel","Emotes",'Y'},
+ {"camera_setup","TPS Setup",VK_F7}
 };
 static std::atomic<std::int64_t> skillsPressed{},bookPressed{};
 static std::atomic<bool> holdingBook{};
@@ -1148,6 +1150,7 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  auto pixels=*gui->mScreenSizeData->clientScreenSize;
  drawOutline(event.uiRenderContext(),size.x,size.y,int(pixels.x),int(pixels.y));
  if(hideHud)return;
+ if(tps::editing){tps::draw(ui,size.x);return;}
  if(!frame.bar()&&!frame.skill()&&!frame.leaping&&!frame.passive())return;
  ::HashedString material("ui_textured_and_glcolor");
  ::mce::Color white(1.f,1.f,1.f,1.f);
@@ -1284,6 +1287,7 @@ static void listenInput(){
  keyboardListener=bus.emplaceListener<ll::event::KeyInputEvent>([](ll::event::KeyInputEvent& e){
   if(!gameplayInput())return;
   int k=e.keyCode();
+  if(tps::key(k,e.isDown())){e.cancel();return;}
   if(k==VK_MENU)k=VK_LMENU;
   if(k==VK_SHIFT)k=VK_LSHIFT;
   if(k==VK_CONTROL)k=VK_LCONTROL;
@@ -1377,6 +1381,7 @@ static std::atomic<aim::Id> selectedTarget{},highlightTarget{},combatTarget{};
 #include "focus_outline.inl"
 static std::atomic<std::int64_t> lastHostTick{};
 static void resetTargetSettings(){
+ tps::assign({});
  for(int i=0;i<epic::emote::count;++i)wheel::slots[i]=i;
  tooltipKey=VK_LSHIFT;bloodEffects=true;targetEnabled=true;targetIndicator=true;targetGuide=true;targetSnap=true;targetRange=20;healthMode=3;
  for(auto& b:bindings)b.key=b.initial;
@@ -1388,7 +1393,7 @@ static void loadTargetSettings(std::istream& in,int version){
  if(!(in>>on>>icon>>guide>>snap>>range)||range<1||range>64)return;
  for(size_t i=0;i<values.size();++i)values[i]=bindings[i].initial;
  if(!aim::readKeys(in,version,values,[](int k){return keyList.index(k)!=0;}))return;
- targetEnabled=on;targetIndicator=icon;targetGuide=guide;targetSnap=snap;targetRange=range;
+ targetEnabled=on;targetIndicator=icon;targetGuide=guide;targetSnap=snap;targetRange=std::clamp(range,5,25);
  for(size_t i=0;i<values.size();++i)bindings[i].key=values[i];
 }
 static void registerTargetSettings(ModMenuApi const* api){
@@ -1399,13 +1404,14 @@ static void registerTargetSettings(ModMenuApi const* api){
  api->addBool(modId,"marker","Target indicator","Show the marker above your target.",read,write,&targetIndicator);
  api->addBool(modId,"guide","Target highlight","Draw a red outline around the focused mob.",read,write,&targetGuide);
  api->addBool(modId,"snap","Lock-on snapping","Flick sideways to switch. On death, look for another target.",read,write,&targetSnap);
- api->addInt(modId,"range","Focus range","In blocks. Weapon reach stays unchanged.",1,64,
-  [](void*)->int64_t{return targetRange.load();},[](void*,int64_t v){targetRange=int(std::clamp<int64_t>(v,1,64));},nullptr);
+ api->addInt(modId,"range","Focus range","In blocks. Weapon reach stays unchanged.",5,25,
+  [](void*)->int64_t{return targetRange.load();},[](void*,int64_t v){targetRange=int(std::clamp<int64_t>(v,5,25));},nullptr);
  if(!api->addEnum)return;
  api->addEnum(modId,"health","Health bars","Hurt shows injured mobs and mobs with active effects.",
   "None\0Target\0Target and hurt\0Hurt\0",
   [](void*)->int64_t{return healthMode.load();},
   [](void*,int64_t v){if(v>=0&&v<=3)healthMode=int(v);},nullptr);
+ tps::registerMenu(api);
  api->addCategory(modId,"bindings","Controls");
  for(auto& b:bindings)if(&b!=&bindings[13]||wheel::available)api->addEnum(modId,b.id,b.title,"Attack and Weapon innate skill can share a key for tap and hold. Other duplicates swap or clear conflicting keys.",keyList.labels.c_str(),
   [](void* p)->int64_t{return keyList.index(static_cast<Binding*>(p)->key.load());},
@@ -1453,12 +1459,13 @@ static void saveSettings(void*){
   auto dir=ll::mod::NativeMod::current()->getConfigDir();
   std::filesystem::create_directories(dir);
   auto temp=dir/L"combat.tmp";
-  std::ofstream out(temp);out<<"16 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
+  std::ofstream out(temp);out<<"17 "<<hostCombat.load()<<' '<<poses.load()<<' '<<gait.load()<<' '<<arms.load()<<' '<<everyday.load()
    <<' '<<targetEnabled.load()<<' '<<targetIndicator.load()<<' '<<targetGuide.load()<<' '<<targetSnap.load()<<' '<<targetRange.load();
   for(auto& b:bindings)out<<' '<<b.key.load();
   out<<' '<<healthMode.load()<<' '<<autoPerspective.load();
   for(auto& slot:wheel::slots)out<<' '<<slot.load();
   out<<' '<<bloodEffects.load()<<' '<<tooltipKey.load()<<' '<<mobCombat.load()<<' '<<mobDiagnostics.load();
+  tps::save(out);
   out<<'\n';out.close();
   if(!out||!MoveFileExW(temp.c_str(),(dir/L"combat.cfg").c_str(),MOVEFILE_REPLACE_EXISTING))
    logger().warn("Could not save combat.cfg");
@@ -1467,7 +1474,7 @@ static void saveSettings(void*){
 static void setupSettings(){
  std::ifstream in(ll::mod::NativeMod::current()->getConfigDir()/L"combat.cfg");
  int version;bool mode,visuals,move=true,hands=true,normal=true;
- if(in>>version>>mode>>visuals&&version>=1&&version<=16&&(version==1||(in>>move>>hands))&&
+ if(in>>version>>mode>>visuals&&version>=1&&version<=17&&(version==1||(in>>move>>hands))&&
     aim::readEveryday(in,version,normal)){
   resetTargetSettings();if(version>=4)loadTargetSettings(in,version);
   int barMode;
@@ -1484,6 +1491,7 @@ static void setupSettings(){
   if(version>=15&&in>>tooltip&&(!tooltip||keyList.index(tooltip)))tooltipKey=tooltip;
   bool mobs,diagnostics;
   if(version>=16&&in>>mobs>>diagnostics){mobCombat=mobs;mobDiagnostics=diagnostics;}
+  if(version>=17)tps::load(in);
   hostCombat=mode;battle=mode;poses=visuals;gait=move;arms=hands;everyday=normal;
  }
  else if(in.is_open()){hostCombat=false;battle=false;logger().warn("Invalid combat.cfg. Vanilla combat active.");}
@@ -2063,6 +2071,8 @@ struct TargetState {
  aim::Snap snap;
  aim::Zoom zoom;
  aim::Aim goal;
+ double remaining{};
+ aim::CameraSettings camera;
  bool tracking{},shoulder{};
  float sideClearance{1.f};
  std::int64_t lastGoal{};
@@ -2091,6 +2101,12 @@ struct LockedShot {
  aim::Aim eyes{};
 };
 static LockedShot lockedShot;
+static bool addonShooter(ItemStack const& stack){
+ auto* item=stack.mItem.get();
+ if(!item||stack.getTypeName().starts_with("minecraft:"))return false;
+ static const HashedString shooter("minecraft:shooter");
+ return item->getComponent(shooter)!=nullptr;
+}
 static bool loadedCrossbow(LocalPlayer& player){
  std::lock_guard lock(shotMutex);
  if(hostBolt.actor==player.getRuntimeID().rawID&&hostBolt.gen==generation.load()&&
@@ -2102,7 +2118,7 @@ static bool frameInstalled{},shoulderInstalled{};
 static thread_local std::int64_t lastAimFrame{};
 LL_TYPE_INSTANCE_HOOK(AimFrame,ll::memory::HookPriority::Normal,ClientInstance,&ClientInstance::$update,bool,
  bool initialized,bool allowUpdate){
- auto const& state=targetState;
+ auto& state=targetState;
  auto now=nowMillis();
  auto elapsed=now-lastAimFrame;
  if(initialized&&allowUpdate)lastAimFrame=now;
@@ -2111,7 +2127,8 @@ LL_TYPE_INSTANCE_HOOK(AimFrame,ll::memory::HookPriority::Normal,ClientInstance,&
   auto* p=getLocalPlayer();
   if(p&&p->hasRuntimeID()&&p->getRuntimeID().rawID==state.owner.actor&&isInGameInputEnabled()&&getMouseGrabbed()){
    auto rot=p->getRotation();
-   auto step=aim::frameInput({rot.x,rot.y},state.goal,elapsed*.001);
+   auto step=aim::frameInput({rot.x,rot.y},state.goal,elapsed*.001,state.remaining);
+   state.remaining=std::max(0.,state.remaining-elapsed*.001);
    if(std::isfinite(step.pitch)&&std::isfinite(step.yaw))p->localPlayerTurn({float(step.pitch),float(step.yaw)});
   }
  }
@@ -2123,12 +2140,12 @@ LL_STATIC_HOOK(AimShoulder,ll::memory::HookPriority::Normal,&VanillaOffsetSystem
  auto const& state=targetState;
  if(!state.shoulder||!enabled||!inputActive||state.gen!=generation.load()||
     !actor.hasRuntimeID()||actor.getRuntimeID().rawID!=state.owner.actor)return at;
- auto shift=state.zoom.offset(alpha);
+ auto shift=state.zoom.offset(alpha,state.camera);
  auto view=actor.getViewVector(alpha);
  auto length=std::hypot(view.x,view.z);
  if(!(length>.001f))return at;
  auto side=::Vec3(-view.z/length,0,view.x/length);
- return at+(view*float(shift.forward)+side*float(shift.side))*state.sideClearance;
+ return at+(view*float(shift.forward)+side*float(shift.side)+::Vec3(0,float(shift.up),0))*state.sideClearance;
 }
 // The integrated client and host share the local actor runtime ID. Never
 // transfer a held shield to another player, hand, or a suspended world.
@@ -2239,6 +2256,18 @@ static thread_local char const* focusStage="input";
 static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,bool input,bool grounded){
  targetState.tracking=false;
  targetState.shoulder=false;
+ static thread_local aim::CameraSettings before;
+ static thread_local int priorView{};
+ auto& options=player.mClient.getOptions();
+ if(tps::editing&&(!input||!battle||tps::cancel||tps::apply||targetState.gen!=gen||
+    targetState.owner!=owner||player.isSpectator()||options.getPlayerViewPerspective()!=1)){
+  if(tps::apply&&!tps::cancel)saveSettings(nullptr);
+  else tps::assign(before);
+  if(options.getPlayerViewPerspective()==1)options.setPlayerViewPerspective(priorView);
+  tps::editing=false;tps::cancel=false;tps::apply=false;
+  suspendInput();
+  return;
+ }
  focusStage="input";
  if(!input||!hostSwordEnabled||nowMillis()-lastHostTick.load()>350||player.isSpectator()){
   clearFocus();return;
@@ -2247,6 +2276,18 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(state.owner!=owner||state.gen!=gen){clearFocus();state.owner=owner;state.gen=gen;}
  if(!inputActive)wheel::readMovement(player.mClient.getOptions());
  sampleInput();
+ if(battle&&bindings[14].press()&&!wheel::opened&&!tps::editing){
+  before=tps::settings();priorView=options.getPlayerViewPerspective();
+  options.setPlayerViewPerspective(1);
+  tps::apply=false;tps::cancel=false;tps::editing=true;
+ }
+ if(tps::editing){
+  state.camera=tps::settings();state.camera.mode=2;state.shoulder=true;state.sideClearance=1.f;
+  state.zoom={};state.locked=false;state.tracking=false;state.id=0;
+  selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;
+  for(auto& bind:bindings)bind.button.clear();
+  return;
+ }
  auto movementTaps=wheel::taps.exchange(0);
  holdingBook=epic::skills::fromBook(player.getCarriedItem().getTypeName())!=epic::skills::Id::none;
  if(bindings[10].press()){skillsPressed=nowMillis();return;}
@@ -2391,14 +2432,15 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  int motion=mouseTravel.exchange(0);
  auto zoomFamily=gear::classify(player.getCarriedItem().getTypeName());
  bool crossbow=zoomFamily==gear::Family::CROSSBOW;
- bool zoomed=state.zoom.update(crossbow||pole||zoomFamily==gear::Family::BOW,
+ bool ranged=crossbow||pole||zoomFamily==gear::Family::BOW||addonShooter(player.getCarriedItem());
+ bool zoomed=state.zoom.update(ranged,
     crossbow?loadedCrossbow(player):player.getItemUseDuration()>0);
- if(!targetEnabled){drawHealth(player,owner,gen,0);state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;combatTarget=0;return;}
  auto& level=player.getLevel();
  auto eye=player.getEyePos();
  auto feet=player.getFeetPos();
  auto perspective=player.mClient.getOptions().getPlayerViewPerspective();
- state.shoulder=shoulderInstalled&&perspective==1&&zoomed&&battle;
+ state.camera=tps::settings();
+ state.shoulder=shoulderInstalled&&perspective==1&&state.camera.active(zoomed)&&battle;
  auto rot=player.getRotation();
  auto look=player.getViewVector(1.f);
  if(perspective==2)look=look*(-1.f);
@@ -2437,19 +2479,20 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
    auto length=std::hypot(look.x,look.z);
    state.sideClearance=1.f;
    if(length>.001f){
-    auto side=::Vec3(-look.z/length,0,look.x/length);
+    auto offset=state.zoom.offset(0.,state.camera);
+    auto side=::Vec3(-look.z/length,0,look.x/length)*float(offset.side)+::Vec3(0,float(offset.up),0);
+    float span=std::sqrt(side.x*side.x+side.y*side.y+side.z*side.z);
     auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
-    for(int i=0;i<8;++i){
+    for(int i=0;span>.001f&&i<8;++i){
      auto start=eye+::Vec3(i&1?.1f:-.1f,i&2?.1f:-.1f,i&4?.1f:-.1f);
      auto hit=region.clip(start,start+side,false,::ShapeType::Collision,6,false,false,&player,
        [](::BlockSource const&,::Block const&,bool){return true;},false);
      if(hit.mType==HitResultType::Tile){
       auto d=hit.mPos-start;
-      state.sideClearance=std::min(state.sideClearance,std::hypot(d.x,d.z));
+      state.sideClearance=std::min(state.sideClearance,std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z)/span);
      }
     }
-    auto offset=state.zoom.offset(0.);
-    origin=origin+(look*float(offset.forward)+side*float(offset.side))*state.sideClearance;
+    origin=origin+(look*float(offset.forward)+side)*state.sideClearance;
    }
    // mPosition may be relative to the render origin. Use the same world
    // coordinates as the lock marker, including near walls.
@@ -2459,8 +2502,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   }
   auto offset=eye-view;
   double back=offset.x*look.x+offset.y*look.y+offset.z*look.z;
-  if(back>0.01&&back<=6&&offset.x*offset.x+offset.y*offset.y+offset.z*offset.z<=back*back+(state.shoulder?2.25:.25))origin=view;
+  if(back>0.01&&back<=6&&offset.x*offset.x+offset.y*offset.y+offset.z*offset.z<=back*back+(state.shoulder?6.25:.25))origin=view;
  }
+ if(!targetEnabled){drawHealth(player,owner,gen,0);state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;combatTarget=0;return;}
  auto* current=find(state.id);
  bool replace=state.locked&&targetSnap&&(!current||!current->isAlive());
  if(!valid(current)){state.id=0;state.locked=false;current=nullptr;}
@@ -2473,6 +2517,14 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   for(auto actor:candidates)
    if(actor&&actor->hasRuntimeID()&&actor->hasCategory(ActorCategory::Mob))
     ids.push_back(actor->getRuntimeID().rawID);
+ };
+ auto prepareShot=[&](aim::Id target,epic::collision::Vec point){
+  auto desired=aim::angles(point.x-feet.x,point.y-eye.y,point.z-feet.z);
+  std::lock_guard lock(shotMutex);
+  auto now=nowMillis();
+  auto prior=lockedShot.owner==owner&&lockedShot.gen==gen&&now-lockedShot.time<100
+      ?lockedShot.eyes:aim::Aim{rot.x,rot.y};
+  lockedShot={owner,gen,target,player.getSelectedItemSlot(),now,aim::shooterTurn(prior,desired)};
  };
  if(!replace&&(!state.locked||freeLook)){
   // Vanilla mouse-over stops at interaction reach. Java separately
@@ -2506,6 +2558,10 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
    ray.offer(id,*box);
   }
   auto* nearest=find(ray.id);
+  if(state.shoulder&&ranged&&!freeLook){
+   double distance=ray.id||hit.mType==HitResultType::Tile?ray.limit:30.+45.*std::clamp(-rot.x/30.,0.,1.);
+   prepareShot(0,ray.start+ray.direction*distance);
+  }
   state.id=ray.resolve(state.id,nearest&&nearest->getTypeName()=="minecraft:armor_stand",
                        [&](aim::Id){return valid(nearest);});
   if(state.id&&!state.locked){
@@ -2576,20 +2632,14 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   auto targetEye=mob->getEyePos(),separation=mob->getFeetPos()-feet;
   auto distanceSq=separation.x*separation.x+separation.y*separation.y+separation.z*separation.z;
   auto goal=aim::trackingGoal({eye.x,eye.y,eye.z},{origin.x,origin.y,origin.z},
-   {targetEye.x,targetEye.y,targetEye.z},c,distanceSq,perspective==1,zoomed);
+   {targetEye.x,targetEye.y,targetEye.z},c,distanceSq,perspective==1,state.shoulder);
   auto next=aim::turnInput({rot.x,rot.y},goal);
   if(std::isfinite(next.pitch)&&std::isfinite(next.yaw)){
    state.tracking=true;
-   state.goal=goal;
+   state.goal=aim::turn({rot.x,rot.y},goal);
+   state.remaining=.05;
    state.lastGoal=nowMillis();
-   if(state.shoulder){
-    auto point=aim::aimPoint({targetEye.x,targetEye.y,targetEye.z},c,distanceSq);
-    auto desired=aim::angles(point.x-feet.x,point.y-eye.y,point.z-feet.z);
-    std::lock_guard lock(shotMutex);
-    auto prior=lockedShot.owner==owner&&lockedShot.gen==gen&&state.lastGoal-lockedShot.time<100
-        ?lockedShot.eyes:aim::Aim{rot.x,rot.y};
-    lockedShot={owner,gen,state.id,player.getSelectedItemSlot(),state.lastGoal,aim::shooterTurn(prior,desired)};
-   }
+   if(state.shoulder&&ranged)prepareShot(state.id,aim::aimPoint({targetEye.x,targetEye.y,targetEye.z},c,distanceSq));
    if(!frameInstalled||state.lastGoal-lastAimFrame>75)
     player.localPlayerTurn({float(next.pitch),float(next.yaw)});
    if(state.trackTicks==0||state.trackTicks==1||state.trackTicks==10||state.trackTicks==30){
@@ -4745,15 +4795,15 @@ LL_TYPE_INSTANCE_HOOK(ProjectileShot,ll::memory::HookPriority::Normal,Spawner,&S
  ::BlockSource& region,::ActorDefinitionIdentifier const& definition,::Actor* actor,::Vec3 const& position,::Vec3 const& direction){
  auto* result=origin(region,definition,actor,position,direction);
  if(!enabled||!battle||!result||!actor||!actor->isPlayer()||actor->isClientSide()||!actor->hasRuntimeID())return result;
- if(selectedTarget&&result->hasRuntimeID()){
+ if(result->hasRuntimeID()){
   auto& shooter=static_cast<::Player&>(*actor);
   LockedShot shot;
   {std::lock_guard lock(shotMutex);shot=lockedShot;}
-  if(shot.target&&shot.target==selectedTarget&&shot.gen==generation.load()&&
+  if(shot.target==selectedTarget&&shot.gen==generation.load()&&
      shot.owner.actor==actor->getRuntimeID().rawID&&shot.owner.dimension==int(actor->getDimensionId())&&
      shot.slot==shooter.getSelectedItemSlot()&&nowMillis()-shot.time<100){
    auto family=gear::classify(shooter.getCarriedItem().getTypeName());
-   if(family==gear::Family::CROSSBOW||family==gear::Family::BOW||family==gear::Family::TRIDENT){
+   if(family==gear::Family::CROSSBOW||family==gear::Family::BOW||family==gear::Family::TRIDENT||addonShooter(shooter.getCarriedItem())){
     auto rot=actor->getRotation();
     pendingShots[nextShot++%pendingShots.size()]={std::uint64_t(result->getRuntimeID().rawID),
       shot.gen,nowMillis(),{rot.x,rot.y},shot.eyes};

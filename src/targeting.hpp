@@ -42,17 +42,24 @@ inline Aim frame(Aim eyes,bool rear,bool aiming) {
 // EpicFightCameraAPI advances the previous zoom before processing
 // the current tick's weapon capability. Losing the capability ends
 // zoom sooner than releasing a weapon that is still equipped.
+struct CameraSettings {
+ int mode{1},horizontal{-5},vertical{},distance{6};
+ bool active(bool aiming)const{return mode==2||(mode==1&&aiming);}
+ bool valid()const{
+  return mode>=0&&mode<=2&&horizontal>=-10&&horizontal<=10&&vertical>=-2&&vertical<=5&&distance>=6&&distance<=10;
+ }
+};
 struct Zoom {
  int ticks{},delay{};
  bool entering{};
- // EpicFightCameraAPI.setupCamera, ON_AIMING, horizontal -5 and zoom 6.
+ // EpicFightCameraAPI.setupCamera. Always keeps the full shoulder offset.
  // Bedrock already moves the camera four blocks back from this anchor.
- struct Offset {double side{},forward{};};
- Offset offset(double alpha)const{
-  if(!ticks)return {};
-  double phase=std::clamp(ticks+(entering?alpha:-alpha),0.,7.);
-  double blend=phase/7.;
-  return {blend,blend*(4.-(3.-.1*phase))};
+ struct Offset {double side{},forward{},up{};};
+ Offset offset(double alpha,CameraSettings cfg={})const{
+  if(!cfg.active(ticks>0))return {};
+  double phase=ticks?std::clamp(ticks+(entering?alpha:-alpha),0.,7.):0.;
+  double blend=cfg.mode==2?1.:phase/7.;
+  return {-.2*cfg.horizontal*blend,blend*(4.-(.5*cfg.distance-.1*phase)),.2*cfg.vertical*blend};
  }
  bool update(bool capable,bool aiming){
   if(ticks>0){
@@ -116,14 +123,10 @@ inline Aim turnInput(Aim current, Aim goal) {
  auto next=turn(current,goal);
  return {current.pitch-next.pitch,delta(next.yaw-current.yaw)};
 }
-// Distribute the tick response across render updates. For a steady
-// target the residual error after 50 ms must still be 60 percent.
-inline Aim frameInput(Aim current,Aim goal,double seconds){
- double ticks=std::clamp(seconds*20.,0.,1.);
- double gain=1.-std::pow(.6,ticks);
- auto step=[&](double angle){return std::clamp(delta(angle)*gain,-30.*ticks,30.*ticks);};
- return {current.pitch-std::clamp(current.pitch+step(goal.pitch-current.pitch),-89.9,89.9),
-         step(goal.yaw-current.yaw)};
+// Java rotLerp interpolates the two tick endpoints at a constant rate.
+inline Aim frameInput(Aim current,Aim endpoint,double seconds,double remaining){
+ double fraction=remaining>0?std::clamp(seconds/remaining,0.,1.):0.;
+ return {(current.pitch-endpoint.pitch)*fraction,delta(endpoint.yaw-current.yaw)*fraction};
 }
 
 // Nearest hit on the camera ray. The caller clips its length at the
@@ -283,7 +286,7 @@ inline bool ownsMouseAttack(bool eligible,bool weapon,bool tile,bool shared,bool
 template<std::size_t N, class Valid>
 bool readKeys(std::istream& in,int version,std::array<int,N>& keys,Valid known){
  static_assert(N>=6);
- auto used=version<6?std::size_t{6}:version==6?std::min(N,std::size_t{8}):version==7?std::min(N,std::size_t{9}):version<10?std::min(N,std::size_t{10}):version==10?std::min(N,std::size_t{11}):version==11?std::min(N,std::size_t{12}):version==12?std::min(N,std::size_t{13}):N;
+ auto used=version<6?std::size_t{6}:version==6?std::min(N,std::size_t{8}):version==7?std::min(N,std::size_t{9}):version<10?std::min(N,std::size_t{10}):version==10?std::min(N,std::size_t{11}):version==11?std::min(N,std::size_t{12}):version==12?std::min(N,std::size_t{13}):version<17?std::min(N,std::size_t{14}):N;
  auto result=keys;
  for(std::size_t i=0;i<used;++i){
   int code;

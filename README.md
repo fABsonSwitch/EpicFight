@@ -61,6 +61,10 @@ In a local world, use **middle mouse** to lock or release. Switch with **Left Ar
 
 Use **Targeting** to change the range, indicators, health bars and snapping. **Hurt** shows bars on injured mobs and mobs with an active effect. Choose **Target** for the current focus, **Target and hurt** for both groups or **None** to hide all bars.
 
+**TPS Setup** controls the rear camera. **On Aiming** moves the camera over your shoulder when you aim. **Always** keeps the offset in combat, and **Disabled** keeps the regular rear view. Set the lock-on range separately under **Targeting** (5–25 blocks).
+
+Press **F7** in combat to preview the view. Use the **arrow keys** to move the camera, **Page Up** to zoom in and **Page Down** to zoom out. **Home** cycles the mode. Press **Enter** to save or **Esc** to cancel. You can rebind TPS Setup under **Controls**.
+
 With an **axe**, hold attack while facing a mob or open air for **The Guillotine**. The axe arcs down onto one target. Aim at a block to use the axe normally. A separate skill key also works over blocks. The skill costs 24 charge in Survival.
 
 With a single vanilla **Sword**, tap left mouse for a basic swing or hold it for **Sweeping Edge**. A basic swing can hit two targets. The skill doubles base damage and can hit three. In Survival, build 24 charge through basic hits. To use a separate key, open **Controls → Weapon innate skill**.
