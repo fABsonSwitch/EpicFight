@@ -158,6 +158,11 @@ int main(){
   }
  }
  Reading full{10,10,false},hurt{7,10,false},buff{10,10,true};
+ assert(!hurt.shieldFill());
+ Reading guarded=hurt;
+ guarded.maximumShield=4;guarded.shield=3;
+ assert(guarded.shieldFill()==.75f);
+ guarded.shield=0;assert(!guarded.shieldFill());
  Attribute loss;
  loss.update(20,20,0);loss.update(10,20,1);
  assert(loss.frames==5&&loss.sample(4)==20&&loss.sample(6)==16&&loss.sample(9)==10);

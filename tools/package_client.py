@@ -765,7 +765,28 @@ PASSIVE_ICONS = ("endurance", "adaptive_skin", "emergency_escape", "bonebreaker"
 HUD_SKILLS = PASSIVE_ICONS + ("revelation", "everlasting_allegiance", "tsunami", "wrathful_lighting", "liechtenauer", "eviscerate", "steel_whirlwind", "sweeping_edge", "the_guillotine", "sharp_stab", "rushing_tempo", "heartpiercer", "blade_rush", "battojutsu", "grasping_spire", "relentless_combo", "dancing_edge")
 
 
+def shield_strips():
+    # HealthBar.draw samples battle_icons.png below the health bar.
+    ratio = "(v.ef_stun_ratio ?? 0)"
+    for name, width, uv, span in (
+            ("shield_track", "(1 - "+ratio+")", ["1 + 62 * "+ratio, 0], ["62 * (1 - "+ratio+")", 5]),
+            ("shield_fill", ratio, [1, 5], ["math.max(0, math.floor(62 * "+ratio+") - 1)", 5]),
+            ("shield_loss", "(v.ef_stun_loss ?? 0)", [6.5, 49.5], [1, 1])):
+        data = target_effect()
+        particle = data["particle_effect"]
+        particle["description"]["identifier"] = "epicfight:"+name
+        particle["components"]["minecraft:particle_appearance_billboard"] = {
+            "size": [".5 * "+width, (.08-.048828125)/2], "facing_camera_mode": "rotate_xyz",
+            "uv": {"texture_width": 256, "texture_height": 256, "uv": uv, "uv_size": span}}
+        if name == "shield_loss":
+            particle["description"]["basic_render_parameters"]["material"] = "particles_blend"
+            particle["components"]["minecraft:particle_appearance_tinting"] = {"color": [1, 18/255, 0, 136/255]}
+        yield PACK+"particles/epicfight_"+name+".particle.json", data
+
+
 def add_targets(jar, archive):
+    for name, data in shield_strips():
+        archive.writestr(name, json.dumps(data))
     loss = target_effect()
     particle = loss["particle_effect"]
     particle["description"]["identifier"] = "epicfight:health_loss"
@@ -1052,6 +1073,10 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if not mob_files.issubset(z.namelist()):
                 raise ValueError("Missing mob resources")
             expected_count += len(faces)+len(mob_files)
+            for name, data in shield_strips():
+                if json.loads(z.read(name)) != data:
+                    raise ValueError("Invalid stun shield strip")
+                expected_count += 1
             if PACK+"particles/epicfight_health_loss.particle.json" not in z.namelist():
                 raise ValueError("Missing health loss overlay")
             expected_count += 1

@@ -32,6 +32,8 @@ struct Reading {
  int max{};
  bool effects{};
  float animated{};
+ float shield{},maximumShield{},animatedShield{};
+ float shieldFill()const{return maximumShield>0?std::clamp(shield/maximumShield,0.f,1.f):0.f;}
  bool visible(Mode mode, bool focus, double distance2) const {
   if(!std::isfinite(hp)||hp<=0||max<=0||!(distance2>=0&&distance2<400))return false;
   const bool changed=hp<max||effects;

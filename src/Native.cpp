@@ -1883,7 +1883,7 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
 // Client replicas do not reliably carry mob HP. Pass value copies only
 // from the local host, keyed by world generation and player identity.
 struct HealthFrame {
- struct Entry {aim::Id id;epic::health::Reading reading;epic::health::Attribute health;};
+ struct Entry {aim::Id id;epic::health::Reading reading;epic::health::Attribute health,shield;};
  epic::preview::Identity owner{};
  unsigned gen{};
  std::int64_t time{};
@@ -1904,6 +1904,23 @@ static void readHealth(ServerPlayer& player,epic::preview::Identity id,unsigned 
  ::Vec3 r{20.f,20.f,20.f};
  ::AABB bounds(pos-r,pos+r);
  auto entities=player.getDimension().getBlockSourceFromMainChunkSource().fetchEntities(&player,bounds,true,false);
+ // Passive stun armour has no bar. The local player becomes eligible
+ // only while Endurance has a nonzero maximum stun shield.
+ if(traitOwner==id.actor&&enduranceShield.maximum>0&&!player.isCreative()&&!player.isSpectator()){
+  auto& self=frame.mobs[frame.count++];
+  self.id=id.actor;
+  self.reading={preciseHealth(player),player.getMaxHealth(),player.hasAnyEffects()};
+  auto& r=self.reading;
+  r.shield=enduranceShield.shield;r.maximumShield=enduranceShield.maximum;
+  if(same&&previous.count&&previous.mobs[0].id==id.actor){
+   self.shield=previous.mobs[0].shield;
+   self.health=previous.mobs[0].health;
+  }
+  self.shield.update(r.shield,r.maximumShield,player.mTickCount);
+  self.health.update(r.hp,float(r.max),player.mTickCount);
+  r.animatedShield=self.shield.sample(player.mTickCount);
+  r.animated=self.health.sample(player.mTickCount);
+ }
  for(auto mob:entities){
   if(frame.count==frame.mobs.size())break;
   if(!mob||mob==&player||!mob->hasRuntimeID()||!mob->hasCategory(ActorCategory::Mob)||
@@ -1944,8 +1961,10 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
                            back2("epicfight:bar2"),front2("epicfight:hp2"),
                            row("variable.ef_health_row"),fill("variable.ef_health_fill");
  for(size_t i=0;i<frame.count;++i){
-  auto const& [id,reading,health]=frame.mobs[i];
-  auto* mob=level.getRuntimeEntity(::ActorRuntimeID{id},false);
+  auto const& [id,reading,health,shield]=frame.mobs[i];
+  bool self=id==owner.actor;
+  if(self&&!player.mClient.getOptions().getPlayerViewPerspective())continue;
+  auto* mob=self?&player:level.getRuntimeEntity(::ActorRuntimeID{id},false);
   if(!mob||!mob->isAlive()||mob->isInvisible()||mob->getDimensionId()!=player.getDimensionId()||mob==player.getVehicle())continue;
   auto d=mob->getFeetPos()-feet;
   if(!reading.visible(mode,id==focus,d.x*d.x+d.y*d.y+d.z*d.z))continue;
@@ -1954,7 +1973,7 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
   ::Vec3 pos{float(c.x),float(c.y+box->half.y+.25),float(c.z)};
   auto dir=pos-eye;
   auto len=std::hypot(dir.x,dir.z);
-  if(len<.001f||dir.x*look.x+dir.y*look.y+dir.z*look.z<0)continue;
+  if(!self&&(len<.001f||dir.x*look.x+dir.y*look.y+dir.z*look.z<0))continue;
   auto art=faction(mob->getTypeName());
   auto fraction=reading.fill();
   auto& vars=*mob->mMolangVariables;
@@ -1975,6 +1994,20 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
    vars.setMolangVariable(blue,::MolangScriptArg(cold?1.f:0.f));
    vars.setMolangVariable(alpha,::MolangScriptArg(cold?1.f:100.f/255));
    level.addParticleEffect(damage,pos+left*(.5f*(1.f-fraction-edge))-look*.003f,vars);
+  }
+  if(float current=reading.shieldFill();current>0){
+   static const HashedString track("epicfight:shield_track"),full("epicfight:shield_fill"),
+    loss("epicfight:shield_loss"),ratio("variable.ef_stun_ratio"),lost("variable.ef_stun_loss");
+   auto line=pos-::Vec3(0,.0644140625f,0);
+   vars.setMolangVariable(ratio,::MolangScriptArg(current));
+   if(current<1)level.addParticleEffect(track,line-left*(.5f*current),vars);
+   level.addParticleEffect(full,line+left*(.5f*(1-current)),vars);
+   auto old=std::clamp(reading.animatedShield/reading.maximumShield,0.f,1.f);
+   if(shield.frames&&old>current){
+    vars.setMolangVariable(lost,::MolangScriptArg(old-current));
+    auto offset=player.mClient.getOptions().getPlayerViewPerspective()==2?.003f:-.003f;
+    level.addParticleEffect(loss,line+left*(.5f*(1-current-old))+look*offset,vars);
+   }
   }
  }
 }

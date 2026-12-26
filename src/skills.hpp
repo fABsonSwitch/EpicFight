@@ -127,20 +127,20 @@ struct Revelation{
 };
 struct Endurance{
  unsigned remaining{},duration{};
- float shield{};
+ float shield{},maximum{};
  bool equipped{};
  void tick(Bonuses traits){
   if(!traits.has(Id::endurance)){*this={};return;}
   if(!equipped){remaining=240;equipped=true;return;}
   if(remaining)--remaining;
-  if(duration&&!--duration)shield=0;
+  if(duration&&!--duration)shield=maximum=0;
  }
  bool trigger(bool winding,double& stamina,bool creative){
   if(!equipped||!winding||remaining||duration||!std::isfinite(stamina))return false;
   double cost=std::max(1.5,.3*stamina);
   if(!creative&&stamina<cost)return false;
   if(!creative)stamina-=cost;
-  shield=float(cost);duration=160;remaining=240;
+  shield=maximum=float(cost);duration=160;remaining=240;
   return true;
  }
  float absorb(float impact){

@@ -386,8 +386,9 @@ int main(){
   assert(shield.trigger(true,stamina,false)&&std::abs(stamina-13.3)<1.e-5);
   assert(shield.duration==160&&shield.remaining==240);
   assert(std::abs(shield.absorb(.5f)-5.7f)<1.e-5&&std::abs(shield.shield-5.2f)<1.e-5);
+  assert(std::abs(shield.maximum-5.7f)<1.e-5);
   for(int i=0;i<160;++i)shield.tick(kit);
-  assert(shield.shield==0&&shield.remaining==80);
+  assert(shield.shield==0&&shield.maximum==0&&shield.remaining==80);
   for(int i=0;i<80;++i)shield.tick(kit);
   stamina=1.4;
   assert(!shield.trigger(true,stamina,false));
