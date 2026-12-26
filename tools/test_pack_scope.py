@@ -1133,13 +1133,14 @@ class PackScope(unittest.TestCase):
         for name, _, parent, pivot in ENDERMAN:
             self.assertEqual(bones[name].get("parent"), names.get(parent))
             self.assertEqual(bones[name]["pivot"], pivot)
-        for side in ("left", "right"):
-            self.assertEqual(bones[side+"leg"]["parent"], "root")
+        self.assertTrue(all(name.startswith("ef_") for name in bones))
+        for side in ("ef_left", "ef_right"):
+            self.assertEqual(bones[side+"leg"]["parent"], "ef_root")
             self.assertEqual(bones[side+"arm"]["parent"], side+"shoulder")
             self.assertEqual(bones[side+"knee"]["cubes"][0]["origin"][1], 0)
             self.assertEqual(bones[side+"elbow"]["cubes"][0]["origin"][1], 12)
-        self.assertEqual(bones["hat"]["parent"], "head")
-        self.assertEqual(bones["hat"]["cubes"][0]["uv"], [0, 0])
+        self.assertEqual(bones["ef_hat"]["parent"], "ef_head")
+        self.assertEqual(bones["ef_hat"]["cubes"][0]["uv"], [0, 0])
 
     def test_ravager_hinges(self):
         from mob_rig import RAVAGER, ravager_model

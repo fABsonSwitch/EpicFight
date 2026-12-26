@@ -5726,6 +5726,9 @@ LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeleta
   }
  }
  origin(context,params,dest,weight);
+ if(enabled&&(!battle||!mobCombat||!poses||!undeadEnabled)&&weight>0&&params.mActor&&
+    params.mActor->getTypeName()=="minecraft:enderman"&&context.shouldAnimateBones(params))
+  moblink::stockEnderman(dest);
  if(enabled&&battle&&jointplay::ready&&weight>.99f&&params.mActor&&!params.mActor->isPlayer()&&
     params.mActor->hasRuntimeID()&&getRawName().getString().starts_with("animation.epicfight.")&&
     context.shouldAnimateBones(params))

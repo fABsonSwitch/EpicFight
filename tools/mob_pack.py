@@ -110,6 +110,12 @@ for _side, _s, _x in (("right", "R", -1), ("left", "L", 1)):
         (_side+"kneecap", "Knee_"+_s, "Thigh_"+_s, [_x*2, 15, 0])]
 
 
+# Bedrock merges the built-in Enderman hierarchy into the pack's rig.
+# Reusing its names also inherits its shorter rest offsets, even when
+# override_previous_animation is true. Keep every Java pivot independent.
+ENDERMAN = [("ef_"+name, joint, parent, pivot) for name, joint, parent, pivot in ENDERMAN]
+
+
 def enderman_model():
     torso = Layer([-4, 30, -2], [8, 12, 4], [32, 16])
     parts = {"abdomen": [torso.section(high=36)], "body": [torso.section(low=36)],
@@ -127,8 +133,9 @@ def enderman_model():
         bone = {"name": name, "pivot": pivot}
         if parent != "-":
             bone["parent"] = names[parent]
-        if name in parts:
-            bone["cubes"] = parts[name]
+        part = name.removeprefix("ef_")
+        if part in parts:
+            bone["cubes"] = parts[part]
         names[joint] = name
         bones.append(bone)
     return {"format_version": "1.12.0", "minecraft:geometry": [{

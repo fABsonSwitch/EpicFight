@@ -68,6 +68,8 @@ def compare(before, after, jar):
         previous = before.get(key, {}).get("bones", {})
         # The jointed torso splits the old waist motion across body and abdomen.
         required = {"abdomen" if name == "waist" else name for name in previous}
+        if key.startswith("enderman.") and "ef_root" in bones:
+            required = {"ef_"+name for name in required}
         for name in sorted(required - bones.keys()):
             yield f"{key}: missing bone {name}"
         if not bones:

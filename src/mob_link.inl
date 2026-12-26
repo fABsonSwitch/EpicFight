@@ -24,6 +24,28 @@ static void forget(std::uint64_t id){
  std::lock_guard guard(mutex);
  tracks.erase(id);
 }
+// Vanilla keeps its own eight Enderman bones in the merged hierarchy.
+// In build mode pass through its look, gait and carrying rotations, but
+// never transfer the stock translations onto the taller articulated rig.
+static void stockEnderman(BoneMap& map){
+ for(auto& [key,bones]:map){
+  if(bones.size()!=29)continue;
+  for(auto& target:bones){
+   std::string_view name=target.mName->getString();
+   if(!name.starts_with("ef_"))continue;
+   name.remove_prefix(3);
+   if(name!="head"&&name!="body"&&name!="leftarm"&&name!="rightarm"&&
+      name!="leftleg"&&name!="rightleg")continue;
+   auto src=std::find_if(bones.begin(),bones.end(),[&](auto const& b){return b.mName->getString()==name;});
+   if(src==bones.end())continue;
+   Data pose,stock;
+   std::memcpy(pose.data(),std::addressof(*target.mDefaultTransform),sizeof(pose));
+   std::memcpy(stock.data(),std::addressof(*src->mTransform),sizeof(stock));
+   std::copy_n(stock.begin()+3,3,pose.begin()+3);
+   std::memcpy(std::addressof(*target.mTransform),pose.data(),sizeof(pose));
+  }
+ }
+}
 static void start(std::uint64_t id,std::string const& name,float seconds,bool attack){
  std::lock_guard guard(mutex);
  if(world!=generation.load()){tracks.clear();world=generation.load();}
