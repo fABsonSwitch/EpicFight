@@ -157,7 +157,8 @@ template<class A> static bool previewMovementEligible(A const& a){
 template<class A> static bool hostEligible(A const& a){
  if(a.isClientSide()||!a.isAlive()||!a.hasRuntimeID()||a.isSleeping()||
     !a.isOnGround()||a.isSprinting()||!previewMovementEligible(a))return false;
- return epic::preview::sword(a.getCarriedItem().getTypeName())&&!epic::preview::sword(a.getOffhandSlot().getTypeName());
+ return epic::preview::sword(a.getCarriedItem().getTypeName())&&
+    epic::weapons::classify(a.getOffhandSlot().getTypeName())!=epic::weapons::Family::SWORD;
 }
 static ::ActorHurtResult noHostHit(){
  ::ActorHurtResult result{};result.mType=::ActorHurtResult::Type::NotHurt;return result;
@@ -323,7 +324,7 @@ LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,&
   std::lock_guard lock(previewMutex);
   if(!enabled.load()||!hostSwordEnabled.load()||!swordPoses)return noHostHit();
   auto* slot=hostSlot(id,true);if(!slot)return noHostHit();
-  if(slot->state.begin({id,static_cast<std::uint64_t>(target.getRuntimeID().rawID),getCarriedItem().getTypeName(),*p}))
+  if(slot->state.begin({id,static_cast<std::uint64_t>(target.getRuntimeID().rawID),getCarriedItem().getTypeName(),*p,getOffhandSlot().getTypeName()}))
    {trace(Trace::hostQueued,"first deferred host attack queued");logger().info("EPIC_HOST_SWORD_REQUEST accepted; native damage deferred to contact");}
   return noHostHit();
  }catch(...){return noHostHit();}
@@ -342,7 +343,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    auto* slot=hostSlot(id,false);if(!slot)return;
    auto p=hostEligible(*this)?worldPose(*this):std::nullopt;
    if(!p||!swordPoses){slot->state.clear();return;}
-   contact=slot->state.tick(id,getCarriedItem().getTypeName(),*p);
+   contact=slot->state.tick(id,getCarriedItem().getTypeName(),*p,getOffhandSlot().getTypeName());
   }
   if(!contact)return;
   auto actors=getLevel().getRuntimeActorList();if(actors.size()>4096)return;
