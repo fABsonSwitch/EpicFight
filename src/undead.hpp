@@ -125,7 +125,8 @@ using Family=weapons::Family;
 struct Style{
  Pattern pattern{Pattern::native};
  Family weapon{Family::unknown};
- bool wither{};
+ bool wither{},caveSpider{};
+ double modelScale()const{return wither?1.2:caveSpider?.7:1.;}
  bool operator==(Style const&)const=default;
  std::span<reference::SwordPhase const> phases()const{
   switch(pattern){
@@ -161,7 +162,7 @@ inline Style select(std::string_view name,std::string_view item,std::string_view
  auto family=weapons::classify(item);
  auto type=body(name);
  switch(type){
- case Body::spider:return {Pattern::spider,Family::FIST};
+ case Body::spider:return {Pattern::spider,Family::FIST,false,name=="minecraft:cave_spider"};
  case Body::enderman:return {Pattern::ender,Family::FIST};
  case Body::ravager:return {Pattern::ravager,Family::FIST};
  case Body::vex:return {Pattern::vex,family};
@@ -429,11 +430,11 @@ struct Series{
   auto world=[&](float,double fraction){
    auto frame=worldsword::interpolate(before,now,fraction);
    auto transform=frame?worldsword::modelToWorld(*frame):std::nullopt;
-   // WitherSkeletonPatch.getModelMatrix scales all three basis vectors.
+   // WitherSkeletonPatch and CaveSpiderPatch scale all three basis vectors.
    // Leave world translation and the behavior's 2-block test unchanged.
-   if(transform&&style.wither)
+   if(transform&&style.modelScale()!=1.)
     for(unsigned row=0;row<3;++row)for(unsigned col=0;col<3;++col)
-     transform->m[row*4+col]*=1.2;
+     transform->m[row*4+col]*=style.modelScale();
    return transform;
   };
   if(!sweep::collect(r,clip,tool,p,t0,t1,1.,0,world,scratch,boxes,style.weapon))return false;

@@ -51,7 +51,7 @@ inline std::vector<Rig> load(std::filesystem::path const& path){
 }
 struct BoundClip{
  std::vector<std::vector<pose::Key>> tracks;std::vector<pose::Key> coord;
- bool dashRoot{},separateTravel{},tidal{},vexCharge{};
+ bool dashRoot{},separateTravel{},tidal{},vexCharge{},spiderJump{};
 };
 // Resolve against the selected source rig once. Never substitute a wrong
 // joint or armature. Absent tracks use the source's empty JointTransform.
@@ -78,6 +78,7 @@ inline std::optional<BoundClip> bind(Rig const& rig,cache::Clip const& clip){
  bool quick=clip.name.starts_with("biped/skill/step_")||clip.name.starts_with("biped/skill/pov/step_");
  bool roll=quick||clip.name.starts_with("biped/skill/knockdown_wakeup_")||clip.name.starts_with("biped/skill/roll_")||clip.name.starts_with("biped/skill/pov/roll_");
  out.vexCharge=clip.name=="vex/charge";
+ out.spiderJump=clip.name=="spider/jump_attack";
  out.tidal=clip.name.starts_with("biped/skill/tsunami");
  out.separateTravel=out.coord.empty()&&(out.tidal||melee||
   clip.name=="spider/jump_attack"||clip.name.starts_with("enderman/")||clip.name=="vex/charge"||clip.name.starts_with("zombie/attack")||clip.name.starts_with("wither_skeleton/sword_attack")||roll||clip.name=="biped/skill/blade_rush_failed"||clip.name.starts_with("biped/skill/battojutsu"));
@@ -178,7 +179,9 @@ inline bool evaluate(Rig const& rig,BoundClip const& clip,float seconds,Sample& 
    auto t=source::sample(clip.tracks[i],seconds);if(!t)return false;
    auto m=source::sourceMatrix(*t);if(!m)return false;local=pose::multiply(local,*m);
    if(i==0&&(clip.dashRoot||clip.separateTravel)){local.m[3]=j.bind.m[3];local.m[11]=j.bind.m[11];}
-   if(i==0&&clip.tidal)local.m[7]=j.bind.m[7];
+   // ActionAnimation.correctRootJoint leaves negative crouch offsets on
+   // the mesh but transfers positive MOVE_VERTICAL lift to the actor.
+   if(i==0&&(clip.tidal||(clip.spiderJump&&local.m[7]>j.bind.m[7])))local.m[7]=j.bind.m[7];
   }
   out.model[i]=j.parent<0?local:pose::multiply(out.model[static_cast<std::size_t>(j.parent)],local);
   out.skin[j.sourceId]=pose::multiply(out.model[i],j.inverseGlobalBind);

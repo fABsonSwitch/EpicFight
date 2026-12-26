@@ -3210,12 +3210,18 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   mob.setYHeadRot(float(now->yawDegrees));
   auto prev=epic::rig::attackTravel(rig,clip,float(action.at(action.age)));
   auto next=epic::rig::attackTravel(rig,clip,float(action.at(action.age+1)));
-  if(prev&&next&&(mob.isOnGround()||action.style.pattern==Pattern::vex)){
+  if(prev&&next&&(mob.isOnGround()||action.style.pattern==Pattern::vex||clip.spiderJump)){
    auto angle=now->yawDegrees*std::numbers::pi/180.;
    auto delta=action.lunge((*next-*prev)*action.scale,std::hypot(d.x,d.z),
                             box->half.x+target->half.x,d.z*std::cos(angle)-d.x*std::sin(angle));
    auto& v=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
-   v.x=float(-std::sin(angle)*delta);v.z=float(std::cos(angle)*delta);
+   if(clip.spiderJump){
+    auto dy=epic::rig::airDelta(rig,clip,float(action.at(action.age)),float(action.at(action.age+1)));
+    v.x=v.y=v.z=0;
+    mob.move({float(-std::sin(angle)*delta),dy.value_or(0.f),float(std::cos(angle)*delta)});
+    if(mobDiagnostics&&action.swing())
+     logger().info("EPIC_SPIDER id={} lift={} range={}",id,mob.getFeetPos().y-action.start.y,std::hypot(d.x,d.z));
+   }else{v.x=float(-std::sin(angle)*delta);v.z=float(std::cos(angle)*delta);}
    if(action.style.pattern==Pattern::vex){
     double height=target->center.y-box->center.y;
     v.y=float(std::clamp(height,-std::abs(delta),std::abs(delta)));

@@ -9,9 +9,9 @@ using namespace epic::undead;
 static void sweepClips(char const* rigs,char const* library){
  auto models=rig::load(rigs);
  auto clips=cache::load(library);
- for(std::string_view name:{"vindicator","enderman","spider","ravager","vex"}){
+ for(std::string_view name:{"vindicator","enderman","spider","cave_spider","ravager","vex"}){
   auto style=select("minecraft:"+std::string(name),"minecraft:iron_axe");
-  auto model="entity/"+std::string(name=="vindicator"?"biped":name);
+  auto model="entity/"+std::string(name=="vindicator"?"biped":name=="cave_spider"?"spider":name);
   auto r=std::find_if(models.begin(),models.end(),[&](auto& m){return m.name==model;});
   assert(r!=models.end()&&!style.phases().empty());
   for(unsigned i=0;i<style.phases().size();++i){
@@ -22,6 +22,13 @@ static void sweepClips(char const* rigs,char const* library){
    auto distance=rig::attackTravel(*r,*bound,float(phase.recovery));assert(distance);
    Series series;series.equip(style);series.next=i;series.begin({{},0},1.);
    rig::Sample scratch;sweep::Samples boxes;
+   if(phase.clip=="spider/jump_attack"){
+    assert(bound->spiderJump);
+    auto lift=rig::airDelta(*r,*bound,.05f,.0875f);
+    assert(lift&&*lift>.2f);
+    assert(rig::evaluate(*r,*bound,.25f,scratch));
+    assert(std::abs(scratch.model.front().m[7]-r->joints.front().bind.m[7])<1e-6);
+   }
    unsigned hits=0;double far=-100;
    while(series.attacking()){
     hits+=series.sample(*r,*bound,sweep::toolIndex(*r).value_or(0),{{},0},{{0,1,1},{10,10,10}},scratch,boxes);
@@ -59,6 +66,8 @@ int main(int argc,char** argv){
  assert(select("minecraft:evocation_illager","").pattern==Pattern::archer);
  assert(select("minecraft:witch","minecraft:potion").pattern==Pattern::archer);
  assert(select("minecraft:cave_spider","").pattern==Pattern::spider);
+ assert(select("minecraft:cave_spider","").modelScale()==.7);
+ assert(select("minecraft:spider","").modelScale()==1.);
  assert(select("minecraft:vindicator","minecraft:iron_axe").pattern==Pattern::axeChain);
  assert(select("minecraft:vindicator","minecraft:iron_sword").pattern==Pattern::axeChain);
  if(argc==3)sweepClips(argv[1],argv[2]);

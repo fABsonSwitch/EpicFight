@@ -15,7 +15,7 @@ static std::optional<pose::Matrix> orientation(pose::Matrix const& m){
 // Jointed humanoids use the Java mesh's own hinges. Each part follows one
 // joint exactly. Its position keeps the pivot on the skinned mesh, so the
 // waist, hips, shoulders and wrists stay attached in every pose.
-struct Part{std::string name;int joint,parent;bool seam{},tool{};pose::Vec pivot{},last{};};
+struct Part{std::string name;int joint,parent;bool seam{},tool{};pose::Vec pivot{},last{};pose::Matrix mesh{};};
 static pose::Vec turn(pose::Matrix const& m,pose::Vec v){return pose::transformPoint(m,v)-pose::transformPoint(m,{});}
 static int exportJoints(rig::Rig const& src,rig::BoundClip const& bound,std::string const& path,std::vector<Part>& parts,double duration,int frames){
  rig::Sample sample;
@@ -37,7 +37,7 @@ static int exportJoints(rig::Rig const& src,rig::BoundClip const& bound,std::str
     std::cout<<"offset "<<i<<" "<<p.name<<" 0 "<<-std::clamp(extension,0.,3.)<<" 0\n"<<i<<" "<<p.name<<" 0 0 0\n";
     continue;
    }
-   auto const& skin=sample.skin[joint.sourceId];
+   auto skin=pose::multiply(sample.skin[joint.sourceId],p.mesh);
    auto m=orientation(skin);
    auto const* parent=p.parent<0?nullptr:frame[p.parent]?&*frame[p.parent]:nullptr;
    if(p.parent>=0&&!parent){std::cerr<<"order "<<p.name;return 6;}
@@ -76,7 +76,7 @@ int main(int argc,char** argv){
   if(src==rigs.end()||clip==lib.clips.end())return 2;
   auto bound=rig::bind(*src,*clip);
   if(!bound){std::cerr<<"bind "<<path;return 3;}
-  if(mode!="trunk"&&mode!="joints")return 1;
+  if(mode!="trunk"&&mode!="joints"&&mode!="mesh")return 1;
   auto arms=stockpreview::rigidArms(*src,model=="enderman");
   if(model=="enderman"&&!arms)return 8;
   std::vector<ExportBone> bones;
@@ -100,13 +100,14 @@ int main(int argc,char** argv){
    double x,y,z;if(!(std::cin>>x>>y>>z))return 1;
    // Geometry pixels to the source rig's blocks, mirrored on X.
    p.pivot={-x/16.,y/16.,z/16.};
+   if(mode=="mesh")for(int k=0;k<12;++k)if(!(std::cin>>p.mesh.m[k]))return 1;
    parts.push_back(p);
   }
   double duration=0;
   for(auto const& t:bound->tracks)if(!t.empty())duration=std::max(duration,t.back().time);
   int frames=std::max(1,int(std::round(duration*60)));
   std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<"\n";
-  if(mode=="joints"){
+  if(mode=="joints"||mode=="mesh"){
    if(auto code=exportJoints(*src,*bound,path,parts,duration,frames))return code;
    continue;
   }
@@ -115,8 +116,6 @@ int main(int argc,char** argv){
    if(!rig::evaluate(*src,*bound,float(duration*i/frames),sample)||
       (arms&&!stockpreview::projectRigidArms(*arms,*src,sample,model!="enderman"))){std::cerr<<"pose "<<path;return 4;}
    auto lift=(sample.model[0].m[7]-src->joints[0].bind.m[7])*16.;
-   if(path=="spider/jump_attack")
-    std::cout<<"lift "<<i<<" "<<lift<<"\n";
    for(auto& b:bones){
     auto m=orientation(sample.skin[b.joint]);if(!m){std::cerr<<"rotation "<<path<<" "<<b.name<<" "<<i<<"\n";return 5;}
     if(b.parent>=0){
