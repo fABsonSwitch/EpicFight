@@ -1073,7 +1073,7 @@ static Binding bindings[]{
  {"skills_key","Skills",'K'},{"mover_key","Mover",VK_SPACE},
  {"primary_attack","Attack",VK_LBUTTON},{"emote_wheel","Emotes",'Y'}
 };
-static std::atomic<std::int64_t> skillsPressed{};
+static std::atomic<std::int64_t> skillsPressed{},bookPressed{};
 static std::atomic<bool> holdingBook{};
 static std::atomic<epic::skills::Id> learnedGuard{},learnedMover{};
 static std::atomic<epic::skills::Id> learnedDodge{};
@@ -1271,7 +1271,7 @@ static void listenInput(){
   if(!code||e.isCancelled())return;
   if(wheel::input(code,e.buttonData()!=0)){e.cancel();return;}
   if(code==VK_RBUTTON&&holdingBook&&enabled&&hostSwordEnabled){
-   if(e.buttonData()!=0)skillsPressed=nowMillis();
+   if(e.buttonData()!=0)bookPressed=nowMillis();
    e.cancel();return;
   }
   // Pair each captured press with its own release, even if the player
@@ -5074,6 +5074,7 @@ static void select(Player& player,Id chosen,int bookSlot,Slot target){
  auto state=read(player);
  auto tick=std::uint64_t(player.getLevel().getCurrentTick().tickID);
  auto book=bookSlot>=0&&player.getSelectedItemSlot()==bookSlot?fromBook(player.getCarriedItem().getTypeName()):Id::none;
+ if(bookSlot>=0&&book!=chosen)return;
  if(!state.allowed(chosen,tick,player.isCreative(),book,target))return;
  auto const& old=state.get(target);
  auto equipped=Loadout::choice(*entry,tick,target);
@@ -5088,7 +5089,7 @@ static void select(Player& player,Id chosen,int bookSlot,Slot target){
   if(learning)player.removeTag(learned(*entry));
   return;
  }
- if(learning&&!player.isCreative()){
+ if(book!=Id::none&&!player.isCreative()){
   player.setSelectedItem(ItemStack::EMPTY_ITEM());
   player.sendInventory(true);
  }
@@ -5096,11 +5097,12 @@ static void select(Player& player,Id chosen,int bookSlot,Slot target){
  logger().info("EPIC_SKILL equipped={} learned={} creative={} until={}",entry->name,learning,player.isCreative(),tick+cooldown);
  player.sendMessage(std::string(entry->title)+" equipped");
 }
-static void open(Player& player,Id pageId=Id::none){
+static void open(Player& player,Id pageId=Id::none,bool useBook=false){
  if(!activeWorld()||player.isClientSide()||!player.isAlive()||player.isSpectator())return;
  auto state=read(player);
  auto tick=std::uint64_t(player.getLevel().getCurrentTick().tickID);
- auto book=fromBook(player.getCarriedItem().getTypeName());
+ auto book=useBook?fromBook(player.getCarriedItem().getTypeName()):Id::none;
+ if(useBook&&book==Id::none)return;
  auto* page=lookup(pageId==Id::none?book:pageId);
  auto active=learnedDodge.load();
  auto* move=lookup(active);
@@ -5122,13 +5124,13 @@ static void open(Player& player,Id pageId=Id::none){
   if(page&&entry.id!=page->id)continue;
   bool known=state.knows(entry.id);
   if(!page&&!known&&!player.isCreative())continue;
-  if(!player.isCreative()&&(entry.id==Id::parrying||entry.id==Id::impact_guard)&&!state.knows(Id::guard)){
-   menu.appendLabel("Learn Guard first.");continue;
-  }
   auto isPassive=passive(entry.slot);
   if(state.equipped(entry.slot)==entry.id||(isPassive&&state.bonuses().has(entry.id))){
    if(page)menu.appendLabel("Already equipped");
    continue;
+  }
+  if(book!=Id::none&&state.needsGuard(entry.id)){
+   menu.appendLabel("Equip Guard before using this book.");continue;
   }
   auto image="textures/items/epicfight/skillbook_"+std::string(isPassive?"passive":entry.slot==Slot::guard?"guard":entry.slot==Slot::mover?"mover":entry.slot==Slot::identity?"identity":"dodge");
   if(!page&&isPassive){
@@ -5142,7 +5144,7 @@ static void open(Player& player,Id pageId=Id::none){
     if(known&&slot.until>tick)menu.appendLabel(name+" available in "+std::to_string((slot.until-tick+19)/20)+" s");
     return;
    }
-   std::string text=known||player.isCreative()?"Equip ":"Learn and equip ";
+   std::string text=book!=Id::none&&!player.isCreative()?(known?"Use book to equip ":"Learn and equip "):"Equip ";
    if(isPassive)text+="in ";
    int held=book==entry.id?player.getSelectedItemSlot():-1;
    menu.appendButton(text+name,image,"path",[id=entry.id,held,target](Player& p){select(p,id,held,target);});
@@ -5165,8 +5167,10 @@ static void tick(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
   std::lock_guard lock(previewMutex);
   logger().info("EPIC_SKILL load dodge={} guard={} passives={} maximum={} regen={} stamina={}",int(learnedDodge.load()),int(learnedGuard.load()),hostTraits.mask,hostTraits.maximum(),hostTraits.regen(),guardState.stamina);
  }
- auto at=skillsPressed.exchange(0);
- if(at&&nowMillis()-at<=300&&player.isAlive()&&!player.isSpectator()&&activeWorld())open(player);
+ auto key=skillsPressed.exchange(0);
+ auto book=bookPressed.exchange(0);
+ auto at=std::max(key,book);
+ if(at&&nowMillis()-at<=300&&player.isAlive()&&!player.isSpectator()&&activeWorld())open(player,Id::none,book>key);
 }
 }
 LL_TYPE_INSTANCE_HOOK(SkillChest,ll::memory::HookPriority::Normal,LootTable,&LootTable::fill,void,

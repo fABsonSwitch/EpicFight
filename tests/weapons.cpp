@@ -681,7 +681,9 @@ int main(){
   assert(l.equipped(Slot::dodge)==Id::roll&&!l.allowed(Id::roll,9000,true,Id::roll));
   assert(l.allowed(Id::step,100,false,Id::step)&&!l.allowed(Id::step,100,false,Id::guard));
   l.read(learned(*lookup(Id::step)));
-  assert(!l.allowed(Id::step,6098,false,Id::step)&&l.allowed(Id::step,6099,false,Id::none));
+  assert(l.allowed(Id::step,6098,false,Id::step)&&!l.allowed(Id::step,6098,false,Id::guard));
+  assert(!l.allowed(Id::step,6098,false,Id::none)&&l.allowed(Id::step,6099,false,Id::none));
+  assert(l.allowed(Id::step,100,true,Id::none));
   assert(l.allowed(Id::guard,100,false,Id::guard));
   assert(!l.allowed(Id::berserker,100,true,Id::none,Slot::dodge));
   l.read("epicfight.equipped.berserker.4.100");
@@ -979,6 +981,9 @@ int main(){
    epic::skills::Loadout skills;
    assert(!skills.allowed(Id::parrying,0,false,Id::parrying));
    skills.read(epic::skills::learned(*epic::skills::lookup(Id::guard)));
+   assert(!skills.allowed(Id::parrying,0,false,Id::parrying));
+   assert(!skills.allowed(Id::impact_guard,0,true,Id::impact_guard));
+   skills.read(epic::skills::Loadout::choice(*epic::skills::lookup(Id::guard),0));
    assert(skills.allowed(Id::parrying,0,false,Id::parrying));
    assert(skills.allowed(Id::impact_guard,0,false,Id::impact_guard));
    for(int age:{0,7,8,12}){

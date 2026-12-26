@@ -300,18 +300,19 @@ struct Loadout{
   for(auto slot:passives)if(auto id=equipped(slot);id!=Id::none)out.mask|=bit(id);
   return out;
  }
- // CPChangeSkill permits a new book during the replacement cooldown.
- // Creative bypasses book consumption and replacement restrictions.
+ // SkillBookScreen checks the currently equipped prerequisite. A real
+ // book can replace a locked skill even if it was previously learned.
+ bool needsGuard(Id id)const{
+  return (id==Id::parrying||id==Id::impact_guard)&&equipped(Slot::guard)!=Id::guard;
+ }
  bool allowed(Id id,std::uint64_t now,bool creative,Id book,Slot target=Slot::count)const{
   auto* e=lookup(id);
   if(!e)return false;
   if(target==Slot::count)target=e->slot;
   if(target!=e->slot&&!(passive(target)&&passive(e->slot)))return false;
   if(id==equipped(target)||(passive(target)&&bonuses().has(id)))return false;
-  if(creative)return true;
-  if((id==Id::parrying||id==Id::impact_guard)&&!knows(Id::guard))return false;
-  if(book==id&&!knows(id))return true;
-  return knows(id)&&now>=get(target).until;
+  if(book!=Id::none)return book==id&&!needsGuard(id);
+  return creative||(knows(id)&&now>=get(target).until);
  }
  static std::string choice(Entry const& e,std::uint64_t tick,Slot target=Slot::count){
   if(target==Slot::count)target=e.slot;
