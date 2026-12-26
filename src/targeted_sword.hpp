@@ -6,6 +6,7 @@
 #include "blade_rush.hpp"
 #include "meteor.hpp"
 #include <atomic>
+#include <vector>
 namespace epic::targetedsword {
 // A native replay bypass belongs to exactly one attacker/target pair
 // and one synchronous EntityAttack invocation. Other reentrant requests
@@ -80,6 +81,11 @@ inline constexpr std::span<const double> ends(unsigned clip){
 inline constexpr bool multiPhase(unsigned clip){return !starts(clip).empty();}
 class State{
  Request req_;
+ // A failed native hit leaves its victim in the tried list for this
+ // phase only. Successful contacts stay in struck_ for follow-up skills.
+ std::vector<std::uint64_t> missed_;
+ unsigned missedPhase_{};
+ std::uint64_t resolving_{};
  unsigned next_{},clip_{},age_{};
  double speed_{1.};
  unsigned chargeTicks_{},contactPhase_{};
@@ -116,7 +122,7 @@ class State{
   if(!id)id=nextSerial_.fetch_add(1,std::memory_order_relaxed)+1;
   return id;
  }
- void invalidate(){stabVictim_=0;reserved_.reset();serial_=ticket();issued_=false;}
+ void invalidate(){missed_.clear();resolving_=0;stabVictim_=0;reserved_.reset();serial_=ticket();issued_=false;}
 public:
  std::optional<unsigned> startingClip()const{
   if(tracking_&&pending_&&age_==0)return clip_;
@@ -373,7 +379,7 @@ public:
   if(!follow&&stabVictim_)return false;
   auto move=arsenal::select(req.weapon,req.kit,0,false);
   if(!move)return false;
-  clear();req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
+  clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
   speed_=move->speed;clip_=follow?arsenal::cut:arsenal::stab;
   tracking_=pending_=true;second_=false;
   return true;
@@ -467,13 +473,31 @@ public:
   if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||
      c.phase!=(second_?1u:contactPhase_)||c.phase>=struck_.size()||c.clip!=clip_||!victim||victim==req_.attacker.actor)return false;
   auto limit=arsenal::targets(req_.weapon,req_.kit.off,clip_);
-  if((limit<2&&!multiPhase(clip_))||limit>struck_[0].size()||limit!=c.limit)return false;
+  if(!limit||limit>struck_[0].size()||limit!=c.limit)return false;
+  if(missedPhase_!=c.phase){missed_.clear();missedPhase_=c.phase;}
+  if(std::find(missed_.begin(),missed_.end(),victim)!=missed_.end())return false;
   auto& list=struck_[c.phase];
   for(auto const& hit:list)if(hit.victim==victim)return false;
   for(auto& hit:std::span(list).first(limit))if(!hit.victim){
-   hit.victim=victim;
+   resolving_=hit.victim=victim;
    for(unsigned i=0;i<c.phase;++i)for(auto const& h:struck_[i])
     if(h.victim==victim&&h.timestamp)previous=h;
+   return true;
+  }
+  return false;
+ }
+ // Reserve before calling native damage to protect against re-entry.
+ // AttackResult.shouldCount is true for both successful and blocked hits.
+ bool resolve(Contact const& c,std::uint64_t victim,bool counts){
+  if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||
+     c.phase!=(second_?1u:contactPhase_)||c.phase>=struck_.size()||c.clip!=clip_||
+     !victim||resolving_!=victim||c.target!=req_.target||c.limit!=arsenal::targets(req_.weapon,req_.kit.off,clip_))return false;
+  for(auto& hit:struck_[c.phase])if(hit.victim==victim){
+   resolving_=0;
+   if(!counts){
+    missed_.push_back(victim);
+    hit={};
+   }else if(c.limit==1&&!multiPhase(clip_))return consume(c);
    return true;
   }
   return false;

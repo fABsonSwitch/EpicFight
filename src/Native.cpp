@@ -863,6 +863,11 @@ static bool hostEligible(Player const& p){return activeWorld()&&!p.isClientSide(
 static ::ActorHurtResult noHostHit(){
  ::ActorHurtResult result{};result.mType=::ActorHurtResult::Type::NotHurt;return result;
 }
+// AttackResult.shouldCount includes a processed strike even when
+// resistance absorbs the damage. A guard intercepts before processing.
+static bool countsAsStrike(::ActorHurtResult const& result,bool blocked=false){
+ return blocked||bool(result)||result.mType!=::ActorHurtResult::Type::NotHurt;
+}
 // Server AI and attack callbacks are synchronous with the integrated
 // host. Store runtime IDs on that thread only. Never keep an Actor pointer.
 struct MobReactions {
@@ -3759,7 +3764,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     logger().info("EPIC_SHIELD_CONTACT mob={} raised={} accepted={} yaw={} dx={} dz={} hp={} after={} vx={} vy={} vz={} stunned={}",
       id,guardRaised(player),shield.accepted,player.getRotation().y,origin.x-contactFeet.x,origin.z-contactFeet.z,hp,after,v.x,v.y,v.z,mob.getStatusFlag(::ActorFlags::Stunned));
    }
-   if(result||shield.accepted||undead.guarded)++action.victims.hits;
+   if(countsAsStrike(result,shield.accepted||undead.guarded))++action.victims.hits;
    if(!down&&result&&live&&after>0&&after<hp&&!live->isPlayer()&&group.contains(candidateId)){
     auto const& weapon=mob.getCarriedItem();
     auto knockback=weapon.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon):0;
@@ -5814,7 +5819,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   bool piercing=contact->clip==epic::arsenal::heart;
   bool punching=contact->clip==epic::arsenal::flurry;
   bool dancing=contact->clip==epic::arsenal::dance;
-  bool multiple=contact->limit>1;
+  unsigned counted=0;
   auto applyContact=[&](std::uint64_t victimId){
    auto* target=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
    if(!eligible(target)){trace(Trace::hostMiss,"Target outside blade or unavailable");return;}
@@ -5827,9 +5832,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    {
     std::lock_guard lock(previewMutex);
     auto* slot=hostSlot(id,false);if(!slot||!swordPoses||!enabled||!battle||!hostSwordEnabled||gen!=generation.load())return;
-    if(multiple||punching){
-     if(!slot->state.claim(*contact,victimId,thrust))return;
-    }else if(!slot->state.consume(*contact))return;
+    if(!slot->state.claim(*contact,victimId,thrust))return;
     if(finisher)thrust=slot->thrust;
     slot->thrust={};
    }
@@ -5907,6 +5910,15 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      [&]{return getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);},
      [&]{return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
    }();
+   // A rejected damage request does not spend a strike. Effects-only
+   // and absorbed hits still count even when health stays unchanged.
+   bool counts=countsAsStrike(result);
+   {
+    std::lock_guard lock(previewMutex);
+    auto* slot=hostSlot(id,false);
+    if(!slot||!slot->state.resolve(*contact,victimId,counts))return;
+   }
+   if(counts)++counted;
    if(!executing&&result&&hitBounds){
     impacts::submit({effect.particle,*hitBounds,contact->after.yawDegrees,id.actor,id.dimension,gen,nowMillis(),effect.bluntSound,effect.criticals});
    }
@@ -6036,8 +6048,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      }
     }
    }
-   logger().info("EPIC_HOST_SWORD_CONTACT clip={} tick={} nativeAttackAccepted={} hpBefore={} hpAfter={} hurtTicks={} restoredTicks={}",
-     contact->clip,contact->interval,static_cast<bool>(result),hp,after?remaining:-1,cooldown,after?int(after->mInvulnerableTime):-1);
+   logger().info("EPIC_HOST_SWORD_CONTACT clip={} tick={} nativeAttackAccepted={} hpBefore={} hpAfter={} hurtTicks={} restoredTicks={} victim={} result={} counted={} phase={} cap={}",
+     contact->clip,contact->interval,static_cast<bool>(result),hp,after?remaining:-1,cooldown,after?int(after->mInvulnerableTime):-1,
+     victimId,int(result.mType),counts,contact->phase,contact->limit);
   };
   if(executing){applyContact(contact->target);return;}
   auto targetId=contact->target;
@@ -6046,7 +6059,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   if(finisher){if(targetId)applyContact(targetId);return;}
   if(targetId&&epic::arsenal::bladeRush(contact->clip)&&
      eligible(getLevel().getRuntimeEntity(::ActorRuntimeID{targetId},false))){
-   applyContact(targetId);return;
+   applyContact(targetId);
+   if(counted)return;
   }
   {
    auto area=epic::host::SwordCombat::bounds(samples.view());if(!area)return;
@@ -6063,27 +6077,19 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     auto other=static_cast<std::uint64_t>(entry->getRuntimeID().rawID);
     if(other!=targetId)ids[n++]=other;
    }
-   epic::targetedsword::Nearest nearest;
    std::array<std::pair<double,std::uint64_t>,128> order{};
    size_t count=0;
    for(size_t i=0;i<n;++i){
     auto* a=getLevel().getRuntimeEntity(::ActorRuntimeID{ids[i]},false);
     if(eligible(a))if(auto box=actorBounds(*a)){
      auto offset=epic::targetedsword::sweepOffset(*box,contact->after.feet);
-     if(multiple){
-      auto dist=epic::collision::dot(offset,offset);
-      if(std::isfinite(dist))order[count++]={dist,ids[i]};
-     }else nearest.consider(ids[i],offset);
+     auto dist=epic::collision::dot(offset,offset);
+     if(std::isfinite(dist))order[count++]={dist,ids[i]};
     }
    }
-   if(multiple){
-    std::sort(order.begin(),order.begin()+count);
-    for(size_t i=0;i<count;++i)applyContact(order[i].second);
-    return;
-   }
-   targetId=nearest.id;if(!targetId)return;
+   std::sort(order.begin(),order.begin()+count);
+   for(size_t i=0;i<count&&counted<contact->limit;++i)applyContact(order[i].second);
   }
-  applyContact(targetId);
  }catch(...){}
 }
 // Confirmed by actual 26.60.13 SDK declarations in run 48100595423.

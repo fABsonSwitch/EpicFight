@@ -348,6 +348,29 @@ int main(){
   assert(a.claim(*ah,1,prior)&&b.claim(*bh,1,prior));
   assert(!a.claim(*ah,1,prior)&&!b.claim(*bh,1,prior));
  }
+ {
+  for(auto weapon:{"minecraft:iron_axe","minecraft:iron_sword"}){
+   targetedsword::State sweep;
+   auto r=request();r.weapon=weapon;
+   assert(sweep.begin(r));
+   std::optional<targetedsword::Contact> c;
+   for(int i=0;i<20&&!c;++i)c=sweep.tick(attacker,r.weapon,at);
+   assert(c&&c->limit==(r.weapon.ends_with("_axe")?1u:2u));
+   targetedsword::ThrustHit previous;
+   assert(sweep.claim(*c,101,previous));
+   assert(sweep.resolve(*c,101,false));
+   assert(!sweep.claim(*c,101,previous));
+   for(unsigned n=0;n<c->limit;++n){
+    assert(sweep.claim(*c,111+n,previous));
+    assert(sweep.resolve(*c,111+n,true));
+    assert(!sweep.resolve(*c,111+n,false));
+   }
+   assert(!sweep.claim(*c,120,previous));
+   auto next=sweep.tick(attacker,r.weapon,at);
+   assert(!sweep.resolve(*c,111,false));
+   if(next)assert(!sweep.claim(*next,101,previous)&&!sweep.claim(*next,120,previous));
+  }
+ }
  assert(!state.begin(request(0)));
  auto air=request(0);air.sweepOnly=true;
  assert(state.begin(air));assert(state.begin(request(3)));
