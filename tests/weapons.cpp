@@ -388,6 +388,15 @@ int main(){
   assert(shield.absorb(3)==1.5f&&shield.shield==0);
   shield.tick({});
   assert(!shield.equipped&&!shield.duration&&!shield.remaining);
+  struct V{float x,y,z;};
+  using epic::guard::push;
+  assert(push(true,0,false,0)==0.f&&push(true,0,true,0)==0.f);
+  assert(push(true,2,true,.5f)==.1f&&push(true,2,false,1)==0.f);
+  assert(push(false,0,true,0)==.1f&&push(false,0,false,0)==.25f);
+  auto blocked=epic::guard::recoil(V{.2f,1.f,0},V{0,0,2},.2f,true);
+  assert(blocked.x==.1f&&blocked.y==.4f&&blocked.z==-.2f);
+  auto air=epic::guard::recoil(V{0,-.5f,0},V{-2,0,0},.1f,false);
+  assert(air.x==.1f&&air.y==-.5f);
   epic::guard::State guard;
   guard.stagger=3;
   for(int i=0;i<3;++i){guard.tick("sword");assert(!guard.blocking());}

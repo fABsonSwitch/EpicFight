@@ -2,6 +2,7 @@
 #include "weapons.hpp"
 #include "skills.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace epic::guard {
 // Default GuardSkill parameters for ordinary non-Epic melee sources.
@@ -15,6 +16,21 @@ constexpr bool superior(weapons::Family f){
  return f==GREATSWORD||f==SPEAR||f==LONGSWORD||f==TACHI;
 }
 enum class Source {melee,projectile,explosion,magic};
+// GuardSkill and ParryingSkill replace the incoming push for a living
+// offender with the enchantment delta. Java 1.21.1 adds one per level.
+inline float push(bool living,int knockback,bool parried,float resistance){
+ float strength=living?.1f*knockback:parried?.25f*.4f:.25f;
+ return strength*(1.f-std::clamp(resistance,0.f,1.f));
+}
+template<class Vector>
+inline Vector recoil(Vector velocity,Vector toOffender,float strength,bool grounded){
+ auto distance=std::hypot(toOffender.x,toOffender.z);
+ if(!(strength>0.f&&distance>0.f))return velocity;
+ velocity.x=velocity.x*.5f-toOffender.x/distance*strength;
+ velocity.z=velocity.z*.5f-toOffender.z/distance*strength;
+ if(grounded)velocity.y=std::min(.4f,float(velocity.y)*.5f);
+ return velocity;
+}
 struct State {
  double stamina=15.;
  double maximum=15.,regen=1.;

@@ -126,6 +126,7 @@
 #include "mc/world/level/Spawner.h"
 #include "mc/network/MinecraftPackets.h"
 #include "mc/network/packet/AnimateEntityPacket.h"
+#include "mc/network/packet/SetActorMotionPacket.h"
 #include "first_person.hpp"
 #include "held_item.hpp"
 #include "stun.hpp"
@@ -4091,6 +4092,33 @@ static float wornStunArmor(Player const& player){
 }
 // Roll only bypasses validated melee and projectile hits. Guard checks
 // frontal melee separately. Environmental damage remains with Bedrock.
+// HurtableEntityPatch.knockBackEntity is called on the defending player.
+// The attacker's onAttackBlocked callback is a separate reaction.
+static void guardRecoil(Player& player,::Actor& offender,::Vec3 delta,bool parried){
+ bool living=offender.hasCategory(::ActorCategory::Mob)||offender.isPlayer();
+ int level=0;
+ if(living){
+  auto const& weapon=offender.getCarriedItem();
+  if(weapon.isEnchanted())level=::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon);
+ }
+ auto resist=player.getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
+ auto strength=epic::guard::push(living,level,parried,resist.mPtr?float(resist.mPtr->mCurrentValue):0.f);
+ if(!(strength>0))return;
+ auto& rng=player.getLevel().getRandom();
+ while(delta.x*delta.x+delta.z*delta.z<.0001f){
+  delta.x=(rng.nextFloat()-rng.nextFloat())*.01f;
+  delta.z=(rng.nextFloat()-rng.nextFloat())*.01f;
+ }
+ auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+ v=epic::guard::recoil(v,delta,strength,player.isOnGround());
+ if(auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::SetActorMotion)){
+  auto& motion=static_cast<::SetActorMotionPacket&>(*packet);
+  *motion.mRuntimeId=player.getRuntimeID();
+  *motion.mMotion=v;
+  player.sendNetworkPacket(*packet);
+ }
+ if(mobDiagnostics)logger().info("EPIC_GUARD_PUSH strength={} knockback={} parry={} x={} z={}",strength,level,parried,v.x,v.z);
+}
 LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Player::$_hurt,::ActorHurtResult,
  ::ActorDamageSource const& source,float damage,::HurtParameters const& params){
  using Cause=::SharedTypes::Legacy::ActorDamageCause;
@@ -4165,6 +4193,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
     localAudio.fetch_or((1u<<4)|(guardState.broken?1u<<14:0u));
     logger().info("EPIC_GUARD skill={} parry={} source={} incoming={} stamina={} breakTicks={}",
                   int(guardState.skill),guardState.parried,int(kind),damage,guardState.stamina,guardState.broken);
+    guardRecoil(*this,*attacker,d,guardState.parried);
     if(kind==Kind::melee)blockedAttacker(*this,getLevel().fetchEntity(source.getEntityUniqueID(),false));
     if(!reduced){
      using Defense=epic::skills::Revelation::Defense;
