@@ -20,6 +20,7 @@ struct Camera {
 };
 static std::mutex mutex;
 static Camera camera;
+static std::atomic<bool> captureShoulder{};
 static Frame frame;
 static std::atomic<bool> visible{};
 static void publish(Frame&& next){

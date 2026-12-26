@@ -329,7 +329,7 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
  ::BaseActorRenderContext* ctx=data.mContext;
  bool trails=ribbons::visible();
  bool mobTrails=ribbons::mobsActive();
- bool labels=indicators::visible.load();
+ bool labels=indicators::visible.load()||indicators::captureShoulder.load();
  if(!ctx||!enabled||!inputActive||(!labels&&!trails&&(!id||!targetEnabled)))return origin(data);
  auto& cam=ctx->mScreenContext.camera;
  auto* impl=ctx->mImpl.get();

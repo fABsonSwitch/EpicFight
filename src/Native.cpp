@@ -2277,6 +2277,7 @@ static float cameraClearance(LocalPlayer& player,::Vec3 look,aim::Zoom const& zo
 static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,bool input,bool grounded){
  targetState.tracking=false;
  targetState.shoulder=false;
+ indicators::captureShoulder=false;
  static thread_local aim::CameraSettings before;
  static thread_local int priorView{};
  auto& options=player.mClient.getOptions();
@@ -2305,6 +2306,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(tps::editing){
   state.camera=tps::settings();state.camera.mode=2;state.shoulder=true;
   state.sideClearance=cameraClearance(player,player.getViewVector(1.f),{},state.camera);
+  indicators::captureShoulder=true;
   state.zoom={};state.locked=false;state.tracking=false;state.id=0;
   selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;
   for(auto& bind:bindings)bind.button.clear();
@@ -2463,6 +2465,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  auto perspective=player.mClient.getOptions().getPlayerViewPerspective();
  state.camera=tps::settings();
  state.shoulder=shoulderInstalled&&perspective==1&&state.camera.active(zoomed)&&battle;
+ indicators::captureShoulder=state.shoulder;
  auto rot=player.getRotation();
  auto look=player.getViewVector(1.f);
  if(perspective==2)look=look*(-1.f);
