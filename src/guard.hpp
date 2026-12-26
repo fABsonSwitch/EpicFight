@@ -76,6 +76,8 @@ struct State {
  unsigned sincePress=17,parryTick=8,motionIndex{};
  double penalty{};
  bool parried{};
+ // GuardSkill clears the accumulated penalty on DELIVER_DAMAGE_POST.
+ void dealtDamage(){hits=0;penalty=0.;}
  bool interrupted()const{return broken||stagger;}
  bool blocking()const{return !stance.empty()&&!interrupted();}
  void tick(std::string_view held,Id selected=Id::guard){
@@ -87,12 +89,19 @@ struct State {
   if(parryTick<8)++parryTick;
   if(held.empty())parryTick=8;
   if(!held.empty()&&stance.empty()&&skill==Id::parrying&&sincePress>16)sincePress=parryTick=0;
-  if(broken)--broken;
+  bool recoveringBreak=broken>0;
+  if(recoveringBreak)--broken;
   if(stagger){--stagger;held={};}
   if(reaction)--reaction;
-  if(sinceHit<41)++sinceHit;
-  if(sinceHit>40){hits=0;penalty=0.;}
-  if(sinceSpend<30)++sinceSpend;
+  // holdTick refreshes the penalty timestamp and updateContainer
+  // resets the action clock every held tick, including between hits.
+  if(!held.empty()&&!recoveringBreak){
+   sinceHit=sinceSpend=0;
+  }else{
+   if(sinceHit<41)++sinceHit;
+   if(sinceHit>40)dealtDamage();
+   if(sinceSpend<30)++sinceSpend;
+  }
   stamina=std::min(maximum,stamina);
   auto divisor=int(30.f*float(regen));
   if(divisor>0&&int(sinceSpend)>=900/divisor&&stamina<maximum){
@@ -116,7 +125,10 @@ struct State {
    penalty+=enhanced?.2:.6;
   }
   auto cost=impact*(parried?.1:penalty);
-  if(stamina<cost&&!parried){broken=40;reaction=40;stamina=0.;}
+  // PlayerPatch.consumeForSkill does not force payment. A failed
+  // payment breaks a normal guard but never turns a parry into a break.
+  // Both guard breaks use a .05 s LongHit link and a 2 s clip.
+  if(stamina<cost&&!parried){broken=reaction=41;}
   else {if(stamina>=cost)stamina-=cost;reaction=parried?14:10;}
   return true;
  }

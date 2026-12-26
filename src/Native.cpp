@@ -4383,6 +4383,10 @@ LL_TYPE_INSTANCE_HOOK(DodgeImpact,ll::memory::HookPriority::Normal,ProjectileCom
     }
     auto* live=level.getRuntimeEntity(victimId,false);
     auto* shooter=level.getPlayer(contact.attacker);
+    if(shooter&&epoch==generation&&battle&&(!live||!live->isAlive()||preciseHealth(*live)<hp)){
+     std::lock_guard lock(previewMutex);
+     if(flight.owner==localIdentity.actor)guardState.dealtDamage();
+    }
     if(live&&shooter&&epoch==generation&&battle&&live->isAlive()&&preciseHealth(*live)<hp){
      bool reacted=reactToHit(*shooter,*live,action->strike,flight.feet);
      logger().info("EPIC_RANGED_HIT shot={} impact={} armor={} reaction={}",shot,action->strike.impact,contact.applied,reacted);
@@ -5958,6 +5962,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     std::lock_guard lock(previewMutex);
     auto* slot=hostSlot(id,false);
     if(!slot||!slot->state.resolve(*contact,victimId,counts))return;
+    if(result&&id==localIdentity)guardState.dealtDamage();
    }
    if(counts)++counted;
    if(!executing&&result&&hitBounds){

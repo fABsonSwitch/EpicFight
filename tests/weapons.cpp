@@ -930,6 +930,32 @@ int main(){
    assert(std::abs(heavy.stamina-(15.-.6*1.736))<.00001);
    assert(heavy.intercept(1.,Family::SWORD,Source::melee,4.));
    assert(std::abs(heavy.stamina-(15.-.6*1.736-1.2*4.))<.00001);
+   epic::guard::State meter;
+   meter.tick(swordGuard);
+   for(double expected:{12.3,6.9}){
+    assert(meter.intercept(1.,Family::SWORD,Source::melee,4.5));
+    for(int t=0;t<64;++t)meter.tick(swordGuard);
+    assert(std::abs(meter.stamina-expected)<1.e-6&&meter.sinceSpend==0);
+   }
+   assert(meter.intercept(1.,Family::SWORD,Source::melee,4.5));
+   assert(meter.broken==41&&std::abs(meter.stamina-6.9)<1.e-6);
+   for(int t=0;t<40;++t)meter.tick(swordGuard);
+   assert(meter.broken==1&&!meter.blocking()&&meter.penalty>0.);
+   meter.tick(swordGuard);
+   assert(!meter.broken&&meter.blocking()&&meter.penalty==0.);
+   assert(meter.intercept(1.,Family::SWORD,Source::melee,4.5)&&!meter.broken);
+   for(int t=0;t<40;++t)meter.tick({});
+   assert(meter.penalty>0.);
+   meter.tick({});
+   assert(meter.penalty==0.);
+   meter.tick(swordGuard);
+   assert(meter.intercept(1.)&&meter.penalty>.0);
+   meter.dealtDamage();
+   assert(!meter.hits&&meter.penalty==0.);
+   epic::guard::State last;
+   last.stamina=.01;
+   last.tick(swordGuard,Id::parrying);
+   assert(last.intercept(1.)&&last.parried&&!last.broken&&last.stamina==.01);
    epic::guard::State timed;
    timed.tick(swordGuard,Id::parrying);timed.tick({},Id::parrying);
    timed.tick(swordGuard,Id::parrying);
