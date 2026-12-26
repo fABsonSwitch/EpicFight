@@ -3725,7 +3725,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    if(!action.active||action.victims.hits>=limit||!mob.isAlive())break;
    auto candidateId=entry.second;
    auto* candidate=level.getRuntimeEntity(::ActorRuntimeID{candidateId},false);
-   if(!candidate||!candidate->isAlive()||candidate->getVehicle()==entity||
+   if(!candidate||!candidate->isAlive()||epic::targetedsword::sameVehicle<::Actor>(&mob,candidate)||
       (candidate->isPlayer()&&(candidate->isCreative()||candidate->isSpectator())))continue;
    auto contactBox=actorBounds(*candidate);
    if(!contactBox||!epic::targetedsword::overlaps(boxes,*contactBox))continue;

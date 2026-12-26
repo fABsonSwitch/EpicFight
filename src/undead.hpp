@@ -121,11 +121,12 @@ inline bool known(std::string_view n){
 }
 // MobPatch.isTargetInvulnerable exempts an explicitly selected opponent
 // from the same-faction filter. Unpatched animals have no mob faction.
-enum class Faction {none,undead,wither,illager,piglin,zombified,ender,neutral,villager,hoglin};
+enum class Faction {none,undead,wither,illager,piglin,zombified,ender,neutral,villager};
 inline Faction faction(std::string_view name){
  if(name=="minecraft:wither_skeleton")return Faction::wither;
  if(name=="minecraft:iron_golem")return Faction::villager;
- if(name=="minecraft:hoglin")return Faction::hoglin;
+ // These patches use the single-argument MobPatch constructor.
+ if(name=="minecraft:hoglin"||name=="minecraft:wither"||name=="minecraft:ender_dragon")return Faction::neutral;
  if(name=="minecraft:zoglin")return Faction::zombified;
  switch(body(name)){
  case Body::piglin:return Faction::piglin;

@@ -126,6 +126,15 @@ int main(int argc,char** argv){
   assert(!protectedAlly("minecraft:husk","minecraft:wither_skeleton",false));
   assert(protectedAlly("minecraft:ravager","minecraft:vindicator",false));
   assert(!protectedAlly("minecraft:ravager","minecraft:villager_v2",false));
+  for(auto bystander:{"minecraft:witch","minecraft:creeper","minecraft:spider","minecraft:cave_spider",
+                      "minecraft:wither","minecraft:ender_dragon"}){
+   assert(protectedAlly("minecraft:hoglin",bystander,false));
+   assert(!protectedAlly("minecraft:hoglin",bystander,true));
+  }
+  assert(!protectedAlly("minecraft:hoglin","minecraft:player",false));
+  assert(!protectedAlly("minecraft:hoglin","minecraft:cow",false));
+  assert(!protectedAlly("minecraft:hoglin","minecraft:zoglin",false));
+  assert(protectedAlly("minecraft:zoglin","minecraft:zombie_pigman",false));
   assert(strikeLimit("minecraft:ravager","","")==8);
   assert(strikeLimit("minecraft:husk","minecraft:iron_sword","")==2);
   assert(strikeLimit("minecraft:husk","","")==1);
