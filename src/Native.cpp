@@ -744,31 +744,13 @@ static std::atomic<bool> hostSwordEnabled{false};
 static std::atomic<bool> resourcePlayback{false};
 static std::atomic<bool> worldWeapons{false};
 static bool activeWorld(){return !resourcePlayback.load()||worldWeapons.load();}
-struct HostSlot{
- epic::preview::Identity identity{};
- epic::targetedsword::State state;
- epic::targetedsword::ThrustHit thrust;
- std::chrono::steady_clock::time_point last{};
-};
-static std::array<HostSlot,32> hostSlots{};
+using HostTable=epic::targetedsword::Slots<32>;
+using HostSlot=HostTable::Slot;
+static HostTable hostSlots{};
 static thread_local epic::targetedsword::ReplayGate* hostReplay=nullptr;
+// Callers hold previewMutex; no slot pointer survives an unlock.
 static HostSlot* hostSlot(epic::preview::Identity id,bool create){
- if(!id.actor)return nullptr;
- auto now=std::chrono::steady_clock::now();HostSlot* free=nullptr;HostSlot* match=nullptr;
- for(auto& slot:hostSlots){
-  // A transfer must cancel the previous dimension's pending strike, even
-  // when the destination has no slot. Preserve the state serial on reuse
-  // so an outstanding contact cannot match a recycled slot accidentally.
-  if(slot.identity.actor&&(now-slot.last>std::chrono::seconds(5)||
-     (slot.identity.actor==id.actor&&slot.identity.dimension!=id.dimension))){
-   slot.state.clear();slot.identity={};slot.last={};
-  }
-  if(slot.identity==id)match=&slot;
-  if(!slot.identity.actor&&!free)free=&slot;
- }
- if(match){match->last=now;return match;}
- if(!create||!free)return nullptr;
- free->identity=id;free->thrust={};free->last=now;return free;
+ return hostSlots.find(id,create,std::chrono::steady_clock::now());
 }
 static epic::collision::StrikeLedger worldLedger;
 static std::optional<epic::worldsword::ActorPose> previousWorldPose;
@@ -6254,18 +6236,19 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    // A rejected damage request does not spend a strike. Effects-only
    // and absorbed hits still count even when health stays unchanged.
    bool counts=countsAsStrike(result);
+   auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
+   auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
    {
     std::lock_guard lock(previewMutex);
     auto* slot=hostSlot(id,false);
     if(!slot||!slot->state.resolve(*contact,victimId,counts))return;
-    if(result&&id==localIdentity)guardState.dealtDamage();
+    if(id==localIdentity&&gen==generation.load()&&battle)
+     guardState.dealtHealthDamage(static_cast<bool>(result),hp,remaining);
    }
    if(counts)++counted;
    if(!executing&&result&&hitBounds){
     impacts::submit({effect.particle,*hitBounds,contact->after.yawDegrees,id.actor,id.dimension,gen,nowMillis(),effect.bluntSound,effect.criticals});
    }
-   auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
-   auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
    if(result&&remaining<hp){
     if(bones)fractures.hit(victimId);
     if(revenge.mark==victimId)revenge.age=0;
