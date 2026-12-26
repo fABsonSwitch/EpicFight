@@ -67,7 +67,11 @@ struct Vitality{
   return price(.1*capacity,stamina,hp,traits);
  }
  void used(double capacity,bool sustain){
-  remaining=unsigned(std::lround(capacity*4.));
+  // HyperVitalitySkill sets maxResource in seconds. Skill.updateContainer
+  // adds 0.05f until it reaches that value (81 ticks for Relentless Combo).
+  const float target=float(capacity)*.2f;
+  remaining=0;
+  for(float resource=0;resource<target;resource+=.05f)++remaining;
   active=sustain;
  }
 };

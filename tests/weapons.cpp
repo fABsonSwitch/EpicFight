@@ -561,6 +561,15 @@ int main(){
   v.tick(both,false);
   cost=v.offer(25,1,20,both);
   assert(cost.allowed&&cost.stamina==1&&cost.health==1.5);
+  for(auto [cost,expected]:std::array<std::pair<int,unsigned>,7>{{
+      {20,81},{24,96},{25,100},{30,120},{40,160},{50,200},{60,240}}}){
+   v.used(cost,false);
+   assert(v.remaining==expected);
+   for(unsigned i=1;i<expected;++i)v.tick(both,false);
+   assert(!v.offer(cost,10,20,both).allowed);
+   v.tick(both,false);
+   assert(v.offer(cost,10,20,both).allowed);
+  }
   v.used(25,false);
   assert(v.remaining==100&&!v.offer(25,3,20,both).allowed);
   for(int i=0;i<100;++i)v.tick(both,false);
