@@ -358,14 +358,15 @@ int main(){
   static_assert(Revelation::threshold("minecraft:player")==30);
   using D=Revelation::Defense;
   counter.tick(7);
+  assert(counter.needed("minecraft:husk")==10);
   assert(!counter.defend(8,"minecraft:husk",D::dodge));
   assert(counter.defend(7,"minecraft:husk",D::parry)&&counter.stacks==6);
   counter.tick(3);
   assert(!counter.stacks&&counter.defend(3,"minecraft:zombie",D::dodge));
-  assert(counter.stacks==8&&!counter.active);
+  assert(counter.stacks==8&&!counter.active&&counter.needed("minecraft:zombie")==2);
   assert(counter.defend(3,"minecraft:zombie",D::block)&&counter.active==20&&counter.stacks==0);
   counter.tick(0);
-  assert(counter.active==19);
+  assert(counter.active==19&&counter.needed("minecraft:zombie")==0);
   for(int i=0;i<19;++i)counter.tick(0);
   assert(!counter.active);
   Loadout state;

@@ -884,7 +884,15 @@ def add_targets(jar, archive):
     add_fractures(archive, PACK)
     archive.writestr(PACK+"particles/epicfight_air_burst.particle.json", json.dumps(burst))
     archive.writestr(PACK+"particles/epicfight_tsunami.particle.json", json.dumps(tsunami_splash()))
-    archive.writestr(PACK+"particles/epicfight_focus.particle.json", json.dumps(target_effect()))
+    # TargetIndicator.draw switches on the target's tick, not emitter age.
+    for suffix, uv, size in (("", [97, 2], [31, 31]), ("_flash", [132, 0], [35, 36])):
+        data = target_effect()
+        effect = data["particle_effect"]
+        effect["description"]["identifier"] = "epicfight:focus" + suffix
+        parts = effect["components"]
+        parts["minecraft:particle_lifetime_expression"]["max_lifetime"] = .05
+        parts["minecraft:particle_appearance_billboard"]["uv"].update(uv=uv, uv_size=size)
+        archive.writestr(PACK+f"particles/epicfight_focus{suffix}.particle.json", json.dumps(data))
 
 
 def sword_audio(jar, archive):
@@ -1107,7 +1115,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             import armor_rig
             # Every vanilla axe, pickaxe, shovel and hoe has a mob grip.
             tools = len(TOOLS)*(len(TIERS)+1) + bool(player)
-            expected_count = (tools + (271 if player else 227) + len(widths) + audio_count + 8
+            expected_count = (tools + (271 if player else 227) + len(widths) + audio_count + 9
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0)
                               + len(armor_rig.HEADS)*len(armor_rig.SETS)
                               + len(armor_rig.MOB_SLOTS)*(len(armor_rig.SETS)-1))
@@ -1138,6 +1146,10 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
                 expected_count += 1
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
+            flash = json.loads(z.read(PACK+"particles/epicfight_focus_flash.particle.json"))["particle_effect"]
+            uv = flash["components"]["minecraft:particle_appearance_billboard"]["uv"]
+            if flash["description"]["identifier"] != "epicfight:focus_flash" or uv["uv"] != [132, 0] or uv["uv_size"] != [35, 36]:
+                raise ValueError("Incorrect Revelation marker")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}
             if hud != {PACK+f"textures/epicfight/hud/{name}.png" for name in HUD_SKILLS}:
                 raise ValueError("Skill icons do not match the HUD registry")

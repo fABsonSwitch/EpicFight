@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <cmath>
 
 namespace epic::hud {
@@ -17,9 +18,13 @@ struct Frame {
  unsigned warning{};
  bool allegiance{};
  float maximum=15.f;
- unsigned revelationStacks{},counterTime{},enduranceTime{},layers{},element{},escapeCooldown{},boneStacks{},vengeance{},hyperCooldown{},leapAmount{};
+ unsigned counterNeeded{},counterTime{},enduranceTime{},layers{},element{},escapeCooldown{},boneStacks{},vengeance{},hyperCooldown{},leapAmount{};
  bool marked{},leaping{};
- bool passive()const{return counterTime||revelationStacks||enduranceTime||layers||escapeCooldown||marked||vengeance||boneStacks||hyperCooldown;}
+ std::uint64_t counterTarget{};
+ bool flash(std::uint64_t target,unsigned tick,bool patched)const{
+  return patched&&counterTime&&counterTarget&&counterTarget==target&&tick%2==0;
+ }
+ bool passive()const{return counterTarget||enduranceTime||layers||escapeCooldown||marked||vengeance||boneStacks||hyperCooldown;}
  bool skill()const{return allegiance||tidal||lightning||rush||batto||spire||flurry||dance||heart||tempo||sword||axe||sharp||longsword||greatsword||dagger;}
  bool bar()const{return std::isfinite(stamina)&&stamina>=0&&maximum>0&&stamina<maximum;}
  float fill()const{return maximum>0?std::clamp(stamina/maximum,0.f,1.f):0.f;}

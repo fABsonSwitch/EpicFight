@@ -1143,24 +1143,26 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  }
  if(frame.passive()){
   float x=size.x-70.f,y=size.y-42.f;
-  auto icon=[&](::Core::PathView path,unsigned value,unsigned color=0){
+  auto icon=[&](::Core::PathView path,unsigned value,unsigned color=0,bool counter=false){
    auto tex=ui.getTexture(::ResourceLocation{path},false);
    auto* data=tex.mClientTexture.get();
    if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes)return;
-   ui.drawImage(*data->mClientTexture,{x,y},{22.f,22.f},{0.f,0.f},{1.f,1.f},false);
+   float side=counter?24.f:22.f;
+   ui.drawImage(*data->mClientTexture,{x,y},{side,side},{0.f,0.f},{1.f,1.f},false);
    static constexpr float tints[][3]={{1,1,1},{.8901961f,.49803922f,.49803922f},{.4f,.77254903f,1},
     {.8980392f,.56078434f,.25882354f},{.8862745f,.6039216f,.91764706f},{.8117647f,.8039216f,.47058824f}};
    auto tint=tints[color<6?color:0];
    ui.flushImages(::mce::Color(tint[0],tint[1],tint[2],1.f),1.f,material);
-   if(value){
-    ui.drawDebugText(::RectangleArea{x+6,x+25,y+15,y+26},std::to_string(value),white,1.f,
-      ::ui::TextAlignment::Center,::TextMeasureData{1.f,0.f,true,false,false,::ui::TextAlignment::Center},
+   if(value||counter){
+    auto area=counter?::RectangleArea{x+18,x+36,y+14,y+25} : ::RectangleArea{x+6,x+25,y+15,y+26};
+    ui.drawDebugText(area,std::to_string(value),white,1.f,
+      counter ? ::ui::TextAlignment::Left : ::ui::TextAlignment::Center,::TextMeasureData{1.f,0.f,true,false,false,counter ? ::ui::TextAlignment::Left : ::ui::TextAlignment::Center},
       ::CaretMeasureData{-1,false});
     ui.flushText(0.f,std::nullopt);
    }
    x-=26.f;
   };
-  if(frame.counterTime||frame.revelationStacks)icon(::Core::PathView("textures/epicfight/hud/revelation"),frame.revelationStacks,frame.counterTime?3:0);
+  if(frame.counterTarget)icon(::Core::PathView("textures/epicfight/hud/revelation"),frame.counterNeeded,0,true);
   if(frame.enduranceTime)icon(::Core::PathView("textures/epicfight/hud/endurance"),(frame.enduranceTime+19)/20);
   if(frame.layers)icon(::Core::PathView("textures/epicfight/hud/adaptive_skin"),frame.layers,frame.element);
   if(frame.escapeCooldown)icon(::Core::PathView("textures/epicfight/hud/emergency_escape"),(frame.escapeCooldown+19)/20);
@@ -2495,8 +2497,16 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(!resourcePlayback)return;
  auto dist=mob->getFeetPos()-feet;
  if(dist.x*dist.x+dist.y*dist.y+dist.z*dist.z>=400.)return;
- static const HashedString marker("epicfight:focus");
- if(targetIndicator&&!player.mClient.getOptions().getHideHud())level.addParticleEffect(marker,::Vec3(float(c.x),float(c.y+box->half.y+.45),float(c.z)),*player.mMolangVariables);
+ if(targetIndicator&&!player.mClient.getOptions().getHideHud()){
+  static const HashedString marker("epicfight:focus"),flash("epicfight:focus_flash");
+  bool alternate=false;
+  if(mob->mTickCount%2==0){
+   auto patched=!epic::health::faction(mob->getTypeName()).fallback;
+   std::lock_guard lock(previewMutex);
+   alternate=hudGeneration==gen&&hudFrame.flash(state.id,mob->mTickCount,patched);
+  }
+  level.addParticleEffect(alternate?flash:marker,::Vec3(float(c.x),float(c.y+box->half.y+.45),float(c.z)),*player.mMolangVariables);
+ }
 
 }
 // Vanilla adjusts body yaw again after normalTick. Publish the same
@@ -5846,7 +5856,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      hudFrame.executable=p&&isOnGround()&&!getVehicle()&&!guardHeld&&!guardState.interrupted()&&!attacking&&!starting&&ready(whirl);
     }
     hudFrame.counterTime=revelation.active;
-    hudFrame.revelationStacks=revelation.stacks;
+    if(revelation.focus){
+     if(auto* target=getLevel().getRuntimeEntity(::ActorRuntimeID{revelation.focus},false)){
+      hudFrame.counterTarget=revelation.focus;
+      hudFrame.counterNeeded=revelation.needed(target->getTypeName());
+     }
+    }
     hudFrame.enduranceTime=enduranceShield.duration?enduranceShield.duration:enduranceShield.remaining;
     hudFrame.layers=adaptation.stacks;
     hudFrame.element=unsigned(adaptation.type);

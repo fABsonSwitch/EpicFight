@@ -131,6 +131,13 @@ int main(){
  {
   using namespace epic::hud;
   Frame frame{15,20,0,true,false,false};
+  Frame counter{};
+  assert(!counter.passive());
+  counter.counterTarget=7;
+  assert(counter.passive()&&!counter.flash(7,2,true));
+  counter.counterTime=20;
+  assert(counter.flash(7,2,true)&&!counter.flash(7,3,true));
+  assert(!counter.flash(8,2,true)&&!counter.flash(7,2,false));
   Frame tempo{};tempo.tempo=true;tempo.charge=12.5f;
   assert(tempo.skill()&&tempo.value()==50);
   tempo.stacks=3;assert(tempo.value()==100);

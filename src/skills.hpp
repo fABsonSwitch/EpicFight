@@ -118,6 +118,10 @@ struct Revelation{
   select(id);
   if(active)--active;
  }
+ unsigned needed(string_view type)const{
+  auto goal=threshold(type);
+  return active||stacks>=goal?0:goal-stacks;
+ }
  bool defend(std::uint64_t attacker,string_view type,Defense action){
   if(!focus||attacker!=focus)return false;
   stacks+=action==Defense::block?3:action==Defense::parry?6:8;
