@@ -10,6 +10,20 @@
 using namespace epic::targeting;
 
 int main(){
+ for(int width:{860,861,480,481})for(int height:{360,361,270,271}){
+  int samples=0;
+  bool seen[9][9]{};
+  crosshair(width,height,[&](int x,int y,int w,int h){
+   for(int i=x;i<x+w;++i)for(int j=y;j<y+h;++j){
+    int dx=i-(width-1)/2,dy=j-(height-1)/2;
+    assert((!dx||!dy)&&std::abs(dx)<=4&&std::abs(dy)<=4);
+    assert(!seen[dx+4][dy+4]);
+    seen[dx+4][dy+4]=true;
+    ++samples;
+   }
+  });
+  assert(samples==17);
+ }
  {
   using namespace epic::emote;
   assert(sector(0,0)==-1&&sector(0,-10)==0&&sector(10,-5)==1&&sector(10,5)==2);

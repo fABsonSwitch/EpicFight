@@ -130,7 +130,7 @@ static bool pointer(int action,int data,int dx,int dy){
    if(s.selecting){
     int i=slotAt(s.x,s.y);
     if(i>=0){s.destination=i;s.learn();}
-   }else if(s.x>=54&&s.x<121&&s.y>=90&&s.y<111)s.learn();
+   }else if(overLearn(s.x,s.y))s.learn();
   }
   return true;
  }else if(action==4&&data)s.first=std::clamp(s.first+(data>0?-1:1),0,s.model.last());
@@ -228,8 +228,6 @@ static void render(::UIRenderContext& ui,float w,float h){
    if(e->id==Id::demolition_leap&&cost)label="per second";
    text(-142,line,130,value+" "+label,black);line+=16;
   }
-  if(s.book>=0&&!s.available&&m.location(e->id)==Slot::count&&
-     (e->id==Id::parrying||e->id==Id::impact_guard))text(-158,line,144,"Requires Guard",black);
   if(weaponList(e->id)){
    text(21,50,140,"Available Weapon Types",black);
    image("skillbook",20,60,130,22,0,223,104,17);
@@ -262,9 +260,35 @@ static void render(::UIRenderContext& ui,float w,float h){
   }
   if(s.book>=0){
    bool applied=m.location(e->id)!=Slot::count;
-   fill(54,90,67,21,black);
-   fill(55,91,65,19,s.available?::mce::Color(.48f,.48f,.48f,1.f): ::mce::Color(.2f,.2f,.2f,1.f));
-   text(54,96,67,applied?"Applied":s.available?"Learn":"Unusable",white,true);
+   bool hover=s.mouse&&!s.selecting&&overLearn(s.x,s.y);
+   bool enabled=s.available&&!applied;
+   fill(54,90,67,21,hover&&enabled?white:black);
+   fill(55,91,65,19,enabled?::mce::Color(.48f,.48f,.48f,1.f): ::mce::Color(.2f,.2f,.2f,1.f));
+   text(54,96,67,applied?"Applied":enabled?"Learn":"Unusable",
+        enabled?white: ::mce::Color(.63f,.63f,.63f,1.f),true);
+   if(hover){
+    auto hint=bookHint(e->id,applied,enabled);
+    std::vector<std::string_view> lines;
+    int width=0;
+    wrapLines(hint,170,[&](std::string_view l){
+     int pixels=0;
+     for(char c:l)pixels+=advance(c);
+     width=std::max(width,pixels);
+     lines.push_back(l);
+    });
+    if(!lines.empty()){
+     ui.flushText(0.f,std::nullopt);
+     float height=10.f*lines.size()-2+(lines.size()>1?2:0);
+     float x=s.x+12,y=s.y-12;
+     if(x+width+4>cx/z)x=s.x-12-width;
+     y=std::min(y,cy/z-height-6);
+     fill(x-4,y-4,width+8,height+8,::mce::Color(.06f,0.f,.12f,.94f));
+     for(std::size_t i=0;i<lines.size();++i){
+      text(x,y,width+1,std::string(lines[i]),white);
+      y+=i==0?12:10;
+     }
+    }
+   }
    if(s.selecting){
     ui.flushText(0.f,std::nullopt);
     ui.fillRectangle(screen,black,.62f);

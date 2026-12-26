@@ -23,6 +23,16 @@ int main(){
   assert(slotAt(slotLeft(i),8)==-1);
  }
  assert(slotAt(-85,0)==-1&&slotAt(0,-41)==-1);
+ assert(overLearn(54,90)&&overLearn(120.9f,110.9f));
+ assert(!overLearn(53,90)&&!overLearn(54,89)&&!overLearn(121,90)&&!overLearn(54,111));
+ for(auto id:{Id::parrying,Id::impact_guard}){
+  assert(bookHint(id,false,false)=="You need to equip \"Guard\" first");
+  assert(bookHint(id,true,false).empty());
+ }
+ for(auto& entry:entries){
+  assert(bookHint(entry.id,false,true)=="Following skill will be removed: "+std::string(entry.title));
+  assert(bookHint(entry.id,true,false).empty());
+ }
  Loadout s;
  auto view=[&](Slot slot,bool creative=true){return snapshot(s,12,creative,0,slot);};
  assert(view(Slot::guard,false).count==0);
