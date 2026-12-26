@@ -6,7 +6,7 @@ import subprocess
 import zipfile
 import convert
 import rig_cache
-from mob_rig import JOINTS, STRIDE_JOINTS, finish, thin_keys
+from mob_rig import JOINTS, STRIDE_JOINTS, RAVAGER, finish, thin_keys
 
 CLIPS = {
     "piglin": "idle walk zombified_idle zombified_walk zombified_chase admire",
@@ -180,9 +180,6 @@ def mapping(model, group):
     if model == "creeper":
         return ["body Torso -", "head Head Torso"] + [
             f"leg{i} Leg_{side} Torso" for i,side in enumerate(("RB","LB","RF","LF"))]
-    if model == "ravager":
-        return ["body Torso -", "neck Head_Root -", "head Head Head_Root", "mouth Chin Head"] + [
-            f"leg{i} Leg_{side} -" for i,side in enumerate(("RB","LB","RF","LF"))]
     bones = ["body Chest -", "head Head Chest"]
     for side, suffix in (("right","R"), ("left","L")):
         bones.append(f"{side}arm Arm_{suffix} Chest")
@@ -221,6 +218,10 @@ def bake(jar, folder, exe):
                 clips[path] = json.loads(z.read(convert.PREFIX+"animations/"+path+".json"))
                 if model == "spider":
                     request(path, model, "mesh", spider_parts)
+                elif model == "ravager":
+                    if {row[1] for row in RAVAGER} != set(rigs[key]["armature"]["joints"]):
+                        raise ValueError("Ravager joint list does not match the source rig")
+                    request(path, model, "joints", jointed(RAVAGER))
                 elif group in HUMANOIDS:
                     request(path, model, "joints", jointed(JOINTS))
                 else:
@@ -286,7 +287,7 @@ def bake(jar, folder, exe):
     for line in requests:
         path, _, _, mode, *_ = line.split()
         clip = result["animation.epicfight."+path.removeprefix("biped/").replace("/",".")]
-        if mode == "joints" and path not in ARCHERS:
+        if mode == "joints" and path not in ARCHERS and not path.startswith("ravager/"):
             finish(clip)
         if path in STAGGERS:
             # HitAnimation's link reaches the first pose at 50 ms, then the

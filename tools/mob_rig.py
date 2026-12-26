@@ -470,7 +470,67 @@ def finish(clip):
         "anim_time_update", "q.anim_time + q.delta_time") + ";"
 
 
+# Bind pivots of animmodels/entity/ravager, in Bedrock pixels (-x,z,-y).
+# The mesh calls the two horns Ear_L/R and the sliding knee edges Leg_*_F.
+RAVAGER = [
+    ("rump", "Root", "-", [-.005, 23.1656, 19.1898]),
+    ("body", "Torso", "Root", [-.005, 23.1656, 14.2703]),
+    ("neck", "Head_Root", "Torso", [-.005, 23.1656, 1.652]),
+    ("head", "Head", "Head_Root", [-.005, 23.1656, -14.3891]),
+    ("mouth", "Chin", "Head", [-.3088, 18.1885, -6.9965]),
+    ("hornLeft", "Ear_L", "Head", [9.2613, 31.3866, -18.7658]),
+    ("hornRight", "Ear_R", "Head", [-9.1642, 31.3866, -18.7658]),
+]
+for _i, _side in enumerate(("RB", "LB", "RF", "LF")):
+    _x, _z = (-8.8397 if _i%2 == 0 else 8.7603), (25.5971 if _i < 2 else -1.08)
+    RAVAGER.extend([(f"leg{_i}", "Leg_"+_side, "Root" if _i < 2 else "Torso", [_x, 34.8893, _z]),
+                    (f"foot{_i}", "Foot_"+_side, "Leg_"+_side, [_x, 16.2301, _z]),
+                    (f"knee{_i}", "Leg_"+_side+"_F", "Leg_"+_side, [_x, 16.2301, _z])])
+
+
+def ravager_model():
+    # Retain the Bedrock texture layout while matching the Java rest mesh.
+    def block(center, size, uv, texture_size, tilt=0):
+        part = Layer([0, 0, 0], texture_size, uv).section()
+        part.update(origin=[a-b/2 for a,b in zip(center,size)], size=size)
+        if tilt:
+            part.update(pivot=center, rotation=[tilt, 0, 0])
+        return part
+
+    parts = {
+        "rump": [block([.04,26.125,19.23], [11.2,16,17.43], [0,91], [12,13,18], 90)],
+        "body": [block([.04,27.035,3.23], [16,16,19.25], [0,55], [14,16,20], 90)],
+        "neck": [block([.04,26.4,.975], [8,8.4,16.37], [68,73], [10,10,18])],
+        "head": [block([.04,27.09,-14.41], [16,17.02,16], [0,0], [16,20,16]),
+                 block([.04,19.44,-24.42], [3.98,9.12,4.02], [0,0], [4,8,4])],
+        "mouth": [block([.04,18.245,-14.415], [16,4,16], [0,36], [16,3,16])],
+    }
+    names = {joint:name for name,joint,_,_ in RAVAGER}
+    bones = []
+    for name, joint, parent, pivot in RAVAGER:
+        if name.startswith("horn"):
+            parts[name] = [block([pivot[0],33.59,-23.255], [2.38,13.29,3.98], [74,55], [2,14,4], 64)]
+        if name.startswith("leg"):
+            i = name[-1]
+            leg = Layer([pivot[0]-4,0,pivot[2]-4], [8,33.62,8], [96 if int(i)<2 else 64,0])
+            knee = 16.2301
+            parts[name] = [leg.section(low=knee), *leg.hinge(knee,0)]
+            parts["foot"+i] = [leg.section(high=knee)]
+            parts["knee"+i] = [leg.slide(knee,0,False)]
+        bone = {"name":name, "pivot":pivot, "cubes":parts[name]}
+        if parent != "-":
+            bone["parent"] = names[parent]
+        if name == "head":
+            bone["locators"] = {"stun":[0, 32, -15]}
+        bones.append(bone)
+    return {"format_version":"1.12.0", "minecraft:geometry":[{
+        "description":{"identifier":"geometry.ravager", "texture_width":128, "texture_height":128,
+                       "visible_bounds_width":6, "visible_bounds_height":5, "visible_bounds_offset":[0,1.25,0]},
+        "bones":bones}]}
+
+
 FILES = {"models/entity/epicfight.mobs.geo.json": mob_models,
+         "models/entity/epicfight.ravager.geo.json": ravager_model,
          "models/entity/epicfight.mob_armor.geo.json": armor_models,
          "render_controllers/epicfight.mobs.json": mob_controllers}
 
