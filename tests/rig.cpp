@@ -16,6 +16,18 @@
 using namespace epic;
 bool near(double a,double b){return std::abs(a-b)<1e-5;}
 int main(int argc,char** argv){
+ {
+  dodge::Indicator mark;
+  assert(!mark.live(0));
+  mark.begin({2,3,4},{{2,3.9,4},{.3,.9,.3}});
+  assert(near(mark.box.center.x,2.5)&&near(mark.box.center.z,4.5));
+  assert(near(mark.box.half.x,.8)&&near(mark.box.half.y,.9)&&near(mark.box.half.z,.8));
+  assert(!mark.live(6)&&dodge::evades(6,.7333));
+  assert(mark.consume(5)&&!mark.consume(5));
+  static_assert(dodge::refund(skills::Id::roll,40)==4.);
+  static_assert(dodge::refund(skills::Id::step,60)==4.5);
+  static_assert(dodge::refund(skills::Id::none,40)==0.);
+ }
  assert(near(dodge::facing(0,-90,0),0));
  assert(near(dodge::facing(0,-90,1),-45));
  assert(near(dodge::facing(0,90,2),90));

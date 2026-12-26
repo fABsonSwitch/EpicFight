@@ -458,7 +458,7 @@ struct Roll {
  float modelYaw{};
  std::optional<float> initialYaw;
  double previousStep[2]{};
- double refundable{};
+ epic::dodge::Indicator indicator{};
  bool locksActions()const{return motion.id.actor&&epic::dodge::locksActions(motion.hostAge,motion.recovery,quick);}
  bool active()const{return motion.id.actor&&epic::dodge::moving(motion.hostAge,motion.recovery);}
 };
@@ -3521,6 +3521,7 @@ static void throwPotion(::Mob& mob,::Actor& enemy){
    mob.getRuntimeID().rawID,int(potion),range,t.health,t.slow,t.poison,t.weak,v.x,v.y,v.z);
  if(t.raider)mob.setTarget(nullptr);
 }
+static void rewardDodge(ServerPlayer& player,::Actor& attacker);
 static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsigned gen){
  using epic::undead::Motion;
  auto data=renderAssets.load();
@@ -3533,6 +3534,12 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
  ++undead.tick;
  auto serial=trackedMobs.refresh(undead);
  auto observer=actorBounds(player);
+ epic::dodge::Indicator indicator;
+ {
+  std::lock_guard lock(previewMutex);
+  if(owner==localIdentity&&owner==dodge.motion.id&&dodge.indicator.live(dodge.motion.hostAge))
+   indicator=dodge.indicator;
+ }
  static thread_local epic::rig::Sample scratch;
  for(auto it=group.begin();it!=group.end();){
   auto id=it->first;
@@ -3819,6 +3826,13 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   // HitEntityList.DISTANCE sorts each contact tick, not just at wind-up.
   // Snapshot runtime IDs only. Native damage can remove a later victim.
   std::vector<std::pair<float,std::uint64_t>> order;
+  // Runtime ID zero represents the temporary, non-damaging contact.
+  // Sort it with real victims so a closer target can exhaust the strike.
+  if(indicator.available&&epic::targetedsword::overlaps(boxes,indicator.box)){
+   auto from=mob.getFeetPos();
+   auto delta=indicator.feet-epic::collision::Vec{from.x,from.y,from.z};
+   order.emplace_back(float(epic::collision::dot(delta,delta)),0);
+  }
   for(::Actor* other:mob.getDimension().getBlockSourceFromMainChunkSource().fetchEntities(&mob,region,true,false)){
    if(!other||other==entity||other==vehicle||!other->hasRuntimeID()||!other->isAlive()||
       (!other->isPlayer()&&!other->hasCategory(ActorCategory::Mob)))continue;
@@ -3831,6 +3845,19 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   for(auto const& entry:order){
    if(!action.active||action.victims.hits>=limit||!mob.isAlive())break;
    auto candidateId=entry.second;
+   if(!candidateId){
+    auto eye=mob.getEyePos();
+    if(aim::contactVisible({eye.x,eye.y,eye.z},indicator.feet,indicator.box.half,[&](auto p){
+     return mob.canSee(::Vec3(float(p.x),float(p.y),float(p.z)),::ShapeType::Collision);
+    })){
+     std::lock_guard lock(previewMutex);
+     if(owner==localIdentity&&owner==dodge.motion.id&&dodge.indicator.consume(dodge.motion.hostAge)){
+      indicator.available=false;
+      rewardDodge(player,mob);
+     }
+    }
+    continue;
+   }
    auto* candidate=level.getRuntimeEntity(::ActorRuntimeID{candidateId},false);
    if(!candidate||!candidate->isAlive()||epic::targetedsword::sameVehicle<::Actor>(&mob,candidate)||
       (candidate->isPlayer()&&(candidate->isCreative()||candidate->isSpectator())))continue;
@@ -4732,6 +4759,26 @@ static void recordDefense(::Actor* attacker,epic::skills::Revelation::Defense ac
  if(revelation.defend(std::uint64_t(attacker->getRuntimeID().rawID),attacker->getTypeName(),action))
   logger().info("EPIC_REVELATION defense={} target={} stacks={} active={}",int(action),revelation.focus,revelation.stacks,revelation.active);
 }
+// Called on the host with previewMutex held after the indicator was consumed.
+static void rewardDodge(ServerPlayer& player,::Actor& attacker){
+ auto traits=traitsOf(player);
+ if(traits.has(epic::skills::Id::technician)){
+  auto amount=epic::dodge::refund(learnedDodge.load(),loadout(player).weight);
+  if(amount>0.){
+   guardState.stamina=std::min(guardState.maximum,guardState.stamina+amount);
+   localAudio.fetch_or(1u<<13);
+   logger().info("EPIC_SKILL technician stamina={} refund={} age={}",guardState.stamina,amount,dodge.motion.hostAge);
+  }
+ }
+ if(traits.has(epic::skills::Id::catharsis)){
+  auto gain=attackAttribute(player);
+  if(gain>0&&creditHeld(player,gain)){
+   localAudio.fetch_or(1u<<24);
+   logger().info("EPIC_SKILL catharsis gain={}",gain);
+  }
+ }
+ recordDefense(&attacker,epic::skills::Revelation::Defense::dodge);
+}
 static float wornStunArmor(Player const& player){
  float total=0;
  for(int i=0;i<4;++i)
@@ -4788,20 +4835,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
   }
   if(id==localIdentity&&id==dodge.motion.id&&epic::dodge::evades(dodge.motion.hostAge,dodge.motion.recovery)&&
      epic::dodge::accepts<Cause>(source.mCause,true)&&rollAllowed(*this)){
-   if(auto* attacker=getLevel().fetchEntity(source.getEntityUniqueID(),false)){
-    if(dodge.refundable>0.&&traitsOf(*this).has(epic::skills::Id::technician)){
-     guardState.stamina=std::min(guardState.maximum,guardState.stamina+dodge.refundable);
-     dodge.refundable=0;localAudio.fetch_or(1u<<13);
-     logger().info("EPIC_SKILL technician stamina={}",guardState.stamina);
-    }
-    if(traitsOf(*this).has(epic::skills::Id::catharsis)){
-     auto gain=attackAttribute(*this);
-     if(gain>0&&creditHeld(*this,gain)){
-      localAudio.fetch_or(1u<<24);
-      logger().info("EPIC_SKILL catharsis gain={}",gain);
-     }
-    }
-    recordDefense(attacker,epic::skills::Revelation::Defense::dodge);
+   if(getLevel().fetchEntity(source.getEntityUniqueID(),false)){
     logger().info("EPIC_ROLL_MISS tick={} damage={} cause={}",dodge.motion.hostAge,damage,int(Cause(source.mCause)));
     return noHostHit();
    }
@@ -5688,7 +5722,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
        // A paid Step may replace another Step during its recovery.
        // Drop the previous displacement and passive refund only on success.
        dodge={};
-       dodge.refundable=before-guardState.stamina;
+       if(auto box=actorBounds(*this))dodge.indicator.begin(pose->feet,*box);
        dodge.quick=quick;dodge.lateral=wake||(quick&&request.direction.side);
        duration+=epic::dodge::link;
        dodge.backward=request.direction.backward;

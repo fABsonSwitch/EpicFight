@@ -4,6 +4,26 @@
 #include <cmath>
 
 namespace epic::dodge {
+// DodgeAnimation.begin spawns a DodgeLocationIndicator at the original
+// feet. AABB.expandTowards(1,0,1) changes only the positive limits.
+// Its one successful hit is independent of the moving player's immunity.
+struct Indicator {
+ collision::Vec feet{};
+ collision::Box box{};
+ bool available{};
+ void begin(collision::Vec start,collision::Box body){
+  feet=start;
+  constexpr collision::Vec shift{.5,0,.5};
+  box={body.center+shift,body.half+shift};
+  available=true;
+ }
+ bool live(unsigned age)const{return available&&age<=5;}
+ bool consume(unsigned age){
+  if(!live(age))return false;
+  available=false;
+  return true;
+ }
+};
 inline constexpr double link=.10;
 constexpr double sampleTime(unsigned tick,double duration){
  return std::clamp(tick*.05-link,0.,duration-link);
@@ -120,6 +140,11 @@ constexpr std::string_view wakePath(Direction dir){
 }
 constexpr double cost(double weight,double penalty=100.,bool quick=false){
  return (quick?3.:4.)*(1.+(weight/40.-1.)*std::clamp(penalty,0.,100.)/100.);
+}
+// TechnicianSkill.onDodge reads the equipped DODGE slot at contact.
+constexpr double refund(skills::Id equipped,double weight,double penalty=100.){
+ if(equipped!=skills::Id::roll&&equipped!=skills::Id::step)return 0.;
+ return cost(weight,penalty,equipped==skills::Id::step);
 }
 inline bool spend(guard::State& state,double weight,bool creative,bool quick=false){
  auto amount=cost(weight,100.,quick);
