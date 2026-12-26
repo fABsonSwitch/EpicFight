@@ -2899,6 +2899,12 @@ static bool stockShieldPass(Actor& actor,ItemStack const& item,ItemContextFlags 
 // copy constructor introduces an indirect parameter, but Bedrock passes
 // the light level by value here (including 0x0f in full light).
 using ItemPassABI=void (ItemInHandRenderer::*)(::BaseActorRenderContext&,::Actor&,::ItemStack const&,::ItemContextFlags,std::uintptr_t);
+static bool witchPotion(::Actor& actor,::ItemStack const& item){
+ return enabled&&battle&&poses&&mobCombat&&undeadEnabled&&jointplay::ready&&
+        actor.getTypeName()=="minecraft:witch"&&item.getTypeName()=="minecraft:potion"&&
+        actor.hasRuntimeID()&&actor.mAnimationComponent.get();
+}
+static bool drinkPose(::Actor& actor,::MatrixStack& stack);
 LL_TYPE_INSTANCE_HOOK(ShieldItemPass,ll::memory::HookPriority::Normal,ItemInHandRenderer,reinterpret_cast<ItemPassABI>(&ItemInHandRenderer::renderItemNew),void,
  ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,::ItemContextFlags flags,std::uintptr_t light){
  if(stockWeaponPass(actor,item,flags))return;
@@ -2985,6 +2991,14 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
  if(handContext)sampleHandProjection();
  if(mainHand&&stockWeaponPass(actor,item,flags))return;
  auto draw=[&]{origin(context,actor,item,json,flags,asIs,mainHand);};
+ if(witchPotion(actor,item)){
+  auto& stack=*context.mScreenContext.camera.worldMatrixStack;
+  if(stack.stack->size()>=2){
+   auto scope=stack.push(false);
+   if(drinkPose(actor,stack))asIs=true;
+   return draw();
+  }
+ }
  // With visible arms the item must inherit the equipped hand transform.
  // A second screen-space sword arc would detach the grip during attacks.
  if(!battle||!enabled||!poses)return draw();
@@ -3231,6 +3245,38 @@ static std::string animationName(std::string_view path){
 }
 using BoneMap=std::unordered_map<::SkeletalHierarchyIndex,std::vector<::BoneOrientation>>;
 #include "mob_link.inl"
+static bool drinkPose(::Actor& actor,::MatrixStack& stack){
+ auto const& frames=*stack.stack;
+ // The carried stack can reach the client before the drink animation.
+ // Follow the displayed hand throughout that transition as well.
+ auto read=[](auto const& src){
+  epic::pose::Matrix out;
+  for(int i=0;i<3;++i)for(int j=0;j<4;++j)out.m[i*4+j]=src[j][i];
+  return out;
+ };
+ for(auto const& [key,bones]:*actor.mAnimationComponent.get()->mBoneOrientations){
+  if(!std::any_of(bones.begin(),bones.end(),[](auto const& b){
+   auto const& name=b.mName->getString();
+   return name=="rightforearm"||name=="rightForearm";
+  }))continue;
+  for(auto const& bone:bones){
+   auto const& name=bone.mName->getString();
+   if(name!="rightitem"&&name!="rightItem")continue;
+   auto wrist=read(*bone.mMatrix->_m);
+   auto result=epic::held::drinkBottle(read(*frames[frames.size()-3]._m),wrist);
+   if(mobDiagnostics){
+    static thread_local bool logged{};
+    if(!logged)logger().info("EPIC_WITCH grip={} socket={} valid={}",name,wrist.m[7],bool(result));
+    logged=true;
+   }
+   if(!result)return false;
+   auto& out=*stack.getTop()._m;
+   for(int i=0;i<3;++i)for(int j=0;j<4;++j)out[j][i]=float(result->m[i*4+j]);
+   return true;
+  }
+ }
+ return false;
+}
 static bool playReaction(Player& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0,bool loop=false,bool attack=false){
  if(!resourcePlayback||!poses)return false;
  // A stagger or special pose replaces the swing in this callback, before

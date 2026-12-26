@@ -49,6 +49,16 @@ inline Matrix rawSprite(Matrix const& sheet){
  return pose::multiply(sheet,pixels);
 }
 
+// PWitchRenderer uses the ordinary generated-item display on Tool_R.
+// The model's hand matrix is in pixels, the actor frame in blocks.
+inline std::optional<Matrix> drinkBottle(Matrix const& actor,Matrix wrist){
+ if(!pose::rigidSocket(wrist))return {};
+ for(int i:{3,7,11})wrist.m[i]/=16.;
+ auto result=pose::multiply(pose::multiply(actor,wrist),rawSprite(sheetDisplay(.55,3,1)));
+ for(auto v:result.m)if(!std::isfinite(v))return {};
+ return result;
+}
+
 inline std::optional<Matrix> rebase(Matrix const& actor,Matrix const& item,
                                    Matrix stock,Matrix wrist,bool block,MapGrip map=MapGrip::none,
                                    bool generated=false,bool mainHand=true,bool* raw=nullptr){

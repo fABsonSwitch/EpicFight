@@ -134,6 +134,18 @@ int main(int argc,char** argv){
    return 8*a[0]+.5*a[1]+8*a[2]+a[3];
   };
   assert(near(centre(pose::multiply(*inv,*map),0),6./16));
+  // The Witch's potion follows both the lift and tilt of Tool_R.
+  auto low=held::drinkBottle(actor,wrist);
+  auto raised=wrist;
+  raised.m[7]-=8;
+  auto high=held::drinkBottle(actor,raised);
+  auto tilted=held::drinkBottle(actor,stock);
+  assert(low&&high&&tilted);
+  assert(near(centre(*high,1)-centre(*low,1),.9375/2));
+  assert(near(centre(pose::multiply(*inv,*high),0),-6./16));
+  assert(near(low->m[8],-.9375*.55/16)&&near(tilted->m[8],0));
+  raised.m[0]=0;
+  assert(!held::drinkBottle(actor,raised));
   for(auto const& sheet:{single,two}){
    auto raw=held::rawSprite(sheet);
    for(int r=0;r<3;++r){
