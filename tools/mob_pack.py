@@ -38,6 +38,7 @@ BIPED = {
     "zombie/idle": (2.6667, 0), "zombie/walk": (.7167, 0), "zombie/chase": (.5, 0),
     "zombie/attack1": (.8833, .1), "zombie/attack2": (1., .1), "zombie/attack3": (1.05, .1),
     "biped/combat/mob_onehand1": (.95, .08), "biped/combat/mob_onehand2": (.95, .08),
+    "biped/combat/mob_sword_mount_attack": (.5667, .16),
     "biped/combat/mob_greatsword_auto1": (1.25, .25), "biped/combat/mob_greatsword_auto2": (1.7167, .1),
     "biped/combat/mob_greatsword1": (2.2, .15),
     "biped/combat/mob_uchigatana1": (.7, .05), "biped/combat/mob_uchigatana2": (.5667, .15),
@@ -57,6 +58,7 @@ BIPED = {
 }
 ALIASES = {"undead/idle": "biped/living/idle", "undead/walk": "biped/living/walk",
            "undead/fall": "biped/living/fall", "undead/mount": "biped/living/mount",
+           "biped/combat/mob_sword_mount_attack": "biped/combat/sword_mount_attack",
            "biped/combat/mob_greatsword_auto1": "biped/combat/greatsword_auto1",
            "biped/combat/mob_greatsword_auto2": "biped/combat/greatsword_auto2",
            "mob/interact/neutralized": "biped/skill/guard_break1"}

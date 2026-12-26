@@ -42,6 +42,24 @@ static void sweepClips(char const* rigs,char const* library){
 }
 int main(int argc,char** argv){
  {
+  auto horse="minecraft:skeleton_horse";
+  auto sword="minecraft:iron_sword";
+  Series s;
+  s.equip(rider("minecraft:skeleton",sword,"",horse));
+  assert(s.style.pattern==Pattern::mounted&&s.style.range()==1.8);
+  auto can=[&](double r,bool level){return s.think(r,level,s.busy(),[]{return 0.f;});};
+  assert(!can(1.8,true)&&!can(1.,false)&&can(1.79,true));
+  s.begin({{},0},0.);
+  assert(!can(1.,true)&&s.phase().clip=="biped/combat/sword_mount_attack");
+  s.equip(rider("minecraft:skeleton",sword,"",""));
+  assert(!s.active&&s.style.pattern==Pattern::bones);
+  assert(rider("minecraft:husk",sword,"","minecraft:boat").pattern==Pattern::tool);
+  assert(rider("minecraft:vindicator",sword,"","minecraft:ravager").phases().empty());
+  assert(rider("minecraft:skeleton","minecraft:bow","",horse).phases().empty());
+  assert(rider("minecraft:zombie","epicfight:uchigatana","",horse).phases().empty());
+  assert(rider("minecraft:drowned","minecraft:trident","",horse).pattern==Pattern::mounted);
+ }
+ {
   using namespace epic::rangedmob;
   static_assert(tridentSpread(1)==10&&tridentSpread(2)==6&&tridentSpread(3)==2);
   Series drowned;

@@ -647,7 +647,8 @@ int main(int argc,char** argv){
   assert(select("minecraft:stray","minecraft:iron_sword").pattern==Pattern::bones);
   assert(select("minecraft:husk","minecraft:iron_hoe").pattern==Pattern::tool);
   assert(select("minecraft:drowned","minecraft:iron_pickaxe").pattern==Pattern::tool);
-  for(auto style:{select("minecraft:zombie","epicfight:iron_tachi"),
+  for(auto style:{undead::rider("minecraft:skeleton","minecraft:iron_sword","","minecraft:skeleton_horse"),
+                  select("minecraft:zombie","epicfight:iron_tachi"),
                   select("minecraft:zombie_villager_v2","epicfight:iron_longsword"),
                   select("minecraft:husk","epicfight:uchigatana"),
                   select("minecraft:zombie","epicfight:diamond_spear","minecraft:shield"),

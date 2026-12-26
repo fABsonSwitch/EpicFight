@@ -921,8 +921,9 @@ struct UndeadGroup{
   if(mob.isBaby())return false;
   // Every known mob keeps Java's motions. Only some also use its attacks.
   if(posing)return true;
-  if(mob.getVehicle())return false;
-  auto style=epic::undead::select(name,mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName());
+  auto* ride=mob.getVehicle();
+  auto style=epic::undead::rider(name,mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName(),
+                                ride?std::string_view(ride->getTypeName()):std::string_view{});
   return style.pattern!=epic::undead::Pattern::native&&style.pattern!=epic::undead::Pattern::archer;
  }
 };
@@ -3438,7 +3439,9 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   // loses its controllers, so replay its gait on the next appearance.
   bool visible=serial&&action.seen==serial;
   if(!visible)action.owned=false;
-  action.equip(epic::undead::select(mob.getTypeName(),mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName()));
+  auto* vehicle=mob.getVehicle();
+  action.equip(epic::undead::rider(mob.getTypeName(),mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName(),
+                                   vehicle?std::string_view(vehicle->getTypeName()):std::string_view{}));
   action.tick();
   // A clip holds its last frame until the next one, as Java's animator does.
   auto play=[&](std::string_view clip,float link,bool attack=false){
@@ -3451,7 +3454,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   };
   if(action.trail&&!action.active){action.trail=false;ribbons::stopMob(id);}
   if(reactions.held(id)){action.cancel();continue;}
-  bool riding=mob.getVehicle()!=nullptr;
+  bool riding=vehicle!=nullptr;
   auto now=worldPose(mob);
   auto box=actorBounds(mob);
   if(!now||!target||!box){action.cancel();continue;}
@@ -3459,9 +3462,6 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto kind=action.locomotion(now->feet,goal);
   if(riding)kind=Motion::mount;
   else if(mob.mBuiltInComponents->mStateVectorComponent->mPosDelta->y<-.55f)kind=Motion::fall;
-  // Losing a target stops further attack decisions, not
-  // the current animation. A mount actually replaces the pose.
-  if(action.active&&riding)action.cancel();
   auto d=feet-pos;
   auto yaw=std::atan2(-d.x,d.z)*180./std::numbers::pi;
   using epic::undead::Body;
@@ -3569,7 +3569,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     double span=std::hypot(d.x,d.z);
     if(span>0.)angle=std::acos(std::clamp((look.x*d.x+look.z*d.z)/span,-1.,1.))*180./std::numbers::pi;
    }
-   if(goal&&!riding&&!action.style.phases().empty()&&
+   if(goal&&!action.style.phases().empty()&&
       (brain?mob.canSee(enemy->getEyePos(),::ShapeType::Collision):(undead.tick+id)%2==0)&&
       action.think(distance,std::abs(d.y)<mob.getEyePos().y-pos.y,busy,[&]{return rng.nextFloat();},angle)){
     auto const& phase=action.style.phases()[action.next];
@@ -3578,13 +3578,13 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     auto travel=epic::rig::attackTravel(rig,cat.entries()[*index].pose,float(phase.recovery));
     if(!travel)continue;
     now->yawDegrees=yaw;
-    action.begin(*now,epic::targetedsword::dashScale(*now,*target,2*box->half.x,*travel,action.style.weaponReach()));
+    action.begin(*now,riding?0.:epic::targetedsword::dashScale(*now,*target,2*box->half.x,*travel,action.style.weaponReach()));
     auto link=phase.blend/action.speed();
     play(epic::undead::projected(phase.clip),float(link),true);
     if(slot<=0)action.trail=ribbons::startMob(player,mob,phase.clip,animationName(epic::undead::projected(phase.clip)),link,action.speed());
     if(mobDiagnostics)logger().info("EPIC_UNDEAD id={} attack={} range={} scale={}",id,phase.clip,std::hypot(d.x,d.z),action.scale);
    }else if(busy||action.awaitSelection(goal)){
-    if(goal&&action.style.pattern!=Pattern::vex&&mob.isOnGround()&&
+    if(goal&&!riding&&action.style.pattern!=Pattern::vex&&mob.isOnGround()&&
        distance<=action.clearance(box->half.x+target->half.x)+1.e-5){
      pursuit.stop=true;
      suspendPursuit(mob);
@@ -3606,14 +3606,14 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto index=cat.find(action.phase().clip);
   if(!index){action.cancel();continue;}
   auto const& clip=cat.entries()[*index].pose;
-  if(action.style.pattern!=Pattern::vex){pursuit.stop=true;suspendPursuit(mob);}
+  if(!riding&&action.style.pattern!=Pattern::vex){pursuit.stop=true;suspendPursuit(mob);}
   if(action.opening()&&goal)now->yawDegrees=yaw;
   else now->yawDegrees=action.prior.yawDegrees;
   mob.setYBodyRotation(float(now->yawDegrees));
   mob.setYHeadRot(float(now->yawDegrees));
   auto prev=epic::rig::attackTravel(rig,clip,float(action.at(action.age)));
   auto next=epic::rig::attackTravel(rig,clip,float(action.at(action.age+1)));
-  if(prev&&next&&(mob.isOnGround()||action.style.pattern==Pattern::vex||clip.spiderJump)){
+  if(!riding&&prev&&next&&(mob.isOnGround()||action.style.pattern==Pattern::vex||clip.spiderJump)){
    auto angle=now->yawDegrees*std::numbers::pi/180.;
    auto delta=action.lunge((*next-*prev)*action.scale,std::hypot(d.x,d.z),
                             box->half.x+target->half.x,d.z*std::cos(angle)-d.x*std::sin(angle));
@@ -3649,7 +3649,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   // Snapshot runtime IDs only. Native damage can remove a later victim.
   std::vector<std::pair<float,std::uint64_t>> order;
   for(::Actor* other:mob.getDimension().getBlockSourceFromMainChunkSource().fetchEntities(&mob,region,true,false)){
-   if(!other||other==entity||!other->hasRuntimeID()||!other->isAlive()||
+   if(!other||other==entity||other==vehicle||!other->hasRuntimeID()||!other->isAlive()||
       (!other->isPlayer()&&!other->hasCategory(ActorCategory::Mob)))continue;
    auto key=std::uint64_t(other->getRuntimeID().rawID);
    if(action.victims.has(key)||epic::undead::protectedAlly(mob.getTypeName(),other->getTypeName(),key==targetId))continue;
