@@ -83,6 +83,7 @@ constexpr bool pairedWeapon(string_view main,string_view off){
 // The attacker's base attribute (one point for a player) stays separate.
 constexpr std::optional<float> itemBonus(string_view name){
  if(name=="minecraft:trident")return 8.f;
+ if(name=="minecraft:mace")return 5.f;
  if(name=="epicfight:glove")return 2.f;
  if(name.ends_with("_dagger")&&swordWear(name)){
   name.remove_prefix(10);
@@ -105,11 +106,12 @@ constexpr std::optional<float> itemBonus(string_view name){
  return {};
 }
 
-// Forge 20.15.2 item capabilities. Spears change their modifiers
+// NeoForge 21.17.3.1 item capabilities. Spears change their modifiers
 // when the shield selects the one-handed moveset.
 constexpr int weapon(string_view name,bool shield){
  if(name.starts_with("minecraft:")){
   name.remove_prefix(10);
+  if(name=="mace")return 50;
   if(name=="stone_axe")return 10;
   if(name=="iron_axe")return 20;
   if(name=="diamond_axe")return 30;
@@ -174,7 +176,7 @@ struct Defense {
   points=std::clamp(points,0,30);
  }
  // MixinLivingEntity.getDamageAfterArmorAbsorb splits the hit before
- // Minecraft 1.20.1 CombatRules.m_19272_ computes the protected portion.
+ // Minecraft 1.21.1 CombatRules.getDamageAfterAbsorb computes the protected portion.
  float reduce(float amount,int percent)const{
   if(!std::isfinite(amount)||amount<=0.f)return amount;
   float bypass=amount*std::clamp(percent*.01f,0.f,1.f);

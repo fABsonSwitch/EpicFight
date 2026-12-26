@@ -245,6 +245,7 @@ inline constexpr Family classify(std::string_view id){
  if(id=="minecraft:bow")return Family::BOW;
  if(id=="minecraft:crossbow")return Family::CROSSBOW;
  if(id=="minecraft:trident")return Family::TRIDENT;
+ if(id=="minecraft:mace")return Family::AXE;
  if(id=="minecraft:shield")return Family::SHIELD;
  if(id=="epicfight:glove")return Family::FIST;
  if(id=="epicfight:bokken")return Family::SWORD;

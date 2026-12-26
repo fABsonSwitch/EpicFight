@@ -543,19 +543,26 @@ static thread_local StrikeHand strikeHand=StrikeHand::main;
 static thread_local float attackScale=1.f;
 static thread_local int negationPercent{};
 static thread_local bool armorApplied{},lightningDamage{};
-struct ProjectileContact {
+struct ArmorContact {
  ::Actor const* victim;
- ::ActorUniqueID shooter;
- ::ActorUniqueID projectile;
+ ::ActorUniqueID attacker;
+ std::optional<::ActorUniqueID> projectile;
  int negation;
  int impaling{};
  bool applied{};
  bool matches(::Actor const* actor,::ActorDamageSource const& source)const{
-  return victim==actor&&source.mCause==::SharedTypes::Legacy::ActorDamageCause::Projectile&&
-   source.isEntitySource()&&source.getEntityUniqueID()==shooter&&source.getDamagingEntityUniqueID()==projectile;
+  using Cause=::SharedTypes::Legacy::ActorDamageCause;
+  if(victim!=actor||!source.isEntitySource()||source.getEntityUniqueID()!=attacker)return false;
+  if(!projectile)return source.mCause==Cause::EntityAttack;
+  return source.mCause==Cause::Projectile&&source.getDamagingEntityUniqueID()==*projectile;
  }
 };
-static thread_local ProjectileContact* rangedContact{};
+static thread_local ArmorContact* armorContact{};
+struct ArmorScope {
+ ArmorContact* previous=armorContact;
+ explicit ArmorScope(ArmorContact& contact){armorContact=&contact;}
+ ~ArmorScope(){armorContact=previous;}
+};
 static thread_local Mob const* dashAttacker{};
 static thread_local Actor const* dashTarget{};
 static float preciseHealth(Actor const& actor){
@@ -638,9 +645,9 @@ LL_TYPE_INSTANCE_HOOK(MeleeWear,ll::memory::HookPriority::Normal,ComponentItem,&
 LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::getDamageAfterArmorReduction,float,
  ::ActorDamageSource const& source,float amount){
  auto native=origin(source,amount);
- auto* ranged=rangedContact&&rangedContact->matches(this,source)?rangedContact:nullptr;
+ auto* contact=armorContact&&armorContact->matches(this,source)?armorContact:nullptr;
  if(!(amount<0.f)||!(native<0.f)||!std::isfinite(native))return native;
- if(ranged){if(ranged->applied)return native;}
+ if(contact){if(contact->applied)return native;}
  else if(this!=dashTarget||!dashAttacker||armorApplied||
     source.mCause!=(lightningDamage?::SharedTypes::Legacy::ActorDamageCause::Lightning:
                                     ::SharedTypes::Legacy::ActorDamageCause::EntityAttack)||!source.isEntitySource()||
@@ -649,12 +656,12 @@ LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::get
  for(int i=0;i<4;++i)
   if(!armor.add(getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName()))return native;
  armor.natural(getTypeName(),getArmorValue());
- int bypass=ranged?ranged->negation:negationPercent;
- auto input=ranged&&ranged->impaling?epic::armor::thrownDelta(amount,getTypeName(),ranged->impaling):amount;
- if(input!=amount)logger().info("EPIC_IMPALING target={} level={} native={} input={}",getTypeName(),ranged->impaling,-amount,-input);
+ int bypass=contact?contact->negation:negationPercent;
+ auto input=contact&&contact->impaling?epic::armor::thrownDelta(amount,getTypeName(),contact->impaling):amount;
+ if(input!=amount)logger().info("EPIC_IMPALING target={} level={} native={} input={}",getTypeName(),contact->impaling,-amount,-input);
  auto reduced=armor.healthDelta(input,bypass);
  if(!reduced)return native;
- if(ranged)ranged->applied=true;
+ if(contact)contact->applied=true;
  else {armorApplied=true;measuredDamage=-*reduced;}
  logger().info("EPIC_ARMOR input={} native={} points={} toughness={} bypass={} output={}",
                -input,-native,armor.points,armor.toughness,bypass,-*reduced);
@@ -665,9 +672,9 @@ LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::get
 LL_TYPE_INSTANCE_HOOK(MeleeProtection,ll::memory::HookPriority::Normal,Mob,&Mob::$getDamageAfterEnchantReduction,float,
  ::ActorDamageSource const& source,float amount){
  auto native=origin(source,amount);
- auto* ranged=rangedContact&&rangedContact->matches(this,source)?rangedContact:nullptr;
+ auto* contact=armorContact&&armorContact->matches(this,source)?armorContact:nullptr;
  if(!(amount<0.f)||!std::isfinite(amount))return native;
- if(ranged){if(!ranged->applied)return native;}
+ if(contact){if(!contact->applied)return native;}
  else if(this!=dashTarget||!dashAttacker||!armorApplied||
     source.mCause!=(lightningDamage?::SharedTypes::Legacy::ActorDamageCause::Lightning:
                                     ::SharedTypes::Legacy::ActorDamageCause::EntityAttack)||!source.isEntitySource()||
@@ -677,10 +684,10 @@ LL_TYPE_INSTANCE_HOOK(MeleeProtection,ll::memory::HookPriority::Normal,Mob,&Mob:
   auto const& item=getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i));
   if(!item.isEnchanted())continue;
   protection+=::EnchantUtils::getEnchantLevel(::Enchant::Type::Protection,item);
-  if(ranged)protection+=2*::EnchantUtils::getEnchantLevel(::Enchant::Type::ProjectileProtection,item);
+  if(contact&&contact->projectile)protection+=2*::EnchantUtils::getEnchantLevel(::Enchant::Type::ProjectileProtection,item);
  }
  auto delta=protection>0?epic::armor::protectedDelta(amount,protection):native;
- if(!ranged&&std::isfinite(delta)&&delta<=0.f)measuredDamage=-delta;
+ if(!contact&&std::isfinite(delta)&&delta<=0.f)measuredDamage=-delta;
  return delta;
 }
 static std::shared_ptr<SwordPoseAssets const> swordPoses;
@@ -3703,6 +3710,12 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      [&]{return level.getRuntimeEntity(victim,false);},
      [&]{
       constexpr auto melee=::SharedTypes::Legacy::ActorDamageCause::EntityAttack;
+      // MobPatch uses the same armour split as player attacks. Keep
+      // player-only damage, stamina and weapon wear out of this scope.
+      ArmorContact contact{candidate,mob.getOrCreateUniqueID(),std::nullopt,
+        epic::armor::negation(mob.getCarriedItem().getTypeName(),
+          mob.getOffhandSlot().getTypeName()=="minecraft:shield",struck)};
+      ArmorScope scope(contact);
       if(!youngBoar)return mob.attack(*candidate,melee);
       // HoglinBase.hurtAndThrowTarget skips both the random damage
       // roll and the throw for babies. Both species start at half a point.
@@ -4324,18 +4337,17 @@ LL_TYPE_INSTANCE_HOOK(DodgeImpact,ll::memory::HookPriority::Normal,ProjectileCom
    if(auto action=epic::stun::rangedHit(flight.weapon)){
     auto victimId=victim->getRuntimeID();
     float hp=preciseHealth(*victim);
-    ProjectileContact contact{victim,projectile.getOwnerId(),projectile.getOrCreateUniqueID(),action->negation};
+    ArmorContact contact{victim,projectile.getOwnerId(),projectile.getOrCreateUniqueID(),action->negation};
     if(flight.weapon==gear::Family::TRIDENT&&projectile.isType(::ActorType::Trident)){
      auto& thrown=static_cast<ThrownTrident&>(projectile);
      contact.impaling=::EnchantUtils::getEnchantLevel(::Enchant::Type::Impaling,*thrown.mTrident);
     }
     {
-     struct Restore {ProjectileContact* previous;~Restore(){rangedContact=previous;}} restore{rangedContact};
-     rangedContact=&contact;
+     ArmorScope scope(contact);
      origin(projectile,hit);
     }
     auto* live=level.getRuntimeEntity(victimId,false);
-    auto* shooter=level.getPlayer(contact.shooter);
+    auto* shooter=level.getPlayer(contact.attacker);
     if(live&&shooter&&epoch==generation&&battle&&live->isAlive()&&preciseHealth(*live)<hp){
      bool reacted=reactToHit(*shooter,*live,action->strike,flight.feet);
      logger().info("EPIC_RANGED_HIT shot={} impact={} armor={} reaction={}",shot,action->strike.impact,contact.applied,reacted);

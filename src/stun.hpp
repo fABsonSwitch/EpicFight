@@ -160,6 +160,7 @@ inline float impact(string_view item,bool shield,int knockback=0,float base=.5f)
    value+=family==F::SPEAR&&shield?oneHand[i]:row.bonus[i];
  }else if(item=="epicfight:glove")value+=.7f;
  else if(family==F::UCHIGATANA)value+=.6f;
+ else if(item=="minecraft:mace")value+=3.5f;
  else if(family==F::TRIDENT)value+=1.3f;
  return value*(1+.12f*std::max(0,knockback));
 }

@@ -205,7 +205,7 @@ inline double baseSpeed(Family family,std::string_view id){
  case Family::UCHIGATANA:return 2.;
  case Family::GREATSWORD:return id.starts_with("epicfight:netherite_")?.95:id.starts_with("epicfight:diamond_")?1.:id.starts_with("epicfight:iron_")?1.05:id.starts_with("epicfight:stone_")?1.1:1.15;
  case Family::FIST:return 4.;
- case Family::AXE:return id=="minecraft:iron_axe"?.9:id=="minecraft:wooden_axe"||id=="minecraft:stone_axe"?.8:1.;
+ case Family::AXE:return id=="minecraft:mace"?.6:id=="minecraft:iron_axe"?.9:id=="minecraft:wooden_axe"||id=="minecraft:stone_axe"?.8:1.;
  case Family::HOE:return id=="minecraft:iron_hoe"?3.:id=="minecraft:stone_hoe"?2.:id=="minecraft:diamond_hoe"||id=="minecraft:netherite_hoe"?4.:1.;
  case Family::SHOVEL:return 1.;
  default:return 1.6;

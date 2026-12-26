@@ -704,6 +704,10 @@ int main(){
    assert(leftStrike("biped/skill/relentless_combo",i)==(i%2==0));
    assert(leftStrike("biped/skill/dancing_edge",i)==(i==1));
   }
+  static_assert(itemBonus("minecraft:mace")==5.f);
+  static_assert(negation("minecraft:mace",false,"biped/combat/axe_auto1")==50);
+  static_assert(negation("minecraft:iron_axe",false,"illager/swing_axe1")==20);
+  static_assert(negation("other:mace",false,"illager/swing_axe1")==0);
   static_assert(itemBonus("minecraft:iron_axe")==8.f);
   static_assert(itemBonus("minecraft:stone_axe")==8.f);
   static_assert(itemBonus("minecraft:golden_axe")==6.f);
@@ -730,6 +734,9 @@ int main(){
   assert(std::abs(armor.reduce(10.f,0)-3.f)<1.e-5f);
   assert(std::abs(armor.reduce(10.f,20)-4.24f)<1.e-5f);
   assert(armor.reduce(10.f,110)==10.f);
+  // Half of ten bypasses. The remaining five use 18.75 effective armour.
+  assert(std::abs(armor.reduce(10.f,50)-6.25f)<1.e-5f);
+  assert(std::abs(protectedDelta(*armor.healthDelta(-10.f,50),4)+5.25f)<1.e-5f);
   armor.natural("minecraft:husk",22);
   assert(!armor.healthDelta(6.f,0)&&!armor.healthDelta(0.f,0)&&!armor.healthDelta(NAN,40));
   assert(std::abs(*armor.healthDelta(-6.f,0)+1.2f)<1.e-5f);

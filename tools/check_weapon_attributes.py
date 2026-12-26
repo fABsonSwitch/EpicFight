@@ -1,4 +1,4 @@
-"""Compare native melee attributes with the supplied Forge weapon capabilities."""
+"""Compare native melee attributes with the supplied NeoForge weapon capabilities."""
 import argparse
 import json
 import subprocess
@@ -45,8 +45,8 @@ def main():
                     raise ValueError(f"Duplicate weapon style {key}")
                 rows[key] = (0.5 + values.get("impact", 0), values.get("armor_negation", 0),
                              1 + values.get("max_strikes", 0))
-    if len(rows) != 75:
-        raise ValueError(f"Expected 75 melee styles in Forge 20.15.2, got {len(rows)}")
+    if len(rows) != 76:
+        raise ValueError(f"Expected 76 melee styles in NeoForge 21.17.3.1, got {len(rows)}")
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "attributes.cpp"
         source.write_text(PROBE, encoding="utf-8")
