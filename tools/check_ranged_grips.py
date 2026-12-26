@@ -1,6 +1,7 @@
 """Check ranged wrist contact with a local Java 1.21.1 client's opaque pixels."""
 import argparse
 import json
+from math import dist, hypot, isclose
 from zipfile import ZipFile
 
 from check_player_gaits import bounds, touches
@@ -50,7 +51,25 @@ def check_string(rig, tracks, pixels, masks, length):
     return checked
 
 
+def check_mob_bow(pack):
+    rows = pack.read("mods/EpicFightLeviLamina/resources/equipment.efob").decode().splitlines()
+    row, = (line.split() for line in rows if line.startswith("minecraft:bow "))
+    if row[1:3] != ["rightitem", "bow_standby"] or len(row) != 15:
+        raise ValueError(("Unexpected skeleton bow socket", row))
+    values = list(map(float, row[3:]))
+    origin, u, v, edge = (values[i:i+3] for i in range(0, 12, 3))
+    centre = [p + (a+b+c)/2 for p, a, b, c in zip(origin, u, v, edge)]
+    if dist(centre, (2, .67, -1)) > 1e-5 or edge != [1, 0, 0]:
+        raise ValueError(("Skeleton bow offset", centre, edge))
+    # The two diagonals cross the wrist along +Z and +Y, respectively.
+    for diagonal, axis in (([a+b for a, b in zip(u, v)], 2), ([b-a for a, b in zip(u, v)], 1)):
+        if not isclose(diagonal[axis], hypot(16, 16), abs_tol=1e-5) or any(
+                abs(x) > 1e-5 for i, x in enumerate(diagonal) if i != axis):
+            raise ValueError(("Skeleton bow scale or orientation", diagonal))
+
+
 def check(pack, client):
+    check_mob_bow(pack)
     models = json.loads(pack.read("resource_packs/EpicFight/models/entity/epicfight.player.geo.json"))
     attachments = json.loads(pack.read("resource_packs/EpicFight/models/entity/epicfight.ranged.geo.json"))
     stages = tuple("pulling_"+str(i) for i in range(3))
