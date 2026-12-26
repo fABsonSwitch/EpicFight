@@ -215,6 +215,7 @@ struct Style{
 inline Style select(std::string_view name,std::string_view item,std::string_view off={}){
  auto family=weapons::classify(item);
  auto type=body(name);
+ if(name=="minecraft:drowned"&&family==Family::TRIDENT)return {Pattern::spear,family};
  switch(type){
  case Body::spider:return {Pattern::spider,Family::FIST,false,name=="minecraft:cave_spider"};
  case Body::enderman:return {Pattern::ender,Family::FIST};
@@ -257,6 +258,10 @@ inline bool canStart(collision::Vec delta,double eyes,double reach=1.8){
 enum class Motion{none,idle,walk,chase,fall,mount,attack};
 struct Gait{std::string_view clip;float blend=.1f;};
 inline Gait gait(Style s,Motion kind,bool aggressive=false){
+ // ZombiePatch.entityPairing maps an armed Drowned to BIPED_IDLE and
+ // BIPED_WALK, including pursuit. Only the throw raises the trident.
+ if(s.weapon==Family::TRIDENT&&s.pattern==Pattern::spear)
+  return kind==Motion::idle?Gait{"undead/idle"}:Gait{"undead/walk"};
  // Bedrock still raises and aims a ranged weapon. Leave it the arms.
  bool aims=s.pattern==Pattern::archer||s.weapon==Family::TRIDENT||s.weapon==Family::BOW||s.weapon==Family::CROSSBOW;
  if(aims&&aggressive){
@@ -396,6 +401,12 @@ struct Series{
  // no action is playing. Returns true when next holds a new attack.
  template<class Random>
  bool think(double distance,bool level,bool busy,Random random,double angle=0.){
+  // DROWNED_TRIDENT repeats the one-handed spear thrust, but only
+  // within 1.8 blocks. The normal spear series has a longer reach.
+  if(style.pattern==Pattern::spear&&style.weapon==Family::TRIDENT){
+   next=0;
+   return !busy&&level&&inRange(distance,0.,1.8);
+  }
   if(style.pattern==Pattern::vex){
    // VexPatch.ChargeAttackGoal holds its counter for 20 runs.
    if(busy||rest||random()>=.1f||distance>=7.)return false;
@@ -484,7 +495,7 @@ struct Series{
  void restart(){slots={};current=-1;}
  void equip(Style value){
   if(value==style)return;
-  cancel();restart();style=value;index=next=rest=0;
+  cancel();restart();throwing={};style=value;index=next=rest=0;
  }
  void begin(worldsword::ActorPose origin,double factor){
   auto size=style.phases().size();

@@ -43,6 +43,21 @@ static void sweepClips(char const* rigs,char const* library){
 int main(int argc,char** argv){
  {
   using namespace epic::rangedmob;
+  static_assert(tridentSpread(1)==10&&tridentSpread(2)==6&&tridentSpread(3)==2);
+  Series drowned;
+  drowned.equip(select("minecraft:drowned","minecraft:trident"));
+  assert(drowned.style.phases().front().clip=="biped/combat/mob_spear_onehand");
+  assert(gait(drowned.style,Motion::idle,true).clip=="undead/idle");
+  assert(gait(drowned.style,Motion::chase,true).clip=="undead/walk");
+  auto thrust=[&](double range){return drowned.think(range,true,false,[]{return 0.f;});};
+  assert(thrust(1.79)&&!thrust(1.8)&&!thrust(2.8));
+  assert(!inRange(5,5,10)&&inRange(5.01,5,10)&&!inRange(10,5,10));
+  assert(drowned.throwing.ready(true,true,60));
+  for(int i=1;i<=23;++i)assert(drowned.throwing.step()==(i==12));
+  for(int i=1;i<60;++i)assert(!drowned.throwing.ready(true,true,60));
+  assert(drowned.throwing.ready(true,true,60));
+  drowned.equip(select("minecraft:drowned","minecraft:air"));
+  assert(!drowned.throwing.active&&!drowned.throwing.cooldown);
   Spells spells;
   assert(spells.choose(0,9.,0,1)==Spell::summon);
   assert(spells.choose(0,9.,8,8)==Spell::line);

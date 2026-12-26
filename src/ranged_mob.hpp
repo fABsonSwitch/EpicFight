@@ -57,6 +57,7 @@ constexpr bool raider(std::string_view type){
         type=="minecraft:witch";
 }
 struct Velocity {float x,y,z;};
+constexpr int tridentSpread(int difficulty){return 14-4*difficulty;}
 // Projectile.getMovementToShoot uses three independent triangular samples.
 template<class Random>
 Velocity shoot(double x,double y,double z,double speed,double spread,Random& random){

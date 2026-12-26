@@ -3204,13 +3204,33 @@ static bool deferRangedAttack(::Mob& mob,bool report){
 // spawner (ground checks, sound, damage and ownership), but present only
 // Java's eligible choice for this goal update. Restore the definition
 // immediately so other modes and unrelated summon goals are unaffected.
-LL_STATIC_HOOK(EvokerSpells,ll::memory::HookPriority::Normal,&GoalSelectorSystem::_tickGoalSelectorComponent,void,
+LL_STATIC_HOOK(MobGoals,ll::memory::HookPriority::Normal,&GoalSelectorSystem::_tickGoalSelectorComponent,void,
  ::ActorOwnerComponent& owner){
  using epic::rangedmob::Spell;
  auto* a=owner.mActor.get();
  if(!a||undead.nearby.empty()||!a->hasRuntimeID())return origin(owner);
  auto it=undead.nearby.find(std::uint64_t(a->getRuntimeID().rawID));
- if(it==undead.nearby.end()||epic::undead::body(a->getTypeName())!=epic::undead::Body::evoker||
+ if(it==undead.nearby.end())return origin(owner);
+ // DrownedTargetChasingGoal keeps pursuing after a throw. A native
+ // ranged goal would otherwise stop ten blocks away during cooldown.
+ if(a->getTypeName()=="minecraft:drowned"&&it->second.style.weapon==gear::Family::TRIDENT&&
+    !a->getVehicle()&&undead.controls(static_cast<::Mob&>(*a),true)){
+  auto selection=a->getEntityContext().tryGetComponent<::GoalSelectorComponent>();
+  if(selection)for(auto& [id,entry]:*selection->mGoalMap){
+   if(!entry.mGoal||*entry.mGoal->mName!="minecraft:behavior.ranged_attack")continue;
+   auto& ranged=static_cast<::RangedAttackGoal&>(*entry.mGoal);
+   auto radius=ranged.mAttackRadius;
+   auto mode=ranged.mInRangeMovementMode;
+   ranged.mInRangeMovementMode=::RangedAttackGoal::InRangeMovementMode::FollowTarget;
+   ranged.mAttackRadius=1.8f;
+   if(ranged.mReloadBurstTicks<4)ranged.mReloadBurstTicks=4;
+   origin(owner);
+   ranged.mInRangeMovementMode=mode;
+   ranged.mAttackRadius=radius;
+   return;
+  }
+ }
+ if(epic::undead::body(a->getTypeName())!=epic::undead::Body::evoker||
     !undead.controls(static_cast<::Mob&>(*a),true))return origin(owner);
  auto& mob=static_cast<::Mob&>(*a);
  auto goals=mob.getEntityContext().tryGetComponent<::GoalSelectorComponent>();
@@ -3280,6 +3300,31 @@ LL_STATIC_HOOK(EvokerSpells,ll::memory::HookPriority::Normal,&GoalSelectorSystem
   return;
  }
  origin(owner);
+}
+static void throwTrident(::Mob& mob,::Actor& enemy,double height){
+ auto& level=mob.getLevel();
+ auto source=mob.getEyePos();
+ source.y-=.1f;
+ auto d=enemy.getFeetPos()-source;
+ auto range=std::hypot(d.x,d.z);
+ auto spread=epic::rangedmob::tridentSpread(int(level.getDifficulty()));
+ auto v=epic::rangedmob::shoot(d.x,d.y+height/3.+range*.2f,d.z,1.6,spread,level.getRandom());
+ ::Vec3 velocity(v.x,v.y,v.z);
+ auto& region=mob.getDimension().getBlockSourceFromMainChunkSource();
+ ::ActorDefinitionIdentifier type("minecraft:thrown_trident");
+ auto* shot=level.getSpawner().spawnProjectile(region,type,&mob,source,velocity);
+ if(!shot||!shot->isType(::ActorType::Trident)){
+  if(mobDiagnostics)logger().warn("EPIC_DROWNED trident spawn failed");
+  return;
+ }
+ static_cast<::ThrownTrident*>(shot)->mIsPlayerOwned=false;
+ *shot->mBuiltInComponents->mStateVectorComponent->mPosDelta=velocity;
+ if(auto component=shot->getEntityContext().tryGetComponent<::ProjectileComponent>()){
+  component->mGravity=.05f;component->mInertiaMod=.99f;component->mLiquidInertia=.99f;
+ }
+ mob.playSound(region,::SharedTypes::Legacy::LevelSoundEvent::TridentThrow,source,-1);
+ if(mobDiagnostics)logger().info("EPIC_DROWNED id={} range={} spread={} x={} y={} z={}",
+    mob.getRuntimeID().rawID,range,spread,v.x,v.y,v.z);
 }
 static void throwPotion(::Mob& mob,::Actor& enemy){
  using namespace epic::rangedmob;
@@ -3488,11 +3533,14 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   }
   if(!action.special.empty()){action.special={};action.gaitClip={};}
 
-  if(witchThrow){
+  bool trident=mob.getTypeName()=="minecraft:drowned"&&action.style.weapon==gear::Family::TRIDENT&&!riding;
+  if(trident)deferRangedAttack(mob,mobDiagnostics&&targetChanged);
+  if(witchThrow||trident){
    auto& shot=action.throwing;
-   bool eligible=goal&&epic::undead::inRange(std::hypot(d.x,d.y,d.z),0.,10.)&&
+   bool eligible=goal&&epic::undead::inRange(std::hypot(d.x,d.y,d.z),trident?5.:0.,10.)&&
                  std::abs(d.y)<mob.getEyePos().y-pos.y;
-   if(shot.ready(goal&&(undead.tick+id)%2==0,eligible,50)){
+   if(shot.ready(goal&&!action.busy()&&(undead.tick+id)%2==0,eligible,trident?60:50)){
+    action.active=false;
     action.gaitClip={};
     play("biped/combat/mob_throw",.11f,true);
    }
@@ -3500,7 +3548,10 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     pursuit.stop=true;
     suspendPursuit(mob);
     if(goal){mob.setYBodyRotation(float(yaw));mob.setYHeadRot(float(yaw));}
-    if(shot.step()&&goal)throwPotion(mob,*enemy);
+    if(shot.step()&&goal){
+     if(trident)throwTrident(mob,*enemy,2.*target->half.y);
+     else throwPotion(mob,*enemy);
+    }
     continue;
    }
   }
@@ -6636,7 +6687,7 @@ public:
         impactInstalled=DodgeImpact::hook(true)==0;
         logger().info("EPIC_PROJECTILE impact={}",impactInstalled);
         shotInstalled=ProjectileShot::hook(true)==0;
-        spellsInstalled=EvokerSpells::hook(true)==0;
+        spellsInstalled=MobGoals::hook(true)==0;
         logger().info("EPIC_SPELL selector={}",spellsInstalled);
         logger().info("EPIC_PROJECTILE hook={}",shotInstalled);
         pickupInstalled=TridentPickup::hook(true)==0;
@@ -6734,7 +6785,7 @@ public:
    if(tooltipInstalled){if(WeaponTooltip::unhook(true))tooltipInstalled=false;else ok=false;}
    if(impactInstalled){if(DodgeImpact::unhook(true))impactInstalled=false;else ok=false;}
    if(shotInstalled){if(ProjectileShot::unhook(true))shotInstalled=false;else ok=false;}
-   if(spellsInstalled){if(EvokerSpells::unhook(true))spellsInstalled=false;else ok=false;}
+   if(spellsInstalled){if(MobGoals::unhook(true))spellsInstalled=false;else ok=false;}
    if(pickupInstalled){if(TridentPickup::unhook(true))pickupInstalled=false;else ok=false;}
    if(hostTickInstalled){if(HostPlayerTick::unhook(true))hostTickInstalled=false;else ok=false;}
    if(skeletalInstalled){if(SkeletalPose::unhook(true))skeletalInstalled=false;else ok=false;}
