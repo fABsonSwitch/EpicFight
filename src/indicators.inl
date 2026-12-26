@@ -61,7 +61,10 @@ static void render(::UIRenderContext& ui,float w,float h){
    if(!(width>0&&height>0&&du>0&&dv>0))return;
    auto tex=ui.getTexture(::ResourceLocation{::Core::PathView(path)},false);
    auto* data=tex.mClientTexture.get();
-   if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes)return;
+   // Async texture requests may return the placeholder on first use.
+   // Metadata can arrive independently of the image itself.
+   if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes||
+      !(static_cast<unsigned>(data->mTextureLoadState)&static_cast<unsigned>(::TextureLoadState::LoadedBit)))return;
    ui.drawImage(*data->mClientTexture,{x+left*sx,y+top*sy},{sx*width,sy*height},
                 {u/size,v/size},{du/size,dv/size},false);
    ui.flushImages(white,1.f,material);
