@@ -168,9 +168,14 @@ int main(){
  ray.offer(6,{{0,1,10},{.5,.5,.5}});
  ray.offer(7,{{0,1,11},{.5,.5,.5}});
  assert(ray.id==6&&ray.limit==9.5);
+ assert(ray.resolve(7,false,[](Id id){return id==7;})==0);
+ assert(ray.resolve(7,false,[](Id id){return id==6;})==6);
+ assert(ray.resolve(7,true,[](Id){return true;})==7);
+ assert(ray.resolve(0,true,[](Id){return true;})==0);
  FocusRay wall{{0,1,0},{0,0,1},5.};
  wall.offer(1,{{0,1,6},{.5,.5,.5}});
  assert(!wall.id);
+ assert(wall.resolve(7,false,[](Id){return false;})==7);
  FocusRay diagonal{{0,0,0},{-.6,0,.8},20.};
  diagonal.offer(8,{{-6,0,8},{.6,1,.8}});
  assert(diagonal.id==8&&std::abs(diagonal.limit-9.)<1e-6);

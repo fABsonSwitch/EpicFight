@@ -60,6 +60,14 @@ struct FocusRay {
  collision::Vec start,direction;
  double limit;
  Id id{};
+ // EpicFightCameraAPI.postClientTick resolves the closest pick before
+ // validating focus. An armour stand consumes the ray without changing
+ // focus. An invisible living hit clears it instead of exposing a rear mob.
+ template<class Accept>
+ Id resolve(Id current,bool stand,Accept accept)const{
+  if(!id||stand)return current;
+  return accept(id)?id:Id{};
+ }
  void offer(Id candidate,collision::Box box){
   if(!candidate||!collision::finite(start)||!collision::finite(direction)||
      !collision::finite(box.center)||!collision::finite(box.half)||

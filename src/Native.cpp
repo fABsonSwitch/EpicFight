@@ -2300,17 +2300,15 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   focusStage="visibility";
   for(auto id:ids){
    auto* actor=find(id);
-   if(!actor)continue;
+   if(!actor||actor==&player||actor->isSpectator()||actor->hasCategory(ActorCategory::NonTargetable)||
+      epic::targetedsword::sameVehicle<::Actor>(&player,actor))continue;
    auto box=actorBounds(*actor);
    if(!box)continue;
-   auto pick=ray;
-   pick.offer(actor->getRuntimeID().rawID,*box);
-   if(pick.id!=ray.id&&valid(actor))ray=pick;
+   ray.offer(id,*box);
   }
-  if(ray.id){
-   if(state.id!=ray.id)logger().info("EPIC_RAY focus={} distance={:.3f} limit={:.3f}",ray.id,ray.limit,limit);
-   state.id=ray.id;
-  }
+  auto* nearest=find(ray.id);
+  state.id=ray.resolve(state.id,nearest&&nearest->getTypeName()=="minecraft:armor_stand",
+                       [&](aim::Id){return valid(nearest);});
   if(state.id&&!state.locked){
    auto* focused=find(state.id);
    if(!focused)state.id=0;
@@ -2320,6 +2318,8 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
                           {look.x,look.y,look.z},{pos.x,pos.y,pos.z}))state.id=0;
    }
   }
+  if(state.id&&state.id!=previous&&state.id==ray.id)
+   logger().info("EPIC_RAY focus={} distance={:.3f} limit={:.3f}",ray.id,ray.limit,limit);
  }
  if((toggle&&!state.id)||replace||(side&&state.locked)){
   focusStage="switch";
