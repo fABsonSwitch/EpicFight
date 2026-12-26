@@ -7,8 +7,8 @@ import zipfile
 # selects OFF_HAND for the joint but still requests the right display.
 DISPLAY = {"bow": ((-80, 260, -40), (-1, -2, 2.5)),
            "crossbow": ((-90, 0, -60), (2, .1, -3))}
-IN_HAND = "!(c.owning_entity->v.ef_back ?? 0)"
-COMBAT = "(c.is_first_person ? ((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0)) : (c.owning_entity->v.ef_local ?? 0))"
+IN_HAND = "!(c.owning_entity->v.ef_back)"
+COMBAT = "(c.is_first_person ? (c.owning_entity->v.ef_shield_wrist || c.owning_entity->v.epicfight_rig) : c.owning_entity->v.ef_local)"
 
 
 def grip(kind, tool):
@@ -48,11 +48,12 @@ def frame_names(kind):
     return ["textures/items/"+kind+"_"+frame for frame in frames]
 
 
-def draw_frame(kind, bolt="v.ef_bolt"):
+def draw_frame(kind, *, owner=False):
     """Java sprite selection for the player and its third-person attachable."""
     # Java 1.21.1 crossbow.json changes draw sprites at 0.58 and 1.
     charge = "(1.0-(q.main_hand_item_use_duration-q.frame_alpha)/math.max(1,q.main_hand_item_max_duration))"
-    frame = (f"({bolt} ?? 0) > 0 ? {bolt} : q.main_hand_item_use_duration <= 0 ? 0 : "
+    bolt = "c.owning_entity->v.ef_bolt" if owner else "(v.ef_bolt ?? 0)"
+    frame = (f"{bolt} > 0 ? {bolt} : q.main_hand_item_use_duration <= 0 ? 0 : "
              f"{charge} >= 1 ? 3 : {charge} >= 0.58 ? 2 : 1")
     # Java bow pull is elapsed ticks / 20. The sprite switches at 0.65 and 0.9.
     elapsed = "(q.main_hand_item_max_duration-q.main_hand_item_use_duration+q.frame_alpha)"
@@ -93,7 +94,7 @@ def ranged_assets(jar):
                                       "rotation": rotation, "cubes": cubes}]})
             stock = "controller.render."+kind
             combat = "controller.render.epicfight."+kind
-            index = "[" + draw_frame(kind, "c.owning_entity->v.ef_bolt") + "]"
+            index = "[" + draw_frame(kind, owner=True) + "]"
             rules[combat] = {
                 "arrays": {"textures": {"Array.ef_images": images}},
                 "geometry": "Geometry.combat",

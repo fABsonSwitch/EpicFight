@@ -1,6 +1,7 @@
 """Check the jointed player pack for gait, camera and grip regressions."""
 import json
 import math
+import re
 import sys
 import zipfile
 
@@ -89,7 +90,7 @@ def check_equipment_size(archive, base, animations):
                 raise ValueError((path, "unexpected shield camera gate"))
             continue
         gates = {k: v for row in desc["scripts"]["animate"] for k, v in row.items()}
-        owner = "(!q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
+        owner = "(!q.is_in_ui && c.owning_entity->v.ef_equipment)"
         from weapon_pack import MELEE_MOBS, OWNER, held_owner
         if desc["item"][desc["identifier"]] != held_owner(desc["identifier"]):
             raise ValueError((path, "unexpected owners"))
@@ -485,7 +486,7 @@ def check_trident_layers(archive, base):
     stock, = item["render_controllers"]
     if (item["geometry"]["default"] != "geometry.trident" or
             stock["controller.render.item_default"] !=
-            "c.is_first_person ? !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0)) : (q.is_in_ui || !(c.owning_entity->v.ef_equipment ?? 0))"):
+            "c.is_first_person ? !(c.owning_entity->v.ef_shield_wrist || c.owning_entity->v.epicfight_rig) : (q.is_in_ui || !(c.owning_entity->v.ef_equipment))"):
         raise ValueError("Stock trident may overlap the combat wrist")
 
 
@@ -499,10 +500,13 @@ def check_java_dimensions(models, animations, reference):
             family = desc["identifier"].split(".")[-1]
             if family in ("glove", "trident"):
                 continue
-            display = [.85]*3
+            # The vanilla handheld parent uses different scales in each view.
+            display, first = [.85]*3, [.68]*3
             if family != "sword":
                 obj = json.loads(jar.read("assets/epicfight/models/item/"+family+".json"))
-                display = obj.get("base", obj)["display"]["thirdperson_righthand"]["scale"]
+                transforms = obj.get("base", obj)["display"]
+                display = transforms["thirdperson_righthand"]["scale"]
+                first = transforms["firstperson_righthand"]["scale"]
             for cube in model["bones"][0]["cubes"]:
                 du, dv = cube["uv"]["north"]["uv_size"]
                 x, y, z = cube["size"]
@@ -510,19 +514,45 @@ def check_java_dimensions(models, animations, reference):
                 if math.dist(display, actual) > .00001:
                     raise ValueError((family, "combat dimensions", display, actual))
                 count += 1
-            for camera in ("world", "view"):
+            for camera, expected in (("world", display), ("view", first)):
                 key = "animation.epicfight.held."+family+".build_"+camera
                 correction = animations[key]["bones"]["epicfight_grip"]["scale"]
-                if math.dist([a*b for a,b in zip(display, correction, strict=True)], [.85]*3) > .00001:
-                    raise ValueError((family, camera, "build correction"))
+                actual = [a*b for a,b in zip(display, correction, strict=True)]
+                if math.dist(actual, expected) > .00001:
+                    raise ValueError((family, camera, "build correction", expected, actual))
     if count == 0:
         raise ValueError("No held meshes compared")
     print("Java weapon columns", count)
 
 
+def check_owner_expressions(archive, base):
+    def check(value):
+        if isinstance(value, dict):
+            for child in value.values():
+                check(child)
+        elif isinstance(value, list):
+            for child in value:
+                check(child)
+        elif isinstance(value, str) and "c.owning_entity->" in value:
+            if "->(" in value or re.search(r"->\s*[vq]\.\w+\s*\?\?", value):
+                raise ValueError((path, "fallback outside owner context", value))
+            depth = 0
+            for token in value:
+                depth += (token == "(") - (token == ")")
+                if depth < 0:
+                    break
+            if depth:
+                raise ValueError((path, "unbalanced owner expression", value))
+
+    for path in archive.namelist():
+        if path.startswith((base+"attachables/", base+"render_controllers/")) and path.endswith(".json"):
+            check(json.loads(archive.read(path)))
+
+
 def main(path, reference=None):
     base = "resource_packs/EpicFight/"
     with zipfile.ZipFile(path) as archive:
+        check_owner_expressions(archive, base)
         check_trident_layers(archive, base)
         animations = json.loads(archive.read(base+"animations/epicfight.animation.json"))["animations"]
         for name in ("combat.trident_auto1", "combat.trident_auto2", "combat.trident_auto3",

@@ -14,7 +14,7 @@ from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HEL
 class PackScope(unittest.TestCase):
     def test_player_armor(self):
         from armor_rig import armor_assets, ACTIVE, BUILD, BUILD_CONTROL, CONTROL, CHEST_CONTROL, PIVOT, SLEEVE_CONTROL, VIEW
-        self.assertEqual(ACTIVE, "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))")
+        self.assertEqual(ACTIVE, "(!c.is_first_person && !q.is_in_ui && c.owning_entity->v.ef_equipment)")
         assets = armor_assets()
         armor = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
         self.assertEqual(len(assets), 68)
@@ -181,12 +181,12 @@ class PackScope(unittest.TestCase):
 
     def test_first_person_armor(self):
         from armor_rig import armor_assets, CONTROL, CHEST_CONTROL, SLEEVE_CONTROL, SLEEVES, VIEW
-        self.assertEqual(VIEW, "(c.is_first_person && !q.is_in_ui && (c.owning_entity->v.epicfight_rig ?? 0))")
+        self.assertEqual(VIEW, "(c.is_first_person && !q.is_in_ui && c.owning_entity->v.epicfight_rig)")
         for slim in (True, False):
             assets = armor_assets(slim)
             controllers = assets["render_controllers/epicfight.armor.json"]["render_controllers"]
             for key, alias in ((SLEEVE_CONTROL, "sleeves"), (CHEST_CONTROL, "combat")):
-                expr = f"(c.owning_entity->v.ef_narrow ?? {int(slim)}) ? Geometry.{alias}_slim : Geometry.{alias}"
+                expr = f"c.owning_entity->v.ef_narrow ? Geometry.{alias}_slim : Geometry.{alias}"
                 self.assertEqual(controllers[key], dict(controllers[CONTROL], geometry=expr))
             models = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
             bones = {m["description"]["identifier"]: {b["name"]: b for b in m["bones"]} for m in models}
@@ -804,8 +804,8 @@ class PackScope(unittest.TestCase):
         self.assertEqual(desc["animations"]["wield_first_person_riptide"],
                          "animation.trident.wield_first_person_riptide")
         self.assertEqual(desc["render_controllers"], [{"controller.render.item_default":
-                         "c.is_first_person ? !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0)) : "
-                         "(q.is_in_ui || !(c.owning_entity->v.ef_equipment ?? 0))"}])
+                         "c.is_first_person ? !(c.owning_entity->v.ef_shield_wrist || c.owning_entity->v.epicfight_rig) : "
+                         "(q.is_in_ui || !(c.owning_entity->v.ef_equipment))"}])
 
     def test_trident(self):
         from viewmodel import index_items
@@ -829,7 +829,7 @@ class PackScope(unittest.TestCase):
         from viewmodel import add_pass, index_items
         gate, = shield_attachment()["render_controllers"]
         self.assertEqual(gate["controller.render.item_default"],
-                         "!(c.owning_entity->v.ef_shield_wrist ?? 0) && (!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0))")
+                         "!(c.owning_entity->v.ef_shield_wrist) && (!c.is_first_person || !(c.owning_entity->v.epicfight_rig))")
         self.assertEqual(shield_attachment()["scripts"]["animate"],
                          [{"wield": gate["controller.render.item_default"]}])
         rules = add_pass(controllers(first_person()), index_items(weapon_items(), TIERS))["render_controllers"]

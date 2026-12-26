@@ -182,7 +182,8 @@ class Glove(unittest.TestCase):
                         world = json.loads(archive.read(RP+"render_controllers/epicfight.ranged.json"))
                         held = world["render_controllers"]["controller.render.epicfight."+kind]
                         self.assertEqual(held["textures"][0], normal["textures"][0].replace(
-                            "Array.ef_"+kind, "Array.ef_images").replace("v.ef_bolt", "c.owning_entity->v.ef_bolt"))
+                            "Array.ef_"+kind, "Array.ef_images").replace(
+                                "(v.ef_bolt ?? 0)", "c.owning_entity->v.ef_bolt"))
                         shiny = controllers["render_controllers"][key+"_enchanted"]
                         self.assertEqual(shiny, dict(normal, materials=[{"*": "Material.ef_glint"}]))
                         gates = {k: v for gate in desc["render_controllers"] if isinstance(gate, dict)

@@ -143,6 +143,13 @@ def equip_player(player, entries, slim=False):
         "variable.ef_local": "public", "variable.ef_narrow": "public",
         "variable.ef_equipment": "public", "variable.ef_bolt": "public", "variable.ef_back": "public",
         "variable.epicfight_rig": "public", "variable.ef_worn_glove": "public"})
+    # Attachables can render before the first player animation or native update.
+    # Preserve any values already supplied by the runtime.
+    initial = desc["scripts"].setdefault("initialize", [])
+    for name in ("ef_equipment", "ef_local", "ef_narrow", "ef_back", "ef_bolt",
+                 "ef_shield_wrist", "epicfight_rig"):
+        default = int(slim) if name == "ef_narrow" else 0
+        initial.append(f"v.{name} = v.{name} ?? {default};")
     scripts = desc["scripts"]["pre_animation"]
     # Pre-animation is local to the client entity. Keep the additional
     # texture pass out of the map, spectator, menu and remote player paths.

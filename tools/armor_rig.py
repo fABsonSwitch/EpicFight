@@ -7,14 +7,15 @@ SETS = {"leather": "leather", "copper": "copper", "chainmail": "chain", "iron": 
         "golden": "gold", "diamond": "diamond", "netherite": "netherite", "turtle": "turtle"}
 CONTROL = "controller.render.epicfight.armor"
 BUILD_CONTROL = CONTROL + ".build"
-BUILD = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->q.is_local_player ?? 0) && !(c.owning_entity->v.ef_equipment ?? 0) && !(c.owning_entity->q.is_spectator ?? 0))"
+# Only direct variables and queries can follow ->. The player initializes the defaults.
+BUILD = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->q.is_local_player) && !(c.owning_entity->v.ef_equipment) && !(c.owning_entity->q.is_spectator))"
 CHEST_CONTROL = CONTROL + ".chest"
 SLEEVE_CONTROL = CONTROL + ".sleeves"
 SLEEVES = "geometry.epicfight.armor.sleeves"
 # Inventory previews have no world-pose joint bindings. Check the render
 # context as well as the owner, which can still carry the last world pose.
-ACTIVE = "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
-VIEW = "(c.is_first_person && !q.is_in_ui && (c.owning_entity->v.epicfight_rig ?? 0))"
+ACTIVE = "(!c.is_first_person && !q.is_in_ui && c.owning_entity->v.ef_equipment)"
+VIEW = "(c.is_first_person && !q.is_in_ui && c.owning_entity->v.epicfight_rig)"
 PIVOT = [0, 24, 0]
 # Java's own helmet meshes for heads that are not eight pixels wide and tall.
 HEADS = {"villager": (VILLAGER_HELMET, ("zombie_villager_v2", "zombie_villager")),
@@ -300,7 +301,7 @@ def armor_assets(slim=False):
             sleeves = {"description": dict(chest["description"], identifier=SLEEVES+variant+suffix),
                        "bones": [b for b in chest["bones"] if b["name"].endswith(("Arm", "Forearm", "Elbow"))]}
             plates.extend((chest, sleeves))
-    width = f"(c.owning_entity->v.ef_narrow ?? {int(slim)})"
+    width = "c.owning_entity->v.ef_narrow"
     controller = {"geometry": "Geometry.combat",
                   "materials": [{"*": "v.is_enchanted ? Material.enchanted : Material.default"}],
                   "textures": ["v.has_trim ? v.trim_path : Texture.default", "Texture.enchanted"]}

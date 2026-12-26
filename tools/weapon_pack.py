@@ -450,9 +450,9 @@ def held_owner(item):
     return "q.is_owner_identifier_any(" + ", ".join("'minecraft:"+name+"'" for name in owners) + ")"
 
 
-HELD_ATTACHABLE = "(!c.is_first_person || !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0))) && !(c.owning_entity->v.ef_back ?? 0)"
+HELD_ATTACHABLE = "(!c.is_first_person || !(c.owning_entity->v.ef_shield_wrist || c.owning_entity->v.epicfight_rig)) && !(c.owning_entity->v.ef_back)"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
-GLOVE_ATTACHABLE = "c.is_first_person && !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.ef_local ?? 0))"
+GLOVE_ATTACHABLE = "c.is_first_person && !(c.owning_entity->v.ef_shield_wrist || c.owning_entity->v.ef_local)"
 
 
 def png_chunks(png):
@@ -720,7 +720,7 @@ def held_models(archive, items, jar, handles, jointed=False):
         elif jointed:
             # The HUD can evaluate the owner between its world and attachment
             # passes. Only the attachment's own UI context selects UI sizing.
-            combat = "(!q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))"
+            combat = "(!q.is_in_ui && c.owning_entity->v.ef_equipment)"
             if held_owner(identifier) != OWNER:
                 combat = f"(!{OWNER} || {combat})"
             rules = []
@@ -768,8 +768,8 @@ def trident_attachment():
             "geometry": {"default": "geometry.trident"},
             "animations": animations, "scripts": {"animate": ["wield"]},
             "render_controllers": [{"controller.render.item_default":
-                                    "c.is_first_person ? !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0)) : "
-                                    "(q.is_in_ui || !(c.owning_entity->v.ef_equipment ?? 0))"}]}
+                                    "c.is_first_person ? !(c.owning_entity->v.ef_shield_wrist || c.owning_entity->v.epicfight_rig) : "
+                                    "(q.is_in_ui || !(c.owning_entity->v.ef_equipment))"}]}
 
 
 def mob_trident_attachment():
@@ -811,7 +811,7 @@ def shield_mesh(jar, right, left):
 def shield_attachment():
     # The blocking pass can report a different camera context from the
     # normal hand pass. Use the actual player camera for both decisions.
-    stock = "!(c.owning_entity->v.ef_shield_wrist ?? 0) && (!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0))"
+    stock = "!(c.owning_entity->v.ef_shield_wrist) && (!c.is_first_person || !(c.owning_entity->v.epicfight_rig))"
     animations = {"wield": "controller.animation.shield.wield"}
     initial = []
     for hand, pos, rot in (("main_hand", (5.3,26,.4), (91,65,-43)),
