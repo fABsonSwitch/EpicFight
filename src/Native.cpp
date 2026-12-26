@@ -51,6 +51,7 @@
 #include "ll/api/event/input/MouseInputEvent.h"
 #include "ll/api/service/TargetedBedrock.h"
 #include "mc/client/game/ClientInstance.h"
+#include "mc/entity/systems/VanillaOffsetSystem.h"
 #include "ll/api/mod/NativeMod.h"
 #include "ll/api/mod/RegisterHelper.h"
 #include "ll/api/memory/Hook.h"
@@ -2061,9 +2062,74 @@ struct TargetState {
  unsigned trackTicks{};
  aim::Snap snap;
  aim::Zoom zoom;
+ aim::Aim goal;
+ bool tracking{},shoulder{};
+ float sideClearance{1.f};
+ std::int64_t lastGoal{};
  epic::innate::Gesture gesture;
 };
 static thread_local TargetState targetState;
+static bool chargedBolt(::ItemStack const& item){
+ return item.mChargedItem&&!item.mChargedItem->isNull();
+}
+// The integrated host consumes charged ammunition before the client stack
+// necessarily changes. Never carry that observation across a slot or world.
+struct BoltState {
+ std::uint64_t actor{};
+ unsigned gen{};
+ int slot{};
+ std::int64_t time{};
+ bool loaded{};
+};
+static BoltState hostBolt;
+struct LockedShot {
+ epic::preview::Identity owner{};
+ unsigned gen{};
+ aim::Id target{};
+ int slot{};
+ std::int64_t time{};
+ aim::Aim eyes{};
+};
+static LockedShot lockedShot;
+static bool loadedCrossbow(LocalPlayer& player){
+ std::lock_guard lock(shotMutex);
+ if(hostBolt.actor==player.getRuntimeID().rawID&&hostBolt.gen==generation.load()&&
+    hostBolt.slot==player.getSelectedItemSlot()&&nowMillis()-hostBolt.time<100)
+  return hostBolt.loaded;
+ return chargedBolt(player.getCarriedItem());
+}
+static bool frameInstalled{},shoulderInstalled{};
+static thread_local std::int64_t lastAimFrame{};
+LL_TYPE_INSTANCE_HOOK(AimFrame,ll::memory::HookPriority::Normal,ClientInstance,&ClientInstance::$update,bool,
+ bool initialized,bool allowUpdate){
+ auto const& state=targetState;
+ auto now=nowMillis();
+ auto elapsed=now-lastAimFrame;
+ if(initialized&&allowUpdate)lastAimFrame=now;
+ if(initialized&&allowUpdate&&enabled&&inputActive&&state.tracking&&state.locked&&
+    state.gen==generation.load()&&now-state.lastGoal<100&&elapsed>0&&elapsed<=75){
+  auto* p=getLocalPlayer();
+  if(p&&p->hasRuntimeID()&&p->getRuntimeID().rawID==state.owner.actor&&isInGameInputEnabled()&&getMouseGrabbed()){
+   auto rot=p->getRotation();
+   auto step=aim::frameInput({rot.x,rot.y},state.goal,elapsed*.001);
+   if(std::isfinite(step.pitch)&&std::isfinite(step.yaw))p->localPlayerTurn({float(step.pitch),float(step.yaw)});
+  }
+ }
+ return origin(initialized,allowUpdate);
+}
+LL_STATIC_HOOK(AimShoulder,ll::memory::HookPriority::Normal,&VanillaOffsetSystem::getCameraPosition,
+ ::Vec3,::Actor const& actor,float alpha){
+ auto at=origin(actor,alpha);
+ auto const& state=targetState;
+ if(!state.shoulder||!enabled||!inputActive||state.gen!=generation.load()||
+    !actor.hasRuntimeID()||actor.getRuntimeID().rawID!=state.owner.actor)return at;
+ auto shift=state.zoom.offset(alpha);
+ auto view=actor.getViewVector(alpha);
+ auto length=std::hypot(view.x,view.z);
+ if(!(length>.001f))return at;
+ auto side=::Vec3(-view.z/length,0,view.x/length);
+ return at+(view*float(shift.forward)+side*float(shift.side))*state.sideClearance;
+}
 // The integrated client and host share the local actor runtime ID. Never
 // transfer a held shield to another player, hand, or a suspended world.
 static std::atomic<std::uint64_t> shieldPlayer{};
@@ -2171,6 +2237,8 @@ static bool showGuide(LocalPlayer& player,bool locked){
 
 static thread_local char const* focusStage="input";
 static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,bool input,bool grounded){
+ targetState.tracking=false;
+ targetState.shoulder=false;
  focusStage="input";
  if(!input||!hostSwordEnabled||nowMillis()-lastHostTick.load()>350||player.isSpectator()){
   clearFocus();return;
@@ -2324,12 +2392,13 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  auto zoomFamily=gear::classify(player.getCarriedItem().getTypeName());
  bool crossbow=zoomFamily==gear::Family::CROSSBOW;
  bool zoomed=state.zoom.update(crossbow||pole||zoomFamily==gear::Family::BOW,
-    crossbow?player.getCarriedItem().mChargedItem!=nullptr:player.getItemUseDuration()>0);
+    crossbow?loadedCrossbow(player):player.getItemUseDuration()>0);
  if(!targetEnabled){drawHealth(player,owner,gen,0);state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;combatTarget=0;return;}
  auto& level=player.getLevel();
  auto eye=player.getEyePos();
  auto feet=player.getFeetPos();
  auto perspective=player.mClient.getOptions().getPlayerViewPerspective();
+ state.shoulder=shoulderInstalled&&perspective==1&&zoomed&&battle;
  auto rot=player.getRotation();
  auto look=player.getViewVector(1.f);
  if(perspective==2)look=look*(-1.f);
@@ -2363,9 +2432,34 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   origin=eye-look*4.f;
   auto const& pos=camera.mPosition;
   ::Vec3 view{pos->x,pos->y,pos->z};
+  if(state.shoulder){
+   // Clip the extra offset before Bedrock applies its own rear collision.
+   auto length=std::hypot(look.x,look.z);
+   state.sideClearance=1.f;
+   if(length>.001f){
+    auto side=::Vec3(-look.z/length,0,look.x/length);
+    auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
+    for(int i=0;i<8;++i){
+     auto start=eye+::Vec3(i&1?.1f:-.1f,i&2?.1f:-.1f,i&4?.1f:-.1f);
+     auto hit=region.clip(start,start+side,false,::ShapeType::Collision,6,false,false,&player,
+       [](::BlockSource const&,::Block const&,bool){return true;},false);
+     if(hit.mType==HitResultType::Tile){
+      auto d=hit.mPos-start;
+      state.sideClearance=std::min(state.sideClearance,std::hypot(d.x,d.z));
+     }
+    }
+    auto offset=state.zoom.offset(0.);
+    origin=origin+(look*float(offset.forward)+side*float(offset.side))*state.sideClearance;
+   }
+   // mPosition may be relative to the render origin. Use the same world
+   // coordinates as the lock marker, including near walls.
+   std::lock_guard lock(indicators::mutex);
+   auto const& frame=indicators::camera;
+   if(frame.gen==gen&&nowMillis()-frame.time<75)view=frame.eye;
+  }
   auto offset=eye-view;
   double back=offset.x*look.x+offset.y*look.y+offset.z*look.z;
-  if(back>0.01&&back<=6&&offset.x*offset.x+offset.y*offset.y+offset.z*offset.z<=back*back+.25)origin=view;
+  if(back>0.01&&back<=6&&offset.x*offset.x+offset.y*offset.y+offset.z*offset.z<=back*back+(state.shoulder?2.25:.25))origin=view;
  }
  auto* current=find(state.id);
  bool replace=state.locked&&targetSnap&&(!current||!current->isAlive());
@@ -2480,13 +2574,24 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  auto c=box->center;
  if(state.locked&&!freeLook){
   auto targetEye=mob->getEyePos(),separation=mob->getFeetPos()-feet;
+  auto distanceSq=separation.x*separation.x+separation.y*separation.y+separation.z*separation.z;
   auto goal=aim::trackingGoal({eye.x,eye.y,eye.z},{origin.x,origin.y,origin.z},
-   {targetEye.x,targetEye.y,targetEye.z},c,separation.x*separation.x+separation.y*separation.y+
-   separation.z*separation.z,perspective==1,zoomed);
+   {targetEye.x,targetEye.y,targetEye.z},c,distanceSq,perspective==1,zoomed);
   auto next=aim::turnInput({rot.x,rot.y},goal);
   if(std::isfinite(next.pitch)&&std::isfinite(next.yaw)){
-   ::Vec2 step(float(next.pitch),float(next.yaw));
-   player.localPlayerTurn(step);
+   state.tracking=true;
+   state.goal=goal;
+   state.lastGoal=nowMillis();
+   if(state.shoulder){
+    auto point=aim::aimPoint({targetEye.x,targetEye.y,targetEye.z},c,distanceSq);
+    auto desired=aim::angles(point.x-feet.x,point.y-eye.y,point.z-feet.z);
+    std::lock_guard lock(shotMutex);
+    auto prior=lockedShot.owner==owner&&lockedShot.gen==gen&&state.lastGoal-lockedShot.time<100
+        ?lockedShot.eyes:aim::Aim{rot.x,rot.y};
+    lockedShot={owner,gen,state.id,player.getSelectedItemSlot(),state.lastGoal,aim::shooterTurn(prior,desired)};
+   }
+   if(!frameInstalled||state.lastGoal-lastAimFrame>75)
+    player.localPlayerTurn({float(next.pitch),float(next.yaw)});
    if(state.trackTicks==0||state.trackTicks==1||state.trackTicks==10||state.trackTicks==30){
     logger().info("EPIC_TRACK view={} tick={} pitch={:.2f} yaw={:.2f} error=({:.2f},{:.2f})",perspective,state.trackTicks,rot.x,rot.y,goal.pitch-rot.x,aim::delta(goal.yaw-rot.y));
    }
@@ -2654,7 +2759,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
      auto bolt=index("variable.ef_bolt");
      if(family==gear::Family::CROSSBOW&&bolt!=MolangVariableIndex::Unknown){
       auto const& ammo=getCarriedItem().mChargedItem;
-      float frame=!ammo?0.f:ammo->getTypeName()=="minecraft:firework_rocket"?5.f:4.f;
+      float frame=!loadedCrossbow(*this)?0.f:ammo&&ammo->getTypeName()=="minecraft:firework_rocket"?5.f:4.f;
       mMolangVariables->setMolangVariable(bolt,::MolangScriptArg(frame));
      }
     }
@@ -4610,10 +4715,51 @@ LL_TYPE_INSTANCE_HOOK(DodgeImpact,ll::memory::HookPriority::Normal,ProjectileCom
  }
  origin(projectile,hit);
 }
+// The crossbow applies its own shoot() after spawnProjectile returns.
+// Rotate the completed launch once, before collision and gravity, retaining
+// the game's power, enchantments and random spread.
+struct LaunchFrame {
+ std::uint64_t id{};
+ unsigned gen{};
+ std::int64_t time{};
+ aim::Aim view{},eyes{};
+};
+static thread_local std::array<LaunchFrame,16> pendingShots;
+static thread_local unsigned nextShot{};
+LL_TYPE_INSTANCE_HOOK(LaunchVelocity,ll::memory::HookPriority::Normal,ProjectileComponent,
+ &ProjectileComponent::handleMovementAndGravity,void,::Actor& projectile,bool skip){
+ if(enabled&&!skip&&nextShot&&!projectile.isClientSide()&&projectile.hasRuntimeID()){
+  auto id=std::uint64_t(projectile.getRuntimeID().rawID);
+  for(auto& shot:pendingShots)if(shot.id==id){
+   shot.id=0;
+   if(shot.gen!=generation.load()||nowMillis()-shot.time>200)break;
+   auto& velocity=*projectile.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+   auto v=aim::launch({velocity.x,velocity.y,velocity.z},shot.view,shot.eyes);
+   if(finite(v))velocity=::Vec3(float(v.x),float(v.y),float(v.z));
+   break;
+  }
+ }
+ origin(projectile,skip);
+}
 LL_TYPE_INSTANCE_HOOK(ProjectileShot,ll::memory::HookPriority::Normal,Spawner,&Spawner::$spawnProjectile,Actor*,
  ::BlockSource& region,::ActorDefinitionIdentifier const& definition,::Actor* actor,::Vec3 const& position,::Vec3 const& direction){
  auto* result=origin(region,definition,actor,position,direction);
  if(!enabled||!battle||!result||!actor||!actor->isPlayer()||actor->isClientSide()||!actor->hasRuntimeID())return result;
+ if(selectedTarget&&result->hasRuntimeID()){
+  auto& shooter=static_cast<::Player&>(*actor);
+  LockedShot shot;
+  {std::lock_guard lock(shotMutex);shot=lockedShot;}
+  if(shot.target&&shot.target==selectedTarget&&shot.gen==generation.load()&&
+     shot.owner.actor==actor->getRuntimeID().rawID&&shot.owner.dimension==int(actor->getDimensionId())&&
+     shot.slot==shooter.getSelectedItemSlot()&&nowMillis()-shot.time<100){
+   auto family=gear::classify(shooter.getCarriedItem().getTypeName());
+   if(family==gear::Family::CROSSBOW||family==gear::Family::BOW||family==gear::Family::TRIDENT){
+    auto rot=actor->getRotation();
+    pendingShots[nextShot++%pendingShots.size()]={std::uint64_t(result->getRuntimeID().rawID),
+      shot.gen,nowMillis(),{rot.x,rot.y},shot.eyes};
+   }
+  }
+ }
  auto& player=static_cast<::Player&>(*actor);
  using F=gear::Family;
  auto weapon=gear::classify(player.getCarriedItem().getTypeName());
@@ -4643,6 +4789,9 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
  int selected=player.getSelectedItemSlot();
  {
   std::lock_guard lock(shotMutex);
+  if(family==F::CROSSBOW)
+   hostBolt={std::uint64_t(player.getRuntimeID().rawID),generation.load(),selected,nowMillis(),chargedBolt(held)};
+  else hostBolt={};
   if(shotEvent.actor==player.getRuntimeID().rawID){
    if(shotEvent.gen==generation.load()&&shotEvent.slot==selected&&nowMillis()-shotEvent.time<=100)
     projectile=shotEvent.weapon;
@@ -4651,7 +4800,7 @@ static std::string livingTrack(ServerPlayer& player,gear::Family family,gear::St
  }
  auto pitch=player.getRotation().x;
  auto event=rangedPose.advance(family,selected,player.getItemUseDuration()>0,
-    family==F::CROSSBOW&&held.mChargedItem!=nullptr,projectile,jointplay::hasAim?0u:pitch<-30?1u:pitch>30?2u:0u);
+    family==F::CROSSBOW&&chargedBolt(held),projectile,jointplay::hasAim?0u:pitch<-30?1u:pitch>30?2u:0u);
  if(event=="SHOT"){
   if(auto* m=gear::motion(rangedPose.firing,gear::Style::COMMON,event);m&&rangedPose.variant<m->count)
    return std::string(m->variants[rangedPose.variant]);
@@ -6870,7 +7019,7 @@ class Mod{
  bool fallInstalled=false,protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
  bool shieldItemInstalled=false,shieldFlagsInstalled=false,shieldInstalled=false,shieldAngleInstalled=false,startMine=false,continueMine=false,finishMine=false;
  bool spellsInstalled=false;
- bool impactInstalled=false,shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,proneInstalled=false,pickupInstalled=false;
+ bool impactInstalled=false,shotInstalled=false,launchInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,proneInstalled=false,pickupInstalled=false;
  bool facingInstalled=false,tooltipInstalled=false,armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
  bool hostSwingInstalled=false;
@@ -7063,6 +7212,7 @@ public:
         impactInstalled=DodgeImpact::hook(true)==0;
         logger().info("EPIC_PROJECTILE impact={}",impactInstalled);
         shotInstalled=ProjectileShot::hook(true)==0;
+        launchInstalled=LaunchVelocity::hook(true)==0;
         spellsInstalled=MobGoals::hook(true)==0;
         logger().info("EPIC_SPELL selector={}",spellsInstalled);
         logger().info("EPIC_PROJECTILE hook={}",shotInstalled);
@@ -7107,6 +7257,9 @@ public:
        logger().info("EPIC_MINING start={} continue={} finish={}",startMine,continueMine,finishMine);
       }
       highlightHook=FocusHighlight::hook(true)==0;
+      frameInstalled=AimFrame::hook(true)==0;
+      shoulderInstalled=AimShoulder::hook(true)==0;
+      logger().info("EPIC_CAMERA frame={} shoulder={}",frameInstalled,shoulderInstalled);
       logger().info("EPIC_HIGHLIGHT renderer={}",highlightHook.load());
       listenInput();
       shieldInstalled=ShieldBlocking::hook(true)==0;
@@ -7133,6 +7286,8 @@ public:
    if(auto api=menuApi())api->unregister(modId);
    enabled=false;mobCapture=false;undeadEnabled=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=removeInput();selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;
    if(highlightHook){if(FocusHighlight::unhook(true))highlightHook=false;else ok=false;}
+   if(frameInstalled){if(AimFrame::unhook(true))frameInstalled=false;else ok=false;}
+   if(shoulderInstalled){if(AimShoulder::unhook(true))shoulderInstalled=false;else ok=false;}
    if(fallInstalled){if(MoverFall::unhook(true))fallInstalled=false;else ok=false;}
    releaseShield();
    localShieldActor=0;shieldWrist=false;
@@ -7164,6 +7319,7 @@ public:
    if(tooltipInstalled){if(WeaponTooltip::unhook(true))tooltipInstalled=false;else ok=false;}
    if(impactInstalled){if(DodgeImpact::unhook(true))impactInstalled=false;else ok=false;}
    if(shotInstalled){if(ProjectileShot::unhook(true))shotInstalled=false;else ok=false;}
+   if(launchInstalled){if(LaunchVelocity::unhook(true))launchInstalled=false;else ok=false;}
    if(spellsInstalled){if(MobGoals::unhook(true))spellsInstalled=false;else ok=false;}
    if(pickupInstalled){if(TridentPickup::unhook(true))pickupInstalled=false;else ok=false;}
    if(hostTickInstalled){if(HostPlayerTick::unhook(true))hostTickInstalled=false;else ok=false;}

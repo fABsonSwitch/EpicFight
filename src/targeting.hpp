@@ -45,6 +45,15 @@ inline Aim frame(Aim eyes,bool rear,bool aiming) {
 struct Zoom {
  int ticks{},delay{};
  bool entering{};
+ // EpicFightCameraAPI.setupCamera, ON_AIMING, horizontal -5 and zoom 6.
+ // Bedrock already moves the camera four blocks back from this anchor.
+ struct Offset {double side{},forward{};};
+ Offset offset(double alpha)const{
+  if(!ticks)return {};
+  double phase=std::clamp(ticks+(entering?alpha:-alpha),0.,7.);
+  double blend=phase/7.;
+  return {blend,blend*(4.-(3.-.1*phase))};
+ }
  bool update(bool capable,bool aiming){
   if(ticks>0){
    if(delay>0)--delay;
@@ -61,16 +70,36 @@ struct Zoom {
  }
 };
 
+inline collision::Vec aimPoint(collision::Vec targetEye,collision::Vec center,double distanceSquared){
+ return targetEye+(center-targetEye)*(.5+.5*std::clamp(distanceSquared/18.,0.,1.));
+}
 inline Aim trackingGoal(collision::Vec eye,collision::Vec camera,collision::Vec targetEye,
                         collision::Vec center,double distanceSquared,bool rear,bool zoomed){
  if(rear&&zoomed){
   double cameraWeight=.2+.8*std::clamp((distanceSquared-1.)/17.,0.,1.);
-  double centerWeight=.5+.5*std::clamp(distanceSquared/18.,0.,1.);
   eye=eye+(camera-eye)*cameraWeight;
-  targetEye=targetEye+(center-targetEye)*centerWeight;
+  targetEye=aimPoint(targetEye,center,distanceSquared);
  }
  auto d=targetEye-eye;
  return frame(angles(d.x,d.y,d.z),rear,zoomed);
+}
+
+// Java turns the shooter's eyes independently from the third-person camera.
+// Rebase the original shot in the new frame so multishot keeps its spread.
+inline collision::Vec launch(collision::Vec shot,Aim view,Aim shooter){
+ auto axes=[](Aim a){
+  constexpr double rad=std::numbers::pi/180.;
+  auto y=a.yaw*rad,p=a.pitch*rad;
+  collision::Vec f{-std::sin(y)*std::cos(p),-std::sin(p),std::cos(y)*std::cos(p)};
+  collision::Vec r{-std::cos(y),0,-std::sin(y)};
+  return std::array{r,cross(r,f),f};
+ };
+ auto from=axes(view),to=axes(shooter);
+ return to[0]*dot(from[0],shot)+to[1]*dot(from[1],shot)+to[2]*dot(from[2],shot);
+}
+inline Aim shooterTurn(Aim current,Aim goal){
+ auto step=[](double diff){return std::clamp(delta(diff),-30.,30.);};
+ return {current.pitch+step(goal.pitch-current.pitch),current.yaw+step(goal.yaw-current.yaw)};
 }
 
 inline Aim turn(Aim current, Aim goal) {
@@ -86,6 +115,15 @@ inline Aim turn(Aim current, Aim goal) {
 inline Aim turnInput(Aim current, Aim goal) {
  auto next=turn(current,goal);
  return {current.pitch-next.pitch,delta(next.yaw-current.yaw)};
+}
+// Distribute the tick response across render updates. For a steady
+// target the residual error after 50 ms must still be 60 percent.
+inline Aim frameInput(Aim current,Aim goal,double seconds){
+ double ticks=std::clamp(seconds*20.,0.,1.);
+ double gain=1.-std::pow(.6,ticks);
+ auto step=[&](double angle){return std::clamp(delta(angle)*gain,-30.*ticks,30.*ticks);};
+ return {current.pitch-std::clamp(current.pitch+step(goal.pitch-current.pitch),-89.9,89.9),
+         step(goal.yaw-current.yaw)};
 }
 
 // Nearest hit on the camera ray. The caller clips its length at the

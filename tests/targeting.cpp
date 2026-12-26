@@ -343,8 +343,10 @@ int main(){
  assert(frame({7,87},true,false).yaw==87.);
  {
   Zoom zoom;
+  assert(zoom.offset(.5).forward==0.);
   assert(!zoom.update(false,true)); // food and other unrelated item use
   for(int i=1;i<=9;++i)assert(zoom.update(true,true)&&zoom.ticks==std::min(i,8));
+  assert(zoom.offset(.5).side==1.&&std::abs(zoom.offset(.5).forward-1.7)<1e-6);
   assert(zoom.update(true,false)&&zoom.delay==8);
   for(int i=0;i<8;++i)assert(zoom.update(true,false)&&zoom.ticks==8);
   for(int i=7;i>0;--i)assert(zoom.update(true,false)&&zoom.ticks==i);
@@ -374,6 +376,26 @@ int main(){
  assert(std::abs(observed.pitch-goal.pitch)<.002);
  assert(std::abs(observed.yaw-goal.yaw)<.002);
  assert(turnInput({0,0},{40,10}).pitch==-16.);
+ for(int frames:{1,2,3,6,12}){
+  Aim rot{0,179};
+  for(int i=0;i<frames;++i){
+   auto step=frameInput(rot,{40,-179},.05/frames);
+   rot.pitch-=step.pitch;rot.yaw+=step.yaw;
+  }
+  assert(std::abs(rot.pitch-16.)<1e-6&&std::abs(rot.yaw-179.8)<1e-6);
+ }
+ assert(std::abs(frameInput({0,0},{0,150},.025).yaw-15.)<1e-6);
+ {
+  auto point=aimPoint({0,1.7,6},{0,.95,6},36);
+  assert(std::abs(point.y-.95)<1e-7);
+  auto eyes=shooterTurn({6.12,9.34},angles(-2,-.67,6));
+  auto shot=launch({-.16133834,-.10660031,.9811146},{6.1247253,9.338593},eyes);
+  assert(std::abs(6*shot.x/shot.z+2.)<.001&&std::abs(6*shot.y/shot.z+.67)<.001);
+  auto side=launch({.2,0,1},{0,0},eyes);
+  auto middle=launch({0,0,1},{0,0},eyes);
+  assert(std::abs(dot(side,side)-1.04)<1e-7&&std::abs(dot(side,middle)-1)<1e-7);
+  assert(shooterTurn({0,170},{50,-140}).yaw==200.);
+ }
  for(int i=0;i<100;++i){
   step=turn(step,{0,double(i%2?140:-130)});
   assert(!snap.update(0));
