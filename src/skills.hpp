@@ -139,12 +139,14 @@ struct Endurance{
   if(remaining)--remaining;
   if(duration&&!--duration)shield=maximum=0;
  }
- bool trigger(bool winding,double& stamina,bool creative){
+ template<class Pay> bool trigger(bool winding,double stamina,Pay pay){
   if(!equipped||!winding||remaining||duration||!std::isfinite(stamina))return false;
-  double cost=std::max(1.5,.3*stamina);
-  if(!creative&&stamina<cost)return false;
-  if(!creative)stamina-=cost;
-  shield=maximum=float(cost);duration=160;remaining=240;
+  // EnduranceSkill spends COOLDOWN before the separate STAMINA event.
+  // Forbidden Strength can pay the shortfall, but cannot refund the stack.
+  remaining=240;
+  float cost=std::max(1.5f,.3f*float(stamina));
+  if(!pay(cost))return false;
+  shield=maximum=cost;duration=160;
   return true;
  }
  float absorb(float impact){

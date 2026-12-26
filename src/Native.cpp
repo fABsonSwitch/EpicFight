@@ -659,11 +659,14 @@ LL_TYPE_INSTANCE_HOOK(MeleeWear,ll::memory::HookPriority::Normal,ComponentItem,&
  }
  origin(stack,target,attacker);
 }
+static void enduranceBeforeDamage(Player& player,::ActorDamageSource const& source);
 // Only the one validated host contact in the current attack may
 // substitute the armor stage. Preserve the ordinary durability,
 // resistance and absorption paths for the target.
 LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::getDamageAfterArmorReduction,float,
  ::ActorDamageSource const& source,float amount){
+ if(amount<0.f&&enduranceShield.equipped&&!enduranceShield.remaining&&isPlayer())
+  enduranceBeforeDamage(static_cast<Player&>(static_cast<Mob&>(*this)),source);
  auto native=origin(source,amount);
  auto* contact=armorContact&&armorContact->matches(this,source)?armorContact:nullptr;
  if(!(amount<0.f)||!(native<0.f)||!std::isfinite(native))return native;
@@ -4816,6 +4819,40 @@ static void guardRecoil(Player& player,::Actor& offender,::Vec3 delta,bool parri
  sendDefenderMotion(player,v);
  if(mobDiagnostics)logger().info("EPIC_GUARD_PUSH strength={} knockback={} parry={} x={} z={}",strength,level,parried,v.x,v.z);
 }
+// Called under previewMutex by host skill casts and the incoming damage stage.
+static bool paySkillCost(Player& player,epic::skills::Cost cost){
+ if(!cost.allowed)return false;
+ if(cost.health>0){
+  auto value=preciseHealth(player)-float(cost.health);
+  if(!(value>0.f)||!player.getAttributes()->setCurrentValue(::SharedAttributes::HEALTH(),value))return false;
+  logger().info("EPIC_SKILL forbidden_strength cost={} health={}",cost.health,preciseHealth(player));
+  localAudio.fetch_or(1u<<19);
+ }
+ guardState.stamina=std::max(0.,guardState.stamina-cost.stamina);
+ guardState.sinceSpend=0;
+ return true;
+}
+// TAKE_DAMAGE_PRE runs after guard and dodge rejection but before health
+// loss. The native armor stage excludes hits rejected by the hurt cooldown.
+static void enduranceBeforeDamage(Player& player,::ActorDamageSource const& source){
+ if(!enabled||!hostSwordEnabled||!battle||!activeWorld()||player.isClientSide()||
+    !player.isAlive()||player.isSpectator()||!source.isEntitySource()||
+    !traitsOf(player).has(epic::skills::Id::endurance)||
+    !player.getLevel().fetchEntity(source.getEntityUniqueID(),false))return;
+ epic::preview::Identity id{traitOwner,int(player.getDimensionId())};
+ std::lock_guard lock(previewMutex);
+ if(id!=localIdentity)return;
+ auto* slot=hostSlot(id,false);
+ if(!slot||!slot->state.winding(id,player.getCarriedItem().getTypeName()))return;
+ auto paid=enduranceShield.trigger(true,guardState.stamina,[&](float amount){
+  auto traits=player.isCreative()?epic::skills::Bonuses{}:hostTraits;
+  return paySkillCost(player,epic::skills::price(amount,guardState.stamina,preciseHealth(player),traits));
+ });
+ if(paid){
+  localAudio.fetch_or(1u<<27);
+  logger().info("EPIC_SKILL endurance shield={} stamina={}",enduranceShield.shield,guardState.stamina);
+ }else if(mobDiagnostics)logger().info("EPIC_SKILL endurance unpaid stamina={} cooldown={}",guardState.stamina,enduranceShield.remaining);
+}
 LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Player::$_hurt,::ActorHurtResult,
  ::ActorDamageSource const& source,float damage,::HurtParameters const& params){
  using Cause=::SharedTypes::Legacy::ActorDamageCause;
@@ -4922,11 +4959,6 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
     if(identity==localIdentity){
      auto* slot=hostSlot(identity,false);
      bool winding=slot&&slot->state.winding(identity,getCarriedItem().getTypeName());
-     if(enduranceShield.trigger(winding,guardState.stamina,isCreative())){
-      if(!isCreative())guardState.sinceSpend=0;
-      localAudio.fetch_or(1u<<27);
-      logger().info("EPIC_SKILL endurance shield={} stamina={}",enduranceShield.shield,guardState.stamina);
-     }
      if(source.mCause==Cause::EntityAttack&&epic::stun::fighter(attacker->getTypeName())&&!guardState.broken&&
         !(undead.finishing&&playerStun.down())){
       auto& mob=static_cast<::Mob&>(*attacker);
@@ -5266,17 +5298,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   std::string_view armTransition,gripTransition;
   bool onClimb=battle&&climbing(*this);
   auto p=battle&&!onClimb&&hostEligible(*this)?worldPose(*this):std::nullopt;
-  auto pay=[&](epic::skills::Cost cost){
-   if(!cost.allowed)return false;
-   if(cost.health>0){
-    auto value=preciseHealth(*this)-float(cost.health);
-    if(!(value>0.f)||!getAttributes()->setCurrentValue(::SharedAttributes::HEALTH(),value))return false;
-    logger().info("EPIC_SKILL forbidden_strength cost={} health={}",cost.health,preciseHealth(*this));
-    localAudio.fetch_or(1u<<19);
-   }
-   guardState.stamina=std::max(0.,guardState.stamina-cost.stamina);guardState.sinceSpend=0;
-   return true;
-  };
+  auto pay=[&](epic::skills::Cost cost){return paySkillCost(*this,cost);};
   auto alternative=[&](double capacity){
    return vitality.offer(capacity,guardState.stamina,preciseHealth(*this),hostTraits);
   };
