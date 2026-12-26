@@ -80,7 +80,10 @@ struct State {
  void dealtDamage(){hits=0;penalty=0.;}
  bool interrupted()const{return broken||stagger;}
  bool blocking()const{return !stance.empty()&&!interrupted();}
- void tick(std::string_view held,Id selected=Id::guard){
+ void tick(std::string_view held,Id selected=Id::guard,bool inaction=false){
+  // PlayerPatch.preTickServer pauses the wait, not regeneration already
+  // earned. The elapsed clock here is 30 - staminaRegenAwaitTicks.
+  inaction=inaction||interrupted();
   if(selected!=skill){
    skill=selected;stance={};reaction=hits=motionIndex=0;penalty=0.;parried=false;
    sincePress=17;parryTick=8;
@@ -100,13 +103,14 @@ struct State {
   }else{
    if(sinceHit<41)++sinceHit;
    if(sinceHit>40)dealtDamage();
-   if(sinceSpend<30)++sinceSpend;
+   if(!inaction&&sinceSpend<30)++sinceSpend;
   }
   stamina=std::min(maximum,stamina);
   auto divisor=int(30.f*float(regen));
   if(divisor>0&&int(sinceSpend)>=900/divisor&&stamina<maximum){
-   auto ratio=stamina/(maximum-stamina*.5);
-   stamina=std::min(maximum,stamina+maximum*.01*regen*(1.+ratio*ratio));
+   float current=float(stamina),cap=float(maximum);
+   float ratio=current/(cap-current*.5f);
+   stamina=std::min(cap,current+cap*.01f*(1.f+ratio*ratio)*float(regen));
   }
   if(held!=stance&&!broken)reaction=0;
   if(!broken)stance=held;

@@ -5593,7 +5593,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }
     if(attacking)block={};
     hitTicks=guardState.stagger?pendingStagger:0;pendingStagger=0;
-    guardState.tick(block,learnedGuard.load());
+    if((hitTicks||!rollClip.empty())&&!adrenaline.remaining)guardState.sinceSpend=0;
+    bool inaction=(slot&&slot->state.playing())||dodge.active()||recallLock||
+                  flight.holding||flight.animation||whirl.holding;
+    guardState.tick(block,learnedGuard.load(),inaction);
     if(guardState.blocking()){stopSprint=true;suppressSprint=true;}
     auto now=nowMillis();
     previousStamina=hudGeneration==gen&&now-hudTime<200?hudFrame.stamina:float(guardState.stamina);

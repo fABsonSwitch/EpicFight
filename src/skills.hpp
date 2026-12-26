@@ -169,8 +169,9 @@ struct Adrenaline{
  unsigned remaining{};
  void tick(){if(remaining)--remaining;}
  bool kill(Bonuses traits,double current,unsigned& elapsed){
-  int divisor=int(30.f*float(traits.regen()));
-  if(!traits.has(Id::adrenaline_fiend)||current>=traits.maximum()||divisor<=0||int(elapsed)>=900/divisor)return false;
+  // AdrenalineFiendSkill checks the raw wait even if a regeneration
+  // bonus already permits recovery before the last tick.
+  if(!traits.has(Id::adrenaline_fiend)||current>=traits.maximum()||elapsed>=30)return false;
   remaining=elapsed=30;
   return true;
  }

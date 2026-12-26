@@ -519,6 +519,8 @@ int main(){
   unsigned delay=5;
   assert(!a.kill(trio,15,delay)&&!a.kill({},10,delay));
   assert(a.kill(trio,10,delay)&&delay==30&&!a.kill(trio,10,delay));
+  delay=29;
+  assert(a.kill(Bonuses{bit(Id::adrenaline_fiend)|bit(Id::technician)},10,delay)&&delay==30);
   for(unsigned i=0;i<30;++i)a.tick();
   assert(!a.remaining);
  }
@@ -889,9 +891,19 @@ int main(){
   epic::guard::State pool;
   pool.hits=1;pool.sinceHit=39;
   assert(spend(pool,60,false)&&pool.stamina==9.);
+  // Action ticks do not shorten the post-roll or hit recovery wait.
+  for(int i=0;i<15;++i)pool.tick({},epic::skills::Id::guard,true);
+  assert(pool.sinceSpend==0&&pool.stamina==9.);
+  pool.stagger=12;
+  for(int i=0;i<12;++i)pool.tick({});
+  assert(pool.sinceSpend==0&&pool.stamina==9.);
   for(int i=0;i<29;++i)pool.tick({});
   assert(pool.stamina==9.&&pool.hits==0);
-  pool.tick({});assert(pool.stamina>9.);
+  pool.tick({});
+  assert(std::abs(pool.stamina-9.260204f)<1.e-6);
+  auto previousStamina=pool.stamina;
+  pool.tick({},epic::skills::Id::guard,true);
+  assert(pool.stamina>previousStamina);
   pool.stamina=3.;
   assert(!spend(pool,40,false)&&spend(pool,40,true)&&pool.stamina==3.);
   pool.broken=1;assert(!spend(pool,40,true));
@@ -940,7 +952,7 @@ int main(){
    assert(meter.intercept(1.,Family::SWORD,Source::melee,4.5));
    assert(meter.broken==41&&std::abs(meter.stamina-6.9)<1.e-6);
    for(int t=0;t<40;++t)meter.tick(swordGuard);
-   assert(meter.broken==1&&!meter.blocking()&&meter.penalty>0.);
+   assert(meter.broken==1&&!meter.blocking()&&meter.penalty>0.&&meter.sinceSpend==0);
    meter.tick(swordGuard);
    assert(!meter.broken&&meter.blocking()&&meter.penalty==0.);
    assert(meter.intercept(1.,Family::SWORD,Source::melee,4.5)&&!meter.broken);
