@@ -962,6 +962,11 @@ def check_player_scope(archive, player=None, slim=False, art=None):
         if not path.startswith(("resource_packs/", "behavior_packs/")):
             continue
         relative = path.split("/", 2)[-1]
+        from dragon_pack import FILES as dragon_files, validate_dragon_asset
+        if relative in dragon_files and file == PACK+relative:
+            if not validate_dragon_asset(relative, json.loads(archive.read(file))):
+                raise ValueError("Unexpected Dragon resource " + file)
+            continue
         if relative in ranged and file == PACK+relative:
             if json.loads(archive.read(file)) != ranged.pop(relative):
                 raise ValueError("Unexpected ranged override in "+file)
@@ -1072,7 +1077,9 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
                  "resources/experimental-host-sword.flag"]
         from mob_pack import bake, enderman_model
         mob_clips = bake(visuals, stage/"resources", ROOT/"build/core/exportMobs.exe")
-        files.extend(["resources/mob.efrg","resources/mob.efac"])
+        from dragon_pack import dragon_assets
+        dragon = dragon_assets(visuals or jar, folder=stage/"resources")
+        files.extend(["resources/mob.efrg","resources/mob.efac","resources/dragon.efrg","resources/dragon.efac"])
         prefix = "mods/" + MOD + "/"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(ROOT / "Install.ps1", "Install.ps1")
@@ -1111,6 +1118,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
             z.writestr(PACK + "animations/epicfight.mobs.json",
                        json.dumps({"format_version":"1.8.0","animations":mob_clips},allow_nan=False))
             z.writestr(PACK + "models/entity/epicfight.enderman.geo.json", json.dumps(enderman_model()))
+            for name, asset in dragon.items():
+                z.writestr(PACK+name,json.dumps(asset,separators=(",",":"),allow_nan=False))
             for name, build in mob_rig.FILES.items():
                 z.writestr(PACK + name, json.dumps(build()))
             z.writestr(prefix + "resources/resource-playback.flag", "Use the EpicFight animation pack.")
@@ -1153,6 +1162,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
                 raise ValueError("Missing fracture faces")
             mob_files={prefix+"resources/mob.efac",prefix+"resources/mob.efrg",PACK+"animations/epicfight.mobs.json",
                        PACK+"models/entity/epicfight.enderman.geo.json", *(PACK+name for name in mob_rig.FILES)}
+            mob_files.update(PACK+name for name in dragon)
+            mob_files.update({prefix+"resources/dragon.efac",prefix+"resources/dragon.efrg"})
             if not mob_files.issubset(z.namelist()):
                 raise ValueError("Missing mob resources")
             expected_count += len(faces)+len(mob_files)

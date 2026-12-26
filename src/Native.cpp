@@ -82,6 +82,8 @@
 #include "world_sword.hpp"
 #include "targeted_sword.hpp"
 #include "undead.hpp"
+#include "dragon.hpp"
+#include "mc/world/actor/monster/EnderDragon.h"
 #include "mc/server/ServerPlayer.h"
 #include "mc/world/actor/ActorHurtResult.h"
 #include "mc/world/actor/ActorDamageSource.h"
@@ -253,6 +255,8 @@ struct MobPoseAssets{
 };
 struct SwordPoseAssets{
  std::array<MobPoseAssets,7> mobRigs;
+ MobPoseAssets dragon;
+ bool dragonReady{};
  bool mobsReady{};
  epic::rig::Rig rig;
  epic::weaponpreview::Catalog catalog;
@@ -1015,9 +1019,16 @@ struct TrackedMobs {
 static TrackedMobs trackedMobs;
 // Catch native arrows and attacks outside the animation replay as well.
 // Replay and mob contacts have already classified the exact clip below.
+namespace dragonfight {
+ static void emitBreath(LocalPlayer&);
+ static bool shielded(::Mob&,::ActorDamageSource const&);
+ static bool controls(::Actor&);
+ static bool bodyHit(Player&,::ActorDamageSource const&);
+}
 LL_TYPE_INSTANCE_HOOK(ProneDamage,ll::memory::HookPriority::Normal,Mob,&Mob::$_hurt,::ActorHurtResult,
  ::ActorDamageSource const& source,float damage,::HurtParameters const& params){
  using Cause=::SharedTypes::Legacy::ActorDamageCause;
+ if(damage>0&&dragonfight::shielded(*this,source))return noHostHit();
  if(damage>0&&reactions.blocked(*this)&&reactions.down(std::uint64_t(getRuntimeID().rawID))){
   bool replay=hostReplay&&dashTarget==this&&source.mCause==Cause::EntityAttack&&dashAttacker&&
               source.isEntitySource()&&getLevel().fetchEntity(source.getEntityUniqueID(),false)==dashAttacker;
@@ -2803,7 +2814,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    }
   }catch(...){logger().warn("Client audio unavailable");}
  }
- try{impacts::play(*this);}catch(...){logger().warn("Client hit effects unavailable");}
+ try{impacts::play(*this);dragonfight::emitBreath(*this);}catch(...){logger().warn("Client hit effects unavailable");}
  struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};epic::movement::Climb climb{};bool rig{},low{};int width{-2};unsigned modeIndex{~0u},strideIndex{~0u};};
  static thread_local Observation previous;
  try{
@@ -3681,6 +3692,7 @@ LL_STATIC_HOOK(MobGoals,ll::memory::HookPriority::Normal,&GoalSelectorSystem::_t
  ::ActorOwnerComponent& owner){
  using epic::rangedmob::Spell;
  auto* a=owner.mActor.get();
+ if(a&&dragonfight::controls(*a))return;
  if(!a||undead.nearby.empty()||!a->hasRuntimeID())return origin(owner);
  auto it=undead.nearby.find(std::uint64_t(a->getRuntimeID().rawID));
  if(it==undead.nearby.end())return origin(owner);
@@ -4526,7 +4538,7 @@ static LoyaltyEvent updateLoyalty(ServerPlayer& player,epic::preview::Identity i
  }
  return result;
 }
-static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double radius,bool simple){
+static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double radius,bool simple,bool visualOnly=false){
  if(!epic::collision::finite(tip)||!(radius>=.5&&radius<=8.))return;
  auto& level=player.getLevel();
  auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
@@ -4562,6 +4574,7 @@ static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double ra
  auto& vars=*player.mMolangVariables;
  vars.setMolangVariable(size,::MolangScriptArg(float(radius*2)));
  level.addParticleEffect(effect,center+::Vec3(0,.05f,0),vars);
+ if(visualOnly)return;
  auto extent=::Vec3(float(radius),2.f,float(radius));
  ::AABB bounds(center-extent,center+extent);
  std::vector<std::uint64_t> targets;
@@ -4855,6 +4868,7 @@ LL_TYPE_INSTANCE_HOOK(DodgeImpact,ll::memory::HookPriority::Normal,ProjectileCom
     auto victimId=victim->getRuntimeID();
     float hp=preciseHealth(*victim);
     ArmorContact contact{victim,projectile.getOwnerId(),projectile.getOrCreateUniqueID(),action->negation};
+    contact.impact=action->strike.impact;
     if(flight.weapon==gear::Family::TRIDENT&&projectile.isType(::ActorType::Trident)){
      auto& thrown=static_cast<ThrownTrident&>(projectile);
      contact.impaling=::EnchantUtils::getEnchantLevel(::Enchant::Type::Impaling,*thrown.mTrident);
@@ -5224,9 +5238,11 @@ static void enduranceBeforeDamage(Player& player,::ActorDamageSource const& sour
   logger().info("EPIC_SKILL endurance shield={} stamina={}",enduranceShield.shield,guardState.stamina);
  }else if(mobDiagnostics)logger().info("EPIC_SKILL endurance unpaid stamina={} cooldown={}",guardState.stamina,enduranceShield.remaining);
 }
+#include "dragon_runtime.inl"
 LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Player::$_hurt,::ActorHurtResult,
  ::ActorDamageSource const& source,float damage,::HurtParameters const& params){
  using Cause=::SharedTypes::Legacy::ActorDamageCause;
+ if(source.mCause==Cause::EntityAttack&&dragonfight::bodyHit(*this,source))return noHostHit();
  if(source.mCause==Cause::Fall&&enabled&&hostSwordEnabled&&activeWorld()&&damage>0&&hasRuntimeID()){
   std::lock_guard lock(previewMutex);
   if(localIdentity==epic::preview::Identity{std::uint64_t(getRuntimeID().rawID),int(getDimensionId())}){
@@ -6483,6 +6499,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   if(localEffects){
    retireBolts(*this,gen);
    tickUndead(*this,id,gen);
+   dragonfight::tick(*this,gen);
   }
   if(fractureRadius>0&&battle&&gen==generation)groundImpact(*this,fracturePoint,fractureRadius,simpleFracture);
   if(thunder&&battle&&gen==generation)summonThunder(*this,selectedTarget.load());
@@ -6626,6 +6643,13 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      ::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,strikingItem):0;
    auto impact=epic::stun::impact(strikeHand==StrikeHand::empty?std::string_view{}:std::string_view(strikingItem.getTypeName()),
                                    getOffhandSlot().getTypeName()=="minecraft:shield",knockback);
+   if(dragonfight::playerContact(*target,epic::stun::strike(contact->clip,impact).impact)){
+    std::lock_guard lock(previewMutex);
+    auto* slot=hostSlot(id,false);
+    if(!slot||!slot->state.resolve(*contact,victimId,true))return;
+    ++counted;
+    return;
+   }
    int cooldown=target->mInvulnerableTime;
    bool chained=executing||((spinning||punching||dancing||piercing||finisher)&&thrust.matches(victimId,target->mLastHurtTimestamp,cooldown));
    auto result=[&]{
@@ -7328,6 +7352,23 @@ class Mod{
      for(auto const& clip:assets->inventory().clips)
        if(clip.name.starts_with("biped/")||clip.name.starts_with("zombie/")||clip.name.starts_with("wither_skeleton/"))candidate->catalog.add(candidate->rig,clip);
      candidate->catalog.buildSequences();
+     auto dragonRig=file.parent_path()/L"dragon.efrg",dragonLib=file.parent_path()/L"dragon.efac";
+     if(std::filesystem::exists(dragonRig)&&std::filesystem::exists(dragonLib)){
+      try{
+       auto rigs=epic::rig::load(dragonRig);
+       auto motions=epic::cache::load(dragonLib);
+       auto& dst=candidate->dragon;
+       if(rigs.size()!=1||rigs.front().name!="entity/dragon"||rigs.front().joints.size()!=38)
+        throw std::runtime_error("invalid dragon rig");
+       dst.rig=std::move(rigs.front());
+       for(auto const& clip:motions.clips)if(!dst.catalog.add(dst.rig,clip))
+        throw std::runtime_error("invalid dragon clip "+std::string(clip.name));
+       for(auto const& clip:epic::dragon::clips)if(!dst.catalog.find(clip.name))
+        throw std::runtime_error("missing dragon clip "+std::string(clip.name));
+       candidate->dragonReady=true;
+       logger().info("EPIC_DRAGON rig ready, {} clips",motions.clips.size());
+      }catch(std::exception const& e){logger().warn("Dragon resources unavailable: {}",e.what());}
+     }
      auto mobRig=file.parent_path()/L"mob.efrg",mobLib=file.parent_path()/L"mob.efac";
      if(std::filesystem::exists(mobRig)&&std::filesystem::exists(mobLib)){
       try{
