@@ -579,7 +579,11 @@ int main(){
     assert(c->limit==14&&i>=12&&i<=(wet?17:24));
     assert(epic::stun::strike(c->clip,1.f).kind==epic::stun::Kind::knockdown);
     epic::targetedsword::ThrustHit prior{};
-    for(unsigned v=100;v<115;++v)assert(state.claim(*c,v,prior)==(!intervals&&v<114));
+    for(unsigned v=100;v<115;++v){
+     bool accepted=state.claim(*c,v,prior);
+     assert(accepted==(!intervals&&v<114));
+     if(accepted)assert(state.resolve(*c,v,true));
+    }
     ++intervals;
    }
    assert(intervals==(wet?6:13));
@@ -763,7 +767,9 @@ int main(){
      if(!c)continue;
      targetedsword::ThrustHit prior;
      assert(c->limit==5&&!state.consume(*c));
-     for(unsigned j=1;j<=6;++j)touched+=state.claim(*c,j+120,prior);
+     for(unsigned j=1;j<=6;++j)if(state.claim(*c,j+120,prior)){
+      assert(state.resolve(*c,j+120,true));++touched;
+     }
     }
     assert(touched==5&&sounds==1);
     assert(state.recovering(attacker,tachi.weapon)&&!state.basicLocked(attacker,tachi.weapon));
@@ -791,7 +797,7 @@ int main(){
       targetedsword::ThrustHit prior;
       if(!state.claim(*c,id,prior))continue;
       assert(id<100+c->limit&&prior.matches(id,99+c->phase,5)==bool(c->phase));
-      state.record(*c,id,100+c->phase);++hits;
+      assert(state.resolve(*c,id,true));state.record(*c,id,100+c->phase);++hits;
      }
     }
     assert(sounds==(glove?8u:3u)&&hits==(glove?8u:9u)&&!state.recovering(attacker,req.weapon));
@@ -826,7 +832,9 @@ int main(){
      ++contact;assert(c->limit==8&&!state.consume(*c));
      for(unsigned i=0;i<9;++i){
       targetedsword::ThrustHit old;
-      assert(state.claim(*c,120+i,old)==(contact==1&&i<8));
+      bool accepted=state.claim(*c,120+i,old);
+      assert(accepted==(contact==1&&i<8));
+      if(accepted)assert(state.resolve(*c,120+i,true));
      }
     }
     assert(contact==(sprint?2u:1u)&&swing==1&&sheath==unsigned(!ready));
@@ -846,7 +854,7 @@ int main(){
      assert(c->family==F::TRIDENT);
      if(c->clip==arsenal::spire&&!struck){
       targetedsword::ThrustHit old;
-      assert(state.claim(*c,123,old));state.record(*c,123,985);struck=true;
+      assert(state.claim(*c,123,old));assert(state.resolve(*c,123,true));state.record(*c,123,985);struck=true;
      }
      if(c->clip==arsenal::spireFinish)finished=true;
     }
@@ -865,6 +873,8 @@ int main(){
       targetedsword::ThrustHit old;
       if(state.claim(*c,100+i,old)){
        assert(i<3);
+       // Count blocked contacts but only record successful damage for the pull.
+       assert(state.resolve(*c,100+i,true));
        if(i<landed)state.record(*c,100+i,985);
       }
      }
@@ -882,7 +892,7 @@ int main(){
      assert(c->limit==8&&!state.consume(*c));
      for(unsigned i=0;i<9;++i){
       targetedsword::ThrustHit old;
-      if(state.claim(*c,100+i,old)){assert(i<8);++hits;}
+      if(state.claim(*c,100+i,old)){assert(i<8);assert(state.resolve(*c,100+i,true));++hits;}
      }
     }
     assert(hits==8&&!state.recovering(attacker,spear.weapon));
@@ -908,7 +918,7 @@ int main(){
      if(!state.claim(*c,victim,prior))continue;
      assert(victim!=103&&prior.matches(victim,99+c->phase,5)==bool(c->phase));
      assert(!prior.matches(victim,777,5));
-     state.record(*c,victim,100+c->phase);++hits;
+     assert(state.resolve(*c,victim,true));state.record(*c,victim,100+c->phase);++hits;
     }
    }
    assert(sounds==3&&hits==6);
@@ -934,7 +944,9 @@ int main(){
     if(!c)continue;
     assert(c->limit==3&&!state.consume(*c));
     targetedsword::ThrustHit prior;
-    for(unsigned j=1;j<=4;++j)hits+=state.claim(*c,100+j,prior);
+    for(unsigned j=1;j<=4;++j)if(state.claim(*c,100+j,prior)){
+     assert(state.resolve(*c,100+j,true));++hits;
+    }
    }
    assert(sounds==1&&hits==3);
    lunge.kit.weight+=60;
@@ -985,7 +997,7 @@ int main(){
     targetedsword::ThrustHit prior;
     for(unsigned j=1;j<=targets+1;++j){
      bool accepted=state.claim(*c,j,prior);
-     if(accepted)++hits;
+     if(accepted){assert(state.resolve(*c,j,true));++hits;}
      assert(!state.claim(*c,j,prior));
     }
    }
@@ -1017,7 +1029,7 @@ int main(){
       for(unsigned j=100;j<105;++j){
        assert(state.claim(*c,j,previous));
        if(hit)assert(previous.victim==j&&previous.timestamp);
-       state.record(*c,j,200+c->phase);
+       assert(state.resolve(*c,j,true));state.record(*c,j,200+c->phase);
        assert(!state.claim(*c,j,previous));
       }
       assert(!state.claim(*c,105,previous));
@@ -1090,8 +1102,10 @@ int main(){
     if(sprint){
      targetedsword::ThrustHit previous;
      assert(state.claim(*c,101,previous)==!visited);
+     if(!visited)assert(state.resolve(*c,101,true));
      assert(!state.claim(*c,101,previous));
      assert(state.claim(*c,102,previous)==!visited);
+     if(!visited)assert(state.resolve(*c,102,true));
      assert(!state.claim(*c,103,previous));
     }
     visited=true;
