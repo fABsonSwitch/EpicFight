@@ -32,6 +32,7 @@ LEAD = {"swing_axe1": .2, "swing_axe2": .1, "swing_axe3": .1, "charge": .11,
 BIPED = {
     "undead/idle": (2.6667, 0), "undead/walk": (.7833, 0),
     "undead/fall": (8.3333, 0), "undead/mount": (2., 0),
+    "undead/baby_run": (.5333, 0),
     "wither_skeleton/idle": (2.6667, 0), "wither_skeleton/walk": (.8667, 0), "wither_skeleton/chase": (.8667, 0),
     "wither_skeleton/sword_attack1": (.75, .16), "wither_skeleton/sword_attack2": (.75, .16),
     "wither_skeleton/sword_attack3": (.75, .16),
@@ -58,6 +59,7 @@ BIPED = {
 }
 ALIASES = {"undead/idle": "biped/living/idle", "undead/walk": "biped/living/walk",
            "undead/fall": "biped/living/fall", "undead/mount": "biped/living/mount",
+           "undead/baby_run": "biped/living/run",
            "biped/combat/mob_sword_mount_attack": "biped/combat/sword_mount_attack",
            "biped/combat/mob_greatsword_auto1": "biped/combat/greatsword_auto1",
            "biped/combat/mob_greatsword_auto2": "biped/combat/greatsword_auto2",
@@ -87,7 +89,7 @@ def source_clip(path):
 
 # MovementAnimation.getPlaySpeed follows the entity's walk speed.
 STRIDE = "q.anim_time + q.delta_time * q.modified_move_speed * 1.16"
-GAITS = {"idle", "walk", "chase", "crawl", "zombified_idle", "zombified_walk", "zombified_chase",
+GAITS = {"idle", "walk", "chase", "crawl", "baby_run", "zombified_idle", "zombified_walk", "zombified_chase",
          "idle_aggressive", "rage_idle", "rage_walk", "fall", "mount"}
 STILL = ("idle", "fall", "mount")
 # HitAnimation holds a stagger for as long as the host asks.

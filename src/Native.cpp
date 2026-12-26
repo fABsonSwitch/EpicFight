@@ -918,7 +918,6 @@ struct UndeadGroup{
      mob.isClientSide()||mob.isPlayer()||!mob.hasRuntimeID()||int(mob.getDimensionId())!=owner.dimension)return false;
   auto name=mob.getTypeName();
   if(!epic::undead::known(name)||(epic::undead::body(name)!=epic::undead::Body::standard&&!extraMobsReady))return false;
-  if(mob.isBaby())return false;
   // Every known mob keeps Java's motions. Only some also use its attacks.
   if(posing)return true;
   auto* ride=mob.getVehicle();
@@ -941,7 +940,7 @@ struct TrackedMobs {
   next.clear();
   for(auto* actor:player.getLevel().getRuntimeActorList()){
    if(!actor||!actor->hasRuntimeID()||actor->isPlayer()||!actor->hasCategory(::ActorCategory::Mob)||
-      !actor->isAlive()||actor->isBaby()||int(actor->getDimensionId())!=id.dimension||
+      !actor->isAlive()||int(actor->getDimensionId())!=id.dimension||
       !epic::undead::known(actor->getTypeName()))continue;
    next.push_back(std::uint64_t(actor->getRuntimeID().rawID));
   }
@@ -3087,7 +3086,7 @@ static bool playReaction(Player& player,::Actor& victim,std::string_view path,fl
   }
  }
  // Mobs have Java's elbows and knees. Other players keep the vanilla skeleton.
- if(!victim.isPlayer()&&!victim.isBaby())path=epic::undead::jointed(path);
+ if(!victim.isPlayer())path=epic::undead::jointed(path);
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
  if(!packet||packet->getId()!=::MinecraftPacketIds::TriggerAnimation)return false;
  auto& payload=static_cast<::AnimateEntityPacket&>(*packet);
@@ -3440,8 +3439,10 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   bool visible=serial&&action.seen==serial;
   if(!visible)action.owned=false;
   auto* vehicle=mob.getVehicle();
-  action.equip(epic::undead::rider(mob.getTypeName(),mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName(),
-                                   vehicle?std::string_view(vehicle->getTypeName()):std::string_view{}));
+  auto style=epic::undead::rider(mob.getTypeName(),mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName(),
+                                 vehicle?std::string_view(vehicle->getTypeName()):std::string_view{});
+  style.baby=mob.isBaby();
+  action.equip(style);
   action.tick();
   // A clip holds its last frame until the next one, as Java's animator does.
   auto play=[&](std::string_view clip,float link,bool attack=false){
@@ -3693,13 +3694,22 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    auto origin=mob.getFeetPos();
    bool checkShield=candidate==&player&&controlsShield(player);
    auto defenderVelocity=*candidate->mBuiltInComponents->mStateVectorComponent->mPosDelta;
-   bool heavy=species==Body::golem||species==Body::hoglin;
+   bool youngBoar=species==Body::hoglin&&action.style.baby;
+   bool heavy=species==Body::golem||(species==Body::hoglin&&!youngBoar);
    bool appliedStun=false;
    auto attackerVelocity=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
    ShieldContact shield(player,mob,checkShield);
    auto result=epic::targetedsword::attackContact(*candidate,
      [&]{return level.getRuntimeEntity(victim,false);},
-     [&]{return mob.attack(*candidate,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
+     [&]{
+      constexpr auto melee=::SharedTypes::Legacy::ActorDamageCause::EntityAttack;
+      if(!youngBoar)return mob.attack(*candidate,melee);
+      // HoglinBase.hurtAndThrowTarget skips both the random damage
+      // roll and the throw for babies. Both species start at half a point.
+      ::ActorDamageByActorSource source(mob,melee);
+      ::HurtParameters hit{};hit.mIgnition=false;hit.mKnockback=false;hit.mExtraKnockbackPower=0.f;
+      return candidate->hurt(source,.5f,hit);
+     });
    auto* live=level.getRuntimeEntity(victim,false);
    auto after=live?preciseHealth(*live):0.f;
    // Apply after Bedrock finishes its attack so native melee lift cannot
@@ -3725,7 +3735,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      v=epic::guard::shieldRecoil(defenderVelocity,origin-contactFeet,knockbackResistance(player),player.isOnGround());
      *mob.mBuiltInComponents->mStateVectorComponent->mPosDelta=species==Body::vex?::Vec3(0,0,0):attackerVelocity;
     }
-    if(species!=Body::hoglin)sendDefenderMotion(player,v);
+    if(species!=Body::hoglin||youngBoar)sendDefenderMotion(player,v);
     blockedAttacker(player,&mob);
    }
    if(checkShield&&mobDiagnostics&&live==&player){

@@ -170,7 +170,7 @@ using Family=weapons::Family;
 struct Style{
  Pattern pattern{Pattern::native};
  Family weapon{Family::unknown};
- bool wither{},caveSpider{},glove{};
+ bool wither{},caveSpider{},glove{},baby{};
  // MoveCoordFunctions reads the capability of the attacking hand.
  // WeaponCapability.Builder defaults to .2, with two preset overrides.
  // An empty hand uses CapabilityItem.EMPTY, even on the fist moveset.
@@ -184,7 +184,7 @@ struct Style{
    default:return 0.;
   }
  }
- double modelScale()const{return wither?1.2:caveSpider?.7:1.;}
+ double modelScale()const{return (baby?.5:1.)*(wither?1.2:caveSpider?.7:1.);}
  bool operator==(Style const&)const=default;
  std::span<reference::SwordPhase const> phases()const{
   switch(pattern){
@@ -311,6 +311,7 @@ inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
  switch(species){
  case Body::creeper:return rest?Gait{"creeper/idle"}:Gait{"creeper/walk"};
  case Body::piglin:
+  if(s.baby&&!rest)return {"undead/baby_run"};
   if(s.pattern==Pattern::archer&&aggressive)break;
   return rest?Gait{"piglin/idle"}:Gait{"piglin/walk"};
  case Body::zombified:
@@ -572,7 +573,7 @@ struct Series{
   auto world=[&](float,double fraction){
    auto frame=worldsword::interpolate(before,now,fraction);
    auto transform=frame?worldsword::modelToWorld(*frame):std::nullopt;
-   // WitherSkeletonPatch and CaveSpiderPatch scale all three basis vectors.
+   // LivingEntityPatch applies age scale before species adjustments.
    // Leave world translation and the behavior's 2-block test unchanged.
    if(transform&&style.modelScale()!=1.)
     for(unsigned row=0;row<3;++row)for(unsigned col=0;col<3;++col)

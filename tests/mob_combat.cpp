@@ -42,6 +42,26 @@ static void sweepClips(char const* rigs,char const* library){
 }
 int main(int argc,char** argv){
  {
+  // CommonEntityPatchProvider's ordinary mob registrations. Bosses and
+  // projectiles have separate patches. Include both Bedrock alias sets.
+  for(auto id:{"zombie","creeper","enderman","skeleton","wither_skeleton","stray","zombified_piglin",
+               "zombie_villager","husk","spider","cave_spider","iron_golem","vindicator","evoker","witch",
+               "drowned","pillager","ravager","vex","piglin","piglin_brute","hoglin","zoglin",
+               "zombie_pigman","zombie_villager_v2","evocation_illager"})
+   assert(known("minecraft:"+std::string(id)));
+  assert(!known("minecraft:bogged")&&!known("minecraft:cow"));
+  for(auto id:{"zombie","husk","drowned","piglin","zombie_pigman","zombie_villager_v2","hoglin","zoglin"}){
+   auto name="minecraft:"+std::string(id);
+   auto style=select(name,"");
+   assert(style.modelScale()==1.);
+   Series s;s.equip(style);s.begin({{},0},1.);
+   style.baby=true;s.equip(style);
+   assert(!s.active&&s.style.modelScale()==.5);
+   auto walk=living(style,Motion::walk,body(name),false,false);
+   assert((walk.clip=="undead/baby_run")==(name=="minecraft:piglin"));
+  }
+ }
+ {
   auto horse="minecraft:skeleton_horse";
   auto sword="minecraft:iron_sword";
   Series s;
