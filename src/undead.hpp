@@ -107,6 +107,32 @@ inline bool known(std::string_view n){
         n=="minecraft:zombie_villager"||n=="minecraft:zombie_villager_v2"||n=="minecraft:skeleton"||
         n=="minecraft:stray"||n=="minecraft:wither_skeleton";
 }
+// MobPatch.isTargetInvulnerable exempts an explicitly selected opponent
+// from the same-faction filter. Unpatched animals have no mob faction.
+enum class Faction {none,undead,wither,illager,piglin,zombified,ender,neutral,villager,hoglin};
+inline Faction faction(std::string_view name){
+ if(name=="minecraft:wither_skeleton")return Faction::wither;
+ if(name=="minecraft:iron_golem")return Faction::villager;
+ if(name=="minecraft:hoglin")return Faction::hoglin;
+ if(name=="minecraft:zoglin")return Faction::zombified;
+ switch(body(name)){
+ case Body::piglin:return Faction::piglin;
+ case Body::zombified:return Faction::zombified;
+ case Body::enderman:return Faction::ender;
+ case Body::ravager:case Body::vex:case Body::vindicator:case Body::pillager:case Body::evoker:return Faction::illager;
+ case Body::witch:case Body::creeper:case Body::spider:return Faction::neutral;
+ default:return known(name)?Faction::undead:Faction::none;
+ }
+}
+inline bool protectedAlly(std::string_view source,std::string_view victim,bool opponent){
+ auto f=faction(source);
+ return !opponent&&f!=Faction::none&&f==faction(victim);
+}
+inline unsigned strikeLimit(std::string_view mob,std::string_view main,std::string_view off){
+ if(mob=="minecraft:ravager")return 8;
+ if(mob=="minecraft:iron_golem"||mob=="minecraft:hoglin"||mob=="minecraft:zoglin")return 4;
+ return arsenal::baseTargets(main,weapons::classify(off));
+}
 enum class Pattern{native,axeChain,spider,ravager,ender,vex,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired};
 inline constexpr std::string_view projected(std::string_view path){
  if(path==greatsword[0].clip)return "biped/combat/mob_greatsword_auto1";
@@ -413,7 +439,8 @@ struct Series{
  }
  // The client runs one of our clips until told otherwise.
  bool owned{},trail{},locked{};
- bool hit{},active{};
+ collision::StrikeLedger victims{};
+ bool active{};
  unsigned window{},ended{};
  std::string_view gaitClip{};
  worldsword::ActorPose prior{};
@@ -441,7 +468,7 @@ struct Series{
   if(size==0)return;
   active=true;index=next;next=unsigned((next+1)%size);
   teleportReady=false;window=ended=0;
-  start=origin.feet;prior=origin;scale=factor;age=0;hit=false;gaitClip={};
+  start=origin.feet;prior=origin;scale=factor;age=0;victims.reset();gaitClip={};
  }
  auto const& phase()const{return style.phases()[index];}
  // AttackAnimation.getPlaySpeed. Mobs have no attack speed attribute, which
@@ -474,15 +501,15 @@ struct Series{
   auto p=strike(at(age));
   return at(age)<=p.preDelay+1.e-7&&at(age+1)>p.preDelay+1.e-7;
  }
- bool sample(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,worldsword::ActorPose now,
-             collision::Box target,rig::Sample& scratch,sweep::Samples& boxes){
+ bool advance(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,worldsword::ActorPose now,
+             rig::Sample& scratch,sweep::Samples& boxes){
   if(!active)return false;
   auto before=prior;prior=now;
   auto t0=at(age),t1=at(age+1);++age;
   auto p=strike(t0);
   auto current=unsigned(std::lround(p.preDelay*1000));
-  if(window!=current){window=current;hit=false;}
-  if(hit||t1<=p.preDelay+1.e-7||t0>=p.contact-1.e-7)return false;
+  if(window!=current){window=current;victims.reset();}
+  if(t1<=p.preDelay+1.e-7||t0>=p.contact-1.e-7)return false;
   auto world=[&](float,double fraction){
    auto frame=worldsword::interpolate(before,now,fraction);
    auto transform=frame?worldsword::modelToWorld(*frame):std::nullopt;
@@ -493,9 +520,14 @@ struct Series{
      transform->m[row*4+col]*=style.modelScale();
    return transform;
   };
-  if(!sweep::collect(r,clip,tool,p,t0,t1,1.,0,world,scratch,boxes,style.weapon))return false;
-  hit=targetedsword::overlaps(boxes,target);
-  return hit;
+  return sweep::collect(r,clip,tool,p,t0,t1,1.,0,world,scratch,boxes,style.weapon);
+ }
+ // Single stationary target used by the clip and armature checks.
+ bool sample(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,worldsword::ActorPose now,
+             collision::Box target,rig::Sample& scratch,sweep::Samples& boxes){
+  if(!advance(r,clip,tool,now,scratch,boxes)||victims.hits||!targetedsword::overlaps(boxes,target))return false;
+  ++victims.hits;
+  return true;
  }
 };
 }

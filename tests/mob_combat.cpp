@@ -42,6 +42,14 @@ static void sweepClips(char const* rigs,char const* library){
 }
 int main(int argc,char** argv){
  {
+  assert(protectedAlly("minecraft:husk","minecraft:skeleton",false));
+  assert(!protectedAlly("minecraft:husk","minecraft:skeleton",true));
+  assert(!protectedAlly("minecraft:husk","minecraft:wither_skeleton",false));
+  assert(protectedAlly("minecraft:ravager","minecraft:vindicator",false));
+  assert(!protectedAlly("minecraft:ravager","minecraft:villager_v2",false));
+  assert(strikeLimit("minecraft:ravager","","")==8);
+  assert(strikeLimit("minecraft:husk","minecraft:iron_sword","")==2);
+  assert(strikeLimit("minecraft:husk","","")==1);
   SightMemory sight;
   assert(sightBudget("minecraft:vindicator","minecraft:player",false)==60);
   assert(sightBudget("minecraft:evocation_illager","minecraft:player",false)==300);

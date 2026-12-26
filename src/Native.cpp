@@ -902,6 +902,7 @@ struct UndeadGroup{
  epic::stun::Kind blow{};
  float blowImpact{};
  std::optional<float> defenderImpulse;
+ bool guarded{};
  bool controls(::Mob const& mob,bool posing=false)const{
   if(!mobCombat||!undeadEnabled||!enabled||!hostSwordEnabled||!battle||gen!=generation.load()||!activeWorld()||
      mob.isClientSide()||mob.isPlayer()||!mob.hasRuntimeID()||int(mob.getDimensionId())!=owner.dimension)return false;
@@ -3264,7 +3265,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto kind=action.locomotion(now->feet,goal);
   if(riding)kind=Motion::mount;
   else if(mob.mBuiltInComponents->mStateVectorComponent->mPosDelta->y<-.55f)kind=Motion::fall;
-  // Losing a target stops further attack decisions and contacts, not
+  // Losing a target stops further attack decisions, not
   // the current animation. A mount actually replaces the pose.
   if(action.active&&riding)action.cancel();
   auto d=feet-pos;
@@ -3408,72 +3409,103 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   }
   if(action.swing()&&action.style.weapon!=epic::weapons::Family::FIST&&std::hypot(d.x,d.z)<4)localAudio.fetch_or(1u);
   epic::sweep::Samples boxes;
-  if(!action.sample(rig,clip,socket,*now,*target,scratch,boxes)||!goal)continue;
-  auto eye=mob.getEyePos();
-  if(!aim::contactVisible({eye.x,eye.y,eye.z},{feet.x,feet.y,feet.z},target->half,[&](auto p){
-   return mob.canSee(::Vec3(float(p.x),float(p.y),float(p.z)),::ShapeType::Collision);
-  })){
-   action.hit=false;
-   if(mobDiagnostics)logger().info("EPIC_MOB_COVER id={} target={}",id,targetId);
-   continue;
+  if(!action.advance(rig,clip,socket,*now,scratch,boxes))continue;
+  auto limit=epic::undead::strikeLimit(mob.getTypeName(),mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName());
+  if(action.victims.hits>=limit)continue;
+  auto bounds=epic::host::SwordCombat::bounds(boxes.view());
+  if(!bounds)continue;
+  auto lo=bounds->center-bounds->half,hi=bounds->center+bounds->half;
+  ::AABB region(::Vec3(float(lo.x),float(lo.y),float(lo.z)),::Vec3(float(hi.x),float(hi.y),float(hi.z)));
+  // HitEntityList.DISTANCE sorts each contact tick, not just at wind-up.
+  // Snapshot runtime IDs only. Native damage can remove a later victim.
+  std::vector<std::pair<float,std::uint64_t>> order;
+  for(::Actor* other:mob.getDimension().getBlockSourceFromMainChunkSource().fetchEntities(&mob,region,true,false)){
+   if(!other||other==entity||!other->hasRuntimeID()||!other->isAlive()||
+      (!other->isPlayer()&&!other->hasCategory(ActorCategory::Mob)))continue;
+   auto key=std::uint64_t(other->getRuntimeID().rawID);
+   if(action.victims.has(key)||epic::undead::protectedAlly(mob.getTypeName(),other->getTypeName(),key==targetId))continue;
+   auto dist=other->getFeetPos()-mob.getFeetPos();
+   order.emplace_back(dist.x*dist.x+dist.y*dist.y+dist.z*dist.z,key);
   }
-  auto hp=preciseHealth(*enemy);
-  auto tick=action.age;
-  struct End {~End(){undead.striking=0;undead.blow={};undead.blowImpact=0;undead.defenderImpulse.reset();}} end;
-  auto struck=action.phase().clip;
-  undead.blow=struck==epic::undead::greatsword[2].clip?epic::stun::Kind::knockdown:
-              struck=="enderman/knee"?epic::stun::Kind::longHit:epic::stun::Kind::shortHit;
-  undead.blowImpact=struck=="enderman/rush_kick"?4.f:0.f;
-  undead.striking=id;
-  // NeoForge AttackAnimation scopes the damage timer to each accepted
-  // phase. Guard and dodge checks still run in the ordinary attack path.
-  auto victim=enemy->getRuntimeID();
-  auto origin=mob.getFeetPos();
-  bool checkShield=enemy==&player&&controlsShield(player);
-  auto defenderVelocity=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
-  auto attackerVelocity=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
-  ShieldContact shield(player,mob,checkShield);
-  auto result=epic::targetedsword::attackContact(*enemy,
-    [&]{return level.getRuntimeEntity(victim,false);},
-    [&]{return mob.attack(*enemy,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
-  auto* live=level.getRuntimeEntity(victim,false);
-  auto after=live?preciseHealth(*live):0.f;
-  // Apply after Bedrock finishes its attack so native melee lift cannot
-  // overwrite the cleared movement from LivingEntityPatch.applyStun.
-  if(live==&player&&after>0&&after<hp&&undead.defenderImpulse){
-   auto& velocity=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
-   velocity=stunMotion(player,feet-origin,*undead.defenderImpulse);
-   sendDefenderMotion(player,velocity);
-   if(mobDiagnostics)logger().info("EPIC_PLAYER_PUSH from={} force={} x={} y={} z={}",
-     id,*undead.defenderImpulse,velocity.x,velocity.y,velocity.z);
-  }
-  if(checkShield&&live==&player&&shield.accepted&&after==hp&&mob.isAlive()){
-   auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
-   if(species==Body::ravager){
-    v=defenderVelocity;
-    if(!mob.getStatusFlag(::ActorFlags::Roaring))
-     action.pendingShield=std::array<float,2>{origin.x-feet.x,origin.z-feet.z};
-   }else{
-    v=epic::guard::shieldRecoil(defenderVelocity,origin-feet,knockbackResistance(player),player.isOnGround());
-    *mob.mBuiltInComponents->mStateVectorComponent->mPosDelta=species==Body::vex?::Vec3(0,0,0):attackerVelocity;
+  std::stable_sort(order.begin(),order.end(),[](auto a,auto b){return a.first<b.first;});
+  for(auto const& entry:order){
+   if(!action.active||action.victims.hits>=limit||!mob.isAlive())break;
+   auto candidateId=entry.second;
+   auto* candidate=level.getRuntimeEntity(::ActorRuntimeID{candidateId},false);
+   if(!candidate||!candidate->isAlive()||candidate->getVehicle()==entity||
+      (candidate->isPlayer()&&(candidate->isCreative()||candidate->isSpectator())))continue;
+   auto contactBox=actorBounds(*candidate);
+   if(!contactBox||!epic::targetedsword::overlaps(boxes,*contactBox))continue;
+   auto contactFeet=candidate->getFeetPos();
+   auto offset=contactFeet-mob.getFeetPos();
+   auto kindName=candidate->getTypeName();
+   auto eye=mob.getEyePos();
+   if(!aim::contactVisible({eye.x,eye.y,eye.z},{contactFeet.x,contactFeet.y,contactFeet.z},contactBox->half,[&](auto p){
+    return mob.canSee(::Vec3(float(p.x),float(p.y),float(p.z)),::ShapeType::Collision);
+   })){
+    if(mobDiagnostics)logger().info("EPIC_MOB_COVER id={} target={}",id,candidateId);
+    continue;
    }
-   sendDefenderMotion(player,v);
-   blockedAttacker(player,&mob);
+   if(!action.victims.record(candidateId))continue;
+   auto hp=preciseHealth(*candidate);
+   auto tick=action.age;
+   struct End {~End(){undead.striking=0;undead.blow={};undead.blowImpact=0;undead.defenderImpulse.reset();undead.guarded=false;}} end;
+   auto struck=action.phase().clip;
+   undead.blow=struck==epic::undead::greatsword[2].clip?epic::stun::Kind::knockdown:
+               struck=="enderman/knee"?epic::stun::Kind::longHit:epic::stun::Kind::shortHit;
+   undead.blowImpact=struck=="enderman/rush_kick"?4.f:0.f;
+   undead.striking=id;undead.guarded=false;
+   // NeoForge AttackAnimation scopes the damage timer to each accepted
+   // phase. Guard and dodge checks still run in the ordinary attack path.
+   auto victim=candidate->getRuntimeID();
+   auto origin=mob.getFeetPos();
+   bool checkShield=candidate==&player&&controlsShield(player);
+   auto defenderVelocity=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+   auto attackerVelocity=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+   ShieldContact shield(player,mob,checkShield);
+   auto result=epic::targetedsword::attackContact(*candidate,
+     [&]{return level.getRuntimeEntity(victim,false);},
+     [&]{return mob.attack(*candidate,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
+   auto* live=level.getRuntimeEntity(victim,false);
+   auto after=live?preciseHealth(*live):0.f;
+   // Apply after Bedrock finishes its attack so native melee lift cannot
+   // overwrite the cleared movement from LivingEntityPatch.applyStun.
+   if(live==&player&&after>0&&after<hp&&undead.defenderImpulse){
+    auto& velocity=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+    velocity=stunMotion(player,contactFeet-origin,*undead.defenderImpulse);
+    sendDefenderMotion(player,velocity);
+    if(mobDiagnostics)logger().info("EPIC_PLAYER_PUSH from={} force={} x={} y={} z={}",
+      id,*undead.defenderImpulse,velocity.x,velocity.y,velocity.z);
+   }
+   if(checkShield&&live==&player&&shield.accepted&&after==hp&&mob.isAlive()){
+    auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+    if(species==Body::ravager){
+     v=defenderVelocity;
+     if(!mob.getStatusFlag(::ActorFlags::Roaring))
+      action.pendingShield=std::array<float,2>{origin.x-contactFeet.x,origin.z-contactFeet.z};
+    }else{
+     v=epic::guard::shieldRecoil(defenderVelocity,origin-contactFeet,knockbackResistance(player),player.isOnGround());
+     *mob.mBuiltInComponents->mStateVectorComponent->mPosDelta=species==Body::vex?::Vec3(0,0,0):attackerVelocity;
+    }
+    sendDefenderMotion(player,v);
+    blockedAttacker(player,&mob);
+   }
+   if(checkShield&&mobDiagnostics&&live==&player){
+    auto v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+    logger().info("EPIC_SHIELD_CONTACT mob={} raised={} accepted={} yaw={} dx={} dz={} hp={} after={} vx={} vy={} vz={} stunned={}",
+      id,guardRaised(player),shield.accepted,player.getRotation().y,origin.x-contactFeet.x,origin.z-contactFeet.z,hp,after,v.x,v.y,v.z,mob.getStatusFlag(::ActorFlags::Stunned));
+   }
+   if(result||shield.accepted||undead.guarded)++action.victims.hits;
+   if(result&&live&&after>0&&after<hp&&!live->isPlayer()&&group.contains(candidateId)){
+    auto const& weapon=mob.getCarriedItem();
+    auto knockback=weapon.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon):0;
+    auto impact=undead.blowImpact>0?undead.blowImpact:epic::stun::impact(weapon.getTypeName(),
+       mob.getOffhandSlot().getTypeName()=="minecraft:shield",knockback,epic::stun::baseImpact(mob.getTypeName()));
+    reactToHit(player,*live,{undead.blow,impact},origin);
+   }
+   if(mobDiagnostics)logger().info("EPIC_UNDEAD contact={} tick={} before={} after={} range={} radii={} target={} strikes={}/{} type={}",
+     id,tick,hp,after,std::hypot(offset.x,offset.z),box->half.x+contactBox->half.x,candidateId,action.victims.hits,limit,kindName);
   }
-  if(checkShield&&mobDiagnostics&&live==&player){
-   auto v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
-   logger().info("EPIC_SHIELD_CONTACT mob={} raised={} accepted={} yaw={} dx={} dz={} hp={} after={} vx={} vy={} vz={} stunned={}",
-     id,guardRaised(player),shield.accepted,player.getRotation().y,origin.x-feet.x,origin.z-feet.z,hp,after,v.x,v.y,v.z,mob.getStatusFlag(::ActorFlags::Stunned));
-  }
-  if(result&&live&&after>0&&after<hp&&!live->isPlayer()&&group.contains(targetId)){
-   auto const& weapon=mob.getCarriedItem();
-   auto knockback=weapon.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon):0;
-   auto impact=undead.blowImpact>0?undead.blowImpact:epic::stun::impact(weapon.getTypeName(),
-      mob.getOffhandSlot().getTypeName()=="minecraft:shield",knockback,epic::stun::baseImpact(mob.getTypeName()));
-   reactToHit(player,*live,{undead.blow,impact},origin);
-  }
-  if(mobDiagnostics)logger().info("EPIC_UNDEAD contact={} tick={} before={} after={} range={} radii={} target={}",
-    id,tick,hp,after,std::hypot(d.x,d.z),box->half.x+target->half.x,targetId);
  }
 }
 static bool reactToHit(Player& player,::Actor& victim,epic::stun::Strike strike,std::optional<::Vec3> firePosition={}){
@@ -4342,6 +4374,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
       gear::classify(getCarriedItem().getTypeName())==gear::Family::LONGSWORD){
     if(auto slot=hostSlot(id,false);slot&&slot->state.canDeflect()){
      localAudio.fetch_or(1u<<4);
+     undead.guarded=true;
      logger().info("EPIC_INNATE_BLOCK Liechtenauer damage={}",damage);
      return noHostHit();
     }
@@ -4355,6 +4388,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
     guardRecoil(*this,*attacker,d,guardState.parried);
     if(kind==Kind::melee)blockedAttacker(*this,getLevel().fetchEntity(source.getEntityUniqueID(),false));
     if(!reduced){
+     undead.guarded=true;
      using Defense=epic::skills::Revelation::Defense;
      if(!guardState.broken)recordDefense(getLevel().fetchEntity(source.getEntityUniqueID(),false),guardState.parried?Defense::parry:Defense::block);
      return noHostHit();
