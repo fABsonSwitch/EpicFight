@@ -5906,7 +5906,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     // recovery. Only deliberate movement should cancel the remaining pose.
     bool tail=slot&&movementEnabled&&activeMotion.empty()&&slot->state.showFollowThrough(false,guarding);
     locomotion.tick(id,pose?pose->feet.x:0,pose?pose->feet.z:0,movementEnabled,!stopSprint&&isSprinting(),false,
-                    attacking||wasRecovering,tail,walkRequested.load(),isSneaking(),dodge.active());
+                    attacking||wasRecovering,tail,walkRequested.load(),isSneaking(),dodge.active(),
+                    hitTicks!=0||(bodyRecovery.recoil&&bodyRecovery.remaining!=0));
     bool finishing=tail&&!locomotion.moving();
     // Release both controllers explicitly. Never leave a held frame
     // visible on unequip, disabled poses or an interrupted airborne cut.

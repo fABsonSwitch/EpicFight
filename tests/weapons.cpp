@@ -1207,6 +1207,22 @@ int main(){
  epic::movement::Locomotion locomotion;
  using Move=epic::movement::Clip;
  {
+  epic::movement::Locomotion hit;
+  auto step=[&](double z,bool recoil,bool held=false){
+   hit.tick(id,0,z,true,false,false,false,false,held,false,false,recoil);
+   return hit.moving();
+  };
+  assert(!step(0,false));
+  assert(step(.1,false,true));
+  assert(!step(-.2,true));
+  assert(!step(-.34,true));
+  assert(!step(-.39,false)); // residual impulse on the first free tick
+  assert(!step(-.39,false));
+  assert(step(-.28,false));
+  assert(!step(-.58,true,true));
+  assert(step(-.48,false,true)); // held input resumes without a new key press
+ }
+ {
   epic::movement::Locomotion sneak;
   sneak.tick(id,0,0,true,false,false);
   assert(sneak.tick(id,.001,0,true,false,false)==Move::idle);

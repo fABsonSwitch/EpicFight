@@ -208,11 +208,12 @@ class Locomotion {
  preview::Identity owner{};
  double lastX{},lastZ{};
  unsigned remaining{},still{},dodgeTail{};
+ bool recoilMotion{};
  Clip current{};
 public:
  bool moving()const{return current==Clip::walk||current==Clip::run;}
  Clip tick(preview::Identity id,double x,double z,bool eligible,bool sprint,bool attack,bool locked=false,
-           bool followThrough=false,bool walkRequested=false,bool crouching=false,bool dodging=false){
+           bool followThrough=false,bool walkRequested=false,bool crouching=false,bool dodging=false,bool hitReaction=false){
   if(owner!=id){*this={};owner=id;lastX=x;lastZ=z;}
   auto dx=x-lastX,dz=z-lastZ;
   lastX=x;lastZ=z;
@@ -220,6 +221,11 @@ public:
   if(remaining)--remaining;
   auto distance=dx*dx+dz*dz;
   auto threshold=crouching?.000004:.0004;
+  // A hit moves the feet while the reaction owns the pose. Do not carry
+  // that motion into the walking hysteresis when the reaction releases.
+  if(hitReaction)recoilMotion=true;
+  else if(!eligible||walkRequested||distance<=threshold)recoilMotion=false;
+  if(recoilMotion)locked=true;
   // The last predicted dodge displacement and host correction can arrive
   // after the action ends. Held movement resumes on the first free tick.
   if(dodging)dodgeTail=3;
