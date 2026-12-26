@@ -1,6 +1,19 @@
 namespace tps {
+static std::atomic<bool> editing{},apply{},cancel{},showCrosshair{};
+static void crosshair(::MinecraftUIRenderContext& ui,float width,float height){
+ if(!showCrosshair||editing||ui.mClient.getOptions().getPlayerViewPerspective()!=1)return;
+ ::ScreenContext& screen=ui.mScreenContext;
+ ::Tessellator& tess=screen.tessellator;
+ if(tess.mTessellating)return;
+ ::mce::MaterialPtr material(::mce::RenderMaterialGroup::common(),::HashedString("ui_invert_overlay"));
+ tess.begin({},::mce::PrimitiveMode::TriangleList,18,false);
+ aim::crosshair(int(width),int(height),[&](float x,float y,float w,float h){
+  tess.vertex(x,y,0.f);tess.vertex(x,y+h,0.f);tess.vertex(x+w,y+h,0.f);
+  tess.vertex(x,y,0.f);tess.vertex(x+w,y+h,0.f);tess.vertex(x+w,y,0.f);
+ });
+ ::MeshHelpers::renderMeshImmediately(screen,tess,material,::OffscreenCaptureDescription{});
+}
 static std::atomic<int> mode{1},horizontal{-5},vertical{},distance{6};
-static std::atomic<bool> editing{},apply{},cancel{};
 static aim::CameraSettings settings(){return {mode.load(),horizontal.load(),vertical.load(),distance.load()};}
 static void assign(aim::CameraSettings value){
  mode=value.mode;horizontal=value.horizontal;vertical=value.vertical;distance=value.distance;

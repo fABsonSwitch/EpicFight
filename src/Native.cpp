@@ -1136,7 +1136,10 @@ static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
    auto gui=ui.mClient.getGuiData();
    if(!ui.mClient.getOptions().getHideHud()&&gui->mScreenSizeDataValid){
     auto size=*gui->mScreenSizeData->clientUIScreenSize;
-    if(size.x>=120&&size.y>=48)indicators::render(ui,size.x,size.y);
+    if(size.x>=120&&size.y>=48){
+     indicators::render(ui,size.x,size.y);
+     tps::crosshair(ui,size.x,size.y);
+    }
    }
   }
  }
@@ -2294,6 +2297,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  targetState.tracking=false;
  targetState.shoulder=false;
  indicators::captureShoulder=false;
+ tps::showCrosshair=false;
  static thread_local aim::CameraSettings before;
  static thread_local int priorView{};
  auto& options=player.mClient.getOptions();
@@ -2377,6 +2381,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  state.shoulder=shoulderInstalled&&perspective==1&&state.camera.active(zoomed);
  if(state.shoulder)state.sideClearance=cameraClearance(player,eye,look,state.zoom,state.camera);
  indicators::captureShoulder=state.shoulder;
+ tps::showCrosshair=state.shoulder;
  auto& level=player.getLevel();
  auto feet=player.getFeetPos();
  auto rot=player.getRotation();

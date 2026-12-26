@@ -23,6 +23,15 @@ struct Aim {
 
 inline double delta(double degrees) { return std::remainder(degrees, 360.); }
 
+// MixinGui centres a 15-unit sprite with a nine-unit cross. The three
+// regions must be disjoint because the material inverts the scene colour.
+template<class Draw> void crosshair(int width,int height,Draw draw){
+ int x=(width-15)/2+7,y=(height-15)/2+7;
+ draw(x-4,y,9,1);
+ draw(x,y-4,1,4);
+ draw(x,y+1,1,4);
+}
+
 inline Aim angles(double x, double y, double z) {
  constexpr auto deg = 180./std::numbers::pi;
  return {-std::atan2(y, std::hypot(x,z))*deg, std::atan2(-x,z)*deg};
