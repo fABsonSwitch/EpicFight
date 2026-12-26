@@ -901,6 +901,7 @@ struct UndeadGroup{
  std::uint64_t striking{};
  epic::stun::Kind blow{};
  float blowImpact{};
+ std::optional<float> defenderImpulse;
  bool controls(::Mob const& mob,bool posing=false)const{
   if(!mobCombat||!undeadEnabled||!enabled||!hostSwordEnabled||!battle||gen!=generation.load()||!activeWorld()||
      mob.isClientSide()||mob.isPlayer()||!mob.hasRuntimeID()||int(mob.getDimensionId())!=owner.dimension)return false;
@@ -3125,6 +3126,30 @@ static void releaseGaits(ServerPlayer& player){
  undead={};
 }
 static void blockedAttacker(Player& player,::Actor* attacker);
+static float knockbackResistance(::Actor& actor){
+ auto attr=actor.getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
+ float current=attr.mPtr?float(attr.mPtr->mCurrentValue):0.f;
+ unsigned pieces=0;
+ for(int i=0;i<4;++i){
+  auto const& armor=actor.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i));
+  if(!armor.isNull()&&armor.getTypeName().starts_with("minecraft:netherite_"))++pieces;
+ }
+ // The engine may already include worn equipment. Never add it twice.
+ return std::clamp(current,epic::stun::resistanceFloor(actor.getTypeName(),pieces),1.f);
+}
+static ::Vec3 stunMotion(::Actor& actor,::Vec3 away,float force){
+ if(!(force>0.f))return {0,0,0};
+ auto distance=std::hypot(away.x,away.z);
+ if(distance<.01f){
+  auto& random=actor.getLevel().getRandom();
+  do{
+   away.x=(random.nextFloat()-random.nextFloat())*.01f;
+   away.z=(random.nextFloat()-random.nextFloat())*.01f;
+   distance=std::hypot(away.x,away.z);
+  }while(distance<.01f);
+ }
+ return {away.x/distance*force,0.f,away.z/distance*force};
+}
 static void sendDefenderMotion(Player& player,::Vec3 const& v){
  if(auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::SetActorMotion)){
   auto& motion=static_cast<::SetActorMotionPacket&>(*packet);
@@ -3394,7 +3419,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   }
   auto hp=preciseHealth(*enemy);
   auto tick=action.age;
-  struct End {~End(){undead.striking=0;undead.blow={};undead.blowImpact=0;}} end;
+  struct End {~End(){undead.striking=0;undead.blow={};undead.blowImpact=0;undead.defenderImpulse.reset();}} end;
   auto struck=action.phase().clip;
   undead.blow=struck==epic::undead::greatsword[2].clip?epic::stun::Kind::knockdown:
               struck=="enderman/knee"?epic::stun::Kind::longHit:epic::stun::Kind::shortHit;
@@ -3413,6 +3438,15 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     [&]{return mob.attack(*enemy,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
   auto* live=level.getRuntimeEntity(victim,false);
   auto after=live?preciseHealth(*live):0.f;
+  // Apply after Bedrock finishes its attack so native melee lift cannot
+  // overwrite the cleared movement from LivingEntityPatch.applyStun.
+  if(live==&player&&after>0&&after<hp&&undead.defenderImpulse){
+   auto& velocity=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+   velocity=stunMotion(player,feet-origin,*undead.defenderImpulse);
+   sendDefenderMotion(player,velocity);
+   if(mobDiagnostics)logger().info("EPIC_PLAYER_PUSH from={} force={} x={} y={} z={}",
+     id,*undead.defenderImpulse,velocity.x,velocity.y,velocity.z);
+  }
   if(checkShield&&live==&player&&shield.accepted&&after==hp&&mob.isAlive()){
    auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
    if(species==Body::ravager){
@@ -3420,9 +3454,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     if(!mob.getStatusFlag(::ActorFlags::Roaring))
      action.pendingShield=std::array<float,2>{origin.x-feet.x,origin.z-feet.z};
    }else{
-    auto resistance=player.getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
-    v=epic::guard::shieldRecoil(defenderVelocity,origin-feet,
-       resistance.mPtr?float(resistance.mPtr->mCurrentValue):0.f,player.isOnGround());
+    v=epic::guard::shieldRecoil(defenderVelocity,origin-feet,knockbackResistance(player),player.isOnGround());
     *mob.mBuiltInComponents->mStateVectorComponent->mPosDelta=species==Body::vex?::Vec3(0,0,0):attackerVelocity;
    }
    sendDefenderMotion(player,v);
@@ -3454,16 +3486,16 @@ static bool reactToHit(Player& player,::Actor& victim,epic::stun::Strike strike,
  double weight=bulk(name)*37.037;
  auto& state=reactions.observe(victim,id,&weight);
  auto before=state.reduction;
- auto resist=victim.getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
- auto resistance=resist.mPtr?std::clamp(float(resist.mPtr->mCurrentValue),0.f,1.f):0.f;
+ auto resistance=knockbackResistance(victim);
  auto [result,clip,ticks]=state.receive(name,strike,resistance);
  logger().info("EPIC_STUN target={} impact={} kind={} duration={} ticks={} armor={} reduction={} species={} base={} prior={} clip={}",
                id,strike.impact,unsigned(result.kind),result.time,ticks,state.armor,state.reduction,name,baseArmor(name),before,clip.path);
  auto delta=victim.getFeetPos()-firePosition.value_or(player.getFeetPos());
  auto dist=std::hypot(delta.x,delta.z);
- auto force=float(result.push*(1.f-resistance)*40./weight);
+ auto force=impulse(result.push,weight,resistance);
  auto& v=*victim.mBuiltInComponents->mStateVectorComponent->mPosDelta;
- v=dist>.01f?::Vec3(delta.x/dist*force,0.f,delta.z/dist*force) : ::Vec3(0.f,0.f,0.f);
+ v=stunMotion(victim,delta,force);
+ if(mobDiagnostics)logger().info("EPIC_MOB_PUSH target={} weight={} resistance={} force={} x={} z={}",id,weight,resistance,force,v.x,v.z);
  if(!ticks)return true;
  if(dist>.01f){
   float yaw=float(std::atan2(delta.x,-delta.z)*180./std::numbers::pi);
@@ -4234,8 +4266,7 @@ static void guardRecoil(Player& player,::Actor& offender,::Vec3 delta,bool parri
   auto const& weapon=offender.getCarriedItem();
   if(weapon.isEnchanted())level=::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon);
  }
- auto resist=player.getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
- auto strength=epic::guard::push(living,level,parried,resist.mPtr?float(resist.mPtr->mCurrentValue):0.f);
+ auto strength=epic::guard::push(living,level,parried,knockbackResistance(player));
  if(!(strength>0))return;
  auto& rng=player.getLevel().getRandom();
  while(delta.x*delta.x+delta.z*delta.z<.0001f){
@@ -4365,12 +4396,16 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
       if(undead.blowImpact>0)impact=undead.blowImpact;
       playerStun.equip(wornStunArmor(*this));
       auto reduction=playerStun.reduction;
-      auto resistance=getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
-      float resist=resistance.mPtr?float(resistance.mPtr->mCurrentValue):0.f;
+      float resist=knockbackResistance(*this);
       auto prior=enduranceShield.absorb(impact);
       bool ours=undead.blow!=epic::stun::Kind::none;
       auto kind=ours?undead.blow:epic::stun::Kind::shortHit;
       auto reaction=playerStun.apply({kind,impact},resist,false,prior);
+      if(ours&&!getVehicle()){
+       auto weight=loadout(*this).weight;
+       undead.defenderImpulse=epic::stun::impulse(reaction.push,weight,resist);
+       if(mobDiagnostics)logger().info("EPIC_STUN_FORCE push={} weight={} resistance={}",reaction.push,weight,resist);
+      }
       if(reaction.kind!=epic::stun::Kind::none){
        if(getVehicle())playerStun.mountedRecoil();
        pendingStagger=guardState.stagger=playerStun.remaining;
