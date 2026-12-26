@@ -295,6 +295,30 @@ int main(){
  targetedsword::State state;preview::Identity attacker{99,0};
  worldsword::ActorPose at{{0,0,0},0};
  auto request=[&](std::uint64_t id=1){return targetedsword::Request{attacker,id,"minecraft:iron_sword",at};};
+ {
+  using targetedsword::skillWindowLocked;
+  for(unsigned i=0;i<arsenal::phases.size();++i){
+   auto name=arsenal::phases[i].clip;
+   if(name=="biped/combat/greatsword_auto1"||name=="biped/combat/greatsword_auto2"){
+    assert(skillWindowLocked(i,.499)&&!skillWindowLocked(i,.5));
+   }
+   if(name=="biped/combat/spear_twohand_auto1")
+    assert(skillWindowLocked(i,.549)&&!skillWindowLocked(i,.55));
+  }
+  assert(skillWindowLocked(arsenal::heart,.33)&&!skillWindowLocked(arsenal::heart,.36));
+  assert(skillWindowLocked(arsenal::heart,.5)&&!skillWindowLocked(arsenal::heart,.56));
+  assert(skillWindowLocked(arsenal::spin,2.54)&&!skillWindowLocked(arsenal::spin,2.55));
+  targetedsword::State cancel;
+  auto sword=request();
+  assert(cancel.begin(sword));
+  for(unsigned t=0;t<4;++t){
+   assert(cancel.skillLocked(attacker,sword.weapon)&&!cancel.sweepingEdge(sword));
+   cancel.tick(attacker,sword.weapon,at);
+  }
+  assert(!cancel.skillLocked(attacker,sword.weapon)&&cancel.basicLocked(attacker,sword.weapon));
+  assert(!cancel.begin(sword)&&cancel.sweepingEdge(sword));
+  assert(cancel.startingClip()==arsenal::edge);
+ }
  assert(state.begin(request()));assert(!state.begin(request(2)));
  auto contact1=state.tick(attacker,"minecraft:iron_sword",at);assert(contact1&&contact1->clip==0&&contact1->target==1);
  assert(targetedsword::touches(*contact1,r,clips[0],1,{{-.5,0,.35},{1,1,1}},scratchForTest,boxesForTest));
@@ -916,7 +940,8 @@ int main(){
    unsigned targets=skill?3:2;
    unsigned hits=0,sounds=0;
    for(unsigned i=1;i<=(skill?18:10);++i){
-    assert(!state.sweepingEdge(item));
+    if(skill||i<=4)assert(!state.sweepingEdge(item));
+    else assert(!state.innateLocked(attacker,item.weapon)&&state.basicLocked(attacker,item.weapon));
     sounds+=state.startsSwingSound();
     auto c=state.tick(attacker,item.weapon,at);
     if(skill){

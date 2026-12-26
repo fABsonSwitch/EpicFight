@@ -5144,7 +5144,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      guardState.stagger=std::max(guardState.stagger,tidalLanding.recoveryTicks+1u);
     }
     canRecall=!onClimb&&inputActive&&!mover.state.busy()&&!recallLock&&!guardHeld&&!guardState.interrupted()&&!dodge.active()&&!dash.locked()&&
-     (!current||!current->state.recovering(id,getCarriedItem().getTypeName()))&&ready(loyaltyCharge);
+     (!current||!current->state.innateLocked(id,getCarriedItem().getTypeName()))&&ready(loyaltyCharge);
    }
   }
   if(recallLocal){
@@ -5296,10 +5296,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     activate(family==gear::Family::AXE,cast.axe,axeCharge,&State::guillotine,"The Guillotine");
     activate(epic::arsenal::singleSword(held,off),cast.sword,edgeCharge,&State::sweepingEdge,"Sweeping Edge");
     bool canSpin=heavy&&p&&swordPoses&&inputActive&&isOnGround()&&!getVehicle()&&!guardHeld&&
-      !guardState.interrupted()&&!mover.state.busy()&&!dodge.locksActions()&&!dodge.request.id.actor&&(!slot||!slot->state.recovering(id,held));
+      !guardState.interrupted()&&!mover.state.busy()&&!dodge.locksActions()&&!dodge.request.id.actor&&(!slot||!slot->state.innateLocked(id,held));
     if(!canSpin)whirl.cancel();
     else if(cast.greatsword&&cast.id==id&&cast.generation==gen&&nowMillis()-cast.time<=150&&ready(whirl)&&whirl.begin(true)){
      if(slot)slot->state.clear();
+     dash={};
      logger().info("EPIC_INNATE Steel Whirlwind charging");
     }else if(auto ticks=whirl.advance(bindings[9].down())){
      if(!slot)slot=hostSlot(id,true);
@@ -5502,11 +5503,15 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     bool attacking=holdingDash||(slot&&slot->state.recovering(id,item));
     auto request=dodge.request;
     dodge.request={};
-    bool cancel=attacking&&escapeSkill.cancel(family);
+    // Keep a contact issued by this tick intact. A new skill may replace
+    // the remaining travel on the following tick, without unlocking combos.
+    bool skillLocked=slot&&slot->state.skillLocked(id,item);
+    bool ordinaryCancel=slot&&!skillLocked&&!starting&&!contact;
+    bool cancel=attacking&&(ordinaryCancel||escapeSkill.cancel(family));
     bool escapeBreak=guardState.interrupted()&&escapeSkill.ready();
     if(!battle||!pose||!rollAllowed(*this)||!swordPoses)dodge={};
     else if(request.id==id&&request.generation==gen&&nowMillis()-request.time<=150&&inputActive&&
-            isOnGround()&&!guardHeld&&!starting&&(!attacking||cancel)&&!mover.state.busy()&&!dodge.locksActions()&&guardAvailable){
+            isOnGround()&&!guardHeld&&!starting&&((!attacking&&!skillLocked)||cancel)&&!mover.state.busy()&&!dodge.locksActions()&&guardAvailable){
      auto selected=learnedDodge.load();
      bool wake=playerStun.down()&&epic::dodge::canWake(playerStun.remaining);
      if(wake)request.direction=epic::dodge::wakeDirection(request.direction);
@@ -5530,7 +5535,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
         localAudio.fetch_or(1u<<25);
         logger().info("EPIC_SKILL emergency_escape free={} break={}",free,escapeBreak);
        }
-       if(cancel){contact.reset();pull={};thunder=false;strikeLayer=false;}
+       if(cancel){
+        contact.reset();pull={};thunder=false;strikeLayer=false;
+        previewClock.clear();renderMailbox.clear();
+        if(mobDiagnostics)logger().info("EPIC_CANCEL dodge weapon={} ordinary={}",item,ordinaryCancel);
+       }
        if(dodge.active())logger().info("EPIC_STEP_CHAIN tick={} stamina={}",dodge.motion.hostAge,guardState.stamina);
        // A paid Step may replace another Step during its recovery.
        // Drop the previous displacement and passive refund only on success.
@@ -5575,7 +5584,14 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      sheathing=katana.tick(starting||!rollClip.empty()||guardHeld,attacking||getItemUseDuration()>0||!inputActive);
     }else katana.resetPassive();
     auto style=gear::style(family,gear::classify(getOffhandSlot().getTypeName()),{.sheathed=katana.sheathed(),.ochs=stance.active()});
-    auto block=guardHeld&&p&&!attacking&&!starting&&!getVehicle()?epic::guard::pose(family,gear::classify(getOffhandSlot().getTypeName())):std::string_view{};
+    auto block=guardHeld&&p&&!starting&&!skillLocked&&!getVehicle()?epic::guard::pose(family,gear::classify(getOffhandSlot().getTypeName())):std::string_view{};
+    if(!block.empty()&&attacking&&ordinaryCancel&&!guardState.interrupted()&&!dodge.active()&&!recallLock&&
+       !flight.holding&&!flight.animation&&slot->state.recovering(id,item)){
+     slot->state.clear();dash={};attacking=false;strikeLayer=false;
+     previewClock.clear();renderMailbox.clear();
+     if(mobDiagnostics)logger().info("EPIC_CANCEL guard weapon={}",item);
+    }
+    if(attacking)block={};
     hitTicks=guardState.stagger?pendingStagger:0;pendingStagger=0;
     guardState.tick(block,learnedGuard.load());
     if(guardState.blocking()){stopSprint=true;suppressSprint=true;}

@@ -79,6 +79,24 @@ inline constexpr std::span<const double> ends(unsigned clip){
  }
 }
 inline constexpr bool multiPhase(unsigned clip){return !starts(clip).empty();}
+// AttackAnimation.bindPhaseState blocks skills only through contact.
+// addStateRemoveOld replaces that interval, even if it ends before contact.
+constexpr bool skillWindowLocked(unsigned clip,double clock){
+ auto const& phase=arsenal::phases[clip];
+ auto before=[&](double end){return clock+1.e-8<end;};
+ if(phase.clip=="biped/combat/greatsword_auto1"||phase.clip=="biped/combat/greatsword_auto2")return before(.5);
+ if(phase.clip=="biped/combat/spear_twohand_auto1")return before(.55);
+ if(phase.clip=="biped/combat/dagger_dual_auto4")return before(.3);
+ if(arsenal::bladeRush(clip))return before(rush::cuts[clip-arsenal::blade].chain);
+ if(clip==arsenal::spin||arsenal::grapple(clip)||clip==arsenal::slam)return before(phase.recovery);
+ if(multiPhase(clip)){
+  auto first=starts(clip),last=ends(clip);
+  for(unsigned i=0;i<last.size();++i)
+   if(!i||!before(first[i])){if(before(last[i]))return true;}
+  return false;
+ }
+ return before(phase.contact);
+}
 class State{
  Request req_;
  // A failed native hit leaves its victim in the tried list for this
@@ -143,6 +161,13 @@ public:
  }
  // Rushing Tempo replaces only CAN_BASIC_ATTACK. Locomotion still
  // uses the original recovery value.
+ bool skillLocked(preview::Identity actor,std::string_view weapon)const{
+  return tracking_&&actor==req_.attacker&&weapon==req_.weapon&&skillWindowLocked(clip_,clockAt(age_));
+ }
+ // Re-activating a running innate skill still needs its own chain rule.
+ bool innateLocked(preview::Identity actor,std::string_view weapon)const{
+  return skillLocked(actor,weapon)||(clip_>=arsenal::tidal&&recovering(actor,weapon));
+ }
  bool basicLocked(preview::Identity actor,std::string_view weapon)const{
   if(!recovering(actor,weapon))return false;
   return !arsenal::rushing(clip_)||clockAt(age_)+1e-8<.25;
@@ -246,7 +271,7 @@ public:
   return true;
  }
  bool bladeReady(preview::Identity id,std::string_view weapon)const{
-  if(!recovering(id,weapon))return true;
+  if(!innateLocked(id,weapon))return true;
   return arsenal::bladeRush(clip_)&&clockAt(age_)+1e-8>=rush::cuts[clip_-arsenal::blade].chain;
  }
  bool bladeRush(Request req,unsigned cut,collision::Vec dest,bool grapple=false){
@@ -300,7 +325,7 @@ public:
 private:
  bool beginSkill(Request req,unsigned skill){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
-     !worldsword::modelToWorld(req.pose)||(skill!=arsenal::grab&&!arsenal::bladeRush(skill)&&recovering(req.attacker,req.weapon)))return false;
+     !worldsword::modelToWorld(req.pose)||(skill!=arsenal::grab&&!arsenal::bladeRush(skill)&&innateLocked(req.attacker,req.weapon)))return false;
   auto speed=arsenal::equippedSpeed(req.weapon,req.kit);
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
   speed_=(arsenal::revelation(skill)||arsenal::tsunami(skill)||skill==arsenal::thunder||arsenal::grapple(skill)||arsenal::bladeRush(skill)||arsenal::draw(skill))?1.:std::clamp(std::round(1000.*speed/arsenal::phases[skill].basisAttackSpeed)/1000.,.1,4.);
@@ -318,7 +343,7 @@ public:
  bool sharpStab(Request req){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
      weapons::classify(req.weapon)!=weapons::Family::LONGSWORD||req.kit.off!=weapons::Family::SHIELD||
-     !worldsword::modelToWorld(req.pose)||recovering(req.attacker,req.weapon))return false;
+     !worldsword::modelToWorld(req.pose)||innateLocked(req.attacker,req.weapon))return false;
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
   // The Forge constructor has no BASIS_ATTACK_SPEED property. AttackAnimation
   // uses the complete clip duration, including the portion after recovery.
@@ -344,7 +369,7 @@ public:
  bool guillotine(Request req){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
      weapons::classify(req.weapon)!=weapons::Family::AXE||!worldsword::modelToWorld(req.pose)||
-     recovering(req.attacker,req.weapon))return false;
+     innateLocked(req.attacker,req.weapon))return false;
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
   speed_=1.;clip_=arsenal::guillotine;
   tracking_=pending_=true;second_=false;
@@ -353,7 +378,7 @@ public:
  bool sweepingEdge(Request req){
   if(!req.attacker.actor||req.kit.air||req.kit.mounted||req.target==req.attacker.actor||
      !arsenal::singleSword(req.weapon,req.kit.off)||!worldsword::modelToWorld(req.pose)||
-     recovering(req.attacker,req.weapon))return false;
+     innateLocked(req.attacker,req.weapon))return false;
   auto move=arsenal::select(req.weapon,req.kit,0,false);
   if(!move)return false;
   clear();struck_={};req.sprint=false;req.sweepOnly=!req.target;req_=std::move(req);
@@ -365,7 +390,7 @@ public:
   if(ticks<=innate::Whirlwind::minimum||ticks>innate::Whirlwind::full||
      !req.attacker.actor||req.kit.air||req.kit.mounted||req.target||!req.sweepOnly||
      weapons::classify(req.weapon)!=weapons::Family::GREATSWORD||
-     !worldsword::modelToWorld(req.pose)||recovering(req.attacker,req.weapon))return false;
+     !worldsword::modelToWorld(req.pose)||innateLocked(req.attacker,req.weapon))return false;
   clear();struck_={};req.sprint=false;req_=std::move(req);
   speed_=innate::Whirlwind::speed(ticks);clip_=arsenal::spin;chargeTicks_=ticks;
   tracking_=pending_=true;second_=false;
@@ -374,7 +399,7 @@ public:
  bool eviscerate(Request req,bool follow=false){
   if(!req.attacker.actor||req.target==req.attacker.actor||req.kit.air||req.kit.mounted||
      weapons::classify(req.weapon)!=weapons::Family::DAGGER||req.kit.off==weapons::Family::DAGGER||
-     !worldsword::modelToWorld(req.pose)||recovering(req.attacker,req.weapon))return false;
+     !worldsword::modelToWorld(req.pose)||innateLocked(req.attacker,req.weapon))return false;
   if(follow&&(!followTarget()||req.target!=followTarget()||req.attacker!=req_.attacker||req.weapon!=req_.weapon))return false;
   if(!follow&&stabVictim_)return false;
   auto move=arsenal::select(req.weapon,req.kit,0,false);
