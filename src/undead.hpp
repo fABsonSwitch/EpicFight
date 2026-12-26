@@ -281,11 +281,12 @@ struct Series{
   else if(speed<.006){moving=0;if(quiet<4)++quiet;if(quiet==4)walking=false;}
   return !walking?Motion::idle:pursuing?Motion::chase:Motion::walk;
  }
- // Cap only the authored forward lunge. Repeated contact should not
- // force overlapping hitboxes and trigger alternating separation pushes.
+ // TRACE_TARGET_DISTANCE reserves 0.7 times the sum of both full widths.
+ // Recheck the remaining travel if the target moved during anticipation.
+ static double clearance(double radii){return 1.4*radii;}
  double lunge(double delta,double separation,double radii,double facing)const{
   if(delta<=0.||facing<=0.)return delta;
-  return std::min(delta,std::max(0.,separation-radii-.06));
+  return std::min(delta,std::max(0.,separation-clearance(radii)));
  }
  void tick(){if(rest)--rest;}
  std::span<Chain const> options()const{
@@ -360,9 +361,9 @@ struct Series{
   return false;
  }
  // The client runs one of our clips until told otherwise.
- bool owned{},trail{};
+ bool owned{},trail{},locked{};
  bool hit{},active{};
- unsigned window{};
+ unsigned window{},ended{};
  std::string_view gaitClip{};
  worldsword::ActorPose prior{};
  collision::Vec start{};
@@ -373,8 +374,12 @@ struct Series{
  // Acquiring a target during a fall or a ride does not change the clip.
  bool needsGait(Gait gait)const{return !owned||gaitClip!=gait.clip;}
  float gaitLink(Gait gait)const{return owned?gait.blend:0.f;}
- // A stun or a lost target ends the swing. The chain keeps its place.
- void cancel(){active=tracked=walking=false;gaitClip={};next=0;}
+ // Avoid replacing the held final frame with a one-tick gait before the
+ // two-tick goal selector has had an opportunity to start the next chain.
+ bool awaitSelection(bool pursuing){
+  return active&&pursuing&&style.pattern!=Pattern::vex&&ended++<2;
+ }
+ void cancel(){active=tracked=walking=false;gaitClip={};next=ended=0;}
  void restart(){slots={};current=-1;}
  void equip(Style value){
   if(value==style)return;
@@ -384,7 +389,7 @@ struct Series{
   auto size=style.phases().size();
   if(size==0)return;
   active=true;index=next;next=unsigned((next+1)%size);
-  teleportReady=false;window=0;
+  teleportReady=false;window=ended=0;
   start=origin.feet;prior=origin;scale=factor;age=0;hit=false;gaitClip={};
  }
  auto const& phase()const{return style.phases()[index];}

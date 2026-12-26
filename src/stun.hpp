@@ -43,6 +43,14 @@ enum class Kind { none, shortHit, longHit, hold, knockdown, neutralize };
 struct Strike {Kind kind;float impact;};
 // Clip for each species, and the ticks of a stagger with a fixed length.
 struct Clip {string_view path;float link;unsigned ticks;};
+// onAttackBlocked: a Vex is always neutralized. A Ravager can only
+// enter groggy if its own stun timer is already running.
+inline constexpr Clip onBlock(string_view id,bool stunned){
+ auto n=plain(id);
+ if(n=="vex")return {"vex/neutralized",.1f,28};
+ if(n=="ravager"&&stunned)return {"ravager/groggy",.16f,60};
+ return {};
+}
 inline constexpr Clip reaction(string_view id,Kind kind){
  auto n=plain(id);
  bool small=kind==Kind::shortHit||kind==Kind::hold,heavy=kind==Kind::knockdown||kind==Kind::neutralize;

@@ -1,4 +1,5 @@
 #include "undead.hpp"
+#include "stun.hpp"
 #include <algorithm>
 #include <cassert>
 #include <iostream>
@@ -40,6 +41,16 @@ static void sweepClips(char const* rigs,char const* library){
  }
 }
 int main(int argc,char** argv){
+ static_assert(stun::baseArmor("minecraft:enderman")==8);
+ static_assert(stun::baseArmor("minecraft:piglin_brute")==8);
+ static_assert(stun::baseArmor("minecraft:wither_skeleton")==6);
+ static_assert(stun::baseArmor("minecraft:creeper")==1);
+ static_assert(stun::onBlock("minecraft:ravager",false).path.empty());
+ static_assert(stun::onBlock("minecraft:vindicator",true).path.empty());
+ constexpr auto groggy=stun::onBlock("minecraft:ravager",true);
+ static_assert(groggy.path=="ravager/groggy"&&groggy.link==.16f&&groggy.ticks==60);
+ constexpr auto stopped=stun::onBlock("minecraft:vex",false);
+ static_assert(stopped.path=="vex/neutralized"&&stopped.link==.1f&&stopped.ticks==28);
  assert(argc==1||argc==3);
  {
   Series motion;

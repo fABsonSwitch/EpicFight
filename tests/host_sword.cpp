@@ -17,7 +17,17 @@ int main(){
   assert(mob.locomotion({0,0,.2},true)==Motion::chase);
   for(int i=0;i<3;++i)assert(mob.locomotion({0,0,.2},true)==Motion::chase);
   assert(mob.locomotion({0,0,.2},true)==Motion::idle);
-  assert(mob.lunge(.3,.6,.6,1)==0.&&mob.lunge(.3,1.,.6,1)==.3);
+  assert(mob.lunge(.3,.6,.6,1)==0.&&mob.lunge(.3,1.2,.6,1)==.3);
+  assert(std::abs(mob.lunge(.3,1.,.6,1)-.16)<1e-6);
+  assert(mob.lunge(-.2,.5,.6,1)==-.2&&mob.lunge(.3,.5,.6,-1)==.3);
+  assert(mob.lunge(.4,1.78,1.275,1)==0.);
+  assert(!mob.awaitSelection(true));
+  mob.equip(select("minecraft:husk","minecraft:iron_sword"));
+  mob.begin({{},0.},1.);
+  while(mob.busy())++mob.age;
+  assert(mob.awaitSelection(true)&&mob.awaitSelection(true)&&!mob.awaitSelection(true));
+  mob.cancel();
+  assert(!mob.awaitSelection(true));
   mob.equip(select("minecraft:husk","minecraft:iron_sword","minecraft:diamond_sword"));
   assert(mob.style.pattern==Pattern::paired);
   for(unsigned i=0;i<2;++i){
