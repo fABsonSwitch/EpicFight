@@ -8,9 +8,26 @@
 | Stock player | Beta 1 rejected both layered models. Beta 2 writes had no visible effect. Beta 3 showed three distinct third-person swings with an iron sword and a normal return to idle. First-person alignment remains unverified. |
 | Actions & Stuff 1.13 | The local archive defines the same first-person player controller. Pack order and visual output remain untested. |
 | Smooth Moves and Prizma Visuals | Exact local versions unconfirmed. Animation, materials, lighting and shaders unverified. |
+| arke 0.1.9 with Bliss v2.1.2-3LR | Beta 226 development build. The reported circular gap in rainy skies remains open. See the comparison below. |
 | CameraOverhaul 2.0.8, CinematicSleep 1.0.4, tacz 1.2.0-beta.3 | Installed in a separate instance. Camera, sleeping, weapon and input transitions untested. |
 | Combined packs, reversed orders, Vibrant Visuals, custom skins | Untested. |
 | LAN, remote observers, PvP and dedicated server | Untested. No server build. |
+
+## Rain and cloud rendering
+
+In one disposable world, set daytime to 3500 ticks, freeze the weather cycle
+and start rain on an exposed platform at Y 180. Save facing up toward the
+clouds and reopen the same world between configurations.
+
+| Enabled components | Observation |
+|---|---|
+| Epic Fight with its two packs | Rain across the sky with no hard circular edge. |
+| arke and Bliss, empty world pack stack | Continuous cloud cover after loading. |
+| Epic Fight with its packs, arke and Bliss | Continuous clouds near the horizon and overhead. |
+
+These samples do not rule out a transient on the first rendered frames. If
+the gap returns, capture world entry through the first camera turn and keep
+the shader log, active pack list, graphics mode and render distance together.
 
 The earlier client samples a local attack against a validated model at the geometry consumer. It leaves player.json, resource controllers and the camera alone. Extra layers must pass name and pivot checks. Animation requests through scripts cannot guarantee compatible bones. Beta 3 uses world resource animations for hosted sword chains and suppresses the competing local pose writer during that path. Standard bone names are required. Beta 8 adds a behavior pack for weapons. It leaves the player entity definition intact.
 

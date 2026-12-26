@@ -117,13 +117,69 @@ def enderman_model():
         "texturewidth": 64, "textureheight": 32, "bones": bones}}
 
 
+def spider_mesh(model):
+    """Place Bedrock's straight limb cubes on the eight sloped Java legs."""
+    mesh = model["vertices"]
+    positions, indices = mesh["positions"]["array"], mesh["vindices"]["array"]
+    if mesh["vcounts"]["array"] != [1]*88 or len(positions) != 264:
+        raise ValueError("Expected eleven rigid spider cuboids")
+    cubes = {}
+    for first in range(0, 88, 8):
+        joints = set(indices[2*first:2*(first+8):2])
+        if len(joints) != 1:
+            raise ValueError("Spider cuboid spans several joints")
+        name = model["armature"]["joints"][joints.pop()]
+        cubes[name] = [(x, z, -y) for x, y, z in
+                       (positions[i:i+3] for i in range(3*first, 3*(first+8), 3))]
+
+    def diff(a, b):
+        return tuple(x-y for x, y in zip(a, b))
+
+    def unit(v):
+        return tuple(x/math.hypot(*v) for x in v)
+
+    parts, scales = [], {}
+    def part(bone, joint, pivot, center, size):
+        points = cubes[joint]
+        origin = [sum(c)/8 for c in zip(*points)]
+        if bone.startswith("leg"):
+            # Vertices 0..3 form the foot, 4..7 the hip. Mirror the
+            # longitudinal axis on the left and keep local Y toward the top.
+            length = diff(points[0], points[4])
+            x = unit(length if joint.startswith("R") else diff(points[4], points[0]))
+            y = unit(diff(points[0], points[3]))
+            z = unit(tuple(x[i]*y[j]-x[j]*y[i] for i,j in ((1,2),(2,0),(0,1))))
+            extent = [math.hypot(*length), math.dist(points[0], points[3]), math.dist(points[0], points[1])]
+        else:
+            x, y, z = (1,0,0), (0,1,0), (0,0,1)
+            extent = [max(c)-min(c) for c in zip(*points)]
+        # Keep the parent scale neutral so it cannot shear the child bones.
+        scale = [16*d/s for d,s in zip(extent, size)] if joint != "Root" else [1,1,1]
+        scales[bone] = [round(v,6) for v in scale]
+        px, py, pz = pivot
+        anchor = (-px/16, py/16, pz/16)
+        arm = [s*(a-b)/16 for s,a,b in zip(scale, center, (-px,py,pz))]
+        matrix = []
+        for row, base, middle in zip(zip(x,y,z), origin, anchor):
+            shift = base - sum(r*(a+b) for r,a,b in zip(row,arm,anchor))
+            matrix.extend((*row,shift))
+        parts.append(" ".join(map(str, (bone,joint,"-" if joint=="Root" else "Root",*pivot,*matrix))))
+
+    part("body0","Root",(0,9,0),(0,9,0),(6,6,6))
+    part("head","Head",(0,9,-3),(0,9,-7),(8,8,8))
+    part("body1","Stomach",(0,9,9),(0,9,9),(10,8,12))
+    for i in range(8):
+        sign = 1 if i%2 == 0 else -1
+        joint = ("RL" if sign == 1 else "LL")+str(4-i//2)
+        depth = 2-i//2
+        part(f"leg{i}",joint,(-4*sign,9,depth),(11*sign,9,depth),(16,2,2))
+    return parts, scales
+
+
 def mapping(model, group):
     if model == "creeper":
         return ["body Torso -", "head Head Torso"] + [
             f"leg{i} Leg_{side} Torso" for i,side in enumerate(("RB","LB","RF","LF"))]
-    if model == "spider":
-        return ["body0 Root -", "head Head Root", "body1 Stomach Root"] + [
-            f"leg{i} {'RL' if i%2==0 else 'LL'}{4-i//2} Root" for i in range(8)]
     if model == "ravager":
         return ["body Torso -", "neck Head_Root -", "head Head Head_Root", "mouth Chin Head"] + [
             f"leg{i} Leg_{side} -" for i,side in enumerate(("RB","LB","RF","LF"))]
@@ -158,10 +214,14 @@ def bake(jar, folder, exe):
             key = "entity/"+model
             if key not in rigs:
                 rigs[key] = json.loads(z.read(convert.PREFIX+key+".json"))
+            if model == "spider":
+                spider_parts, spider_scales = spider_mesh(rigs[key])
             for name in names.split():
                 path = group+"/"+name
                 clips[path] = json.loads(z.read(convert.PREFIX+"animations/"+path+".json"))
-                if group in HUMANOIDS:
+                if model == "spider":
+                    request(path, model, "mesh", spider_parts)
+                elif group in HUMANOIDS:
                     request(path, model, "joints", jointed(JOINTS))
                 else:
                     request(path, model, "trunk", mapping(model,group))
@@ -213,13 +273,6 @@ def bake(jar, folder, exe):
             stamp = str(round((lead+float(length)*int(frame)/int(frames))/speed,6))
             channel[stamp] = [round(float(v),4) for v in offset]
             continue
-        if row.startswith("lift "):
-            _, frame, y = row.split()
-            root = "body0" if path.startswith("spider/") else "body"
-            channel = clip["bones"].setdefault(root,{"rotation":{}}).setdefault("position",{})
-            stamp = str(round((lead+float(length)*int(frame)/int(frames))/speed,6))
-            channel[stamp] = [0,round(float(y),4),0]
-            continue
         frame, bone, *angles = row.split()
         rot = [round(float(v),4) for v in angles]
         if len(rot)!=3 or not all(map(math.isfinite,rot)):
@@ -244,7 +297,10 @@ def bake(jar, folder, exe):
                         first, last = list(keys.values())[0], list(keys.values())[-1]
                         bone[axis] = {"0.0": first, "0.05": first, "0.083": last, "2.5": last}
             clip["animation_length"] = 2.5
-        if mode != "joints":
+        if mode == "mesh":
+            for name, scale in spider_scales.items():
+                clip["bones"][name]["scale"] = scale
+        if mode == "trunk":
             continue
         for bone in clip["bones"].values():
             for axis, keys in bone.items():

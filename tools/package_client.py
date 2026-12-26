@@ -1026,7 +1026,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             tools = len(TOOLS)*(len(TIERS)+1) + bool(player)
             expected_count = (tools + (271 if player else 227) + len(widths) + audio_count + 8
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0)
-                              + len(armor_rig.HEADS)*len(armor_rig.SETS))
+                              + len(armor_rig.HEADS)*len(armor_rig.SETS)
+                              + len(armor_rig.MOB_SLOTS)*(len(armor_rig.SETS)-1))
             from fracture_pack import MATERIALS
             faces = {PACK+f"particles/fracture_{block}_{plane}.particle.json"
                      for block in MATERIALS for plane in ("xy", "xz", "yz")}

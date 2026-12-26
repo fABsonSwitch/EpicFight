@@ -125,7 +125,8 @@ using Family=weapons::Family;
 struct Style{
  Pattern pattern{Pattern::native};
  Family weapon{Family::unknown};
- bool wither{};
+ bool wither{},caveSpider{};
+ double modelScale()const{return wither?1.2:caveSpider?.7:1.;}
  bool operator==(Style const&)const=default;
  std::span<reference::SwordPhase const> phases()const{
   switch(pattern){
@@ -161,7 +162,7 @@ inline Style select(std::string_view name,std::string_view item,std::string_view
  auto family=weapons::classify(item);
  auto type=body(name);
  switch(type){
- case Body::spider:return {Pattern::spider,Family::FIST};
+ case Body::spider:return {Pattern::spider,Family::FIST,false,name=="minecraft:cave_spider"};
  case Body::enderman:return {Pattern::ender,Family::FIST};
  case Body::ravager:return {Pattern::ravager,Family::FIST};
  case Body::vex:return {Pattern::vex,family};
@@ -256,7 +257,7 @@ struct Chain{
 #include "mob_profiles.inc"
 struct Series{
  unsigned teleportDelay{},teleportCooldown{},conversion{},gesture{};
- bool rage{},teleportReady{},aggressive{};
+ bool rage{},teleportReady{};
  std::string_view special{};
 
  Style style{Pattern::fist,Family::FIST};
@@ -362,13 +363,18 @@ struct Series{
  bool owned{},trail{};
  bool hit{},active{};
  unsigned window{};
- Motion pose{};
+ std::string_view gaitClip{};
  worldsword::ActorPose prior{};
  collision::Vec start{};
  double scale{};
- unsigned seen{},settle{};
+ unsigned seen{};
+ // ClientAnimator.postInit starts the first living motion immediately.
+ // Only transitions between established tracks use a link.
+ // Acquiring a target during a fall or a ride does not change the clip.
+ bool needsGait(Gait gait)const{return !owned||gaitClip!=gait.clip;}
+ float gaitLink(Gait gait)const{return owned?gait.blend:0.f;}
  // A stun or a lost target ends the swing. The chain keeps its place.
- void cancel(){active=tracked=walking=false;pose=Motion::none;next=0;}
+ void cancel(){active=tracked=walking=false;gaitClip={};next=0;}
  void restart(){slots={};current=-1;}
  void equip(Style value){
   if(value==style)return;
@@ -379,7 +385,7 @@ struct Series{
   if(size==0)return;
   active=true;index=next;next=unsigned((next+1)%size);
   teleportReady=false;window=0;
-  start=origin.feet;prior=origin;scale=factor;age=0;hit=false;pose=Motion::attack;
+  start=origin.feet;prior=origin;scale=factor;age=0;hit=false;gaitClip={};
  }
  auto const& phase()const{return style.phases()[index];}
  // AttackAnimation.getPlaySpeed. Mobs have no attack speed attribute, which
@@ -424,11 +430,11 @@ struct Series{
   auto world=[&](float,double fraction){
    auto frame=worldsword::interpolate(before,now,fraction);
    auto transform=frame?worldsword::modelToWorld(*frame):std::nullopt;
-   // WitherSkeletonPatch.getModelMatrix scales all three basis vectors.
+   // WitherSkeletonPatch and CaveSpiderPatch scale all three basis vectors.
    // Leave world translation and the behavior's 2-block test unchanged.
-   if(transform&&style.wither)
+   if(transform&&style.modelScale()!=1.)
     for(unsigned row=0;row<3;++row)for(unsigned col=0;col<3;++col)
-     transform->m[row*4+col]*=1.2;
+     transform->m[row*4+col]*=style.modelScale();
    return transform;
   };
   if(!sweep::collect(r,clip,tool,p,t0,t1,1.,0,world,scratch,boxes,style.weapon))return false;

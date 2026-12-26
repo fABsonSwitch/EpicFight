@@ -1,5 +1,5 @@
 """Player armor pieces attached to the same joints as the combat pose."""
-from mob_rig import PIGLIN_HELMET, VILLAGER_HELMET
+from mob_rig import JOINTS, PIGLIN_HELMET, VILLAGER_HELMET
 from player_rig import geometry
 
 LAYERS = {"helmet": "helmet", "chestplate": "chest", "leggings": "leg", "boots": "boot"}
@@ -19,6 +19,10 @@ PIVOT = [0, 24, 0]
 # Java's own helmet meshes for heads that are not eight pixels wide and tall.
 HEADS = {"villager": (VILLAGER_HELMET, ("zombie_villager_v2", "zombie_villager")),
          "piglin": (PIGLIN_HELMET, ("piglin", "piglin_brute", "zombie_pigman", "zombified_piglin"))}
+JOINTED = ("zombie", "husk", "drowned", "skeleton", "stray", "wither_skeleton",
+           "vindicator", "evocation_illager", "pillager", "witch",
+           *HEADS["villager"][1], *HEADS["piglin"][1])
+MOB_SLOTS = ("chestplate", "leggings", "boots")
 
 
 # Rest bounds in model pixels from the supplied Forge and NeoForge
@@ -138,8 +142,9 @@ def separate_faces(bone, slot):
                 size[1] += side
 
 
-def plate(slot, slim=False):
+def plate(slot, slim=False, *, mob=False):
     rig = geometry(slim)["minecraft:geometry"][0]
+    pivots = {name: pivot for name, _, _, pivot in JOINTS} if mob else {}
     sections = {}
     names = {"helmet": {"head", "hat"}, "chestplate": {"body", "abdomen"},
              "leggings": {"body", "abdomen"}, "boots": set()}[slot]
@@ -156,6 +161,9 @@ def plate(slot, slim=False):
         region = (name if slot == "helmet" else "torso" if name in ("body", "abdomen")
                   else "arm" if slot == "chestplate" else "leg")
         profile = SHELLS[slot, region]
+        if mob and slot == "leggings" and region == "leg":
+            # Clear the piglin's outer clothing.
+            profile = (2.28, 2.28, *profile[2:])
         if region not in sections:
             source = geometry(armor=profile[1]-2)["minecraft:geometry"][0]
             sections[region] = {b["name"]: b for b in source["bones"]}
@@ -173,10 +181,28 @@ def plate(slot, slim=False):
                         face["uv"][1] = 25.48
         # Bound roots use the attachable origin. Preserve the offset from
         # the skin joint, including the centers of the rounded seam inserts.
+        joint, pivot = name.lower(), skin["pivot"]
+        if mob:
+            # The hip core moves with the thigh. Mob rigs have one knee
+            # bridge, at the skin surface, rather than a second pants bridge.
+            if joint.endswith("hip"):
+                joint = joint[:-3]+"leg"
+                pivot = pivots[joint]
+            elif joint.endswith("kneefrontpants"):
+                joint = joint.removesuffix("pants")
+            else:
+                pivot = pivots[joint]
+            # The cut exposes the top of the thigh and underside of the
+            # belt during a twist. Continue the adjacent waistband texels
+            # across these faces instead of sampling the empty cap area.
+            if slot == "leggings" and name.endswith("Leg"):
+                bone["cubes"][0]["uv"]["up"] = {"uv": [4, 20.48], "uv_size": [4, .04]}
+            if slot == "leggings" and name == "abdomen":
+                bone["cubes"][0]["uv"]["down"] = {"uv": [20, 31.52], "uv_size": [8, -.04]}
         for cube in bone["cubes"]:
             for key in ("origin", "pivot"):
                 if key in cube:
-                    cube[key] = [a-b+c for a,b,c in zip(cube[key], skin["pivot"], PIVOT)]
+                    cube[key] = [a-b+c for a,b,c in zip(cube[key], pivot, PIVOT)]
             if name.startswith("left") and isinstance(cube["uv"], dict):
                 faces = cube["uv"]
                 faces["west"], faces["east"] = faces["east"], faces["west"]
@@ -184,15 +210,16 @@ def plate(slot, slim=False):
                     face["uv"][0] += face["uv_size"][0]
                     face["uv_size"][0] *= -1
         # Molang binding strings resolve against the normalized joint map.
-        pieces.append({"name": "ef_"+name, "binding": "'"+name.lower()+"'", "pivot": PIVOT,
+        pieces.append({"name": "ef_"+name, "binding": "'"+joint+"'", "pivot": PIVOT,
                        "cubes": bone["cubes"]})
-    return {"description": dict(rig["description"], identifier="geometry.epicfight.armor."+slot,
+    prefix = "geometry.epicfight.mob_armor." if mob else "geometry.epicfight.armor."
+    return {"description": dict(rig["description"], identifier=prefix+slot,
                                 texture_height=32), "bones": pieces}
 
 
-def chainmail_plate(slot, slim=False):
+def chainmail_plate(slot, slim=False, *, mob=False):
     """Leave the holes in the mail open over moving elbows and knees."""
-    model = plate(slot, slim)
+    model = plate(slot, slim, mob=mob)
     model["description"]["identifier"] += ".chainmail"
     pieces = {b["name"]: b["cubes"] for b in model["bones"]}
     arm = slot == "chestplate"
@@ -264,6 +291,8 @@ def armor_assets(slim=False):
     plates.extend(build_plate(slot) for slot in LAYERS)
     mail = chainmail_plate("leggings")
     plates.append(mail)
+    mobs = [plate(slot, mob=True) for slot in MOB_SLOTS]
+    mobs.extend(chainmail_plate(slot, mob=True) for slot in ("leggings", "chestplate"))
     for suffix in ("", ".slim"):
         for variant, make in (("", plate), (".chainmail", chainmail_plate)):
             chest = make("chestplate", bool(suffix))
@@ -276,7 +305,7 @@ def armor_assets(slim=False):
                   "materials": [{"*": "v.is_enchanted ? Material.enchanted : Material.default"}],
                   "textures": ["v.has_trim ? v.trim_path : Texture.default", "Texture.enchanted"]}
     result = {"models/entity/epicfight.armor.geo.json": {
-        "format_version": "1.16.0", "minecraft:geometry": plates},
+        "format_version": "1.16.0", "minecraft:geometry": plates + mobs},
         "render_controllers/epicfight.armor.json": {"format_version": "1.8.0",
             "render_controllers": {CONTROL: controller, BUILD_CONTROL: dict(controller, geometry="Geometry.build"),
                 CHEST_CONTROL: dict(controller, geometry=width+" ? Geometry.combat_slim : Geometry.combat"),
@@ -312,7 +341,11 @@ def armor_assets(slim=False):
                 desc["render_controllers"].append({SLEEVE_CONTROL: VIEW})
             result[f"attachables/{base}_{slot}.player.json"] = {
                 "format_version": "1.10.0", "minecraft:attachable": {"description": desc}}
-            for kind, (shape, wearers) in HEADS.items() if slot == "helmet" else ():
+            shapes = HEADS
+            if slot in MOB_SLOTS:
+                suffix = ".chainmail" if tier == "chainmail" and slot != "boots" else ""
+                shapes = {"mob": ("geometry.epicfight.mob_armor."+slot+suffix, JOINTED)}
+            for kind, (shape, wearers) in shapes.items():
                 owner = " || ".join(f"q.owner_identifier == 'minecraft:{w}'" for w in wearers)
                 result[f"attachables/{base}_{slot}.{kind}.json"] = {
                     "format_version": "1.10.0", "minecraft:attachable": {"description": {
