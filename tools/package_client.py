@@ -153,6 +153,23 @@ def refine_attack(clip, hand):
                 bone[kind] = {k: v for k, v in curve.items() if k in stamps}
 
 
+# These fixed-rate clips use the host action clock. Its first tick has
+# already run when the local client receives the animation packet.
+CONTACT_CLOCKS = {"animation.epicfight."+path for path in (
+    "combat.greatsword_auto1", "combat.longsword_auto1", "combat.tachi_auto1",
+    "skill.sharp_stab",
+)}
+
+
+def align_contact_clock(clip):
+    rate = "(v.epicfight_speed ?? 1.0)"
+    if clip.get("anim_time_update") != "q.anim_time + q.delta_time * "+rate:
+        raise ValueError("Expected a constant rate contact track")
+    clip["anim_time_update"] = (
+        "q.anim_time + (q.delta_time + (q.anim_time == 0.0 ? 0.05 : 0.0)) * "+rate
+    )
+
+
 def add_lead(clip, lead):
     clip["animation_length"] = round(clip["animation_length"] + lead, 6)
     for bone in clip["bones"].values():
@@ -418,6 +435,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             targets.append(views[name.replace("animation.epicfight.", "animation.epicfight.view.")])
         for clip in targets:
             add_lead(clip, lead)
+            if name in CONTACT_CLOCKS:
+                align_contact_clock(clip)
     # Several Java stances are upper-body layers, not replacement gaits.
     # Preserve the lower-body motion and use the stance at matching phase.
     required = {"layer.tachi.walk", "layer.tachi.run", "layer.tachi.swim", "layer.crossbow.walk"}

@@ -12,6 +12,21 @@ from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HEL
 
 
 class PackScope(unittest.TestCase):
+    def test_contact_clock(self):
+        from package_client import CONTACT_CLOCKS, align_contact_clock
+        self.assertEqual(CONTACT_CLOCKS, {
+            "animation.epicfight.combat."+weapon+"_auto1"
+            for weapon in ("greatsword", "longsword", "tachi")
+        } | {"animation.epicfight.skill.sharp_stab"})
+        clip = {"anim_time_update": "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"}
+        align_contact_clock(clip)
+        self.assertEqual(clip["anim_time_update"],
+                         "q.anim_time + (q.delta_time + (q.anim_time == 0.0 ? 0.05 : 0.0)) * (v.epicfight_speed ?? 1.0)")
+        with self.assertRaises(ValueError):
+            align_contact_clock(clip)
+        with self.assertRaises(ValueError):
+            align_contact_clock({"anim_time_update": "q.anim_time + q.delta_time"})
+
     def test_launcher_dependencies(self):
         import tomllib
         from package_client import ROOT
