@@ -32,6 +32,7 @@ struct Request{
  std::uint64_t target{};
  std::string weapon;
  worldsword::ActorPose pose;
+ std::string offhand{};
 };
 struct Contact{std::uint64_t target{};unsigned clip{};double from{},to{};worldsword::ActorPose before,after;std::uint64_t serial{};unsigned interval{};preview::Identity attacker{};};
 class State{
@@ -55,17 +56,17 @@ public:
  void clear(){invalidate();req_={};next_=clip_=age_=0;tracking_=pending_=false;}
  bool begin(Request req){
   if(!req.attacker.actor||!req.target||req.target==req.attacker.actor||!preview::sword(req.weapon)||!worldsword::modelToWorld(req.pose)){clear();return false;}
-  if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>preview::comboTimeoutTicks))clear();
+  if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||req.offhand!=req_.offhand||age_>preview::comboTimeoutTicks))clear();
   if(tracking_&&static_cast<double>(age_)/20.+1e-8<reference::sword[clip_].recovery)return false;
   req_=std::move(req);clip_=next_;next_=(next_+1)%static_cast<unsigned>(reference::sword.size());
   invalidate();serial_=ticket();age_=0;tracking_=pending_=true;return true;
  }
  // Call once per server player tick. Consume each interval even when the
  // adapter fails; never catch up or reuse a rejected contact.
- std::optional<Contact> tick(preview::Identity id,std::string_view weapon,worldsword::ActorPose now){
+ std::optional<Contact> tick(preview::Identity id,std::string_view weapon,worldsword::ActorPose now,std::string_view offhand={}){
   if(!tracking_)return {};
   issued_=false;
-  if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1)){clear();return {};}
+  if(id!=req_.attacker||weapon!=req_.weapon||offhand!=req_.offhand||!worldsword::interpolate(req_.pose,now,1)){clear();return {};}
   auto old=req_.pose;req_.pose=now;
   if(age_>preview::comboTimeoutTicks){clear();return {};}
   auto from=static_cast<double>(age_++)/20.,to=static_cast<double>(age_)/20.;

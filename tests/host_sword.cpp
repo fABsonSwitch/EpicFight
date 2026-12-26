@@ -95,6 +95,18 @@ int main(){
  assert(state.begin(request(3)));
  assert(!state.tick(attacker,"minecraft:iron_sword",{{100,0,0},0}));
  assert(!state.pending());
+ // The visual clock clears on any offhand change. Host requests must do
+ // likewise, even when both offhand items allow a one-handed sword.
+ targetedsword::State equipped;
+ assert(equipped.begin({attacker,1,"minecraft:iron_sword",at,"minecraft:shield"}));
+ auto held=equipped.tick(attacker,"minecraft:iron_sword",at,"minecraft:shield");
+ assert(held);
+ assert(!equipped.tick(attacker,"minecraft:iron_sword",at,"minecraft:air"));
+ assert(!equipped.consume(*held)&&!equipped.tracking());
+ assert(equipped.begin({attacker,1,"minecraft:iron_sword",at,"minecraft:shield"}));
+ assert(equipped.begin({attacker,1,"minecraft:iron_sword",at,"minecraft:air"}));
+ auto fresh=equipped.tick(attacker,"minecraft:iron_sword",at,"minecraft:air");
+ assert(fresh&&fresh->clip==0&&equipped.consume(*fresh));
  // Independent states can issue the same target, clip and interval.
  // Neither a different attacker nor a new slot for the same identity may
  // consume an outstanding contact from another action.
