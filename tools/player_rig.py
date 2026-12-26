@@ -559,7 +559,9 @@ def adapt_player(source, entries, slim=False):
         if view == "third_person":
             # A single local world pass owns the equipment bindings in both
             # modes. Keep UI, spectators and remote skins on their own pass.
-            gate = "q.is_local_player && !q.is_in_ui && !(v.is_paperdoll ?? 0)"
+            # Pause previews can render a skin without an actor. Short-circuit
+            # before asking the actor whether it is the local player.
+            gate = "!q.is_in_ui && !(v.is_paperdoll ?? 0) && q.is_local_player"
         rule[stock] = f"({when}) && !({gate})"
         desc["render_controllers"].insert(0, {custom: f"({when}) && ({gate})"})
     return entity

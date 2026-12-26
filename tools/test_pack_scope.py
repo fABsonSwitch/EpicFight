@@ -724,6 +724,11 @@ class PackScope(unittest.TestCase):
         self.assertIn("v.ef_equipment = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator;", scripts)
         self.assertIn("v.ef_fallen = (v.ef_battle ?? 0) && q.is_local_player && !q.is_alive && !q.is_spectator;", scripts)
         self.assertIn("v.ef_local = v.ef_equipment && !q.is_in_ui && !(v.is_paperdoll ?? 0);", scripts)
+        glove_checks = [line for line in scripts if "'epicfight:glove'" in line]
+        self.assertEqual(len(glove_checks), 2)
+        for line in glove_checks:
+            self.assertLess(line.index("!q.is_in_ui"), line.index("q.is_item_name_any"))
+            self.assertLess(line.index("!(v.is_paperdoll ?? 0)"), line.index("q.is_item_name_any"))
         for slot, (item, _) in enumerate(entries):
             self.assertTrue(any(f"'slot.weapon.mainhand',0,'{item}') ? {slot} :" in s for s in scripts))
         self.assertFalse(any(s.startswith(("v.ef_dagger =", "v.ef_greatsword =")) for s in scripts))

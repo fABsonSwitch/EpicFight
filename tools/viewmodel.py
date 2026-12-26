@@ -169,7 +169,8 @@ def equip_player(player, entries, slim=False):
     scripts.append("v.ef_select = v.ef_local && (v.is_first_person || v.ef_back || v.ef_tools);")
     # In build mode the stock player animates both shoulders. Draw the
     # cuffs on those same arm tracks, outside the item renderer.
-    wear = "(v.ef_local || (!v.is_first_person && !q.is_spectator))"
+    # Skin previews have no inventory. Only the world pass has the glove joints.
+    wear = "(v.ef_local || (!v.is_first_person && !q.is_in_ui && !(v.is_paperdoll ?? 0) && !q.is_spectator))"
     for i, (item, (texture, family)) in enumerate(entries):
         desc["textures"]["ef_weapon_"+str(i)] = texture
         # The stock pole has a different grip distance. Both combat
