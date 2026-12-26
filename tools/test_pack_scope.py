@@ -17,7 +17,7 @@ class PackScope(unittest.TestCase):
         self.assertEqual(ACTIVE, "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))")
         assets = armor_assets()
         armor = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
-        self.assertEqual(len(assets), 47)
+        self.assertEqual(len(assets), 68)
         variants = set()
         for path, data in assets.items():
             if not path.startswith("attachables/") or not path.endswith(".player.json"):
@@ -38,6 +38,8 @@ class PackScope(unittest.TestCase):
         for slim in (False, True):
             pivots = {b["name"]: b["pivot"] for b in geometry(slim)["minecraft:geometry"][0]["bones"]}
             for model in armor:
+                if model["description"]["identifier"].startswith("geometry.epicfight.mob_armor."):
+                    continue
                 pieces = {b["name"].removeprefix("ef_"): b for b in model["bones"]}
                 for name, piece in pieces.items():
                     self.assertEqual(piece["binding"], "'"+name.lower()+"'")
@@ -1023,6 +1025,44 @@ class PackScope(unittest.TestCase):
             self.assertEqual(front["uv"][1], row)
             self.assertAlmostEqual(front["uv"][1]+front["uv_size"][1], low["uv"]["north"]["uv"][1], 4)
             self.assertAlmostEqual(low["uv"]["north"]["uv"][1]+low["uv"]["north"]["uv_size"][1], row+12, 4)
+
+    def test_mob_armor_pose_bindings(self):
+        from armor_rig import armor_assets, JOINTED, MOB_SLOTS, PIVOT
+        from mob_rig import mob_models
+        assets = armor_assets()
+        meshes = {m["description"]["identifier"]: m for m in
+                  assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]}
+        rigs = [{b["name"].lower(): b for b in model["bones"]}
+                for model in mob_models()["minecraft:geometry"]]
+        common = set.intersection(*(set(rig) for rig in rigs))
+        for slot in MOB_SLOTS:
+            for tier in ("iron", "chainmail", "diamond", "leather", "netherite", "golden", "copper"):
+                item = tier+"_"+slot
+                desc = assets["attachables/"+item+".mob.json"]["minecraft:attachable"]["description"]
+                owner = desc["item"]["minecraft:"+item]
+                self.assertNotIn("minecraft:player", owner)
+                for mob in JOINTED:
+                    self.assertIn("'minecraft:"+mob+"'", owner)
+                mesh = meshes[desc["geometry"]["default"]]
+                pieces = {b["name"][3:]: b for b in mesh["bones"]}
+                for part in pieces.values():
+                    self.assertNotIn("parent", part)
+                    self.assertEqual(part["pivot"], PIVOT)
+                    self.assertIn(part["binding"].strip("'"), common)
+                if slot != "boots":
+                    self.assertEqual(pieces["abdomen"]["binding"], "'abdomen'")
+                for side in ("left", "right"):
+                    if slot == "chestplate":
+                        self.assertEqual(pieces[side+"Forearm"]["binding"], "'"+side+"forearm'")
+                        continue
+                    if slot == "leggings":
+                        self.assertEqual(pieces[side+"Hip"]["binding"], "'"+side+"leg'")
+                    for part in ("Leg", "Shin", "Knee", "KneeFrontPants"):
+                        target = side+part.removesuffix("Pants").lower()
+                        self.assertEqual(pieces[side+part]["binding"], "'"+target+"'")
+                    shin = pieces[side+"Shin"]["cubes"][0]
+                    sole = shin["origin"][1]-PIVOT[1]+rigs[0][side+"shin"]["pivot"][1]
+                    self.assertLess(sole, 0)
 
     def test_drowned_merges_with_stock(self):
         # The stock 1.21.60 model is merged by bone name. A cycle hides the mob.
