@@ -1,6 +1,77 @@
 // A focused actor may be animated on a worker. Only copy values across
 // the geometry, world camera and HUD passes. Never retain engine pointers.
 namespace ol=epic::outline;
+// Bound equipment has a local pivot. Resolve its sections once per gear
+// change on the client, then use the animated wearer matrices on the worker.
+struct FocusGear {
+ aim::Id id{};
+ unsigned gen{};
+ std::array<std::string,6> slots;
+ struct Part{std::string joint;ol::Corners box;};
+ std::vector<Part> parts;
+};
+static ol::EquipmentBounds gearBounds;
+static std::atomic<std::shared_ptr<FocusGear const>> focusGear;
+static void loadFocusGear(std::filesystem::path const& path){
+ focusGear.store(nullptr);
+ std::ifstream input(path);
+ gearBounds={};
+ if(!gearBounds.load(input))gearBounds={};
+}
+static void prepareFocusGear(::Actor const& actor,aim::Id id,unsigned gen){
+ auto const& type=actor.getTypeName();
+ std::array<std::string,6> slots;
+ if(gearBounds.armor.contains(type))
+  for(int i=1;i<=3;++i)slots[i]=actor.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName();
+ if(gearBounds.hand.contains(type)){
+  slots[4]=actor.getCarriedItem().getTypeName();
+  slots[5]=actor.getOffhandSlot().getTypeName();
+ }
+ auto last=focusGear.load();
+ if(last&&last->id==id&&last->gen==gen&&last->slots==slots)return;
+ auto gear=std::make_shared<FocusGear>();
+ gear->id=id;gear->gen=gen;gear->slots=slots;
+ for(unsigned i=1;i<slots.size();++i){
+  auto found=gearBounds.pieces.find(slots[i]);
+  if(found==gearBounds.pieces.end())continue;
+  for(auto const& p:found->second){
+   if((i>=4)!=(p.joint=="rightitem"))continue;
+   auto emit=[&](ol::Corners box){
+    if(gear->parts.size()<384)gear->parts.push_back({i==5?"leftitem":p.joint,box});
+   };
+   if(p.texture=="-"){emit(p.corners());continue;}
+   auto client=ll::service::getClientInstance();
+   if(!client)continue;
+   try{
+    auto const& manager=client->getResourcePackManager();
+    std::string path="textures/items/"+p.texture;
+    auto image=manager.loadTexture(::ResourceLocation{::Core::PathView(path)});
+    if(image.imageFormat==mce::ImageFormat::RGBA8Unorm)
+     p.columns(image.mWidth,image.mHeight,{image.mImageBytes.data(),image.mImageBytes.size()},emit);
+   }catch(...){/* Keep the actor outline when the item asset is unavailable. */}
+  }
+ }
+ if(mobCapture)logger().info("EPIC_GEAR id={} main={} sections={}",id,slots[4],gear->parts.size());
+ focusGear.store(std::move(gear));
+}
+static void appendFocusGear(aim::Id id,std::vector<::BoneOrientation> const& bones,std::vector<ol::Corners>& model){
+ auto gear=focusGear.load();
+ if(!gear||gear->id!=id||gear->gen!=generation.load()||gear->parts.empty())return;
+ for(auto const& bone:bones){
+  auto name=bone.mName->getString();
+  for(auto& c:name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+  for(auto const& p:gear->parts)if(p.joint==name){
+   if(model.size()>=512)return;
+   auto const& m=*bone.mMatrix->_m;
+   auto& box=model.emplace_back();
+   for(unsigned i=0;i<8;++i){
+    auto v=p.box[i];
+    auto row=[&](int j){return m[0][j]*v.x+m[1][j]*v.y+m[2][j]*v.z+m[3][j];};
+    box[i]={row(0),row(1),row(2)};
+   }
+  }
+ }
+}
 static std::atomic<bool> highlightHook{};
 struct OutlineStamp {
  aim::Id id{};
@@ -167,6 +238,9 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
  }
  if(model.empty())return;
  if(body){ribbons::body(id,model,wrists);return;}
+ if(actor&&id==highlightTarget.load()&&std::any_of(bones.begin(),bones.end(),[](auto const& b){
+  auto const& n=b.mName->getString();return n=="rightItem"||n=="rightitem";}))
+  appendFocusGear(id,bones,model);
  auto& f=outlineFrame;
  std::unique_lock lock(f.mutex,std::try_to_lock);
  if(!lock)return;

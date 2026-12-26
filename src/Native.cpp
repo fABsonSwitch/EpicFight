@@ -11,6 +11,9 @@
 #include "mc/deps/core/resource/ResourceLocation.h"
 #include "battle_hud.hpp"
 #include "outline.hpp"
+#include "equipment_outline.hpp"
+#include "mc/resources/ResourcePackManager.h"
+#include "mc/deps/core/image/Image.h"
 #include "trail_depth.hpp"
 #include "joint_link.hpp"
 #include "aim_pose.hpp"
@@ -2368,6 +2371,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  selectedTarget=state.locked?state.id:0;
  auto* mob=find(state.id);
  highlightTarget=mob&&epic::outline::guideVisible(mob->getTypeName())&&showGuide(player,state.locked)?state.id:0;
+ if(mob&&highlightTarget)prepareFocusGear(*mob,state.id,gen);
  focusStage="health";
  drawHealth(player,owner,gen,state.id);
  focusStage="tracking";
@@ -6768,6 +6772,7 @@ class Mod{
    jointplay::ready=std::filesystem::exists(file.parent_path()/L"jointed.flag");
    jointplay::loadAim(file.parent_path()/L"aim.txt");
    ribbons::loadSkin(file.parent_path()/L"jointed.flag");
+   loadFocusGear(file.parent_path()/L"equipment.efob");
    traceArm=std::filesystem::exists(file.parent_path()/L"arm-calibration.flag");
    resourcePlayback=std::filesystem::exists(file.parent_path()/L"resource-playback.flag");
    wheel::available=resourcePlayback&&std::filesystem::exists(file.parent_path()/L"emotes.flag");

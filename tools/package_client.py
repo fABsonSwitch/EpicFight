@@ -983,6 +983,9 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
                     for name in ("LICENSE", "LICENSE-ASSETS", "assets/epicfight/LICENSE-ASSETS"):
                         z.writestr(prefix+"resources/visuals-21.17.3.1/"+name, art.read(name))
             add_weapons(jar, z, icon, UUID, player, slim, visuals)
+            if player:
+                from equipment_outline import equipment_bounds
+                z.writestr(prefix+"resources/equipment.efob", equipment_bounds(z, visuals or jar))
             sword_audio(jar, z)
             add_targets(visuals or jar, z)
             from impact_pack import add_impacts
@@ -1038,6 +1041,10 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if not mob_files.issubset(z.namelist()):
                 raise ValueError("Missing mob resources")
             expected_count += len(faces)+len(mob_files)
+            if player:
+                if z.read(prefix+"resources/equipment.efob") != equipment_bounds(z, visuals or jar).encode():
+                    raise ValueError("Outline bounds do not match the equipment meshes")
+                expected_count += 1
             if PACK+"particles/epicfight_focus.particle.json" not in z.namelist() or PACK+"particles/epicfight_locked.particle.json" in z.namelist():
                 raise ValueError("Unexpected target indicators")
             hud = {name for name in z.namelist() if name.startswith(PACK+"textures/epicfight/hud/")}

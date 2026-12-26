@@ -3,6 +3,7 @@
 #include "emote.hpp"
 #include "battle_hud.hpp"
 #include "outline.hpp"
+#include "equipment_outline.hpp"
 #include "trail_depth.hpp"
 #include <cassert>
 #include <sstream>
@@ -32,6 +33,16 @@ int main(){
   assert(!wearerJoint("epicfight_grip")&&!wearerJoint("shield")&&!wearerJoint("rightitem")&&!wearerJoint("bow"));
   assert(skeleton("minecraft:wither_skeleton")&&!skeleton("minecraft:zombie"));
   assert(guideVisible("minecraft:husk")&&guideVisible("minecraft:cow"));
+  EquipmentBounds gear;
+  std::istringstream sample("EF_OUTLINE_1 hand minecraft:husk sword rightitem stone_sword 0 0 0 2 0 0 0 -2 0 0 0 1");
+  assert(gear.load(sample)&&gear.hand.contains("minecraft:husk")&&!gear.armor.contains("minecraft:husk"));
+  std::array<std::uint8_t,16> sprite{};
+  sprite[3]=sprite[11]=sprite[15]=255;
+  std::vector<Corners> columns;
+  gear.pieces.at("sword")[0].columns(2,2,sprite,[&](auto box){columns.push_back(box);});
+  assert(columns.size()==2&&columns[0][7].y==-2&&columns[1][7].y==-1&&columns[1][0].x==1);
+  std::istringstream bad("EF_OUTLINE_1 blade rightitem ../bad 0 0 0 1 0 0 0 1 0 0 0 1");
+  assert(!gear.load(bad));
   assert(!guideVisible("minecraft:armor_stand")&&!guideVisible("minecraft:ender_dragon"));
   Camera camera{{0,0,10},{0,0,1},{-1,0,0},{0,1,0},1,1};
   Nearby nearby;
