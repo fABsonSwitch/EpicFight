@@ -12,6 +12,17 @@ from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HEL
 
 
 class PackScope(unittest.TestCase):
+    def test_launcher_dependencies(self):
+        import tomllib
+        from package_client import ROOT
+        package = tomllib.loads((ROOT / "lip.toml").read_text(encoding="utf-8"))
+        targets = [v for v in package["variants"][""]
+                   if v["side"] == "client" and v["platform"] == "win-x64"]
+        self.assertEqual(len(targets), 1)
+        deps = targets[0]["deps"]
+        self.assertEqual(deps["github.com/AFAlimru/ModMenuBE"], "0.3.0")
+        self.assertEqual(deps["github.com/LiteLDev/LeviLamina"], "26.60.14")
+
     def test_player_armor(self):
         from armor_rig import armor_assets, ACTIVE, BUILD, BUILD_CONTROL, CONTROL, CHEST_CONTROL, PIVOT, SLEEVE_CONTROL, VIEW
         self.assertEqual(ACTIVE, "(!c.is_first_person && !q.is_in_ui && c.owning_entity->v.ef_equipment)")
