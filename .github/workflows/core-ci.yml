@@ -40,6 +40,12 @@ jobs:
         shell: pwsh
         run: |
           # Inspect only relevant declarations; do not upload SDK header contents.
+          # Derive the inspection filter from the SDK actually requested by xmake.
+          $pin = [regex]::Match((Get-Content xmake.lua -Raw), 'add_requires\("levilamina ([0-9]+\.[0-9]+\.[0-9]+)"')
+          if (!$pin.Success) { throw 'Cannot identify the pinned LeviLamina SDK in xmake.lua' }
+          $sdkVersion = $pin.Groups[1].Value
+          $sdkPattern = '[\\/]levilamina[\\/]' + [regex]::Escape($sdkVersion) + '[\\/](?:.*[\\/])?include[\\/]mc[\\/]'
+          Write-Host "Inspecting LeviLamina SDK $sdkVersion"
           $roots = @("$env:USERPROFILE/.xmake/packages", "$env:LOCALAPPDATA/.xmake/packages", "$env:LOCALAPPDATA/.xmake/cache/packages")
           $patterns = @{
             'LocalPlayer.h' = 'normalTick|attack\(|swing\(|getCarriedItem|isSleeping'
@@ -83,7 +89,7 @@ jobs:
             $headers = Get-ChildItem $root -Recurse -File -Filter '*.h' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'levilamina' -and $patterns.ContainsKey($_.Name) }
             foreach ($header in $headers) {
               if ($header.Name -eq 'Player.h' -and $header.FullName -notmatch '[\\/]world[\\/]actor[\\/]player[\\/]') { continue }
-              if ($header.FullName -notmatch '[\\/]levilamina[\\/]26\.60\.13[\\/].*[\\/]include[\\/]mc[\\/]') { continue }
+              if ($header.FullName -notmatch $sdkPattern) { continue }
               $key = $header.FullName.Substring($header.FullName.IndexOf('include', [StringComparison]::OrdinalIgnoreCase))
               if ($seen.ContainsKey($key)) { continue }
               $seen[$key] = $true
@@ -98,7 +104,7 @@ jobs:
           foreach ($root in $roots) {
             if (!(Test-Path $root)) { continue }
             $headers = Get-ChildItem $root -Recurse -File -Filter '*.h' -ErrorAction SilentlyContinue | Where-Object {
-              $_.FullName -match '[\\/]levilamina[\\/]26\.60\.13[\\/].*[\\/]include[\\/]mc[\\/]' -and
+              $_.FullName -match $sdkPattern -and
               $_.FullName -match 'animation|[\\/]renderer[\\/]actor[\\/]'
             }
             foreach ($header in $headers) {
@@ -111,7 +117,7 @@ jobs:
               $matches | Select-Object -First 8 | ForEach-Object { Write-Host $_.Line.Trim(); $_.Context.PostContext | ForEach-Object { Write-Host $_.Trim() } }
             }
           }
-          if ($seen.Count -eq 0) { Write-Warning 'No installed SDK declarations found; native hook signatures remain unverified.' }
+          if ($seen.Count -eq 0) { throw "No installed SDK $sdkVersion declarations found; native hook signatures remain unverified." }
       - name: Inspect experimental native sword combat candidate
         shell: pwsh
         run: |
