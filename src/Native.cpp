@@ -219,7 +219,7 @@ struct MobPoseAssets{
  std::size_t socket{};
 };
 struct SwordPoseAssets{
- std::array<MobPoseAssets,5> mobRigs;
+ std::array<MobPoseAssets,7> mobRigs;
  bool mobsReady{};
  epic::rig::Rig rig;
  epic::weaponpreview::Catalog catalog;
@@ -902,7 +902,7 @@ struct UndeadGroup{
  epic::stun::Kind blow{};
  float blowImpact{};
  std::optional<float> defenderImpulse;
- bool guarded{};
+ bool guarded{},finishing{};
  bool controls(::Mob const& mob,bool posing=false)const{
   if(!mobCombat||!undeadEnabled||!enabled||!hostSwordEnabled||!battle||gen!=generation.load()||!activeWorld()||
      mob.isClientSide()||mob.isPlayer()||!mob.hasRuntimeID()||int(mob.getDimensionId())!=owner.dimension)return false;
@@ -3121,6 +3121,10 @@ static void releaseGait(ServerPlayer& player,std::uint64_t id,epic::undead::Seri
  if(!action.owned)return;
  action.owned=false;action.gaitClip={};
  if(entity&&entity->isAlive())playReaction(player,*entity,"undead/release",.15f);
+ else if(entity&&action.style.pattern==epic::undead::Pattern::golem)
+  playReaction(player,*entity,"iron_golem/death",.16f);
+ else if(entity&&action.style.pattern==epic::undead::Pattern::hoglin)
+  playReaction(player,*entity,"hoglin/death",.16f);
 }
 static void releaseGaits(ServerPlayer& player){
  for(auto& [id,action]:undead.nearby)releaseGait(player,id,action);
@@ -3280,6 +3284,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   case Pattern::ender:slot=2;break;
   case Pattern::spider:slot=3;break;
   case Pattern::ravager:slot=4;break;
+  case Pattern::golem:slot=5;break;
+  case Pattern::hoglin:slot=6;break;
   default:break;
   }
   if(slot>=0&&!data->mobsReady)continue;
@@ -3341,8 +3347,18 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    bool busy=action.busy();
    auto distance=std::hypot(d.x,d.y,d.z);
    auto& rng=level.getRandom();
-   if(goal&&!riding&&!action.style.phases().empty()&&(undead.tick+id)%2==0&&
-      action.think(distance,std::abs(d.y)<mob.getEyePos().y-pos.y,busy,[&]{return rng.nextFloat();})){
+   // AnimatedCombatBehavior runs on the brain clock. EntityPatch projects
+   // only the target direction, keeping the vertical component of look.
+   bool brain=species==Body::hoglin;
+   double angle=0.;
+   if(brain&&goal){
+    auto look=mob.getViewVector(1.f);
+    double span=std::hypot(d.x,d.z);
+    if(span>0.)angle=std::acos(std::clamp((look.x*d.x+look.z*d.z)/span,-1.,1.))*180./std::numbers::pi;
+   }
+   if(goal&&!riding&&!action.style.phases().empty()&&
+      (brain?mob.canSee(enemy->getEyePos(),::ShapeType::Collision):(undead.tick+id)%2==0)&&
+      action.think(distance,std::abs(d.y)<mob.getEyePos().y-pos.y,busy,[&]{return rng.nextFloat();},angle)){
     auto const& phase=action.style.phases()[action.next];
     auto index=cat.find(phase.clip);
     if(!index)continue;
@@ -3449,9 +3465,12 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    if(!action.victims.record(candidateId))continue;
    auto hp=preciseHealth(*candidate);
    auto tick=action.age;
-   struct End {~End(){undead.striking=0;undead.blow={};undead.blowImpact=0;undead.defenderImpulse.reset();undead.guarded=false;}} end;
+   struct End {~End(){undead.striking=0;undead.blow={};undead.blowImpact=0;undead.defenderImpulse.reset();undead.guarded=undead.finishing=false;}} end;
    auto struck=action.phase().clip;
-   undead.blow=struck==epic::undead::greatsword[2].clip?epic::stun::Kind::knockdown:
+   undead.finishing=epic::stun::finisher(struck);
+   bool down=reactions.down(candidateId);
+   if(down&&!undead.finishing)continue;
+   undead.blow=(struck==epic::undead::greatsword[2].clip||struck=="iron_golem/attack1")?epic::stun::Kind::knockdown:
                struck=="enderman/knee"?epic::stun::Kind::longHit:epic::stun::Kind::shortHit;
    undead.blowImpact=struck=="enderman/rush_kick"?4.f:0.f;
    undead.striking=id;undead.guarded=false;
@@ -3460,7 +3479,9 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    auto victim=candidate->getRuntimeID();
    auto origin=mob.getFeetPos();
    bool checkShield=candidate==&player&&controlsShield(player);
-   auto defenderVelocity=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+   auto defenderVelocity=*candidate->mBuiltInComponents->mStateVectorComponent->mPosDelta;
+   bool heavy=species==Body::golem||species==Body::hoglin;
+   bool appliedStun=false;
    auto attackerVelocity=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
    ShieldContact shield(player,mob,checkShield);
    auto result=epic::targetedsword::attackContact(*candidate,
@@ -3473,13 +3494,17 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    if(live==&player&&after>0&&after<hp&&undead.defenderImpulse){
     auto& velocity=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
     velocity=stunMotion(player,contactFeet-origin,*undead.defenderImpulse);
-    sendDefenderMotion(player,velocity);
+    appliedStun=true;
+    if(!heavy)sendDefenderMotion(player,velocity);
     if(mobDiagnostics)logger().info("EPIC_PLAYER_PUSH from={} force={} x={} y={} z={}",
       id,*undead.defenderImpulse,velocity.x,velocity.y,velocity.z);
    }
    if(checkShield&&live==&player&&shield.accepted&&after==hp&&mob.isAlive()){
     auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
-    if(species==Body::ravager){
+    if(species==Body::hoglin){
+     v=defenderVelocity;
+     *mob.mBuiltInComponents->mStateVectorComponent->mPosDelta=attackerVelocity;
+    }else if(species==Body::ravager){
      v=defenderVelocity;
      if(!mob.getStatusFlag(::ActorFlags::Roaring))
       action.pendingShield=std::array<float,2>{origin.x-contactFeet.x,origin.z-contactFeet.z};
@@ -3487,7 +3512,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      v=epic::guard::shieldRecoil(defenderVelocity,origin-contactFeet,knockbackResistance(player),player.isOnGround());
      *mob.mBuiltInComponents->mStateVectorComponent->mPosDelta=species==Body::vex?::Vec3(0,0,0):attackerVelocity;
     }
-    sendDefenderMotion(player,v);
+    if(species!=Body::hoglin)sendDefenderMotion(player,v);
     blockedAttacker(player,&mob);
    }
    if(checkShield&&mobDiagnostics&&live==&player){
@@ -3496,12 +3521,33 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
       id,guardRaised(player),shield.accepted,player.getRotation().y,origin.x-contactFeet.x,origin.z-contactFeet.z,hp,after,v.x,v.y,v.z,mob.getStatusFlag(::ActorFlags::Stunned));
    }
    if(result||shield.accepted||undead.guarded)++action.victims.hits;
-   if(result&&live&&after>0&&after<hp&&!live->isPlayer()&&group.contains(candidateId)){
+   if(!down&&result&&live&&after>0&&after<hp&&!live->isPlayer()&&group.contains(candidateId)){
     auto const& weapon=mob.getCarriedItem();
     auto knockback=weapon.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon):0;
     auto impact=undead.blowImpact>0?undead.blowImpact:epic::stun::impact(weapon.getTypeName(),
        mob.getOffhandSlot().getTypeName()=="minecraft:shield",knockback,epic::stun::baseImpact(mob.getTypeName()));
-    reactToHit(player,*live,{undead.blow,impact},origin);
+    appliedStun=reactToHit(player,*live,{undead.blow,impact},origin);
+   }
+   if(heavy&&live&&after>0&&((after<hp&&!shield.accepted)||
+       (species==Body::hoglin&&shield.accepted&&after==hp))){
+    auto& velocity=*live->mBuiltInComponents->mStateVectorComponent->mPosDelta;
+    // Replace any native throw instead of adding the same launch twice.
+    if(!appliedStun)velocity=defenderVelocity;
+    auto resistance=knockbackResistance(*live);
+    bool golem=species==Body::golem;
+    int angle=0;
+    float power=0,lift=0;
+    if(!golem&&resistance<1.f){
+     auto& random=level.getRandom();
+     angle=int(random.nextInt(21))-10;
+     power=random.nextFloat();
+     lift=random.nextFloat();
+    }
+    auto impulse=epic::stun::heavyImpulse(golem,resistance,offset.x,offset.z,angle,power,lift);
+    velocity+=::Vec3(impulse.x,impulse.y,impulse.z);
+    if(live==&player)sendDefenderMotion(player,velocity);
+    if(mobDiagnostics)logger().info("EPIC_THROW id={} target={} shield={} resistance={} dx={} dy={} dz={} y={}",
+      id,candidateId,shield.accepted,resistance,impulse.x,impulse.y,impulse.z,velocity.y);
    }
    if(mobDiagnostics)logger().info("EPIC_UNDEAD contact={} tick={} before={} after={} range={} radii={} target={} strikes={}/{} type={}",
      id,tick,hp,after,std::hypot(offset.x,offset.z),box->half.x+contactBox->half.x,candidateId,action.victims.hits,limit,kindName);
@@ -4329,7 +4375,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
     epic::dodge::accepts<Cause>(source.mCause,source.isEntitySource())&&rollAllowed(*this)){
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   std::lock_guard lock(previewMutex);
-  if(id==localIdentity&&playerStun.down())return noHostHit();
+  if(id==localIdentity&&playerStun.down()&&!undead.finishing)return noHostHit();
   if(id==localIdentity&&id==dodge.motion.id&&epic::dodge::evades(dodge.motion.hostAge,dodge.motion.recovery)){
    if(auto* attacker=getLevel().fetchEntity(source.getEntityUniqueID(),false)){
     if(dodge.refundable>0.&&traitsOf(*this).has(epic::skills::Id::technician)){
@@ -4421,7 +4467,8 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
       localAudio.fetch_or(1u<<27);
       logger().info("EPIC_SKILL endurance shield={} stamina={}",enduranceShield.shield,guardState.stamina);
      }
-     if(source.mCause==Cause::EntityAttack&&epic::stun::fighter(attacker->getTypeName())&&!guardState.broken){
+     if(source.mCause==Cause::EntityAttack&&epic::stun::fighter(attacker->getTypeName())&&!guardState.broken&&
+        !(undead.finishing&&playerStun.down())){
       auto& mob=static_cast<::Mob&>(*attacker);
       auto const& weapon=mob.getCarriedItem();
       int knockback=weapon.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon):0;
@@ -6306,10 +6353,11 @@ class Mod{
       try{
        auto models=epic::rig::load(mobRig);
        auto motions=epic::cache::load(mobLib);
-       constexpr std::string_view names[]{"entity/biped","entity/vex","entity/enderman","entity/spider","entity/ravager"};
-       std::array<std::span<const epic::reference::SwordPhase>,5> phases{
-        epic::undead::axes,epic::undead::charge,epic::undead::kicks,epic::undead::arachnid,epic::undead::beast};
-       for(unsigned i=0;i<5;++i){
+       constexpr std::string_view names[]{"entity/biped","entity/vex","entity/enderman","entity/spider","entity/ravager","entity/iron_golem","entity/hoglin"};
+       std::array<std::span<const epic::reference::SwordPhase>,std::size(names)> phases{
+        epic::undead::axes,epic::undead::charge,epic::undead::kicks,epic::undead::arachnid,epic::undead::beast,
+        epic::undead::golemAttacks,epic::undead::hoglinAttacks};
+       for(unsigned i=0;i<std::size(names);++i){
         auto& dst=candidate->mobRigs[i];
         auto r=std::find_if(models.begin(),models.end(),[&](auto& m){return m.name==names[i];});
         if(r==models.end())throw std::runtime_error("missing mob rig");
@@ -6321,7 +6369,7 @@ class Mod{
         }
        }
        candidate->mobsReady=true;
-       logger().info("EPIC_MOBS 5 combat armatures ready");
+       logger().info("EPIC_MOBS 7 combat armatures ready");
       }catch(std::exception const& e){logger().warn("Epic Fight mob resources unavailable: {}",e.what());}
      }
      std::ifstream trailConfig(file.parent_path()/L"trails.txt");

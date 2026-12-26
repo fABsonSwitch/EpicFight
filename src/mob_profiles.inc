@@ -51,6 +51,11 @@ inline constexpr Step steps[]{
  {1.6,5.0,0.16f,"enderman/rush_kick"},
  {0.0,4.0,0.16f,"enderman/jump_kick"},
  {0.0,2.0,1.0f,"enderman/grasp"},
+ {0.0,2.0,1.0f,"iron_golem/attack2"},
+ {0.0,2.0,1.0f,"iron_golem/attack3"},
+ {0.0,0.0,1.0f,"iron_golem/attack4"},
+ {0.0,2.0,0.3f,"iron_golem/attack1"},
+ {0.0,4.0,1.0f,"hoglin/attack"},
 };
 inline constexpr Chain chains[]{
  {Pattern::tool,false,100,0,true,true,0,2},
@@ -83,4 +88,7 @@ inline constexpr Chain chains[]{
  {Pattern::ender,false,10,100,false,false,48,1},
  {Pattern::ender,false,10,100,false,false,49,1},
  {Pattern::ender,true,10,0,true,true,50,1},
+ {Pattern::golem,false,10,0,true,false,51,1},
+ {Pattern::golem,false,10,0,false,false,52,3},
+ {Pattern::hoglin,false,10,0,true,false,55,1},
 };

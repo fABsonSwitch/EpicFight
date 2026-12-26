@@ -86,8 +86,19 @@ inline constexpr std::array kicks{
 inline constexpr std::array charge{
  reference::SwordPhase{"vex/charge",.11,.3,.3,.5,1.5,1.2833,1.}
 };
-enum class Body {standard,piglin,zombified,vindicator,pillager,evoker,witch,vex,enderman,spider,ravager,creeper};
+inline constexpr std::array golemAttacks{
+ reference::SwordPhase{"iron_golem/attack1",.2,.1,.2,.35,.9,1.,1.},
+ reference::SwordPhase{"iron_golem/attack2",.34,.1,.4,.6,1.3,1.4,1.},
+ reference::SwordPhase{"iron_golem/attack3",.16,.4,.4,.5,.9,.9333,1.},
+ reference::SwordPhase{"iron_golem/attack4",.16,.4,.4,.5,.9,.9333,1.}
+};
+inline constexpr std::array hoglinAttacks{
+ reference::SwordPhase{"hoglin/attack",.16,.25,.25,.45,1.,1.,1.}
+};
+enum class Body {standard,golem,hoglin,piglin,zombified,vindicator,pillager,evoker,witch,vex,enderman,spider,ravager,creeper};
 inline Body body(std::string_view n){
+ if(n=="minecraft:iron_golem")return Body::golem;
+ if(n=="minecraft:hoglin"||n=="minecraft:zoglin")return Body::hoglin;
  if(n=="minecraft:piglin"||n=="minecraft:piglin_brute")return Body::piglin;
  if(n=="minecraft:zombie_pigman"||n=="minecraft:zombified_piglin")return Body::zombified;
  if(n=="minecraft:vindicator")return Body::vindicator;
@@ -133,7 +144,7 @@ inline unsigned strikeLimit(std::string_view mob,std::string_view main,std::stri
  if(mob=="minecraft:iron_golem"||mob=="minecraft:hoglin"||mob=="minecraft:zoglin")return 4;
  return arsenal::baseTargets(main,weapons::classify(off));
 }
-enum class Pattern{native,axeChain,spider,ravager,ender,vex,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired};
+enum class Pattern{native,golem,hoglin,axeChain,spider,ravager,ender,vex,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired};
 inline constexpr std::string_view projected(std::string_view path){
  if(path==greatsword[0].clip)return "biped/combat/mob_greatsword_auto1";
  if(path==greatsword[1].clip)return "biped/combat/mob_greatsword_auto2";
@@ -172,6 +183,8 @@ struct Style{
   switch(pattern){
    case Pattern::axeChain:return axes;
    case Pattern::spider:return arachnid;
+   case Pattern::golem:return golemAttacks;
+   case Pattern::hoglin:return hoglinAttacks;
    case Pattern::ravager:return beast;
    case Pattern::ender:return kicks;
    case Pattern::vex:return charge;
@@ -204,6 +217,8 @@ inline Style select(std::string_view name,std::string_view item,std::string_view
  switch(type){
  case Body::spider:return {Pattern::spider,Family::FIST,false,name=="minecraft:cave_spider"};
  case Body::enderman:return {Pattern::ender,Family::FIST};
+ case Body::golem:return {Pattern::golem,Family::FIST};
+ case Body::hoglin:return {Pattern::hoglin,Family::FIST};
  case Body::ravager:return {Pattern::ravager,Family::FIST};
  case Body::vex:return {Pattern::vex,family};
  case Body::vindicator:if(family==Family::AXE||family==Family::SWORD)return {Pattern::axeChain,family};break;
@@ -259,7 +274,7 @@ inline Gait gait(Style s,Motion kind,bool aggressive=false){
 }
 inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
  bool still=kind==Motion::fall||kind==Motion::mount;
- bool biped=species!=Body::vex&&species!=Body::enderman&&species!=Body::spider&&species!=Body::ravager&&species!=Body::creeper;
+ bool biped=species!=Body::golem&&species!=Body::hoglin&&species!=Body::vex&&species!=Body::enderman&&species!=Body::spider&&species!=Body::ravager&&species!=Body::creeper;
  if(still&&biped)return {kind==Motion::fall?"undead/fall":"undead/mount"};
  bool rest=still||kind==Motion::idle;
  switch(species){
@@ -277,6 +292,8 @@ inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
   return rest?Gait{"illager/idle"}:Gait{"illager/walk"};
  case Body::vex:return {"vex/idle"};
  case Body::spider:return rest?Gait{"spider/idle"}:Gait{"spider/crawl"};
+ case Body::golem:return rest?Gait{"iron_golem/idle"}:Gait{"iron_golem/walk"};
+ case Body::hoglin:return rest?Gait{"hoglin/idle"}:Gait{"hoglin/walk"};
  case Body::ravager:return rest?Gait{"ravager/idle"}:Gait{"ravager/walk"};
  case Body::enderman:
   if(rage)return rest?Gait{"enderman/rage_idle"}:Gait{"enderman/rage_walk"};
@@ -375,7 +392,7 @@ struct Series{
  // tick, so the caller does too. Cooldowns count those runs, and only while
  // no action is playing. Returns true when next holds a new attack.
  template<class Random>
- bool think(double distance,bool level,bool busy,Random random){
+ bool think(double distance,bool level,bool busy,Random random,double angle=0.){
   if(style.pattern==Pattern::vex){
    // VexPatch.ChargeAttackGoal holds its counter for 20 runs.
    if(busy||rest||random()>=.1f||distance>=7.)return false;
@@ -387,7 +404,10 @@ struct Series{
   auto step=[&](int i)->Step const&{return steps[list[i].first+slots[i].step];};
   auto allowed=[&](int i){
    auto const& s=step(i);
-   return (s.chance>=1.f||random()<s.chance)&&level&&inRange(distance,s.low,s.high);
+   // GOLEM_ATTACK4 has only the eye-height predicate. The boar brain
+   // uses TargetInPovHorizontal with two strict angle boundaries.
+   return (s.chance>=1.f||random()<s.chance)&&level&&(!s.high||inRange(distance,s.low,s.high))&&
+          (style.pattern!=Pattern::hoglin||(angle>0.&&angle<20.));
   };
   auto choose=[&](int i){
    auto clip=step(i).clip;

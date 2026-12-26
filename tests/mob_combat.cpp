@@ -10,9 +10,9 @@ using namespace epic::undead;
 static void sweepClips(char const* rigs,char const* library){
  auto models=rig::load(rigs);
  auto clips=cache::load(library);
- for(std::string_view name:{"vindicator","enderman","spider","cave_spider","ravager","vex"}){
+ for(std::string_view name:{"vindicator","enderman","spider","cave_spider","ravager","vex","iron_golem","hoglin","zoglin"}){
   auto style=select("minecraft:"+std::string(name),"minecraft:iron_axe");
-  auto model="entity/"+std::string(name=="vindicator"?"biped":name=="cave_spider"?"spider":name);
+  auto model="entity/"+std::string(name=="vindicator"?"biped":name=="cave_spider"?"spider":name=="zoglin"?"hoglin":name);
   auto r=std::find_if(models.begin(),models.end(),[&](auto& m){return m.name==model;});
   assert(r!=models.end()&&!style.phases().empty());
   for(unsigned i=0;i<style.phases().size();++i){
@@ -71,6 +71,14 @@ int main(int argc,char** argv){
  static_assert(stun::baseArmor("minecraft:wither_skeleton")==6);
  static_assert(stun::baseArmor("minecraft:creeper")==1);
  static_assert(stun::resistanceFloor("minecraft:iron_golem",0)==1.f);
+ {
+  auto golem=stun::heavyImpulse(true,.25f,1,0,0,0,0);
+  assert(golem.x==0&&golem.z==0&&std::abs(golem.y-.3f)<1e-6f);
+  auto blocked=stun::heavyImpulse(false,1,1,0,8,.5f,.8f);
+  assert(!blocked.x&&!blocked.y&&!blocked.z);
+  auto hoglin=stun::heavyImpulse(false,.5f,0,-2,0,.6f,.8f);
+  assert(!hoglin.x&&std::abs(hoglin.y-.2f)<1e-6f&&std::abs(hoglin.z+.25f)<1e-6f);
+ }
  static_assert(stun::resistanceFloor("minecraft:ravager",0)==.75f);
  static_assert(stun::resistanceFloor("minecraft:hoglin",0)==.6f);
  static_assert(stun::resistanceFloor("minecraft:zoglin",0)==.6f);
@@ -195,6 +203,20 @@ int main(int argc,char** argv){
  assert(!s.think(5.,true,false,roll(0))&&s.think(4.9,true,false,roll(0))&&s.next==1);
  s.equip({Pattern::spider});
  assert(!s.think(2.5,true,false,roll(0))&&s.think(2.1,true,false,roll(0))&&clip(s)=="spider/jump_attack");
+ s.equip(select("minecraft:iron_golem",""));
+ assert(!s.think(2.,true,false,roll(0)));
+ assert(s.think(1.9,true,false,roll(0))&&clip(s)=="iron_golem/attack2");
+ s.restart();
+ assert(s.think(1.9,true,false,roll(.9f))&&clip(s)=="iron_golem/attack3");
+ assert(s.think(3.1,true,true,roll(0))&&clip(s)=="iron_golem/attack4");
+ assert(s.think(1.,true,true,roll(.29f))&&clip(s)=="iron_golem/attack1");
+ for(auto name:{"minecraft:hoglin","minecraft:zoglin"}){
+  s.restart();s.equip(select(name,""));
+  assert(!s.think(2.,true,false,roll(0),0.));
+  assert(!s.think(2.,true,false,roll(0),20.));
+  assert(!s.think(4.,true,false,roll(0),15.));
+  assert(s.think(3.99,true,false,roll(0),15.)&&clip(s)=="hoglin/attack");
+ }
  s.equip({Pattern::ravager});
  assert(s.think(2.3,true,false,roll(.05f))&&clip(s)=="ravager/attack3");
  static_assert(!inRange(1.6,1.6,5.)&&inRange(1.61,1.6,5.)&&!inRange(5.,1.6,5.));

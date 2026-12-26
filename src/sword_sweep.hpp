@@ -20,6 +20,8 @@ inline std::string_view socket(std::string_view path,double time){
  if(path=="biped/skill/relentless_combo"||path=="biped/skill/steel_whirlwind")return "Root";
  if((path=="biped/combat/mob_sword_dual1"||path=="biped/combat/mob_sword_dual2")&&time<.55)return "Tool_L";
  if(path=="biped/combat/mob_dagger_twohand1"&&time>=.29999&&time<.5)return "Tool_L";
+ if(path=="iron_golem/attack1"||path=="hoglin/attack")return "Head";
+ if(path.starts_with("iron_golem/"))return path=="iron_golem/attack3"?"RA4":"LA4";
  if(path.starts_with("spider/")||path.starts_with("ravager/"))return "Head";
  if(path=="vex/charge")return "Root";
  if(path.starts_with("enderman/")&&path!="enderman/grasp")
@@ -66,6 +68,9 @@ inline std::optional<collision::OBB> box(pose::Matrix const& m,bool sourceRepair
  if(path=="biped/skill/greatsword_slam"){half={.5,.8,1};offset={0,0,-1};}
  if(path=="biped/skill/revelation_normal"){half={.4,.4,.4};offset={};}
  if(path=="biped/skill/revelation_twohand"||path=="biped/skill/relentless_combo"){half={.4,.4,.5};offset={0,1.25,-.85};}
+ if(path=="iron_golem/attack1"){half={.4,.4,.4};offset={0,0,-.3};}
+ else if(path=="iron_golem/attack2"){half={.75,.5,.5};offset={.6,.5,0};}
+ else if(path.starts_with("iron_golem/")||path=="hoglin/attack"){half={.6,.9,.6};offset={};}
  if(path.starts_with("spider/")){half={.8,.8,.8};offset={0,0,-.4};}
  if(path.starts_with("ravager/")){half={.8,.8,.8};offset={0,0,-.3};}
  if(path.starts_with("enderman/")){half={.4,path=="enderman/knee"?.4:.8,.4};offset={};}
@@ -105,10 +110,11 @@ inline unsigned sampleTotal(std::string_view path,weapons::Family family,double 
  if(!(speed>0)||!std::isfinite(speed)||extra<0)return 0;
  if(path.starts_with("spider/")||path.starts_with("ravager/")||
     (path.starts_with("enderman/")&&path!="enderman/knee"))return 1;
- if(path=="zombie/attack3"||path=="biped/skill/revelation_twohand"||
+ if(path=="iron_golem/attack1"||path=="zombie/attack3"||path=="biped/skill/revelation_twohand"||
     path=="biped/skill/relentless_combo"||path.ends_with("_dual_airslash")||
     path=="biped/skill/battojutsu"||path=="biped/combat/uchigatana_sheath_auto")return 1;
  unsigned base=family==weapons::Family::UCHIGATANA?5:3;
+ if(path=="iron_golem/attack3"||path=="iron_golem/attack4"||path=="hoglin/attack")base=2;
  int added=0;
  if(path=="biped/skill/steel_whirlwind"){base=4;added=4;}
  else if(path.starts_with("biped/skill/blade_rush_")||path.starts_with("biped/skill/tsunami"))base=2;

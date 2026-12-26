@@ -529,7 +529,97 @@ def ravager_model():
         "bones":bones}]}
 
 
+# Bind positions from the 21.17.3.1 armatures, in Bedrock pixels.
+# Keep the vanilla bone names at the tops of the four limbs.
+GOLEM = [("waist","Root","-",[0,15.8218,0]),
+         ("body","Chest","Root",[0,20.5846,0]),
+         ("head","Head","Chest",[0,33.943,0])]
+for _index, _side, _x, _leg in ((0,"R",-11.6156,-4.6809),(1,"L",11.6164,4.6389)):
+    for _i, _y in enumerate((32.2433,29.0123,21.2683,11.5883)):
+        GOLEM.append((f"arm{_index}" + (f"_{_i}" if _i else ""), f"{_side}A{_i+1}",
+                      f"{_side}A{_i}" if _i else "Chest", [_x,_y,0]))
+    GOLEM.extend([(f"leg{_index}",_side+"R1","Root",[_leg,13.8858,0]),
+                  (f"shin{_index}",_side+"R2",_side+"R1",[_leg,7.8307,0])])
+
+HOGLIN = [("body","Root","-",[0,14.4,6.4]), ("head","Head","Root",[0,21.0999,-14.23])]
+for _suffix, _label, _x, _z in (("RB","back_right",-4.7285,9.0781),("LB","back_left",4.4631,9.0781),
+                                ("RF","front_right",-4.0813,-8.999),("LF","front_left",3.816,-8.999)):
+    HOGLIN.extend([("leg_"+_label,"Thigh_"+_suffix,"Root",[_x,10.7094,_z]),
+                   ("foot_"+_label,"Leg_"+_suffix,"Thigh_"+_suffix,[_x,5.0868,_z]),
+                   ("knee_"+_label,"Knee_"+_suffix,"Thigh_"+_suffix,[_x,5.0868,_z])])
+
+
+def fitted(origin, size, uv, pixels):
+    cube = Layer([0,0,0],pixels,uv).section()
+    cube.update(origin=origin, size=size)
+    return cube
+
+
+def joint_model(identifier, height, rig, shapes):
+    names = {joint:name for name,joint,_,_ in rig}
+    bones = []
+    for name,joint,parent,pivot in rig:
+        bone = {"name":name, "pivot":pivot, "cubes":shapes[name]}
+        if parent != "-":
+            bone["parent"] = names[parent]
+        bones.append(bone)
+    return {"description":{"identifier":identifier, "texture_width":128, "texture_height":height,
+                           "visible_bounds_width":6, "visible_bounds_height":5, "visible_bounds_offset":[0,1.25,0]},
+            "bones":bones}
+
+
+def heavy_models():
+    golem = {
+        "waist":[fitted([-5.23,14.52,-2.62],[10.46,5.81,5.71],[0,70],[9,5,6])],
+        "body":[fitted([-9.58,20.33,-4.38],[19.16,13.55,8.8],[0,40],[18,12,11])],
+        "head":[fitted([-4.37,33.92,-5.97],[8.74,10.48,7.94],[0,0],[8,10,8]),
+                fitted([-1.09,32.69,-7.56],[2.18,4.72,1.59],[24,0],[2,4,2])]}
+    for i, sign in enumerate((-1,1)):
+        arm = Layer([sign*11.68-2,3.5,-3],[4,30,6],[60,21+37*i])
+        heights = [34.85,29.0123,21.2683,11.5883,2.91]
+        uv = [3.5+(v-2.91)*30/31.94 for v in heights]
+        for j in range(4):
+            cube = arm.section(low=uv[j+1] if j<3 else None, high=uv[j] if j else None)
+            cube["origin"][1:] = [heights[j+1],-2.59]
+            cube["size"][1:] = [heights[j]-heights[j+1],5.18]
+            golem[f"arm{i}" + (f"_{j}" if j else "")] = [cube]
+        leg = Layer([sign*4.64-2.8,0,-2.6],[5.6,14.52,5.2],[60 if i else 37,0],mirror=bool(i))
+        golem[f"leg{i}"] = [leg.section(low=7.8307), *leg.hinge(7.8307,0)]
+        golem[f"shin{i}"] = [leg.section(high=7.8307)]
+    iron = joint_model("geometry.irongolem",128,GOLEM,golem)
+    iron["bones"][2]["locators"] = {"lead":[0,31,-2],"lead_hold":[0,46,-2]}
+
+    # The hoglin's snout is tilted in the rest mesh, not in the exported
+    # animated rotation. Rotate the cubes around the actual Head socket.
+    hog = {"body":[fitted([-7.9,9.3,-12.61],[15.8,14.86,25.22],[1,1],[16,14,26]),
+                   {"origin":[0,22.96,-15.02],"size":[0,6.65,17.89],"uv":[90,33]}],
+           "head":[]}
+    for x,y,z,w,h,d,uv,pixels in [
+        (-6.9,-2.85,-15.64,13.8,5.34,18.49,[61,1],[14,6,19]),
+        (-8.19,-2,-11.88,2.58,12.37,2.62,[1,13],[2,11,2]),
+        (5.64,-2,-11.88,2.57,12.37,2.62,[1,13],[2,11,2])]:
+        cube = fitted([x,21.0999+y,-14.23+z],[w,h,d],uv,pixels)
+        cube.update(pivot=HOGLIN[1][3],rotation=[60,0,0])
+        hog["head"].append(cube)
+    for name,joint,_,(x,y,z) in HOGLIN[2::3]:
+        label = name[4:]
+        width = 5.9 if label.startswith("front") else 4.32
+        uv = {"RF":[66,42],"LF":[41,42],"RB":[21,45],"LB":[0,45]}[joint[-2:]]
+        leg = Layer([x-width/2,0,z-width/2],[width,11.95,width],uv)
+        hog[name] = [leg.section(low=5.0868),*leg.hinge(5.0868,0)]
+        hog["foot_"+label] = [leg.section(high=5.0868)]
+        hog["knee_"+label] = [leg.slide(5.0868,0,False)]
+    boar = joint_model("geometry.hoglin",64,HOGLIN,hog)
+    for side,sign in (("right",-1),("left",1)):
+        pivot = [sign*6.2,21,-14.2]
+        boar["bones"].append({"name":side+"_ear","parent":"head","pivot":pivot,"rotation":[0,0,sign*50],
+                              "cubes":[fitted([pivot[0]-(5 if sign<0 else 0),20.5,-16.2],
+                                              [5,1,4],[1,1 if sign<0 else 6],[6,1,4])]})
+    return {"format_version":"1.12.0","minecraft:geometry":[iron,boar]}
+
+
 FILES = {"models/entity/epicfight.mobs.geo.json": mob_models,
+         "models/entity/epicfight.heavy.geo.json": heavy_models,
          "models/entity/epicfight.ravager.geo.json": ravager_model,
          "models/entity/epicfight.mob_armor.geo.json": armor_models,
          "render_controllers/epicfight.mobs.json": mob_controllers}

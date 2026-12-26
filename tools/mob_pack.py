@@ -6,7 +6,7 @@ import subprocess
 import zipfile
 import convert
 import rig_cache
-from mob_rig import Layer, JOINTS, STRIDE_JOINTS, RAVAGER, finish, thin_keys
+from mob_rig import Layer, JOINTS, STRIDE_JOINTS, RAVAGER, GOLEM, HOGLIN, finish, thin_keys
 
 CLIPS = {
     "piglin": "idle walk zombified_idle zombified_walk zombified_chase admire",
@@ -16,6 +16,8 @@ CLIPS = {
     "spider": "idle crawl attack jump_attack hit neutralized",
     "creeper": "idle walk hit_short hit_long",
     "enderman": "idle walk rage_idle rage_walk convert_rage knee kick_twice rush_kick jump_kick tp_kick1 tp_kick2 grasp teleport hit_short hit_long neutralized",
+    "iron_golem": "idle walk death attack1 attack2 attack3 attack4",
+    "hoglin": "idle walk death attack",
     "ravager": "idle walk attack1 attack2 attack3 groggy",
     "biped/combat": "mob_throw",
 }
@@ -240,8 +242,8 @@ def bake(jar, folder, exe):
                 clips[path] = json.loads(z.read(convert.PREFIX+"animations/"+path+".json"))
                 if model == "spider":
                     request(path, model, "mesh", spider_parts)
-                elif model in ("ravager", "enderman"):
-                    parts = RAVAGER if model == "ravager" else ENDERMAN
+                elif model in ("ravager", "enderman", "iron_golem", "hoglin"):
+                    parts = {"ravager":RAVAGER, "enderman":ENDERMAN, "iron_golem":GOLEM, "hoglin":HOGLIN}[model]
                     if {row[1] for row in parts} != set(rigs[key]["armature"]["joints"]):
                         raise ValueError(f"{model} joint list does not match the source rig")
                     request(path, model, "joints", jointed(parts))
@@ -265,7 +267,8 @@ def bake(jar, folder, exe):
         if row.startswith("clip "):
             _, path, length, frames = row.split()
             key = "animation.epicfight."+path.removeprefix("biped/").replace("/",".")
-            lead = LEAD.get(path.split("/")[-1],0)
+            lead = {"iron_golem/attack1":.2, "iron_golem/attack2":.34, "iron_golem/attack4":.16,
+                    "hoglin/attack":.16}.get(path, LEAD.get(path.split("/")[-1],0))
             if path in BIPED:
                 expected, lead = BIPED[path]
                 if abs(float(length)-expected) > .0001:
@@ -304,7 +307,7 @@ def bake(jar, folder, exe):
     for line in requests:
         path, _, _, mode, *_ = line.split()
         clip = result["animation.epicfight."+path.removeprefix("biped/").replace("/",".")]
-        if mode == "joints" and path not in ARCHERS and not path.startswith(("ravager/", "enderman/")):
+        if mode == "joints" and path not in ARCHERS and not path.startswith(("ravager/", "enderman/", "iron_golem/", "hoglin/")):
             finish(clip)
         if path in STAGGERS:
             # HitAnimation reaches the first pose at the end of this rig's
