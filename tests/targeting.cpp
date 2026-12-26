@@ -157,6 +157,16 @@ int main(){
    if(charge%10==0)assert(count==unsigned(charge/10)*256);
   }
  }
+ {
+  Reading buffed{10,20,true,10};
+  buffed.animatedAbsorption=8;buffed.absorption=4;
+  assert(buffed.gold().begin==.5f&&buffed.gold().end==.9f&&std::abs(buffed.gold().loss-.2f)<1.e-6f);
+  assert(buffed.fill()==.5f);
+  buffed.animatedAbsorption=16;
+  assert(buffed.gold().end==1&&buffed.fill()==5.f/26);
+  assert(icon(1,0).left==.65f&&icon(2,1).left==.65f&&icon(2,0).left>icon(2,1).left);
+  assert(icon(3,0).y==.15f&&icon(3,2).y==-.15f);
+ }
  Reading full{10,10,false},hurt{7,10,false},buff{10,10,true};
  assert(!hurt.shieldFill());
  Reading guarded=hurt;

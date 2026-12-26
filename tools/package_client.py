@@ -784,7 +784,55 @@ def shield_strips():
         yield PACK+"particles/epicfight_"+name+".particle.json", data
 
 
+# Indices follow MobEffectIds, followed by the two VisibleMobEffects.
+EFFECTS = """- speed slowness haste mining_fatigue strength - - jump_boost nausea
+regeneration resistance fire_resistance water_breathing invisibility blindness night_vision hunger weakness poison
+wither health_boost absorption - levitation poison conduit_power slow_falling bad_omen village_hero
+darkness trial_omen wind_charged weaving oozing infested raid_omen breath_of_the_nautilus frozen
+stun_immunity instability1 instability2 instability3""".split()
+
+
+def status_files(jar):
+    with zipfile.ZipFile(jar) as source:
+        for i, texture in enumerate(EFFECTS):
+            if texture == "-":
+                continue
+            data = target_effect()
+            p = data["particle_effect"]
+            p["description"]["identifier"] = f"epicfight:status_{i}"
+            path = f"textures/ui/{texture}_effect"
+            if i >= 39:
+                path = f"textures/particle/epicfight_status_{i}"
+                yield PACK+path+".png", source.read("assets/epicfight/textures/mob_effect/"+texture+".png")
+            p["description"]["basic_render_parameters"]["texture"] = path
+            p["components"]["minecraft:particle_appearance_billboard"] = {
+                "size": [.15, .15], "facing_camera_mode": "rotate_xyz",
+                "uv": {"texture_width": 1, "texture_height": 1, "uv": [0, 0], "uv_size": [1, 1]}}
+            yield PACK+f"particles/epicfight_status_{i}.particle.json", json.dumps(data).encode()
+    width = "(v.ef_gold_width ?? 0)"
+    for name in ("absorption", "absorption_loss"):
+        data = target_effect()
+        p = data["particle_effect"]
+        p["description"]["identifier"] = "epicfight:"+name
+        render = p["description"]["basic_render_parameters"]
+        face = p["components"]["minecraft:particle_appearance_billboard"]
+        face["facing_camera_mode"] = "rotate_xyz"
+        face["size"] = [".5 * "+width, 6.25/128]
+        if name == "absorption":
+            render["texture"] = "textures/particle/epicfight_health2"
+            face["uv"] = {"texture_width": 64, "texture_height": 64,
+                          "uv": ["64 * (v.ef_gold_start ?? 0)", 59], "uv_size": ["64 * "+width, 5]}
+        else:
+            render["material"] = "particles_blend"
+            face["size"][1] = 3.75/128
+            face["uv"] = {"texture_width": 256, "texture_height": 256, "uv": [6.5, 49.5], "uv_size": [1, 1]}
+            p["components"]["minecraft:particle_appearance_tinting"] = {"color": [1, 18/255, 0, 100/255]}
+        yield PACK+"particles/epicfight_"+name+".particle.json", json.dumps(data).encode()
+
+
 def add_targets(jar, archive):
+    for name, data in status_files(jar):
+        archive.writestr(name, data)
     for name, data in shield_strips():
         archive.writestr(name, json.dumps(data))
     loss = target_effect()
@@ -1073,6 +1121,10 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if not mob_files.issubset(z.namelist()):
                 raise ValueError("Missing mob resources")
             expected_count += len(faces)+len(mob_files)
+            for name, data in status_files(visuals or jar):
+                if z.read(name) != data:
+                    raise ValueError("Invalid status indicator "+name)
+                expected_count += 1
             for name, data in shield_strips():
                 if json.loads(z.read(name)) != data:
                     raise ValueError("Invalid stun shield strip")

@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <string_view>
@@ -27,12 +28,28 @@ struct Attribute {
  }
 };
 enum class Mode { none, target, combined, hurt };
+struct Gold {
+ float begin{},end{},loss{},scale{1};
+};
+struct Icon {float left,y;};
+inline Icon icon(int count,int i){
+ return {.65f+.30f*((count>1)-i%2),.15f*((count-1)/2)-.30f*(i/2)};
+}
 struct Reading {
  float hp{};
  int max{};
  bool effects{};
  float animated{};
  float shield{},maximumShield{},animatedShield{};
+ std::uint64_t icons{};
+ float absorption{},animatedAbsorption{};
+ Gold gold()const{
+  if(max<=0||!(animatedAbsorption>0))return {};
+  auto total=animated+animatedAbsorption;
+  auto begin=std::clamp(animated/std::max(float(max),total),0.f,1.f);
+  auto end=std::clamp(total/max,0.f,1.f);
+  return {begin,end,(end-begin)*(1-std::clamp(absorption/animatedAbsorption,0.f,1.f)),total>max?begin:1.f};
+ }
  float shieldFill()const{return maximumShield>0?std::clamp(shield/maximumShield,0.f,1.f):0.f;}
  bool visible(Mode mode, bool focus, double distance2) const {
   if(!std::isfinite(hp)||hp<=0||max<=0||!(distance2>=0&&distance2<400))return false;
@@ -45,7 +62,7 @@ struct Reading {
   }
  }
  float fraction() const {return max>0&&std::isfinite(hp)?std::clamp(hp/max,0.f,1.f):0.f;}
- float fill() const {return std::max(1.f/32,fraction());}
+ float fill() const {return std::max(1.f/32,fraction()*gold().scale);}
 };
 
 struct Art {int sheet=1,row=0;};

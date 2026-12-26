@@ -1883,7 +1883,7 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
 // Client replicas do not reliably carry mob HP. Pass value copies only
 // from the local host, keyed by world generation and player identity.
 struct HealthFrame {
- struct Entry {aim::Id id;epic::health::Reading reading;epic::health::Attribute health,shield;};
+ struct Entry {aim::Id id;epic::health::Reading reading;epic::health::Attribute health,shield,absorption;};
  epic::preview::Identity owner{};
  unsigned gen{};
  std::int64_t time{};
@@ -1892,9 +1892,20 @@ struct HealthFrame {
 };
 static HealthFrame healthFrame;
 static std::mutex healthMutex;
+// Java syncs Player.DATA_PLAYER_ABSORPTION_ID. Other LivingEntity
+// absorption remains server-side, even when the effect icon is visible.
+static void readGold(HealthFrame::Entry& entry,Actor& actor){
+ auto attr=actor.getAttribute(::SharedAttributes::ABSORPTION());
+ auto& r=entry.reading;
+ if(auto* a=attr.mPtr;r.max>0&&a&&std::isfinite(float(a->mCurrentValue)))
+  r.absorption=std::max(0.f,float(a->mCurrentValue));
+ entry.absorption.update(r.absorption,float(r.max),actor.mTickCount);
+ r.animatedAbsorption=entry.absorption.sample(actor.mTickCount);
+}
 static void readHealth(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
  if(!healthMode||!resourcePlayback||!inputActive)return;
- {std::lock_guard lock(previewMutex);if(id!=localIdentity)return;}
+ epic::rush::Instability marks;
+ {std::lock_guard lock(previewMutex);if(id!=localIdentity)return;marks=instability;}
  auto now=nowMillis();
  // One host sample per normalTick. Entity order can change between ticks.
  static thread_local HealthFrame previous;
@@ -1915,7 +1926,9 @@ static void readHealth(ServerPlayer& player,epic::preview::Identity id,unsigned 
   if(same&&previous.count&&previous.mobs[0].id==id.actor){
    self.shield=previous.mobs[0].shield;
    self.health=previous.mobs[0].health;
+   self.absorption=previous.mobs[0].absorption;
   }
+  readGold(self,player);
   self.shield.update(r.shield,r.maximumShield,player.mTickCount);
   self.health.update(r.hp,float(r.max),player.mTickCount);
   r.animatedShield=self.shield.sample(player.mTickCount);
@@ -1934,8 +1947,19 @@ static void readHealth(ServerPlayer& player,epic::preview::Identity id,unsigned 
   entry.id=static_cast<aim::Id>(mob->getRuntimeID().rawID);
   entry.reading={preciseHealth(*mob),mob->getMaxHealth(),mob->hasAnyEffects()};
   if(same)for(size_t i=0;i<previous.count;++i)if(previous.mobs[i].id==entry.id){
-   entry.health=previous.mobs[i].health;break;
+   entry.health=previous.mobs[i].health;
+   entry.absorption=previous.mobs[i].absorption;break;
   }
+  if(mob->isPlayer())readGold(entry,*mob);
+  auto& r=entry.reading;
+  if(r.effects)for(unsigned k=1;k<=38;++k){
+   // Instant effects have no lasting sprite in the Bedrock UI.
+   if(k!=6&&k!=7&&k!=23&&mob->getEffect(k))r.icons|=1ull<<k;
+  }
+  if(auto hits=marks.stacks(entry.id))r.icons|=1ull<<(39+hits);
+  if(auto it=reactions.victims.find(entry.id);it!=reactions.victims.end()&&it->second.immunity)
+   r.icons|=1ull<<39;
+  r.effects=r.effects||r.icons;
   entry.health.update(entry.reading.hp,float(entry.reading.max),mob->mTickCount);
   entry.reading.animated=entry.health.sample(mob->mTickCount);
  }
@@ -1961,7 +1985,7 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
                            back2("epicfight:bar2"),front2("epicfight:hp2"),
                            row("variable.ef_health_row"),fill("variable.ef_health_fill");
  for(size_t i=0;i<frame.count;++i){
-  auto const& [id,reading,health,shield]=frame.mobs[i];
+  auto const& [id,reading,health,shield,absorption]=frame.mobs[i];
   bool self=id==owner.actor;
   if(self&&!player.mClient.getOptions().getPlayerViewPerspective())continue;
   auto* mob=self?&player:level.getRuntimeEntity(::ActorRuntimeID{id},false);
@@ -1983,6 +2007,24 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
   // billboards intersect and mask part of the fill when viewed up close.
   if(fraction<1.f)level.addParticleEffect(art.sheet==1?back1:back2,pos-left*(.5f*fraction),vars);
   level.addParticleEffect(art.sheet==1?front1:front2,pos+left*(.5f*(1.f-fraction)),vars);
+  int index=0;
+  for(auto bits=reading.icons;bits;bits&=bits-1){
+   auto p=icon(std::popcount(reading.icons),index++);
+   auto name="epicfight:status_"+std::to_string(std::countr_zero(bits));
+   level.addParticleEffect(HashedString(name.c_str()),pos+left*p.left+::Vec3(0,p.y,0),vars);
+  }
+  if(auto band=reading.gold();band.end>band.begin){
+   static const HashedString gold("epicfight:absorption"),loss("epicfight:absorption_loss"),
+    start("variable.ef_gold_start"),span("variable.ef_gold_width");
+   auto offset=player.mClient.getOptions().getPlayerViewPerspective()==2?.003f:-.003f;
+   vars.setMolangVariable(start,::MolangScriptArg(band.begin));
+   vars.setMolangVariable(span,::MolangScriptArg(band.end-band.begin));
+   level.addParticleEffect(gold,pos+left*(.5f*(1-band.begin-band.end))+look*offset,vars);
+   if(absorption.frames&&band.loss>0){
+    vars.setMolangVariable(span,::MolangScriptArg(band.loss));
+    level.addParticleEffect(loss,pos+left*(.5f-band.end+.5f*band.loss)+look*(2*offset),vars);
+   }
+  }
   float edge=std::min(31.f/32,reading.animated/reading.max);
   if(health.frames&&edge>fraction){
    static const HashedString damage("epicfight:health_loss"),width("variable.ef_loss"),

@@ -35,10 +35,11 @@ public:
   }
   marks.push_back({id,100,1});return 1;
  }
- bool ready(std::uint64_t id)const{
-  for(auto& m:marks)if(m.id==id)return m.hits>=3;
-  return false;
+ unsigned stacks(std::uint64_t id)const{
+  for(auto& m:marks)if(m.id==id)return m.hits;
+  return 0;
  }
+ bool ready(std::uint64_t id)const{return stacks(id)>=3;}
 };
 // MoveCoordFunctions.ATTACHED rotates the authored coordinates by
 // the victim's yaw. The two participants face one another.
