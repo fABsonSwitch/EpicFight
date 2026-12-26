@@ -58,8 +58,8 @@ constexpr Pool const* pool(string_view dir){
  for(auto& p:tables)if(dir==p.table)return &p;
  return nullptr;
 }
-template<class Random,class Emit> void generate(Pool const& p,Random& rng,Emit emit,int modifier=0){
- int n=1+rng.nextInt(p.rolls);
+template<class Random,class Emit> void generate(Pool const& p,Random& rng,Emit emit,int modifier=0,bool books=true){
+ int n=books?1+rng.nextInt(p.rolls):0;
  for(int i=0;i<n;++i){
   if(rng.nextFloat()>=p.chance(modifier))continue;
   auto* e=skills::lookup(p.select(int(rng.nextFloat()*p.count())));

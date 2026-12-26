@@ -7,15 +7,14 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from prepare_local import prepare
+from prepare_local import MOD, prepare
 from editor_assets import editor_assets, skill_pages
 from weapon_pack import BINDING, HANDLES, OWNER, held_owner, TIERS, add_weapons, check_recipes, grip_animations
 from viewmodel import TOOLS
 import mob_rig
 
 ROOT = Path(__file__).resolve().parents[1]
-MOD = "EpicFightLeviLamina"
-ICON = "820e75c5ff10bc3b86eec66346c16809e32f8d6fe965f220966e898849a19fdc"
+ICON = "84ccd67b163dca01f23c11c9c38d02403b9b0a286d07c8a48a4c52254d30f127"
 
 
 PACK = "resource_packs/EpicFight/"
@@ -151,6 +150,23 @@ def refine_attack(clip, hand):
         for bone in target["bones"].values():
             for kind, curve in bone.items():
                 bone[kind] = {k: v for k, v in curve.items() if k in stamps}
+
+
+# These fixed-rate clips use the host action clock. Its first tick has
+# already run when the local client receives the animation packet.
+CONTACT_CLOCKS = {"animation.epicfight."+path for path in (
+    "combat.greatsword_auto1", "combat.longsword_auto1", "combat.tachi_auto1",
+    "skill.sharp_stab",
+)}
+
+
+def align_contact_clock(clip):
+    rate = "(v.epicfight_speed ?? 1.0)"
+    if clip.get("anim_time_update") != "q.anim_time + q.delta_time * "+rate:
+        raise ValueError("Expected a constant rate contact track")
+    clip["anim_time_update"] = (
+        "q.anim_time + (q.delta_time + (q.anim_time == 0.0 ? 0.05 : 0.0)) * "+rate
+    )
 
 
 def add_lead(clip, lead):
@@ -418,6 +434,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
             targets.append(views[name.replace("animation.epicfight.", "animation.epicfight.view.")])
         for clip in targets:
             add_lead(clip, lead)
+            if name in CONTACT_CLOCKS:
+                align_contact_clock(clip)
     # Several Java stances are upper-body layers, not replacement gaits.
     # Preserve the lower-body motion and use the stance at matching phase.
     required = {"layer.tachi.walk", "layer.tachi.run", "layer.tachi.swim", "layer.crossbow.walk"}
@@ -694,8 +712,8 @@ def animation_assets(folder, jar, joints=False, visuals=None, emotes=None):
         "bones": {part: {"rotation": [0, 0, 0], "position": [0, 0, 0]} for part in reset}}
     manifest = {"format_version": 2, "header": {"name": "EpicFight",
                 "description": "Sword animations for EpicFight on LeviLamina",
-                "uuid": UUID, "version": [0, 1, 226], "min_engine_version": [1, 21, 0]},
-                "modules": [{"type": "resources", "version": [0, 1, 226],
+                "uuid": UUID, "version": [1, 0, 0], "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "version": [1, 0, 0],
                 "uuid": "dd0d82b4-e2bf-4430-adf7-c48196675a49"}]}
     return json.dumps(manifest), json.dumps({"format_version": "1.8.0", "animations": animations})
 
@@ -898,7 +916,7 @@ def add_targets(jar, archive):
         archive.writestr(PACK+f"particles/epicfight_focus{suffix}.particle.json", json.dumps(data))
 
 
-def sword_audio(jar, archive):
+def sword_audio(jar, archive, visuals=None):
     events = {"slam_light": "sfx.slam_light", "slam_heavy": "sfx.slam_heavy", "endurance": "skill.endurance", "adaptive_skin_increase": "skill.adaptive_skin_increase", "adaptive_skin_decrease": "skill.adaptive_skin_decrease", "catharsis": "skill.catharsis", "emergency_escape": "skill.emergency_escape", "adrenaline": "skill.adrenaline", "vengeance": "skill.vengeance", "hypervitality": "skill.hypervitality", "forbidden_strength": "skill.forbidden_strength", "tumble": "skill.tumble", "rocket_jump": "skill.rocket_jump", "entity_move": "sfx.entity_move", "swordmaster": "skill.swordmaster", "technician": "skill.technician", "neutralize": "sfx.neutralize_mobs", "rod": "entity.weapon.whoosh_rod", "sheath": "entity.weapon.sword_in", "swing": "entity.weapon.whoosh", "small": "entity.weapon.whoosh_small", "hard": "entity.weapon.whoosh_hard", "sharp": "entity.weapon.whoosh_sharp", "blade": "entity.hit.blade", "blunt": "entity.hit.blunt", "roll": "skill.roll", "clash": "entity.hit.clash", "eviscerate": "entity.hit.eviscerate"}
     definitions = {}
     with zipfile.ZipFile(jar) as source:
@@ -921,6 +939,11 @@ def sword_audio(jar, archive):
             if name in ("slam_light", "slam_heavy"):
                 definitions["epicfight.sword."+name].update(category="block", min_distance=4,
                     max_distance=64 if name=="slam_light" else 100)
+    from boss_effects import sound_assets
+    audio, boss_events = sound_assets(visuals or jar)
+    for path, data in audio.items():
+        archive.writestr(PACK+path, data)
+    definitions.update(boss_events)
     archive.writestr(PACK + "sounds/sound_definitions.json", json.dumps({
         "format_version": "1.26.60", "sound_definitions": definitions}))
 
@@ -930,7 +953,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
     from armor_rig import armor_assets
     from ranged_items import ranged_assets
     armor = armor_assets(slim) if player else {}
-    ranged = ranged_assets(art) if player and art else {}
+    ranged = ranged_assets() if player and art else {}
     from viewmodel import vanilla_items
     vanilla = {"minecraft:"+key: "textures/items/"+texture
                for key, texture in vanilla_items(TIERS, True)}
@@ -943,6 +966,26 @@ def check_player_scope(archive, player=None, slim=False, art=None):
         if not path.startswith(("resource_packs/", "behavior_packs/")):
             continue
         relative = path.split("/", 2)[-1]
+        from dragon_pack import FILES as dragon_files, validate_dragon_asset
+        if relative in dragon_files and file == PACK+relative:
+            if not validate_dragon_asset(relative, json.loads(archive.read(file))):
+                raise ValueError("Unexpected Dragon resource " + file)
+            continue
+        from wither_pack import FILES as wither_files, validate_wither_asset, wither_behavior_assets
+        from weapon_pack import BP
+        from boss_effects import BEAM, beam
+        if relative in wither_files and file == PACK+relative:
+            if not validate_wither_asset(relative, json.loads(archive.read(file))):
+                raise ValueError("Unexpected Wither resource " + file)
+            continue
+        if file == PACK+BEAM:
+            if json.loads(archive.read(file)) != beam():
+                raise ValueError("Unexpected beam effect")
+            continue
+        if file == BP+relative and relative in wither_behavior_assets():
+            if json.loads(archive.read(file)) != wither_behavior_assets()[relative]:
+                raise ValueError("Unexpected ghost definition")
+            continue
         if relative in ranged and file == PACK+relative:
             if json.loads(archive.read(file)) != ranged.pop(relative):
                 raise ValueError("Unexpected ranged override in "+file)
@@ -1048,12 +1091,21 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
         manifest = json.loads((stage / "manifest.json").read_text())
         if manifest["platform"] != "client" or manifest["modmenu"]["icon"] != "icon.png":
             raise ValueError("Unexpected client metadata")
-        files = ["manifest.json", MOD + ".dll", "resources/animations.efac",
+        files = ["manifest.json", manifest["entry"], "resources/animations.efac",
                  "resources/armatures.efrg", "resources/upstream-notices.json",
                  "resources/experimental-host-sword.flag"]
         from mob_pack import bake, enderman_model
         mob_clips = bake(visuals, stage/"resources", ROOT/"build/core/exportMobs.exe")
-        files.extend(["resources/mob.efrg","resources/mob.efac"])
+        from dragon_pack import dragon_assets
+        dragon = dragon_assets(visuals or jar, folder=stage/"resources")
+        from wither_pack import wither_assets, wither_behavior_assets
+        from weapon_pack import BP
+        from boss_effects import BEAM, beam, SOUNDS
+        wither = wither_assets(visuals or jar, folder=stage/"resources")
+        wither[BEAM] = beam()
+        ghosts = wither_behavior_assets()
+        files.extend(["resources/wither.efrg", "resources/wither.efac"])
+        files.extend(["resources/mob.efrg","resources/mob.efac","resources/dragon.efrg","resources/dragon.efac"])
         prefix = "mods/" + MOD + "/"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(ROOT / "Install.ps1", "Install.ps1")
@@ -1073,7 +1125,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
             if player:
                 from equipment_outline import equipment_bounds
                 z.writestr(prefix+"resources/equipment.efob", equipment_bounds(z, visuals or jar))
-            sword_audio(jar, z)
+            sword_audio(jar, z, visuals)
             add_targets(visuals or jar, z)
             with zipfile.ZipFile(visuals or jar) as source:
                 z.writestr(prefix+"resources/skill_pages.txt", skill_pages(source))
@@ -1092,6 +1144,10 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
             z.writestr(PACK + "animations/epicfight.mobs.json",
                        json.dumps({"format_version":"1.8.0","animations":mob_clips},allow_nan=False))
             z.writestr(PACK + "models/entity/epicfight.enderman.geo.json", json.dumps(enderman_model()))
+            for name, asset in ghosts.items():
+                z.writestr(BP+name,json.dumps(asset,separators=(",",":"),allow_nan=False))
+            for name, asset in (dragon | wither).items():
+                z.writestr(PACK+name,json.dumps(asset,separators=(",",":"),allow_nan=False))
             for name, build in mob_rig.FILES.items():
                 z.writestr(PACK + name, json.dumps(build()))
             z.writestr(prefix + "resources/resource-playback.flag", "Use the EpicFight animation pack.")
@@ -1105,7 +1161,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
                     raise ValueError("Unexpected ranged data for this profile: "+filename)
             if player and z.read(prefix+"resources/gait.txt") != (stage/"resources/gait.txt").read_bytes():
                 raise ValueError("Gait samples changed during packaging")
-            audio_count = 35
+            audio_count = 35 + len(SOUNDS)
             if sum(path.endswith(".ogg") for path in z.namelist()) != audio_count:
                 raise ValueError("Unexpected number of combat sounds")
             widths = {prefix+"resources/"+name+".bounds": trail_bounds(narrow).encode()
@@ -1116,7 +1172,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
             import armor_rig
             # Every vanilla axe, pickaxe, shovel and hoe has a mob grip.
             tools = len(TOOLS)*(len(TIERS)+1) + bool(player)
-            expected_count = (tools + (271 if player else 227) + len(widths) + audio_count + 9
+            from ranged_items import ranged_assets
+            expected_count = (tools + (267 + len(ranged_assets()) if player else 227) + len(widths) + audio_count + 9
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0)
                               + len(armor_rig.HEADS)*len(armor_rig.SETS)
                               + len(armor_rig.MOB_SLOTS)*(len(armor_rig.SETS)-1))
@@ -1134,6 +1191,10 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
                 raise ValueError("Missing fracture faces")
             mob_files={prefix+"resources/mob.efac",prefix+"resources/mob.efrg",PACK+"animations/epicfight.mobs.json",
                        PACK+"models/entity/epicfight.enderman.geo.json", *(PACK+name for name in mob_rig.FILES)}
+            mob_files.update(PACK+name for name in (dragon | wither))
+            mob_files.update(BP+name for name in ghosts)
+            mob_files.update({prefix+"resources/wither.efac",prefix+"resources/wither.efrg"})
+            mob_files.update({prefix+"resources/dragon.efac",prefix+"resources/dragon.efrg"})
             if not mob_files.issubset(z.namelist()):
                 raise ValueError("Missing mob resources")
             expected_count += len(faces)+len(mob_files)

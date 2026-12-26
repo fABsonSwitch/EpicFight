@@ -1,0 +1,9 @@
+{
+  "name": "fABsEpicFight",
+  "entry": "${modFile}",
+  "version": "${modVersion}",
+  "type": "native",
+  "platform": "server",
+  "author": "fABsonSwitch",
+  "description": "Server-side weapon timing, collision and skill loot for Epic Fight."
+}

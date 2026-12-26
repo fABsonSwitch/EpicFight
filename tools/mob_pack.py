@@ -35,7 +35,7 @@ BIPED = {
     "undead/baby_run": (.5333, 0),
     "wither_skeleton/idle": (2.6667, 0), "wither_skeleton/walk": (.8667, 0), "wither_skeleton/chase": (.8667, 0),
     "wither_skeleton/sword_attack1": (.75, .16), "wither_skeleton/sword_attack2": (.75, .16),
-    "wither_skeleton/sword_attack3": (.75, .16),
+    "wither_skeleton/sword_attack3": (.75, .16), "wither_skeleton/special_spawn": (4.1667, 0),
     "zombie/idle": (2.6667, 0), "zombie/walk": (.7167, 0), "zombie/chase": (.5, 0),
     "zombie/attack1": (.8833, .1), "zombie/attack2": (1., .1), "zombie/attack3": (1.05, .1),
     "biped/combat/mob_onehand1": (.95, .08), "biped/combat/mob_onehand2": (.95, .08),
@@ -290,12 +290,13 @@ def bake(jar, folder, exe):
                     clip["anim_time_update"] = STRIDE
             result[key] = clip
             continue
-        if row.startswith("offset "):
-            _, frame, bone, *offset = row.split()
+        if row.startswith(("offset ", "scale ")):
+            mode, frame, bone, *offset = row.split()
             if path in ARCHERS and bone.endswith("leg"):
                 continue
             stamp = str(round((lead+float(length)*int(frame)/int(frames))/speed,6))
-            channel = clip["bones"].setdefault(bone,{"rotation":{}}).setdefault("position",{})
+            axis = "scale" if mode == "scale" else "position"
+            channel = clip["bones"].setdefault(bone,{"rotation":{}}).setdefault(axis,{})
             point = [round(float(v),4) for v in offset]
             if lead and frame=="0":
                 channel["0.0"] = point

@@ -673,6 +673,16 @@ int main(){
  {
   using namespace epic::skills;
   Loadout l;
+  {
+   struct NoBooks {
+    int nextInt(int){assert(false);return 0;}
+    float nextFloat(){return .125f;}
+   } random;
+   int swords=0;
+   for(auto const& table:epic::loot::tables)
+    epic::loot::generate(table,random,[&](auto item){assert(item=="epicfight:uchigatana");++swords;},0,false);
+   assert(swords==2);
+  }
   static_assert(fromBook("epicfight:skillbook_guard")==Id::guard);
   static_assert(fromBook("other:skillbook_guard")==Id::none);
   static_assert(drop("minecraft:zombie",.025f,.5f)==Id::none);

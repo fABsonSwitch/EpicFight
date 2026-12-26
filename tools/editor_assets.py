@@ -4,6 +4,49 @@ import json
 import re
 
 
+def camera_atlas(source):
+    """Quarter turns around (8,8), with the unscaled zoom track at the right."""
+    from weapon_pack import png_chunks
+    import struct
+    import zlib
+
+    def pixels(name, w, h):
+        chunks = png_chunks(source.read("assets/epicfight/textures/gui/sprites/widget/"+name+".png"))
+        if chunks[b"IHDR"] != struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0):
+            raise ValueError("Unexpected TPS sprite format")
+        data = zlib.decompress(chunks[b"IDAT"])
+        prev = bytearray(w*4)
+        for at in range(0, len(data), w*4+1):
+            kind = data[at]
+            row = bytearray(data[at+1:at+1+w*4])
+            for i in range(w*4):
+                a, b, c = row[i-4] if i>=4 else 0, prev[i], prev[i-4] if i>=4 else 0
+                p = a+b-c
+                predictor = (0, a, b, (a+b)//2, min((a,b,c), key=lambda v: abs(v-p)))[kind]
+                row[i] = (row[i]+predictor) & 255
+            yield [row[x:x+4] for x in range(0,w*4,4)]
+            prev = row
+
+    atlas = [bytearray(256) for _ in range(64)]
+    for column, suffix in enumerate(("", "_highlighted", "_disabled")):
+        icon = list(pixels("direction_button"+suffix,16,16))
+        for turn in range(4):
+            for y,row in enumerate(icon):
+                atlas[turn*16+y][column*64:column*64+64] = b"".join(row)
+            icon = list(zip(*icon[::-1]))
+    for y,row in enumerate(pixels("zoom_scroll",12,52)):
+        atlas[y][192:240] = b"".join(row)
+    # TPSSettingScreen fills a vertical gradient from AF222222 to 8F222222.
+    for y,row in enumerate(atlas):
+        row[240:] = bytes((34,34,34,175-round(32*y/63)))*4
+
+    def chunk(tag, body):
+        return struct.pack(">I",len(body))+tag+body+struct.pack(">I",zlib.crc32(tag+body))
+    data = zlib.compress(b"".join(b"\0"+row for row in atlas))
+    return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",64,64,8,6,0,0,0))
+            +chunk(b"IDAT",data)+chunk(b"IEND",b""))
+
+
 def editor_assets(source):
     root = "assets/epicfight/textures/gui/"
     base = "textures/epicfight/editor/"
@@ -15,6 +58,7 @@ def editor_assets(source):
     result = {base+PurePosixPath(key).name: source.read(root+key) for key in files}
     if len(result) != 26 or len(result) != len(files):
         raise ValueError("Expected the two screens, empty slot and 23 distinct learnable skills")
+    result[base+"tps.png"] = camera_atlas(source)
     return result
 
 
@@ -24,7 +68,7 @@ def skill_pages(source):
     lines = []
     for key in sorted(editor_assets(source)):
         name = PurePosixPath(key).stem
-        if name in {"empty", "skillbook", "skill_edit"}:
+        if name in {"empty", "skillbook", "skill_edit", "tps"}:
             continue
         params = json.loads(source.read(f"data/epicfight/skill_parameters/{name}.json"))
         desc = lang[f"skill.epicfight.{name}.tooltip"]
