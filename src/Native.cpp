@@ -893,6 +893,35 @@ struct UndeadGroup{
  }
 };
 static thread_local UndeadGroup undead;
+// Discover mobs from the client's tracked actors. A server-side distance
+// cutoff can drop a visible mob or send a track before its spawn arrives.
+// Only IDs cross threads. The host resolves and validates every actor.
+struct TrackedMobs {
+ std::mutex mutex;
+ epic::preview::Identity owner{};
+ unsigned gen{},serial{};
+ std::vector<std::uint64_t> ids;
+ void observe(LocalPlayer& player,epic::preview::Identity id,unsigned epoch){
+  static thread_local std::vector<std::uint64_t> next;
+  next.clear();
+  for(auto* actor:player.getLevel().getRuntimeActorList()){
+   if(!actor||!actor->hasRuntimeID()||actor->isPlayer()||!actor->hasCategory(::ActorCategory::Mob)||
+      !actor->isAlive()||actor->isBaby()||int(actor->getDimensionId())!=id.dimension||
+      !epic::undead::known(actor->getTypeName()))continue;
+   next.push_back(std::uint64_t(actor->getRuntimeID().rawID));
+  }
+  std::lock_guard lock(mutex);
+  ids.swap(next);owner=id;gen=epoch;
+  if(++serial==0)++serial;
+ }
+ unsigned refresh(UndeadGroup& group){
+  std::lock_guard lock(mutex);
+  if(owner!=group.owner||gen!=group.gen)return 0;
+  for(auto id:ids)group.nearby[id].seen=serial;
+  return serial;
+ }
+};
+static TrackedMobs trackedMobs;
 LL_TYPE_INSTANCE_HOOK(StunMovement,ll::memory::HookPriority::Normal,Mob,&Mob::isAbleToMove,bool){
  if(reactions.blocked(*this)){
   auto id=std::uint64_t(getRuntimeID().rawID);
@@ -919,7 +948,7 @@ LL_TYPE_INSTANCE_HOOK(StunAttack,ll::memory::HookPriority::Normal,Mob,&Mob::$att
     undead.owner.actor==std::uint64_t(target.getRuntimeID().rawID)&&undead.controls(*this)){
   auto id=std::uint64_t(getRuntimeID().rawID);
   if(undead.striking!=id){
-   undead.nearby.try_emplace(id).first->second.seen=undead.tick;
+   undead.nearby.try_emplace(id);
    return noHostHit();
   }
   undead.striking=0;
@@ -2298,6 +2327,8 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    if(!isAlive()||!hasRuntimeID()){clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};wheel::playback={};poseStart={};guardHeld=false;dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
    auto id=static_cast<std::uint64_t>(getRuntimeID().rawID);
    auto dim=static_cast<int>(getDimensionId());auto sleeping=isSleeping();
+   if(mobCombat&&battle&&undeadEnabled&&resourcePlayback&&activeWorld())
+    trackedMobs.observe(*this,{id,dim},g);
    if(!previous.ready||previous.gen!=g||previous.id!=id||previous.dim!=dim||previous.sleeping!=sleeping){
       logger().info("Epic Fight native lifecycle observer: dimension={} sleeping={}",dim,sleeping);
       previous={g,id,dim,true,sleeping};
@@ -2981,12 +3012,12 @@ static std::string animationName(std::string_view path){
  std::string name(path);std::replace(name.begin(),name.end(),'/','.');
  return "animation.epicfight."+name;
 }
-static void playReaction(Player& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0,bool loop=false){
- if(!resourcePlayback||!poses)return;
+static bool playReaction(Player& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0,bool loop=false){
+ if(!resourcePlayback||!poses)return false;
  // Mobs have Java's elbows and knees. Other players keep the vanilla skeleton.
  if(!victim.isPlayer()&&!victim.isBaby())path=epic::undead::jointed(path);
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
- if(!packet||packet->getId()!=::MinecraftPacketIds::TriggerAnimation)return;
+ if(!packet||packet->getId()!=::MinecraftPacketIds::TriggerAnimation)return false;
  auto& payload=static_cast<::AnimateEntityPacket&>(*packet);
  payload.mRuntimeIds->assign(1,victim.getRuntimeID());
  *payload.mAnimation=animationName(path);
@@ -2996,6 +3027,7 @@ static void playReaction(Player& player,::Actor& victim,std::string_view path,fl
  payload.mStopExpressionVersion=::MolangVersion::Latest;
  payload.mBlendOutTime=link;
  player.sendNetworkPacket(*packet);
+ return true;
 }
 // Only replace the melee action. Navigation, hostility, sunlight, drops
 // and target selection still belong to the server's actual mob.
@@ -3019,7 +3051,7 @@ static bool teleportKick(::Mob& mob,::Vec3 feet,::Vec3 delta){
 static void releaseGait(ServerPlayer& player,std::uint64_t id,epic::undead::Series& action){
  if(action.trail){action.trail=false;ribbons::stopMob(id);}
  if(!action.owned)return;
- action.owned=false;action.pose=epic::undead::Motion::none;
+ action.owned=false;action.gaitClip={};
  auto* entity=player.getLevel().getRuntimeEntity(::ActorRuntimeID{id},false);
  if(entity&&entity->isAlive())playReaction(player,*entity,"undead/release",.15f);
 }
@@ -3037,31 +3069,33 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
  auto& group=undead.nearby;
  auto feet=player.getFeetPos();
  auto& level=player.getLevel();
- if(undead.tick++%5==0){
-  // Java poses every loaded mob. This covers what a player can make out.
-  ::Vec3 range(64,32,64);
-  ::AABB bounds(feet-range,feet+range);
-  auto actors=player.getDimension().getBlockSourceFromMainChunkSource().fetchEntities(&player,bounds,true,false);
-  for(auto a:actors){
-   if(!a->hasCategory(::ActorCategory::Mob)||!a->hasRuntimeID()||a->isPlayer())continue;
-   auto& mob=static_cast<::Mob&>(*a);
-   if(undead.controls(mob,true))group[std::uint64_t(mob.getRuntimeID().rawID)].seen=undead.tick;
-  }
- }
+ ++undead.tick;
+ auto serial=trackedMobs.refresh(undead);
  auto target=actorBounds(player);
  static thread_local epic::rig::Sample scratch;
  for(auto it=group.begin();it!=group.end();){
   auto id=it->first;
   auto& action=it->second;
   auto* entity=level.getRuntimeEntity(::ActorRuntimeID{id},false);
-  if(undead.tick-action.seen>5||!entity||!entity->isAlive()||!entity->hasCategory(::ActorCategory::Mob)||
+  if(!entity||!entity->isAlive()||!entity->hasCategory(::ActorCategory::Mob)||
      !undead.controls(static_cast<::Mob&>(*entity),true)){releaseGait(player,id,action);it=group.erase(it);continue;}
   ++it;
   auto& mob=static_cast<::Mob&>(*entity);
+  // Never send a release on a transient miss. An unloaded client actor
+  // loses its controllers, so replay its gait on the next appearance.
+  bool visible=serial&&action.seen==serial;
+  if(!visible)action.owned=false;
   action.equip(epic::undead::select(mob.getTypeName(),mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName()));
   action.tick();
   // A clip holds its last frame until the next one, as Java's animator does.
-  auto play=[&](std::string_view clip,float link){playReaction(player,mob,clip,link,0,true);action.owned=true;};
+  auto play=[&](std::string_view clip,float link){
+   action.owned=visible&&playReaction(player,mob,clip,link,0,true);
+   if(mobDiagnostics&&action.owned){
+    auto delta=mob.getFeetPos()-feet;
+    logger().info("EPIC_MOTION id={} clip={} link={} water={} mounted={} distance={}",
+     id,clip,link,mob.isInWater(),mob.getVehicle()!=nullptr,std::hypot(delta.x,delta.y,delta.z));
+   }
+  };
   if(action.trail&&!action.active){action.trail=false;ribbons::stopMob(id);}
   if(reactions.held(id)){action.cancel();continue;}
   bool riding=mob.getVehicle()!=nullptr;
@@ -3072,7 +3106,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto goal=*mob.mTargetId==player.getOrCreateUniqueID()&&player.isAlive()&&!player.isCreative()&&!player.isSpectator();
   auto kind=action.locomotion(now->feet,goal);
   if(riding)kind=Motion::mount;
-  else if(!mob.isOnGround()&&!mob.isInWater()&&mob.mBuiltInComponents->mStateVectorComponent->mPosDelta->y<-.55f)kind=Motion::fall;
+  else if(mob.mBuiltInComponents->mStateVectorComponent->mPosDelta->y<-.55f)kind=Motion::fall;
   if(action.active&&(!goal||riding))action.cancel();
   auto d=feet-pos;
   auto yaw=std::atan2(-d.x,d.z)*180./std::numbers::pi;
@@ -3092,7 +3126,6 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto const& rig=slot<0?data->rig:data->mobRigs[slot].rig;
   auto const& cat=slot<0?data->catalog:data->mobRigs[slot].catalog;
   auto socket=slot<0?data->toolIndex:data->mobRigs[slot].socket;
-  if(action.aggressive!=goal){action.aggressive=goal;if(!action.active)action.pose=Motion::none;}
   if(species==Body::enderman){
    auto rage=preciseHealth(mob)<mob.getMaxHealth()*.33f;
    if(rage!=action.rage){
@@ -3117,7 +3150,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      if(first||second){
       action.next=first&&(!second||random.nextFloat()<.5f)?4:5;
       action.teleportDelay=2*(21+unsigned(random.nextFloat()*5));
-      play("enderman/teleport",.05f);
+      action.gaitClip={};play("enderman/teleport",.05f);
       continue;
      }
     }
@@ -3136,7 +3169,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    }
    continue;
   }
-  if(!action.special.empty()){action.special={};action.pose=Motion::none;}
+  if(!action.special.empty()){action.special={};action.gaitClip={};}
 
   if(!action.attacking()){
    bool busy=action.busy();
@@ -3160,12 +3193,10 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     ++action.age;action.prior=*now;
     continue;
    }else{
-    // A new actor needs a moment to exist on the client before its first track.
-    if(action.settle<2)++action.settle;
-    else if(action.pose!=kind){
-     auto gait=epic::undead::living(action.style,kind,species,action.rage,goal);
-     play(gait.clip,gait.blend);
-     action.pose=kind;
+    auto gait=epic::undead::living(action.style,kind,species,action.rage,goal);
+    if(visible&&action.needsGait(gait)){
+     play(gait.clip,action.gaitLink(gait));
+     action.gaitClip=gait.clip;
     }
     continue;
    }
@@ -3249,9 +3280,8 @@ static bool reactToHit(Player& player,::Actor& victim,epic::stun::Strike strike,
  if(!humanoid(name))state.knocked=false;
  if(result.kind==Kind::neutralize)localAudio.fetch_or(1u<<14);
  // A mob in Java's motions waits in the last frame for its next one.
- auto mob=undead.nearby.find(id);
- bool hold=mob!=undead.nearby.end()&&undead.controls(static_cast<::Mob&>(victim),true);
- if(hold)mob->second.owned=true;
+ bool hold=undead.controls(static_cast<::Mob&>(victim),true);
+ if(hold){auto& motion=undead.nearby[id];motion.cancel();motion.owned=true;}
  playReaction(player,victim,clip.path,clip.link,state.remaining,hold);
  return true;
 }
@@ -5196,7 +5226,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     reactions.victims[contact->target].knocked=false;
     reactions.victims[contact->target].remaining=30;
     reactions.victims[contact->target].moveBlocked=false;
-    playReaction(*this,*victim,"biped/interact/blade_rush_hit",.1f);
+    bool hold=victim->hasCategory(ActorCategory::Mob)&&undead.controls(*static_cast<::Mob*>(victim),true);
+    if(hold){auto& motion=undead.nearby[contact->target];motion.cancel();motion.owned=true;}
+    playReaction(*this,*victim,"biped/interact/blade_rush_hit",.1f,30,hold);
    }
    logger().info("EPIC_RUSH_GRAB target={} caught={}",contact->target,caught);
    return;

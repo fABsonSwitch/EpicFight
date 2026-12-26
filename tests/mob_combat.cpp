@@ -34,6 +34,23 @@ static void sweepClips(char const* rigs,char const* library){
 }
 int main(int argc,char** argv){
  assert(argc==1||argc==3);
+ {
+  Series motion;
+  auto idle=living(motion.style,Motion::idle,Body::standard,false,false);
+  assert(motion.needsGait(idle)&&motion.gaitLink(idle)==0.f);
+  motion.owned=true;motion.gaitClip=idle.clip;
+  assert(!motion.needsGait(idle)&&motion.gaitLink(idle)==idle.blend);
+  for(auto kind:{Motion::fall,Motion::mount}){
+   auto next=living(motion.style,kind,Body::standard,false,false);
+   assert(motion.needsGait(next));
+   motion.gaitClip=next.clip;
+   assert(!motion.needsGait(living(motion.style,kind,Body::standard,false,true)));
+  }
+  motion.cancel();
+  assert(motion.needsGait(idle)&&motion.owned);
+  motion.gaitClip=idle.clip;motion.owned=false;
+  assert(motion.needsGait(idle)&&motion.gaitLink(idle)==0.f);
+ }
  for(auto name:{"minecraft:piglin","minecraft:piglin_brute","minecraft:zombie_pigman","minecraft:pillager"}){
   assert(select(name,"minecraft:golden_sword").pattern==Pattern::tool);
  }

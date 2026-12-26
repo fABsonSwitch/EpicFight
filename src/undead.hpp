@@ -256,7 +256,7 @@ struct Chain{
 #include "mob_profiles.inc"
 struct Series{
  unsigned teleportDelay{},teleportCooldown{},conversion{},gesture{};
- bool rage{},teleportReady{},aggressive{};
+ bool rage{},teleportReady{};
  std::string_view special{};
 
  Style style{Pattern::fist,Family::FIST};
@@ -362,13 +362,18 @@ struct Series{
  bool owned{},trail{};
  bool hit{},active{};
  unsigned window{};
- Motion pose{};
+ std::string_view gaitClip{};
  worldsword::ActorPose prior{};
  collision::Vec start{};
  double scale{};
- unsigned seen{},settle{};
+ unsigned seen{};
+ // ClientAnimator.postInit starts the first living motion immediately.
+ // Only transitions between established tracks use a link.
+ // Acquiring a target during a fall or a ride does not change the clip.
+ bool needsGait(Gait gait)const{return !owned||gaitClip!=gait.clip;}
+ float gaitLink(Gait gait)const{return owned?gait.blend:0.f;}
  // A stun or a lost target ends the swing. The chain keeps its place.
- void cancel(){active=tracked=walking=false;pose=Motion::none;next=0;}
+ void cancel(){active=tracked=walking=false;gaitClip={};next=0;}
  void restart(){slots={};current=-1;}
  void equip(Style value){
   if(value==style)return;
@@ -379,7 +384,7 @@ struct Series{
   if(size==0)return;
   active=true;index=next;next=unsigned((next+1)%size);
   teleportReady=false;window=0;
-  start=origin.feet;prior=origin;scale=factor;age=0;hit=false;pose=Motion::attack;
+  start=origin.feet;prior=origin;scale=factor;age=0;hit=false;gaitClip={};
  }
  auto const& phase()const{return style.phases()[index];}
  // AttackAnimation.getPlaySpeed. Mobs have no attack speed attribute, which
