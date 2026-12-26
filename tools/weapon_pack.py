@@ -14,11 +14,11 @@ TIERS = {"wooden": (0, 59), "golden": (0, 32), "stone": (1, 131),
 DAMAGE = {"greatsword": 11, "longsword": 4, "tachi": 4, "spear": 3, "dagger": 1}
 ENCHANTABILITY = {"wooden": 15, "golden": 22, "stone": 5, "iron": 14,
                   "diamond": 10, "netherite": 15, "bokken": 15,
-                  "uchigatana": 22, "glove": 16}
+                  "uchigatana": 22, "glove": 22}
 
 
 def enchantable(key):
-    # Forge WeaponItem extends SwordItem, including spears and gloves.
+    # TieredWeaponItem extends SwordItem. WeaponItem also uses sword actions.
     return {"slot": "sword", "value": ENCHANTABILITY[key.partition("_")[0]]}
 
 
@@ -55,7 +55,7 @@ def first_person():
 def weapon_items():
     items = {tier+"_"+family: (base+bonus, durability)
              for tier, (bonus, durability) in TIERS.items() for family, base in DAMAGE.items()}
-    items.update(uchigatana=(6, 1625), glove=(2, 255), bokken=(3, 59))
+    items.update(uchigatana=(6, 1625), glove=(2, 1625), bokken=(3, 59))
     return items
 
 

@@ -548,7 +548,7 @@ struct ArmorContact {
  ::ActorUniqueID attacker;
  std::optional<::ActorUniqueID> projectile;
  int negation;
- int impaling{};
+ int impaling{},breach{};
  float impact=.5f;
  bool applied{};
  bool matches(::Actor const* actor,::ActorDamageSource const& source)const{
@@ -630,12 +630,27 @@ LL_TYPE_INSTANCE_HOOK(OffhandWear,ll::memory::HookPriority::Normal,ItemStackBase
  // The original stack remains intact, including when the offhand breaks.
  return false;
 }
-// WeaponItem inherits SwordItem in Forge. Normalize the requested wear
-// before Bedrock rolls Unbreaking or decides whether the weapon breaks.
+static void wearWeapon(::ItemStack& stack,::Mob& owner){
+ auto* item=stack.mItem.get();
+ if(!item)return;
+ auto limit=item->getMaxDamage(),before=stack.getDamageValue();
+ stack.hurtAndBreak(1,&owner);
+ if(!stack.isNull()&&epic::armor::spent(before,stack.getDamageValue(),limit))stack.remove(1);
+}
+// ComponentItem can receive a temporary stack. Resolve the attacking
+// hand here, before a pointer comparison against the carried slot.
 LL_TYPE_INSTANCE_HOOK(MeleeWear,ll::memory::HookPriority::Normal,ComponentItem,&ComponentItem::$hurtActor,void,
  ::ItemStack& stack,::Actor& target,::Mob& attacker){
  if(dashAttacker==&attacker&&dashTarget==&target&&epic::armor::swordWear(stack.getTypeName())){
-  stack.hurtAndBreak(1,&attacker);
+  if(strikeHand==StrikeHand::main)wearWeapon(stack,attacker);
+  else if(strikeHand==StrikeHand::off){
+   auto const& off=attacker.getOffhandSlot();
+   if(epic::armor::pairedWeapon(stack.getTypeName(),off.getTypeName())){
+    ::ItemStack copy(off);
+    wearWeapon(copy,attacker);
+    attacker.setOffhandSlot(copy);
+   }
+  }
   return;
  }
  origin(stack,target,attacker);
@@ -662,12 +677,17 @@ LL_TYPE_INSTANCE_HOOK(AttackArmor,ll::memory::HookPriority::Normal,Mob,&Mob::get
  int bypass=contact?contact->negation:negationPercent;
  auto input=contact&&contact->impaling?epic::armor::thrownDelta(amount,getTypeName(),contact->impaling):amount;
  if(input!=amount)logger().info("EPIC_IMPALING target={} level={} native={} input={}",getTypeName(),contact->impaling,-amount,-input);
- auto reduced=armor.healthDelta(input,bypass);
+ int breach=contact?contact->breach:0;
+ if(!contact&&!lightningDamage&&strikeHand!=StrikeHand::empty){
+  auto const& used=strikeHand==StrikeHand::main?dashAttacker->getCarriedItem():dashAttacker->getOffhandSlot();
+  if(used.isEnchanted())breach=::EnchantUtils::getEnchantLevel(::Enchant::Type::Breach,used);
+ }
+ auto reduced=armor.healthDelta(input,bypass,breach);
  if(!reduced)return native;
  if(contact)contact->applied=true;
  else {armorApplied=true;measuredDamage=-*reduced;}
- logger().info("EPIC_ARMOR input={} native={} points={} toughness={} bypass={} output={}",
-               -input,-native,armor.points,armor.toughness,bypass,-*reduced);
+ logger().info("EPIC_ARMOR input={} native={} points={} toughness={} bypass={} output={} breach={}",
+               -input,-native,armor.points,armor.toughness,bypass,-*reduced,breach);
  return *reduced;
 }
 // This stage follows armor. Limit the override to the corresponding
@@ -3756,6 +3776,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
         epic::armor::negation(mob.getCarriedItem().getTypeName(),
           mob.getOffhandSlot().getTypeName()=="minecraft:shield",struck)};
       contact.impact=undead.blowImpact;
+      if(held.isEnchanted())contact.breach=::EnchantUtils::getEnchantLevel(::Enchant::Type::Breach,held);
       ArmorScope scope(contact);
       if(!youngBoar)return mob.attack(*candidate,melee);
       // HoglinBase.hurtAndThrowTarget skips both the random damage

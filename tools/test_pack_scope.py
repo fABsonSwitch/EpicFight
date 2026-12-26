@@ -365,8 +365,9 @@ class PackScope(unittest.TestCase):
         self.assertEqual({x["slot"] for x in items.values()}, {"sword"})
         for key, value in (("bokken", 15), ("golden_dagger", 22), ("stone_spear", 5),
                            ("iron_tachi", 14), ("diamond_longsword", 10),
-                           ("netherite_greatsword", 15), ("uchigatana", 22), ("glove", 16)):
+                           ("netherite_greatsword", 15), ("uchigatana", 22), ("glove", 22)):
             self.assertEqual(items[key]["value"], value)
+        self.assertEqual(weapon_items()["glove"], (2, 1625))
 
     def check(self, path, data):
         with zipfile.ZipFile(io.BytesIO(), "w") as archive:

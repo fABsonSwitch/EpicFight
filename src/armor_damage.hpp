@@ -15,13 +15,13 @@ constexpr bool undead(string_view name){
  return name=="husk"||name=="zombie"||name=="zombie_villager"||name=="zombie_villager_v2"||
         name=="drowned"||name=="zombie_pigman"||name=="zombified_piglin"||name=="zombie_horse"||
         name=="skeleton"||name=="skeleton_horse"||name=="wither_skeleton"||name=="stray"||
-        name=="phantom"||name=="wither"||name=="zoglin"||name=="giant";
+        name=="phantom"||name=="wither"||name=="zoglin"||name=="bogged";
 }
 constexpr bool arthropod(string_view name){
  if(name.starts_with("minecraft:"))name.remove_prefix(10);
  return name=="spider"||name=="cave_spider"||name=="bee"||name=="silverfish"||name=="endermite";
 }
-// Impaling uses MobType.WATER in Java, including turtles and
+// The 1.21.1 sensitive_to_impaling tag includes turtles and
 // guardians, excluding drowned and other targets standing in water.
 constexpr float impalingBonus(string_view name,int level){
  if(name.starts_with("minecraft:"))name.remove_prefix(10);
@@ -40,6 +40,11 @@ constexpr float thrownDelta(float delta,string_view name,int level){
  if(delta!=-8.f&&delta!=-(8.f+2.5f*level))return delta;
  return -tridentDamage(name,level);
 }
+// Java ItemStack.hurtAndBreak removes the item at the limit, even if
+// Bedrock retained it at exactly max damage. Unbreaking may prevent wear.
+constexpr bool spent(int before,int after,int maximum){
+ return maximum>0&&after>before&&after>=maximum;
+}
 constexpr bool swordWear(string_view item){
  if(!item.starts_with("epicfight:"))return false;
  item.remove_prefix(10);
@@ -51,7 +56,7 @@ constexpr bool swordWear(string_view item){
  return family=="dagger"||family=="spear"||family=="longsword"||family=="greatsword"||family=="tachi";
 }
 
-// DamageEnchantment.m_7335_ and CombatRules.m_19269_ in 1.20.1.
+// Minecraft 1.21.1 damage enchantment data and CombatRules.getDamageAfterMagicAbsorb.
 constexpr float enchantedBonus(int sharpness,int smite,int bane,bool undead,bool arthropod){
  float damage=sharpness>0?1.f+.5f*(sharpness-1):0.f;
  if(undead)damage+=2.5f*std::max(0,smite);
@@ -188,20 +193,23 @@ struct Defense {
  }
  // MixinLivingEntity.getDamageAfterArmorAbsorb splits the hit before
  // Minecraft 1.21.1 CombatRules.getDamageAfterAbsorb computes the protected portion.
- float reduce(float amount,int percent)const{
+ float reduce(float amount,int percent,int breach=0)const{
   if(!std::isfinite(amount)||amount<=0.f)return amount;
   float bypass=amount*std::clamp(percent*.01f,0.f,1.f);
   float rest=amount-bypass;
   float armor=float(std::clamp(points,0,30));
   float divisor=2.f+std::clamp(toughness,0,20)/4.f;
   float effective=std::clamp(armor-rest/divisor,armor*.2f,20.f);
-  return bypass+rest*(1.f-effective/25.f);
+  // CombatRules calls modifyArmorEffectiveness on the reduction
+  // fraction. Breach subtracts 0.15 per level, after toughness.
+  auto fraction=std::clamp(effective/25.f-.15f*std::max(breach,0),0.f,1.f);
+  return bypass+rest*(1.f-fraction);
  }
  // Bedrock passes a negative health delta through its armor and
  // enchantment stages. Positive values are outside the melee path.
- std::optional<float> healthDelta(float delta,int percent)const{
+ std::optional<float> healthDelta(float delta,int percent,int breach=0)const{
   if(!std::isfinite(delta)||delta>=0.f)return {};
-  return -reduce(-delta,percent);
+  return -reduce(-delta,percent,breach);
  }
 };
 }

@@ -678,7 +678,10 @@ int main(){
  {
   using namespace epic::armor;
   static_assert(undead("minecraft:husk")&&undead("zombie_pigman")&&!undead("mod:husk"));
+  static_assert(undead("minecraft:bogged")&&!undead("minecraft:giant"));
   static_assert(arthropod("minecraft:bee")&&!arthropod("minecraft:husk"));
+  static_assert(!spent(248,249,250)&&spent(249,250,250)&&spent(1624,1625,1625));
+  static_assert(!spent(249,249,250)&&!spent(0,1,0));
   static_assert(swordWear("epicfight:iron_dagger")&&!swordWear("minecraft:iron_axe"));
   static_assert(!swordWear("epicfight:iron_axe")&&swordWear("epicfight:glove"));
   static_assert(enchantedBonus(0,0,0,true,false)==0.f);
@@ -747,6 +750,10 @@ int main(){
   // Half of ten bypasses. The remaining five use 18.75 effective armour.
   assert(std::abs(armor.reduce(10.f,50)-6.25f)<1.e-5f);
   assert(std::abs(protectedDelta(*armor.healthDelta(-10.f,50),4)+5.25f)<1.e-5f);
+  assert(std::abs(*armor.healthDelta(-10.f,50,1)+7.f)<1.e-5f);
+  assert(std::abs(*armor.healthDelta(-10.f,50,4)+9.25f)<1.e-5f);
+  assert(*armor.healthDelta(-10.f,100,4)==-10.f);
+  assert(Defense{}.reduce(10.f,0,4)==10.f);
   armor.natural("minecraft:husk",22);
   assert(!armor.healthDelta(6.f,0)&&!armor.healthDelta(0.f,0)&&!armor.healthDelta(NAN,40));
   assert(std::abs(*armor.healthDelta(-6.f,0)+1.2f)<1.e-5f);
