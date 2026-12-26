@@ -158,6 +158,14 @@ int main(){
   }
  }
  Reading full{10,10,false},hurt{7,10,false},buff{10,10,true};
+ Attribute loss;
+ loss.update(20,20,0);loss.update(10,20,1);
+ assert(loss.frames==5&&loss.sample(4)==20&&loss.sample(6)==16&&loss.sample(9)==10);
+ loss.update(9,20,6);
+ assert(loss.from==16&&loss.frames==4&&loss.sample(9,.5f)==15.125f);
+ loss.update(9,20,13);assert(!loss.frames&&loss.sample(13)==9);
+ loss.update(0,20,14);assert(loss.frames==4&&loss.sample(21)==0);
+ assert((Reading{.1f,20,false}.fill()==1.f/32));
  Reading fractional{18.8f,20,false},invalid{NAN,20,false};
  assert(std::abs(fractional.fraction()-.94f)<.00001f);
  assert(!invalid.visible(Mode::target,true,1.)&&invalid.fraction()==0.f);

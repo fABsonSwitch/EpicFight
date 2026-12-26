@@ -1,14 +1,37 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string_view>
 
 namespace epic::health {
+// HealthBar.EntityAttributeTracker.AttributeState restarts each change
+// at the displayed value, even during the initial three-tick hold.
+struct Attribute {
+ float from{},value{};
+ std::int64_t start{};
+ int frames{};
+ bool initialized{};
+ float sample(std::int64_t tick,float partial=0)const{
+  if(!frames)return value;
+  float t=std::clamp((float(tick-start)+partial)/frames,0.f,1.f);
+  return from+(value-from)*t;
+ }
+ void update(float current,float maximum,std::int64_t tick){
+  if(!std::isfinite(current)||!std::isfinite(maximum)||maximum<=0)return;
+  if(!initialized){from=value=current;initialized=true;return;}
+  if(tick>=start+frames){frames=0;from=value;}
+  if(value==current)return;
+  from=sample(tick);value=current;start=tick+3;
+  frames=value==0?4:std::max(4,int(std::min(1.e6f,std::abs(from-value)/maximum*10.f)));
+ }
+};
 enum class Mode { none, target, combined, hurt };
 struct Reading {
  float hp{};
  int max{};
  bool effects{};
+ float animated{};
  bool visible(Mode mode, bool focus, double distance2) const {
   if(!std::isfinite(hp)||hp<=0||max<=0||!(distance2>=0&&distance2<400))return false;
   const bool changed=hp<max||effects;
@@ -20,6 +43,7 @@ struct Reading {
   }
  }
  float fraction() const {return max>0&&std::isfinite(hp)?std::clamp(hp/max,0.f,1.f):0.f;}
+ float fill() const {return std::max(1.f/32,fraction());}
 };
 
 struct Art {int sheet=1,row=0;};

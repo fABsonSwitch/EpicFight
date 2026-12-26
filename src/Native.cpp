@@ -1883,7 +1883,7 @@ template<class RunTick> static void movementTick(Player& player,bool host,RunTic
 // Client replicas do not reliably carry mob HP. Pass value copies only
 // from the local host, keyed by world generation and player identity.
 struct HealthFrame {
- struct Entry {aim::Id id;epic::health::Reading reading;};
+ struct Entry {aim::Id id;epic::health::Reading reading;epic::health::Attribute health;};
  epic::preview::Identity owner{};
  unsigned gen{};
  std::int64_t time{};
@@ -1893,12 +1893,12 @@ struct HealthFrame {
 static HealthFrame healthFrame;
 static std::mutex healthMutex;
 static void readHealth(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
- if(!battle||!healthMode||!resourcePlayback||!inputActive)return;
+ if(!healthMode||!resourcePlayback||!inputActive)return;
  {std::lock_guard lock(previewMutex);if(id!=localIdentity)return;}
  auto now=nowMillis();
- static thread_local std::int64_t next{};
- if(now<next)return;
- next=now+95;
+ // One host sample per normalTick. Entity order can change between ticks.
+ static thread_local HealthFrame previous;
+ bool same=previous.owner==id&&previous.gen==gen&&now-previous.time<=300;
  HealthFrame frame{id,gen,now};
  auto pos=player.getFeetPos();
  ::Vec3 r{20.f,20.f,20.f};
@@ -1907,21 +1907,29 @@ static void readHealth(ServerPlayer& player,epic::preview::Identity id,unsigned 
  for(auto mob:entities){
   if(frame.count==frame.mobs.size())break;
   if(!mob||mob==&player||!mob->hasRuntimeID()||!mob->hasCategory(ActorCategory::Mob)||
-     mob->isPlayer()||!mob->isAlive()||mob->isInvisible()||mob==player.getVehicle())continue;
+     (mob->isPlayer()&&(mob->isCreative()||mob->isSpectator()))||
+     !mob->isAlive()||mob->isInvisible()||mob==player.getVehicle())continue;
   auto name=mob->getTypeName();
   if(name=="minecraft:wither"||name=="minecraft:ender_dragon"||name=="wither"||name=="ender_dragon")continue;
   auto d=mob->getFeetPos()-pos;
   if(d.x*d.x+d.y*d.y+d.z*d.z>=400.)continue;
-  frame.mobs[frame.count++]={static_cast<aim::Id>(mob->getRuntimeID().rawID),
-                            {preciseHealth(*mob),mob->getMaxHealth(),mob->hasAnyEffects()}};
+  auto& entry=frame.mobs[frame.count++];
+  entry.id=static_cast<aim::Id>(mob->getRuntimeID().rawID);
+  entry.reading={preciseHealth(*mob),mob->getMaxHealth(),mob->hasAnyEffects()};
+  if(same)for(size_t i=0;i<previous.count;++i)if(previous.mobs[i].id==entry.id){
+   entry.health=previous.mobs[i].health;break;
+  }
+  entry.health.update(entry.reading.hp,float(entry.reading.max),mob->mTickCount);
+  entry.reading.animated=entry.health.sample(mob->mTickCount);
  }
+ previous=frame;
  std::lock_guard lock(healthMutex);healthFrame=frame;
 }
 
 static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,aim::Id focus){
  using namespace epic::health;
  auto mode=static_cast<Mode>(healthMode.load());
- if(mode==Mode::none||!resourcePlayback)return;
+ if(mode==Mode::none||!resourcePlayback||player.mClient.getOptions().getHideHud())return;
  HealthFrame frame;
  {std::lock_guard lock(healthMutex);frame=healthFrame;}
  if(frame.owner!=owner||frame.gen!=gen||nowMillis()-frame.time>300)return;
@@ -1936,7 +1944,7 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
                            back2("epicfight:bar2"),front2("epicfight:hp2"),
                            row("variable.ef_health_row"),fill("variable.ef_health_fill");
  for(size_t i=0;i<frame.count;++i){
-  auto [id,reading]=frame.mobs[i];
+  auto const& [id,reading,health]=frame.mobs[i];
   auto* mob=level.getRuntimeEntity(::ActorRuntimeID{id},false);
   if(!mob||!mob->isAlive()||mob->isInvisible()||mob->getDimensionId()!=player.getDimensionId()||mob==player.getVehicle())continue;
   auto d=mob->getFeetPos()-feet;
@@ -1948,7 +1956,7 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
   auto len=std::hypot(dir.x,dir.z);
   if(len<.001f||dir.x*look.x+dir.y*look.y+dir.z*look.z<0)continue;
   auto art=faction(mob->getTypeName());
-  auto fraction=reading.fraction();
+  auto fraction=reading.fill();
   auto& vars=*mob->mMolangVariables;
   vars.setMolangVariable(row,::MolangScriptArg(float(art.row)));
   vars.setMolangVariable(fill,::MolangScriptArg(fraction));
@@ -1956,6 +1964,18 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
   // billboards intersect and mask part of the fill when viewed up close.
   if(fraction<1.f)level.addParticleEffect(art.sheet==1?back1:back2,pos-left*(.5f*fraction),vars);
   level.addParticleEffect(art.sheet==1?front1:front2,pos+left*(.5f*(1.f-fraction)),vars);
+  float edge=std::min(31.f/32,reading.animated/reading.max);
+  if(health.frames&&edge>fraction){
+   static const HashedString damage("epicfight:health_loss"),width("variable.ef_loss"),
+    green("variable.ef_loss_g"),red("variable.ef_loss_r"),blue("variable.ef_loss_b"),alpha("variable.ef_loss_a");
+   bool cold=art.sheet==1&&art.row==20,neutral=art.sheet==1&&art.row==0;
+   vars.setMolangVariable(width,::MolangScriptArg(edge-fraction));
+   vars.setMolangVariable(red,::MolangScriptArg(cold?183.f/255:1.f));
+   vars.setMolangVariable(green,::MolangScriptArg(cold?227.f/255:neutral?1.f:0.f));
+   vars.setMolangVariable(blue,::MolangScriptArg(cold?1.f:0.f));
+   vars.setMolangVariable(alpha,::MolangScriptArg(cold?1.f:100.f/255));
+   level.addParticleEffect(damage,pos+left*(.5f*(1.f-fraction-edge))-look*.003f,vars);
+  }
  }
 }
 
@@ -2106,6 +2126,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  bool pole=player.getCarriedItem().getTypeName()=="minecraft:trident";
  if(!battle){
+  drawHealth(player,owner,gen,0);
   sampleShield(player,owner.actor,!pole&&!holdingBook&&bindings[4].down());
   for(unsigned i=0;i<std::size(bindings);++i)if(i!=4&&i!=6&&i!=7)bindings[i].button.clear();
   mouseTravel=0;walkRequested=false;guardHeld=false;selectedTarget=0;highlightTarget=0;combatTarget=0;state.gesture={};interceptAttack=false;claimedMouse=false;

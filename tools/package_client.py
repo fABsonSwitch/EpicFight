@@ -766,6 +766,17 @@ HUD_SKILLS = PASSIVE_ICONS + ("revelation", "everlasting_allegiance", "tsunami",
 
 
 def add_targets(jar, archive):
+    loss = target_effect()
+    particle = loss["particle_effect"]
+    particle["description"]["identifier"] = "epicfight:health_loss"
+    particle["description"]["basic_render_parameters"]["material"] = "particles_blend"
+    # Solid white interior of the pinned battle atlas, tinted per faction.
+    particle["components"]["minecraft:particle_appearance_billboard"] = {
+        "size": [".5 * (v.ef_loss ?? 0)", 3.75/128], "facing_camera_mode": "rotate_xyz",
+        "uv": {"texture_width": 256, "texture_height": 256, "uv": [6.5, 49.5], "uv_size": [1, 1]}}
+    particle["components"]["minecraft:particle_appearance_tinting"] = {
+        "color": [f"v.ef_loss_{c} ?? 1" for c in "rgba"]}
+    archive.writestr(PACK+"particles/epicfight_health_loss.particle.json", json.dumps(loss))
     with zipfile.ZipFile(jar) as source:
         atlas = source.read("assets/epicfight/textures/gui/battle_icons.png")
         for name in HUD_SKILLS:
@@ -1041,6 +1052,9 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
             if not mob_files.issubset(z.namelist()):
                 raise ValueError("Missing mob resources")
             expected_count += len(faces)+len(mob_files)
+            if PACK+"particles/epicfight_health_loss.particle.json" not in z.namelist():
+                raise ValueError("Missing health loss overlay")
+            expected_count += 1
             if player:
                 if z.read(prefix+"resources/equipment.efob") != equipment_bounds(z, visuals or jar).encode():
                     raise ValueError("Outline bounds do not match the equipment meshes")
