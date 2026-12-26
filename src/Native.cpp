@@ -3221,7 +3221,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     auto travel=epic::rig::attackTravel(rig,cat.entries()[*index].pose,float(phase.recovery));
     if(!travel)continue;
     now->yawDegrees=yaw;
-    action.begin(*now,epic::targetedsword::dashScale(*now,*target,2*box->half.x,*travel));
+    action.begin(*now,epic::targetedsword::dashScale(*now,*target,2*box->half.x,*travel,action.style.weaponReach()));
     auto link=phase.blend/action.speed();
     play(epic::undead::projected(phase.clip),float(link),true);
     if(slot<=0)action.trail=ribbons::startMob(player,mob,phase.clip,animationName(epic::undead::projected(phase.clip)),link,action.speed());

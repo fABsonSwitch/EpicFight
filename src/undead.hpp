@@ -125,7 +125,20 @@ using Family=weapons::Family;
 struct Style{
  Pattern pattern{Pattern::native};
  Family weapon{Family::unknown};
- bool wither{},caveSpider{};
+ bool wither{},caveSpider{},glove{};
+ // MoveCoordFunctions reads the capability of the attacking hand.
+ // WeaponCapability.Builder defaults to .2, with two preset overrides.
+ // An empty hand uses CapabilityItem.EMPTY, even on the fist moveset.
+ double weaponReach()const{
+  switch(weapon){
+   case Family::SPEAR:case Family::GREATSWORD:return 1.;
+   case Family::FIST:return glove?.2:0.;
+   case Family::SWORD:case Family::AXE:case Family::HOE:case Family::SHOVEL:
+   case Family::PICKAXE:case Family::UCHIGATANA:case Family::DAGGER:
+   case Family::LONGSWORD:case Family::TACHI:case Family::TRIDENT:return .2;
+   default:return 0.;
+  }
+ }
  double modelScale()const{return wither?1.2:caveSpider?.7:1.;}
  bool operator==(Style const&)const=default;
  std::span<reference::SwordPhase const> phases()const{
@@ -188,7 +201,7 @@ inline Style select(std::string_view name,std::string_view item,std::string_view
  case Family::DAGGER:return {other==Family::DAGGER?Pattern::knives:Pattern::dagger,family};
  case Family::SPEAR:return {other==Family::SHIELD?Pattern::spear:Pattern::polearm,family};
  case Family::GREATSWORD:return {Pattern::great,family};
- case Family::FIST:return {Pattern::fist,family};
+ case Family::FIST:return {Pattern::fist,family,false,false,item=="epicfight:glove"};
  case Family::SWORD:case Family::AXE:case Family::PICKAXE:case Family::HOE:case Family::SHOVEL:
   return {Pattern::tool,family};
  default:return {Pattern::native,family};
@@ -281,9 +294,9 @@ struct Series{
   else if(speed<.006){moving=0;if(quiet<4)++quiet;if(quiet==4)walking=false;}
   return !walking?Motion::idle:pursuing?Motion::chase:Motion::walk;
  }
- // TRACE_TARGET_DISTANCE reserves 0.7 times the sum of both full widths.
+ // TRACE_TARGET_DISTANCE reserves 0.7 times both widths plus weapon reach.
  // Recheck the remaining travel if the target moved during anticipation.
- static double clearance(double radii){return 1.4*radii;}
+ double clearance(double radii)const{return 1.4*radii+style.weaponReach();}
  double lunge(double delta,double separation,double radii,double facing)const{
   if(delta<=0.||facing<=0.)return delta;
   return std::min(delta,std::max(0.,separation-clearance(radii)));

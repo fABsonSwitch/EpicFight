@@ -22,7 +22,18 @@ int main(){
   assert(mob.lunge(-.2,.5,.6,1)==-.2&&mob.lunge(.3,.5,.6,-1)==.3);
   assert(mob.lunge(.4,1.78,1.275,1)==0.);
   assert(!mob.awaitSelection(true));
+  for(auto item:{"epicfight:iron_spear","epicfight:iron_greatsword"}){
+   mob.equip(select("minecraft:husk",item));
+   assert(std::abs(mob.clearance(.6)-1.84)<1e-6);
+   assert(mob.lunge(.3,1.8,.6,1)==0.);
+   assert(std::abs(mob.lunge(.4,2.,.6,1)-.16)<1e-6);
+  }
+  assert(select("minecraft:husk","epicfight:glove").weaponReach()==.2);
+  assert(select("minecraft:husk","minecraft:air").weaponReach()==0.);
+  assert(select("minecraft:enderman","").weaponReach()==0.);
   mob.equip(select("minecraft:husk","minecraft:iron_sword"));
+  assert(std::abs(mob.clearance(.6)-1.04)<1e-6);
+  assert(mob.lunge(.3,1.,.6,1)==0.);
   mob.begin({{},0.},1.);
   while(mob.busy())++mob.age;
   assert(mob.awaitSelection(true)&&mob.awaitSelection(true)&&!mob.awaitSelection(true));
@@ -195,6 +206,8 @@ int main(){
  collision::Box close{{0,.9,1.5},{.3,.9,.3}};
  auto scale=targetedsword::dashScale({},close,.6,1.47772);
  assert(std::abs(scale*1.47772-.66)<.0001);
+ assert(std::abs(targetedsword::dashScale({},close,.6,1.47772,.2)*1.47772-.46)<.0001);
+ assert(targetedsword::dashScale({},close,.6,1.47772,1.)==0.);
  close.center.z=4;assert(targetedsword::dashScale({},close,.6,1.47772)==1);
  close.center.z=.6;assert(targetedsword::dashScale({},close,.6,1.47772)==0);
  // Native replay bypass must be one-shot and scoped to the exact pair.
