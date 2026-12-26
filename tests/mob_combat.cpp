@@ -41,6 +41,23 @@ static void sweepClips(char const* rigs,char const* library){
  }
 }
 int main(int argc,char** argv){
+ {
+  SightMemory sight;
+  assert(sightBudget("minecraft:vindicator","minecraft:player",false)==60);
+  assert(sightBudget("minecraft:evocation_illager","minecraft:player",false)==300);
+  assert(sightBudget("minecraft:husk","minecraft:villager_v2",false)==0);
+  assert(sightBudget("minecraft:ravager","minecraft:villager_v2",false)==60);
+  assert(sightBudget("minecraft:piglin_brute","minecraft:player",false)==0);
+  assert(sight.keep(7,60,true));
+  for(int i=0;i<30;++i)assert(sight.keep(7,60,false));
+  assert(!sight.keep(7,60,false));
+  assert(sight.keep(7,60,true)&&sight.unseen==0);
+  assert(sight.keep(7,300,false));
+  for(int i=1;i<150;++i)assert(sight.keep(7,60,false));
+  assert(!sight.keep(7,60,false));
+  assert(sight.keep(8,60,false)&&sight.unseen==2&&sight.limit==60);
+  assert(sight.keep(0,0,false)&&sight.target==0);
+ }
  static_assert(stun::baseArmor("minecraft:enderman")==8);
  static_assert(stun::baseArmor("minecraft:piglin_brute")==8);
  static_assert(stun::baseArmor("minecraft:wither_skeleton")==6);

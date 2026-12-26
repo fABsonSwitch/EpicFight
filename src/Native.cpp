@@ -3182,9 +3182,23 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   bool goal=enemy&&enemy!=entity&&enemy->hasRuntimeID()&&enemy->isAlive()&&
     int(enemy->getDimensionId())==owner.dimension&&
     (enemy->isPlayer()?(!enemy->isCreative()&&!enemy->isSpectator()):enemy->hasCategory(ActorCategory::Mob));
+  auto targetId=goal?std::uint64_t(enemy->getRuntimeID().rawID):0;
+  if(!goal)action.sight={};
+  else if(action.sight.target!=targetId||(undead.tick+id)%2==0){
+   bool retaliation=mob.mLastHurtByMobTime>0&&*mob.mLastHurtByMobId==*mob.mTargetId;
+   auto budget=epic::undead::sightBudget(mob.getTypeName(),enemy->getTypeName(),retaliation);
+   // Target retention uses eye-to-eye sight. Damage still checks the
+   // three collision rays independently, even while a target is remembered.
+   bool clear=!budget||mob.canSee(enemy->getEyePos(),::ShapeType::Collision);
+   if(!action.sight.keep(targetId,budget,clear)){
+    if(mobDiagnostics)logger().info("EPIC_MOB_FORGET id={} target={} unseen={} budget={}",id,targetId,action.sight.unseen,budget);
+    mob.setTarget(nullptr);
+    suspendPursuit(mob);
+    goal=false;targetId=0;
+   }
+  }
   auto target=goal?actorBounds(*enemy):observer;
   auto feet=goal?enemy->getFeetPos():player.getFeetPos();
-  auto targetId=goal?std::uint64_t(enemy->getRuntimeID().rawID):0;
   if(targetId!=action.targetId){
    if(mobDiagnostics)logger().info("EPIC_MOB_TARGET id={} previous={} target={} type={}",id,action.targetId,
        targetId,goal?enemy->getTypeName():"none");
