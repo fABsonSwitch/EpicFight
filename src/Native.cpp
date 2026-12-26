@@ -972,6 +972,22 @@ struct TrackedMobs {
  }
 };
 static TrackedMobs trackedMobs;
+// Catch native arrows and attacks outside the animation replay as well.
+// Replay and mob contacts have already classified the exact clip below.
+LL_TYPE_INSTANCE_HOOK(ProneDamage,ll::memory::HookPriority::Normal,Mob,&Mob::$_hurt,::ActorHurtResult,
+ ::ActorDamageSource const& source,float damage,::HurtParameters const& params){
+ using Cause=::SharedTypes::Legacy::ActorDamageCause;
+ if(damage>0&&reactions.blocked(*this)&&reactions.down(std::uint64_t(getRuntimeID().rawID))){
+  bool replay=hostReplay&&dashTarget==this&&source.mCause==Cause::EntityAttack&&dashAttacker&&
+              source.isEntitySource()&&getLevel().fetchEntity(source.getEntityUniqueID(),false)==dashAttacker;
+  bool finish=undead.finishing&&armorContact&&armorContact->matches(this,source);
+  if(epic::stun::blocksProne<Cause>(source.mCause,source.isEntitySource(),replay||finish)){
+   if(mobDiagnostics)logger().info("EPIC_KNOCKDOWN_BLOCK id={} native={}",getRuntimeID().rawID,int(Cause(source.mCause)));
+   return noHostHit();
+  }
+ }
+ return origin(source,damage,params);
+}
 LL_TYPE_INSTANCE_HOOK(StunMovement,ll::memory::HookPriority::Normal,Mob,&Mob::isAbleToMove,bool){
  if(reactions.blocked(*this)){
   auto id=std::uint64_t(getRuntimeID().rawID);
@@ -3708,7 +3724,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    auto struck=action.phase().clip;
    undead.finishing=epic::stun::finisher(struck);
    bool down=reactions.down(candidateId);
-   if(down&&!undead.finishing)continue;
+   if(down&&!undead.finishing){++action.victims.hits;continue;}
    undead.blow=(struck==epic::undead::greatsword[2].clip||struck=="iron_golem/attack1")?epic::stun::Kind::knockdown:
                struck=="enderman/knee"?epic::stun::Kind::longHit:epic::stun::Kind::shortHit;
    // Resolve once, before attack callbacks can change the held item.
@@ -4627,11 +4643,17 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
   }
  }
  if(enabled&&hostSwordEnabled&&battle&&activeWorld()&&!isClientSide()&&damage>0&&hasRuntimeID()&&
-    epic::dodge::accepts<Cause>(source.mCause,source.isEntitySource())&&rollAllowed(*this)){
+    source.isEntitySource()){
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   std::lock_guard lock(previewMutex);
-  if(id==localIdentity&&playerStun.down()&&!undead.finishing)return noHostHit();
-  if(id==localIdentity&&id==dodge.motion.id&&epic::dodge::evades(dodge.motion.hostAge,dodge.motion.recovery)){
+  bool tracked=armorContact&&armorContact->matches(this,source);
+  if(id==localIdentity&&playerStun.down()&&epic::stun::blocksProne<Cause>(source.mCause,true,tracked&&undead.finishing)){
+   if(tracked)undead.guarded=true;
+   if(mobDiagnostics)logger().info("EPIC_KNOCKDOWN_BLOCK player={} remaining={}",id.actor,playerStun.remaining);
+   return noHostHit();
+  }
+  if(id==localIdentity&&id==dodge.motion.id&&epic::dodge::evades(dodge.motion.hostAge,dodge.motion.recovery)&&
+     epic::dodge::accepts<Cause>(source.mCause,true)&&rollAllowed(*this)){
    if(auto* attacker=getLevel().fetchEntity(source.getEntityUniqueID(),false)){
     if(dodge.refundable>0.&&traitsOf(*this).has(epic::skills::Id::technician)){
      guardState.stamina=std::min(guardState.maximum,guardState.stamina+dodge.refundable);
@@ -5842,15 +5864,16 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    auto* target=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
    if(!eligible(target)){trace(Trace::hostMiss,"Target outside blade or unavailable");return;}
    bool groundedVictim=reactions.down(victimId);
-   if(groundedVictim&&!executing&&!epic::stun::finisher(epic::arsenal::phases[contact->clip].clip)){
-    logger().info("EPIC_KNOCKDOWN_BLOCK id={} clip={}",victimId,contact->clip);
-    return;
-   }
    epic::targetedsword::ThrustHit thrust;
    {
     std::lock_guard lock(previewMutex);
     auto* slot=hostSlot(id,false);if(!slot||!swordPoses||!enabled||!battle||!hostSwordEnabled||gen!=generation.load())return;
     if(!slot->state.claim(*contact,victimId,thrust))return;
+    if(groundedVictim&&!executing&&!epic::stun::finisher(epic::arsenal::phases[contact->clip].clip)){
+     if(slot->state.resolve(*contact,victimId,true))++counted;
+     logger().info("EPIC_KNOCKDOWN_BLOCK id={} clip={} counted={}",victimId,contact->clip,counted);
+     return;
+    }
     if(finisher)thrust=slot->thrust;
     slot->thrust={};
    }
@@ -6545,7 +6568,7 @@ class Mod{
  bool fallInstalled=false,protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
  bool shieldItemInstalled=false,shieldFlagsInstalled=false,shieldInstalled=false,shieldAngleInstalled=false,startMine=false,continueMine=false,finishMine=false;
  bool spellsInstalled=false;
- bool impactInstalled=false,shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
+ bool impactInstalled=false,shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,proneInstalled=false,pickupInstalled=false;
  bool facingInstalled=false,tooltipInstalled=false,armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
  bool hostSwingInstalled=false;
@@ -6700,7 +6723,7 @@ public:
  bool load(){logger().info("EpicFight 0.1.0-beta.226 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(spellsInstalled||facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldAngleInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(spellsInstalled||facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||proneInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldAngleInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -6763,6 +6786,8 @@ public:
       if(hostSwordEnabled){
        stunMovementInstalled=StunMovement::hook(true)==0;
        stunAttackInstalled=StunAttack::hook(true)==0;
+       proneInstalled=ProneDamage::hook(true)==0;
+       logger().info("EPIC_KNOCKDOWN hook={}",proneInstalled);
        auto available=[](auto const& series){
         return std::all_of(series.begin(),series.end(),[](auto const& p){return swordPoses->catalog.find(p.clip).has_value();});
        };
@@ -6813,6 +6838,7 @@ public:
    if(shieldAngleInstalled){if(ShieldAngle::unhook(true))shieldAngleInstalled=false;else ok=false;}
    if(shieldInstalled){if(ShieldBlocking::unhook(true))shieldInstalled=false;else ok=false;}
    if(guardAvailable){if(GuardDamage::unhook(true))guardAvailable=false;else ok=false;}
+   if(proneInstalled){if(ProneDamage::unhook(true))proneInstalled=false;else ok=false;}
    if(stunAttackInstalled){if(StunAttack::unhook(true))stunAttackInstalled=false;else ok=false;}
    if(stunMovementInstalled){if(StunMovement::unhook(true))stunMovementInstalled=false;else ok=false;}
    if(startMine){if(StartMine::unhook(true))startMine=false;else ok=false;}

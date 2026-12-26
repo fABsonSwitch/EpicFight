@@ -194,6 +194,17 @@ constexpr bool finisher(string_view clip){
  return clip=="biped/combat/greatsword_dash"||clip=="biped/combat/spear_twohand_airslash"||
         clip=="biped/combat/greatsword_airslash"||clip=="iron_golem/attack2";
 }
+// KnockdownAnimation blocks an entity source except for explosions,
+// magic, bypass damage and a tagged finisher. A block consumes a strike.
+template<class Cause>
+constexpr bool blocksProne(Cause cause,bool attacker,bool finisherHit){
+ if(!attacker||finisherHit)return false;
+ switch(cause){
+ case Cause::EntityExplosion:case Cause::BlockExplosion:case Cause::Fireworks:
+ case Cause::Magic:case Cause::Void:case Cause::Override:return false;
+ default:return true;
+ }
+}
 struct State {
  float armor{},reduction{};
  bool falling{};

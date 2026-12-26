@@ -126,7 +126,14 @@ int main(){
  using epic::dodge::sampledDirection;
  using epic::dodge::tap;
  enum class Cause { EntityAttack, Projectile, RamAttack, Charging, MaceSmash, Thorns,
-                    Magic, EntityExplosion, Fireworks, Fall, SonicBoom, Void };
+                    Magic, EntityExplosion, Fireworks, Fall, SonicBoom, Void, BlockExplosion, Override };
+ for(auto cause:{Cause::Projectile,Cause::EntityAttack,Cause::SonicBoom}){
+  assert(epic::stun::blocksProne(cause,true,false));
+  assert(!epic::stun::blocksProne(cause,false,false));
+  assert(!epic::stun::blocksProne(cause,true,true));
+ }
+ for(auto cause:{Cause::Magic,Cause::EntityExplosion,Cause::BlockExplosion,Cause::Fireworks,Cause::Void,Cause::Override})
+  assert(!epic::stun::blocksProne(cause,true,false));
  for(auto cause:{Cause::EntityAttack,Cause::Projectile,Cause::RamAttack,
                  Cause::Charging,Cause::MaceSmash,Cause::Thorns}){
   assert(epic::dodge::accepts(cause,true));
