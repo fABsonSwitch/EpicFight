@@ -180,8 +180,8 @@ def equip_player(player, entries, slim=False):
         if family == "glove":
             equipped = f"({equipped} || q.get_equipped_item_name('off_hand') == 'glove')"
         scripts.append(f"v.ef_off = ({main}) && v.ef_off < 0 && {equipped} ? {i} : v.ef_off;")
-    # Pair an empty left hand visually. Never cover a real offhand item.
-    scripts.append(f"v.ef_off = v.ef_slot == {glove_index} && v.ef_off < 0 && "
+    # Pair an empty left hand only in combat. Never cover a real offhand item.
+    scripts.append(f"v.ef_off = v.ef_equipment && v.ef_slot == {glove_index} && v.ef_off < 0 && "
                    f"q.get_equipped_item_name('off_hand') == '' ? {glove_index} : v.ef_off;")
     scripts.append(f"v.ef_worn_glove = v.ef_slot == {glove_index} || v.ef_off == {glove_index};")
     from ranged_items import frame_names

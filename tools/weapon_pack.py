@@ -264,27 +264,81 @@ def grip_animations(jar, joints=False):
         "bones": {"rightitem": {"scale": [1, 1, 1]}}}
     profiles = held_poses(jar)
     if joints and jar:
-        # Undo the Java display scale only while building. Bedrock swings
-        # a one-handed sprite about the slot, regardless of combat class.
         with zipfile.ZipFile(jar) as source:
-            for family in HANDLES:
-                if family == "glove":
-                    continue
-                scale = HANDHELD["scale"]
-                if family != "sword":
-                    model = json.loads(source.read("assets/epicfight/models/item/"+family+".json"))
-                    scale = model.get("base", model)["display"]["thirdperson_righthand"]["scale"]
-                for view in ("world", "view"):
-                    angles, offset = profiles["sword"][view]
-                    result[f"animation.epicfight.held.{family}.build_{view}"] = {
-                        "loop": True, "bones": {"epicfight_grip": {
-                            "rotation": angles, "position": offset,
-                            "scale": [round(a/b, 6) for a, b in zip(HANDHELD["scale"], scale)]}}}
+            result.update(build_grips(source))
     for family, poses in profiles.items():
         for view, (angles, offset) in poses.items():
             result["animation.epicfight.held."+family+"."+view] = {
                 "loop": True, "bones": {"epicfight_grip": {"rotation": angles, "position": offset}}}
     return result
+
+
+def build_grips(source):
+    """Convert vanilla ItemInHandLayer and ItemInHandRenderer display contexts."""
+    handles = NEO_HANDLES if "data/epicfight/recipe/iron_dagger.json" in source.namelist() else HANDLES
+    for family, handle in handles.items():
+        if family == "sword":
+            world = HANDHELD
+            view = dict(rotation=[0, -90, 25], translation=[1.13, 3.2, 1.13], scale=[.68]*3)
+        else:
+            model = json.loads(source.read(f"assets/epicfight/models/item/{family}.json"))
+            display = model.get("base", model)["display"]
+            world = display["thirdperson_righthand"]
+            view = display["firstperson_righthand"]
+
+        def track(rotation, position, scale):
+            return {"loop": True, "bones": {"epicfight_grip": {
+                "rotation": [round(a, 6) for a in rotation],
+                "position": [round(x, 6) for x in position],
+                "scale": [round(a/b, 6) for a, b in zip(scale, world["scale"], strict=True)]}}}
+
+        prefix = f"animation.epicfight.held.{family}.build_"
+        if family != "glove":
+            # Stock arm socket instead of the combat Tool_R bind. Java's
+            # ItemInHandLayer offsets by 2 px forward and 10 down the arm.
+            angles, (x, y, z) = java_grip(world, handle, bind=0, forward=2)
+            yield prefix+"world", track(angles, (x, y-.86, z-.48), world["scale"])
+            width, u, v = handle
+            origin = (16*u/width-8, 16*v/width-8, 0)
+        else:
+            # Third-person gloves are worn directly on the forearm.
+            cube, = model["elements"]
+            origin = [(a+b)/2-8 for a, b in zip(cube["from"], cube["to"], strict=True)]
+        angles, position = build_view(view, origin, cube=family == "glove")
+        yield prefix+"view", track(angles, position, view["scale"])
+
+
+def build_view(display, origin, *, cube=False):
+    # Measured rightItem axes and pivot in camera pixels at rest. The
+    # held mesh has already been scaled for its third-person display.
+    axes = ((-.295743, -.640106, -.709084), (-.378534, -.602997, .702216),
+            (.877068, -.476087, .063970))
+    pivot = (11.10966, -12.19067, -14.57630)
+
+    def local(p):
+        return [sum(a*b for a, b in zip(axis, p, strict=True)) for axis in axes]
+
+    def rotate(p):
+        p = list(p)
+        for i in (2, 1, 0):  # Java ItemTransform uses Rx Ry Rz
+            a = math.radians(display["rotation"][i])
+            c, s = math.cos(a), math.sin(a)
+            j, k = (i+1)%3, (i+2)%3
+            p[j], p[k] = c*p[j]-s*p[k], s*p[j]+c*p[k]
+        return p
+
+    # ItemInHandRenderer.applyItemArmTransform at rest, in sixteenths.
+    anchor = (.56*16, -.52*16, -.72*16)
+    delta = rotate([a*b for a, b in zip(origin, display["scale"], strict=True)])
+    position = local([a+t+d-b for a, t, d, b in
+                      zip(anchor, display["translation"], delta, pivot, strict=True)])
+    # Sprites have their front on +Z. A cube has named faces with
+    # independent UVs, so preserve north/south and reverse east/west.
+    sign = -1 if cube else 1
+    x, y, z = [local(rotate(axis)) for axis in ((sign, 0, 0), (0, 1, 0), (0, 0, -sign))]
+    return [-math.degrees(math.atan2(y[2], z[2])),
+            math.degrees(math.atan2(-x[2], math.hypot(x[0], x[1]))),
+            -math.degrees(math.atan2(x[1], x[0]))], position
 
 
 def grip(world, view, shift=(0, -.25, 0), hand=(0, -.5, 0)):
@@ -322,7 +376,7 @@ NEO_HANDLES = dict(HANDLES, greatsword=(32, 7, 7), longsword=(24, 5, 5),
 TOOL_BIND = -5.2738879894829935
 
 
-def java_grip(display, handle):
+def java_grip(display, handle, *, bind=TOOL_BIND, forward=16*.13):
     rx, ry, rz = display["rotation"]
     tx, ty, tz = display["translation"]
     sx, sy, _ = display["scale"]
@@ -332,16 +386,16 @@ def java_grip(display, handle):
     # RenderItemBase translates by -0.13 blocks then rotates -90 on X.
     # The two pinned handheld profiles use Ry(-90), so the model's
     # final Z rotation becomes an X rotation in the tool frame.
-    theta = TOOL_BIND - 90 + rx - rz
+    theta = bind - 90 + rx - rz
     if not -180 < theta < 0:
         raise ValueError("Unexpected handheld rotation branch")
     a = math.radians(theta)
-    b = math.radians(TOOL_BIND)
+    b = math.radians(bind)
     # solid_blade starts at the measured handle. Java rotates about
     # sprite centre. Transform the difference before rotating the bone.
     dx = (u/width-.5)*16*sx
     dy = (v/width-.5)*16*sy
-    h = 16*.13+ty
+    h = forward+ty
     y = math.cos(b)*tz+math.sin(b)*h - math.sin(a)*dx+math.cos(a)*dy
     z = math.sin(b)*tz-math.cos(b)*h + math.cos(a)*dx+math.sin(a)*dy
     # Convert to the same mirrored X basis and Bedrock Euler signs as
@@ -399,7 +453,6 @@ def held_owner(item):
 HELD_ATTACHABLE = "(!c.is_first_person || !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0))) && !(c.owning_entity->v.ef_back ?? 0)"
 BINDING = "q.item_slot_to_bone_name(c.item_slot)"
 GLOVE_ATTACHABLE = "c.is_first_person && !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.ef_local ?? 0))"
-GLOVE_BINDING = "c.item_slot == 'off_hand' ? 'leftarm' : 'rightarm'"
 
 
 def png_chunks(png):
@@ -646,12 +699,8 @@ def held_models(archive, items, jar, handles, jointed=False):
                                   "binding": BINDING, "cubes": columns}]})
     if jointed:
         models.append(trident_model())
-    # The stock offhand item socket can be at the neck (map pose).
-    # Wear each glove on the arm in stock views. The combat rig has
-    # its own forearm meshes and must keep the Java item-space pivot.
-    exported = held_geometry(models, jointed)
     archive.writestr(RP+"models/entity/epicfight.held.geo.json",
-                     encode({"format_version": "1.16.0", "minecraft:geometry": exported}))
+                     encode({"format_version": "1.16.0", "minecraft:geometry": models}))
 
     def attach(key, identifier, texture, family):
         desc = {"identifier": identifier, "item": {identifier: held_owner(identifier)},
@@ -666,7 +715,8 @@ def held_models(archive, items, jar, handles, jointed=False):
         desc["animations"] = {view: "animation.epicfight.held."+family+"."+view
                               for view in ("world", "view")}
         if jointed and family == "glove":
-            del desc["animations"]
+            desc["animations"] = {"build_view": "animation.epicfight.held.glove.build_view"}
+            desc["scripts"] = {"animate": [{"build_view": "c.is_first_person"}]}
         elif jointed:
             # The HUD can evaluate the owner between its world and attachment
             # passes. Only the attachment's own UI context selects UI sizing.
@@ -702,20 +752,6 @@ def held_models(archive, items, jar, handles, jointed=False):
                          encode({"format_version": "1.10.0", "minecraft:attachable": {
                              "description": trident_attachment()}}))
     return models
-
-
-def held_geometry(models, jointed, *, restore=False):
-    if not jointed:
-        return models
-    from copy import deepcopy
-    result = list(models)
-    index, = (i for i,m in enumerate(models) if m["description"]["identifier"] == "geometry.epicfight.glove")
-    result[index] = deepcopy(models[index])
-    grip, = result[index]["bones"]
-    grip["binding"] = BINDING if restore else GLOVE_BINDING
-    cube, = grip["cubes"]
-    cube["origin"][1] = (24 if restore else 16) - cube["size"][1]/2
-    return result
 
 
 def trident_attachment():

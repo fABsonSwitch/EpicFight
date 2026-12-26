@@ -8,8 +8,8 @@ import zlib
 
 from player_rig import geometry
 from viewmodel import add_mesh, equip_player, index_items
-from weapon_pack import (GLOVE_ATTACHABLE, GLOVE_BINDING, RP, TIERS, add_weapons, centred_transform,
-                         png_chunks, weapon_items)
+from weapon_pack import (BINDING, GLOVE_ATTACHABLE, RP, TIERS, add_weapons, centred_transform,
+                         grip_animations, png_chunks, weapon_items)
 
 
 class Glove(unittest.TestCase):
@@ -58,7 +58,7 @@ class Glove(unittest.TestCase):
         entries = index_items(weapon_items(), TIERS)
         equip_player({"minecraft:client_entity": {"description": desc}}, entries)
         scripts = desc["scripts"]["pre_animation"]
-        self.assertTrue(any("v.ef_slot ==" in r and "q.get_equipped_item_name('off_hand') == ''" in r
+        self.assertTrue(any("v.ef_equipment && v.ef_slot ==" in r and "q.get_equipped_item_name('off_hand') == ''" in r
                             for r in scripts))
         self.assertIn("c.is_first_person", GLOVE_ATTACHABLE)
         for hand in ("mainhand", "offhand"):
@@ -68,6 +68,22 @@ class Glove(unittest.TestCase):
             self.assertNotIn("v.ef_select", rule)
             if hand == "offhand":
                 self.assertNotIn("v.ef_slot", rule)
+
+    def test_vanilla_item_scales(self):
+        if not self.jars:
+            self.skipTest("Pass both reference jars and the player definition")
+        motions = grip_animations(self.jars[1], True)
+        with zipfile.ZipFile(self.jars[1]) as jar:
+            for family in ("greatsword", "longsword", "tachi", "spear", "dagger", "bokken", "uchigatana", "glove"):
+                model = json.loads(jar.read(f"assets/epicfight/models/item/{family}.json"))
+                display = model.get("base", model)["display"]
+                key = f"animation.epicfight.held.{family}.build_"
+                if family != "glove":
+                    self.assertEqual(motions[key+"world"]["bones"]["epicfight_grip"]["scale"], [1]*3)
+                scale = motions[key+"view"]["bones"]["epicfight_grip"]["scale"]
+                for ratio, world, view in zip(scale, display["thirdperson_righthand"]["scale"],
+                                              display["firstperson_righthand"]["scale"], strict=True):
+                    self.assertAlmostEqual(world*ratio, view, places=5, msg=family)
 
     def test_item_atlas_and_attachment(self):
         if not self.jars:
@@ -203,6 +219,9 @@ class Glove(unittest.TestCase):
                         if not file.startswith(RP+"attachables/epicfight.") or file.endswith(".glove.json"):
                             continue
                         desc = json.loads(archive.read(file))["minecraft:attachable"]["description"]
+                        if desc["identifier"] == "epicfight:mob_trident":
+                            self.assertEqual(desc["scripts"]["animate"], ["world"])
+                            continue
                         if desc["identifier"] == "minecraft:trident":
                             self.assertEqual(desc["geometry"]["default"], "geometry.trident")
                             self.assertEqual(desc["animations"]["wield"], "controller.animation.trident.wield")
@@ -216,14 +235,18 @@ class Glove(unittest.TestCase):
                     glove, = [m for m in models["minecraft:geometry"]
                               if m["description"]["identifier"] == "geometry.epicfight.glove"]
                     grip, = glove["bones"]
-                    self.assertEqual(grip["binding"], GLOVE_BINDING)
-                    self.assertIn("'off_hand' ? 'leftarm' : 'rightarm'", GLOVE_BINDING)
-                    self.assertNotIn("animations", item["minecraft:attachable"]["description"])
+                    self.assertEqual(grip["binding"], BINDING)
+                    self.assertEqual(item["minecraft:attachable"]["description"]["animations"],
+                                     {"build_view": "animation.epicfight.held.glove.build_view"})
                     cube, = grip["cubes"]
-                    self.assertAlmostEqual(cube["origin"][1]+cube["size"][1]/2-grip["pivot"][1], -8)
+                    self.assertAlmostEqual(cube["origin"][1]+cube["size"][1]/2-grip["pivot"][1], 0)
                     for tier in (*TIERS, "copper"):
                         for tool in ("pickaxe", "axe", "hoe", "shovel"):
-                            self.assertNotIn(RP+f"attachables/epicfight.{tier}_{tool}.json", archive.namelist())
+                            path = RP+f"attachables/epicfight.{tier}_{tool}.json"
+                            tool_desc = json.loads(archive.read(path))["minecraft:attachable"]["description"]
+                            owners = tool_desc["item"][f"minecraft:{tier}_{tool}"]
+                            self.assertNotIn("minecraft:player", owners)
+                            self.assertIn("minecraft:zombie", owners)
 
 
 if __name__ == "__main__":

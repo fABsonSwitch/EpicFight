@@ -955,9 +955,8 @@ def check_player_scope(archive, player=None, slim=False, art=None):
         if player and relative in {"entity/player.entity.json", "models/entity/epicfight.player.geo.json"}:
             from player_rig import player_meshes, adapt_player
             from viewmodel import index_items
-            from weapon_pack import weapon_items, held_poses, held_geometry
+            from weapon_pack import weapon_items, held_poses
             models = json.loads(archive.read(PACK+"models/entity/epicfight.held.geo.json"))["minecraft:geometry"]
-            models = held_geometry(models, True, restore=True)
             expected = (adapt_player(player, index_items(weapon_items(), TIERS), slim) if folder == "entity"
                         else player_meshes(slim, models, held_poses(art), art))
             if json.loads(archive.read(file)) != expected:
@@ -967,10 +966,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
             models = json.loads(archive.read(file))["minecraft:geometry"]
             if {m["description"]["identifier"] for m in models} != {"geometry.epicfight."+k for k in families}:
                 raise ValueError("Unexpected held geometry")
-            from weapon_pack import GLOVE_BINDING
-            if any(len(m["bones"]) != 1 or m["bones"][0].get("binding") != (
-                    GLOVE_BINDING if player and m["description"]["identifier"] == "geometry.epicfight.glove"
-                    else BINDING) for m in models):
+            if any(len(m["bones"]) != 1 or m["bones"][0].get("binding") != BINDING for m in models):
                 raise ValueError("Unbound weapon")
             for m in models:
                 grip = m["bones"][0]
