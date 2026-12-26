@@ -107,6 +107,19 @@ int main(){
   assert(camera.project(box,poly)&&poly[0].x<.5&&poly[4].x>poly[0].x);
   camera.relativeFeet.z=-1;
   assert(!camera.project(box,poly));
+  assert(helmetAtlas("minecraft:golden_helmet")=="gold");
+  assert(helmetAtlas("minecraft:chainmail_helmet")=="chain");
+  assert(helmetAtlas("custom:iron_helmet").empty());
+  std::vector<std::uint8_t> helmet(64*32*4);
+  helmet[4*(8*64+8)+3]=255;
+  helmet[4*(8*64+10)+3]=255;
+  int faces=0;
+  helmetFaces(64,32,helmet,[&](Corners const& face){
+   assert(face[0].z==-5&&face[0].y==-9);
+   assert(face[1].x-face[0].x==1.25);
+   ++faces;
+  });
+  assert(faces==2);
   static Mask mask;
   auto rect=[&](double l,double t,double r,double b){
    for(int i=0;i<8;++i)poly[i]={(i&1)?r:l,(i&2)?b:t};

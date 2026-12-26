@@ -30,6 +30,53 @@ struct BoundPiece {
   }
  }
 };
+// geometry.player.armor1 has an inflated head and a second, larger hat.
+// Only opaque armour texels contribute to Java's entity outline. The
+// unarmoured head remains visible through gaps between these faces.
+inline std::string_view helmetAtlas(std::string_view id){
+ if(!id.starts_with("minecraft:")||!id.ends_with("_helmet"))return {};
+ auto material=id.substr(10,id.size()-17);
+ if(material=="golden")return "gold";
+ if(material=="chainmail")return "chain";
+ if(material=="iron"||material=="diamond"||material=="netherite"||
+    material=="copper"||material=="leather"||material=="turtle")return material;
+ return {};
+}
+template<class Emit>
+void helmetFaces(unsigned w,unsigned h,std::span<std::uint8_t const> rgba,Emit emit){
+ if(!w||w>2048||w%64||h<w/4||h>2048||rgba.size()!=4*w*h)return;
+ unsigned scale=w/64;
+ for(unsigned layer=0;layer<2;++layer){
+  double radius=layer?5.5:5.;
+  double top=-4-radius,bottom=-4+radius;
+  auto face=[&](unsigned u,unsigned v,Vec base,Vec du,Vec dv){
+   unsigned n=8*scale;
+   auto pos=[&](unsigned x,unsigned y){
+    return base+du*(2*radius*x/n)+dv*(2*radius*y/n);
+   };
+   for(unsigned y=0;y<n;++y){
+    auto opaque=[&](unsigned x){
+     auto offset=((v*scale+y)*w+(u+layer*32)*scale+x)*4;
+     return rgba[offset+3]!=0;
+    };
+    for(unsigned x=0;x<n;){
+     if(!opaque(x)){++x;continue;}
+     unsigned start=x++;
+     while(x<n&&opaque(x))++x;
+     Corners box;
+     for(unsigned i=0;i<8;++i)box[i]=pos(i&1?x:start,y+((i>>1)&1));
+     emit(box);
+    }
+   }
+  };
+  face(8,0,{-radius,top,radius},{1,0,0},{0,0,-1});
+  face(16,0,{-radius,bottom,-radius},{1,0,0},{0,0,1});
+  face(0,8,{-radius,top,radius},{0,0,-1},{0,1,0});
+  face(8,8,{-radius,top,-radius},{1,0,0},{0,1,0});
+  face(16,8,{radius,top,-radius},{0,0,1},{0,1,0});
+  face(24,8,{radius,top,radius},{-1,0,0},{0,1,0});
+ }
+}
 struct EquipmentBounds {
  std::unordered_set<std::string> armor,hand;
  std::unordered_map<std::string,std::vector<BoundPiece>> pieces;

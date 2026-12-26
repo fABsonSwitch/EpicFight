@@ -9,6 +9,7 @@ struct FocusGear {
  std::array<std::string,6> slots;
  struct Part{std::string joint;ol::Corners box;};
  std::vector<Part> parts;
+ bool helmet{};
 };
 static ol::EquipmentBounds gearBounds;
 static std::atomic<std::shared_ptr<FocusGear const>> focusGear;
@@ -22,7 +23,7 @@ static void prepareFocusGear(::Actor const& actor,aim::Id id,unsigned gen){
  auto const& type=actor.getTypeName();
  std::array<std::string,6> slots;
  if(gearBounds.armor.contains(type))
-  for(int i=1;i<=3;++i)slots[i]=actor.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName();
+  for(int i=0;i<=3;++i)slots[i]=actor.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName();
  if(gearBounds.hand.contains(type)){
   slots[4]=actor.getCarriedItem().getTypeName();
   slots[5]=actor.getOffhandSlot().getTypeName();
@@ -50,6 +51,29 @@ static void prepareFocusGear(::Actor const& actor,aim::Id id,unsigned gen){
      p.columns(image.mWidth,image.mHeight,{image.mImageBytes.data(),image.mImageBytes.size()},emit);
    }catch(...){/* Keep the actor outline when the item asset is unavailable. */}
   }
+ }
+ // Piglins and villagers use their own head shapes and UVs.
+ if(ol::skeleton(type)||type=="minecraft:zombie"||type=="minecraft:husk"||type=="minecraft:drowned"){
+  auto atlas=ol::helmetAtlas(slots[0]);
+  if(!atlas.empty())try{
+   auto client=ll::service::getClientInstance();
+   if(client){
+    auto const& manager=client->getResourcePackManager();
+    std::string path="textures/models/armor/"+std::string(atlas)+"_1";
+    auto image=manager.loadTexture(::ResourceLocation{::Core::PathView(path)});
+    if(image.imageFormat==mce::ImageFormat::RGBA8Unorm){
+     auto start=gear->parts.size();
+     ol::helmetFaces(image.mWidth,image.mHeight,{image.mImageBytes.data(),image.mImageBytes.size()},
+      [&](ol::Corners box){if(gear->parts.size()<384)gear->parts.push_back({"head",box});});
+     if(gear->parts.size()>=384)gear->parts.resize(start);
+     gear->helmet=gear->parts.size()>start;
+     if(gear->helmet){
+      ol::BoundPiece skull{"head","-",{-4,-8,-4},{8,0,0},{0,8,0},{0,0,8}};
+      gear->parts.push_back({"head",skull.corners()});
+     }
+    }
+   }
+  }catch(...){/* Keep the native head bounds if this pack lacks the atlas. */}
  }
  if(mobCapture)logger().info("EPIC_GEAR id={} main={} sections={}",id,slots[4],gear->parts.size());
  focusGear.store(std::move(gear));
@@ -175,11 +199,15 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
                  actor->getCarriedItem().getTypeName(),actor->getOffhandSlot().getTypeName());
   }
  }
+ auto gear=actor&&id==highlightTarget.load()?focusGear.load():nullptr;
+ bool helmet=gear&&gear->id==id&&gear->gen==generation.load()&&gear->helmet;
  for(auto const& part:*geo.mModelParts){
   int i=part.mBoneOrientationIndex;
   if(i<0||size_t(i)>=bones.size())continue;
   auto const& m=*bones[i].mMatrix->_m;
-  if(actor&&!ol::actorPart(bones[i].mName->getString(),shield))continue;
+  auto const& joint=bones[i].mName->getString();
+  if(actor&&!ol::actorPart(joint,shield))continue;
+  if(helmet&&(joint=="hat"||joint=="head"))continue;
   if(body){
    auto name=bones[i].mName->getString();
    for(char& c:name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
