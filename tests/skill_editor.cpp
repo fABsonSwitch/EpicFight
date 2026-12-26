@@ -16,6 +16,13 @@ int main(){
  assert((costsShown==std::vector<string_view>{"12s","30% of current stamina"}));
  assert(attributeStart(0)==27&&attributeStart(1)==47&&attributeStart(2)==67);
  assert(weaponList(Id::emergency_escape)&&weaponList(Id::meteor_slam)&&!weaponList(Id::step));
+ for(int i=0;i<3;++i){
+  assert(slotAt(slotLeft(i),-40)==i);
+  assert(slotAt(slotLeft(i)+47.9f,7.9f)==i);
+  assert(slotAt(slotLeft(i)+48,-10)==-1);
+  assert(slotAt(slotLeft(i),8)==-1);
+ }
+ assert(slotAt(-85,0)==-1&&slotAt(0,-41)==-1);
  Loadout s;
  auto view=[&](Slot slot,bool creative=true){return snapshot(s,12,creative,0,slot);};
  assert(view(Slot::guard,false).count==0);

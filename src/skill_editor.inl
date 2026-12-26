@@ -33,7 +33,7 @@ struct Screen {
  void learn(){
   auto* e=lookup(detail);
   if(book<0||!available||!e)return;
-  if(passive(e->slot)&&!selecting){selecting=true;return;}
+  if(passive(e->slot)&&!selecting){destination=0;selecting=true;return;}
   pending={detail,selecting?passives[destination]:e->slot};
  }
  unsigned gen{};
@@ -93,6 +93,7 @@ static bool key(int k,bool down){
  if(s.detail!=Id::none){
   if(k==VK_RETURN)s.learn();
   else if(s.selecting){
+   if(k==VK_LEFT||k==VK_RIGHT||(k>=49&&k<=51))s.mouse=false;
    if(k==VK_LEFT||k==VK_RIGHT)s.destination=(s.destination+(k==VK_RIGHT?1:2))%3;
    if(k>=49&&k<=51)s.destination=k-49;
   }
@@ -127,9 +128,8 @@ static bool pointer(int action,int data,int dx,int dy){
   if(action==2&&data&&s.book<0)s.detail=Id::none;
   if(action==1&&data&&s.book>=0){
    if(s.selecting){
-    for(int i=0;i<3;++i)if(s.x>=-84+60*i&&s.x< -36+60*i&&s.y>=-40&&s.y<8){
-     s.destination=i;s.learn();break;
-    }
+    int i=slotAt(s.x,s.y);
+    if(i>=0){s.destination=i;s.learn();}
    }else if(s.x>=54&&s.x<121&&s.y>=90&&s.y<111)s.learn();
   }
   return true;
@@ -267,15 +267,31 @@ static void render(::UIRenderContext& ui,float w,float h){
    text(54,96,67,applied?"Applied":s.available?"Learn":"Unusable",white,true);
    if(s.selecting){
     ui.flushText(0.f,std::nullopt);
-    fill(-96,-80,192,160,black);
-    text(-90,-70,180,"Select a passive slot",white,true);
-    for(int i=0;i<3;++i){
-     float x=-84.f+60*i;
+    ui.fillRectangle(screen,black,.62f);
+    auto grey=[](int n){float g=n/255.f;return ::mce::Color(g,g,g,1.f);};
+    fill(-96,-80,192,160,grey(160));
+    fill(-95,-79,190,158,::mce::Color(0.f,0.f,1.f/255,1.f));
+    text(-88,-70,176,"Choose a slot to replace the skill",grey(232));
+    int hot=s.mouse?slotAt(s.x,s.y):s.destination;
+    for(int i=0;i<int(passives.size());++i){
+     float x=float(slotLeft(i));
      auto* old=lookup(m.equipped[unsigned(passives[i])]);
-     fill(x,-40,48,48,i==s.destination?white: ::mce::Color(.5f,.5f,.5f,1.f));
+     fill(x,-40,48,48,i==hot?white:black);
+     fill(x+1,-39,46,46,grey(i==hot?87:82));
+     fill(x+1,-39,45,45,grey(i==hot?175:170));
+     fill(x+2,-38,44,44,grey(i==hot?117:111));
      image(old?old->name:"empty",x+2,-38,44,44);
-     text(x,14,48,"Passive "+std::to_string(i+1),white,true);
-     if(i==s.destination)text(-90,38,180,old?std::string(old->title):"Empty",white,true);
+    }
+    if(hot>=0){
+     auto* old=lookup(m.equipped[unsigned(passives[hot])]);
+     auto label="passive"+std::to_string(hot+1)+": "+(old?std::string(old->title):"Empty");
+     float width=0;
+     for(auto c:label)width+=advance(c);
+     float anchor=s.mouse?s.x:float(slotLeft(hot)+24);
+     float x=anchor+12,y=s.mouse?s.y-12:16;
+     if(x+width+4>w/(2*z))x=anchor-16-width;
+     fill(x-4,y-4,width+8,16,::mce::Color(.06f,0.f,.12f,.94f));
+     text(x,y,width+1,label,white);
     }
    }
   }

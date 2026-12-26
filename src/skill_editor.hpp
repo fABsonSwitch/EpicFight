@@ -5,6 +5,14 @@ namespace epic::skills::editor {
 inline constexpr std::array categories{Slot::dodge,Slot::passive1,Slot::guard,Slot::mover,Slot::identity};
 inline constexpr std::array labels{"Dodge","Passive","Guard","Mover","Identity"};
 inline constexpr int rows=6;
+// SlotSelectScreen centres three 48-unit buttons with a 12-unit gap.
+constexpr int slotLeft(int i){return -84+60*i;}
+constexpr int slotAt(float x,float y){
+ if(y>=-40&&y<8)
+  for(int i=0;i<int(passives.size());++i)
+   if(x>=slotLeft(i)&&x<slotLeft(i)+48)return i;
+ return -1;
+}
 // Default English font advances in GUI pixels, including character spacing.
 // The book splits text at 148 and the empty editor at 140.
 constexpr int advance(char c){
