@@ -25,6 +25,17 @@ constexpr Presentation select(std::string_view item,std::string_view clip){
  // AirSlashAnimation.spawnHitParticle adds 15 CRIT particles after the normal hit.
  return {blunt?Kind::blunt:Kind::blade,sound,clip.ends_with("_airslash")?15u:0u};
 }
+// AttackAnimation resolves a mob's attacking hand just as it does for a
+// player. Non-weapons use CapabilityItem's default blunt impact.
+constexpr Presentation mobHit(std::string_view item,std::string_view clip){
+ using F=weapons::Family;
+ auto family=weapons::classify(item);
+ if(family==F::unknown||family==F::SHIELD||family==F::BOW||family==F::CROSSBOW)return {Kind::blunt,true};
+ return select(item,clip);
+}
+constexpr bool damagingContact(bool processed,bool shield,bool guarded){
+ return processed&&!shield&&!guarded;
+}
 struct Cue {
  Kind kind;
  collision::Box body;
@@ -35,6 +46,7 @@ struct Cue {
  std::int64_t time;
  bool bluntSound{};
  unsigned criticals{};
+ bool centered{};
  bool current(std::uint64_t owner,int dim,unsigned gen,std::int64_t now)const{
   return actor==owner&&dimension==dim&&gen==generation&&now>=time&&now-time<=250;
  }
@@ -44,9 +56,12 @@ struct Cue {
  template<class Random> collision::Vec origin(Random&& unit)const{
   if(kind==Kind::eviscerate)return body.center;
   auto point=body.center;
-  point.x+=(2*unit()-1)*body.half.x;
-  point.y+=unit()*.5;
-  point.z+=(2*unit()-1)*body.half.x;
+  // ThrownTridentPatch sends the target centre directly to HitCutParticle.
+  if(!centered){
+   point.x+=(2*unit()-1)*body.half.x;
+   point.y+=unit()*.5;
+   point.z+=(2*unit()-1)*body.half.x;
+  }
   if(kind==Kind::blade)point.y+=unit()*.5;
   return point;
  }

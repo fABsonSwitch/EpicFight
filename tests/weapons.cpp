@@ -263,6 +263,12 @@ int main(){
  }
  {
   using namespace epic::impact;
+  static_assert(mobHit("minecraft:iron_sword","biped/combat/mob_onehand2").particle==Kind::blade);
+  static_assert(mobHit("minecraft:iron_axe","illager/swing_axe").particle==Kind::blade);
+  static_assert(mobHit("","zombie/attack1").particle==Kind::blunt);
+  static_assert(mobHit("minecraft:rotten_flesh","zombie/attack1").particle==Kind::blunt);
+  static_assert(damagingContact(true,false,false)&&!damagingContact(false,false,false));
+  static_assert(!damagingContact(true,true,false)&&!damagingContact(true,false,true));
   constexpr auto stab=epic::impact::select("epicfight:iron_longsword","biped/skill/sharp_stab");
   static_assert(stab.particle==Kind::blunt&&!stab.bluntSound);
   constexpr auto shovel=epic::impact::select("minecraft:iron_shovel","biped/combat/axe_auto1");
@@ -281,6 +287,9 @@ int main(){
   }
   assert(airClips==12);
   Cue hit{Kind::blade,{{-2.,1.,4.},{.3,1.,.3}},90.,7,2,5,100};
+  auto recall=hit;recall.centered=true;
+  auto center=recall.origin([]{return .8;});
+  assert(center.x==-2.&&center.y==1.4&&center.z==4.);
   auto point=hit.origin([]{return .5;});
   assert(point.x==-2.&&point.y==1.5&&point.z==4.&&hit.feet().y==0.);
   assert(hit.current(7,2,5,350)&&!hit.current(7,2,5,351));

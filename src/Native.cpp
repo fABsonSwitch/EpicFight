@@ -3930,6 +3930,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
                struck=="enderman/knee"?epic::stun::Kind::longHit:epic::stun::Kind::shortHit;
    // Resolve once, before attack callbacks can change the held item.
    auto const& held=mob.getCarriedItem();
+   auto const& hitItem=epic::sweep::socket(struck,action.at(action.age-1))=="Tool_L"?mob.getOffhandSlot():held;
+   auto fx=epic::impact::mobHit(hitItem.isNull()?"":hitItem.getTypeName(),struck);
    auto kb=held.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,held):0;
    undead.blowImpact=struck=="enderman/rush_kick"?4.f:epic::stun::impact(held.getTypeName(),
      mob.getOffhandSlot().getTypeName()=="minecraft:shield",kb,epic::stun::baseImpact(mob.getTypeName()));
@@ -3967,6 +3969,9 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      });
    auto* live=level.getRuntimeEntity(victim,false);
    auto after=live?preciseHealth(*live):0.f;
+   if(epic::impact::damagingContact(bool(result),shield.accepted,undead.guarded)){
+    impacts::submit({fx.particle,*contactBox,now->yawDegrees,owner.actor,owner.dimension,gen,nowMillis(),fx.bluntSound,fx.criticals});
+   }
    // Apply after Bedrock finishes its attack so native melee lift cannot
    // overwrite the cleared movement from LivingEntityPatch.applyStun.
    if(live==&player&&after>0&&after<hp&&undead.defenderImpulse){
@@ -4147,6 +4152,7 @@ static void recallContact(ServerPlayer& player,ThrownTrident& trident){
   if(!a||!a->isAlive()||a->getDimensionId()!=player.getDimensionId()||a->getOwnerId()==player.getOrCreateUniqueID()||
      !player.canAttack(*a)||!bounds.intersects(a->getAABB()))continue;
   auto hp=preciseHealth(*a);
+  auto hitBounds=actorBounds(*a);
   float damage=1.4f*epic::armor::tridentDamage(a->getTypeName(),impaling);
   ::ActorDamageByActorSource source(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
   {
@@ -4168,7 +4174,10 @@ static void recallContact(ServerPlayer& player,ThrownTrident& trident){
   auto after=live?preciseHealth(*live):0.f;
   if(after<hp){
    if(live&&live->isAlive())reactToHit(player,*live,{epic::stun::Kind::hold,epic::stun::impact("minecraft:trident",false)});
-   playSwordSound(player,"epicfight.sword.blade");
+   if(hitBounds&&battle&&resourcePlayback)
+    impacts::submit({epic::impact::Kind::blade,*hitBounds,0.,std::uint64_t(player.getRuntimeID().rawID),
+      static_cast<int>(player.getDimensionId()),generation.load(),nowMillis(),false,0,true});
+   else playSwordSound(player,"epicfight.sword.blade");
    logger().info("EPIC_RECALL hit={} before={} after={}",id,hp,after);
   }
  }

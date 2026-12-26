@@ -70,6 +70,8 @@ static void play(LocalPlayer& player){
     level.addParticleEffect(drops,at,vars);
    }
   }
+  if(mobDiagnostics)logger().info("EPIC_IMPACT kind={} blood={} x={} y={} z={}",
+   blunt?"blunt":finish?"eviscerate":"blade",!blunt&&bloodEffects.load(),at.x,at.y,at.z);
  }
 }
 }
