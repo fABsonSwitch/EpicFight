@@ -3,6 +3,7 @@
 #include "emote.hpp"
 #include "battle_hud.hpp"
 #include "outline.hpp"
+#include "silhouette.hpp"
 #include "equipment_outline.hpp"
 #include "trail_depth.hpp"
 #include <cassert>
@@ -10,6 +11,46 @@
 using namespace epic::targeting;
 
 int main(){
+ {
+  using epic::health::place;
+  auto idle=place(860,360,430,160,185,60,60,1,true);
+  assert(idle.x==430&&idle.y==160);
+  auto tall=place(860,360,430,160,119,60,60,1,true);
+  assert(tall.y+9<119&&tall.x==430);
+  auto cropped=place(860,360,17,-15,-12,600,600,4,true);
+  assert(cropped.y>=.32f*cropped.sy&&cropped.x>=1.1f*cropped.sx);
+ }
+ {
+  using namespace epic::outline;
+  assert(matchesPart("bag*","bagLeft")&&matchesPart("muleEar*","muleearr"));
+  assert(!matchesPart("bag*","body")&&matchesPart("*","anything"));
+  std::vector<unsigned char> pixels(16*16*4);
+  for(int y=0;y<16;++y)for(int x=0;x<16;++x)
+   if((x>=6&&x<10)||(y>=6&&y<10))pixels[(16*y+x)*4+3]=255;
+  Cutout alpha;
+  assert(alpha.load(16,16,pixels));
+  for(int dir:{-1,1}){
+   int rects=0;
+   double area=0;
+   assert(alpha.trace(dir<0?1:0,0,dir,1,[&](double l,double t,double r,double b){
+    assert((l>=.375&&r<=.625)||(t>=.375&&b<=.625));
+    ++rects;area+=(r-l)*(b-t);
+   }));
+   assert(rects==3&&area==.4375);
+  }
+  auto p=turnCube({1,2,2},{1,1,2},{std::numbers::pi/2,0,0});
+  assert(std::abs(p.z-3)<1.e-9&&std::abs(p.y-1)<1.e-9);
+  Corners shell;
+  for(int i=0;i<8;++i)shell[i]={i&1?6.:-6.,i&2?4.:-6.,i&4?7.:-9.};
+  auto correction=fitJoint(shell,{-6,-3,-10},{6,7,6});
+  assert(correction.x==0&&correction.y==3&&correction.z==-1);
+  for(int i=0;i<8;++i)shell[i]={i&1?9.5:-9.5,i&2?-4.:-10.,i&4?-3.:-23.};
+  auto shift=fitJoint(shell,{-9.5,0,0},{9.5,13,23},{std::numbers::pi/2,0,0});
+  assert(shift.x==0&&shift.y==14&&shift.z==26);
+  for(auto& corner:shell)corner=corner+shift;
+  auto stable=fitJoint(shell,{-9.5,0,0},{9.5,13,23},{std::numbers::pi/2,0,0});
+  assert(stable.x==0&&stable.y==0&&stable.z==0);
+ }
  for(int width:{860,861,480,481})for(int height:{360,361,270,271}){
   int samples=0;
   bool seen[9][9]{};
@@ -57,7 +98,9 @@ int main(){
   assert(columns.size()==2&&columns[0][7].y==-2&&columns[1][7].y==-1&&columns[1][0].x==1);
   std::istringstream bad("EF_OUTLINE_1 blade rightitem ../bad 0 0 0 1 0 0 0 1 0 0 0 1");
   assert(!gear.load(bad));
-  assert(!guideVisible("minecraft:armor_stand")&&!guideVisible("minecraft:ender_dragon"));
+  assert(!guideVisible("minecraft:armor_stand"));
+  for(auto type:{"minecraft:ender_dragon","minecraft:wither","minecraft:warden","minecraft:ravager","addon:monster"})
+   assert(guideVisible(type));
   Camera camera{{0,0,10},{0,0,1},{-1,0,0},{0,1,0},1,1};
   Nearby nearby;
   auto actor=[&](std::uint64_t id,double z){

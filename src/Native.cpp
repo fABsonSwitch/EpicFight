@@ -19,6 +19,7 @@
 #include "mc/deps/core/resource/ResourceLocation.h"
 #include "battle_hud.hpp"
 #include "outline.hpp"
+#include "silhouette.hpp"
 #include "equipment_outline.hpp"
 #include "mc/resources/ResourcePackManager.h"
 #include "mc/deps/core/image/Image.h"
@@ -34,8 +35,13 @@
 #include "mc/common/client/renderer/helpers/MeshHelpers.h"
 #include "mc/deps/input/RectangleArea.h"
 #include "mc/client/model/models/DataDrivenGeometry.h"
+#include "mc/client/model/models/DataDrivenModel.h"
+#include "mc/client/renderer/actor/ActorRenderer.h"
 #include "mc/client/model/geom/ModelPart.h"
 #include "mc/client/model/geom/Cube.h"
+#include "mc/client/renderer/controller/RenderController.h"
+#include "mc/client/renderer/actor/ActorResourceDefinition.h"
+#include "mc/client/renderer/actor/ActorTextureInfo.h"
 #include "mc/client/renderer/BaseActorRenderContext.h"
 #include "mc/client/gui/screens/ScreenContext.h"
 #include "mc/deps/renderer/Camera.h"
@@ -2043,7 +2049,7 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
    auto box=actorBounds(*mob);
    if(box&&d.x*d.x+d.y*d.y+d.z*d.z<400.f){
     auto c=box->center;
-    ::Vec3 pos{float(c.x),float(c.y+box->half.y+.45),float(c.z)};
+    ::Vec3 pos{float(c.x),float(c.y+box->half.y+.25),float(c.z)};
     if(player.canSee(pos,::ShapeType::Collision)){
      auto item=indicators::attach(*mob,pos);
      item.marker=true;
@@ -2674,7 +2680,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  selectedTarget=state.locked?state.id:0;
  auto* mob=find(state.id);
  highlightTarget=mob&&epic::outline::guideVisible(mob->getTypeName())&&showGuide(player,state.locked)?state.id:0;
- if(mob&&highlightTarget)prepareFocusGear(*mob,state.id,gen);
+ if(mob&&highlightTarget){surface::prepare(gen);prepareFocusGear(*mob,state.id,gen);}
  focusStage="health";
  drawHealth(player,owner,gen,state.id);
  focusStage="tracking";
@@ -7427,6 +7433,7 @@ public:
        logger().info("EPIC_MINING start={} continue={} finish={}",startMine,continueMine,finishMine);
       }
       highlightHook=FocusHighlight::hook(true)==0;
+      if(highlightHook)outlineModelHook=OutlineModel::hook(true)==0;
       frameInstalled=AimFrame::hook(true)==0;
       shoulderInstalled=AimShoulder::hook(true)==0;
       logger().info("EPIC_CAMERA frame={} shoulder={}",frameInstalled,shoulderInstalled);
@@ -7455,6 +7462,7 @@ public:
  bool disable(){
    if(auto api=menuApi())api->unregister(modId);
    enabled=false;mobCapture=false;undeadEnabled=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=removeInput();selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;
+   if(outlineModelHook){if(OutlineModel::unhook(true))outlineModelHook=false;else ok=false;}
    if(highlightHook){if(FocusHighlight::unhook(true))highlightHook=false;else ok=false;}
    if(frameInstalled){if(AimFrame::unhook(true))frameInstalled=false;else ok=false;}
    if(shoulderInstalled){if(AimShoulder::unhook(true))shoulderInstalled=false;else ok=false;}
