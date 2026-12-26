@@ -19,6 +19,7 @@
 #include "mc/deps/core/resource/ResourceLocation.h"
 #include "battle_hud.hpp"
 #include "outline.hpp"
+#include "silhouette.hpp"
 #include "equipment_outline.hpp"
 #include "mc/resources/ResourcePackManager.h"
 #include "mc/deps/core/image/Image.h"
@@ -34,8 +35,13 @@
 #include "mc/common/client/renderer/helpers/MeshHelpers.h"
 #include "mc/deps/input/RectangleArea.h"
 #include "mc/client/model/models/DataDrivenGeometry.h"
+#include "mc/client/model/models/DataDrivenModel.h"
+#include "mc/client/renderer/actor/ActorRenderer.h"
 #include "mc/client/model/geom/ModelPart.h"
 #include "mc/client/model/geom/Cube.h"
+#include "mc/client/renderer/controller/RenderController.h"
+#include "mc/client/renderer/actor/ActorResourceDefinition.h"
+#include "mc/client/renderer/actor/ActorTextureInfo.h"
 #include "mc/client/renderer/BaseActorRenderContext.h"
 #include "mc/client/gui/screens/ScreenContext.h"
 #include "mc/deps/renderer/Camera.h"
@@ -2043,7 +2049,7 @@ static void drawHealth(LocalPlayer& player,epic::preview::Identity owner,unsigne
    auto box=actorBounds(*mob);
    if(box&&d.x*d.x+d.y*d.y+d.z*d.z<400.f){
     auto c=box->center;
-    ::Vec3 pos{float(c.x),float(c.y+box->half.y+.45),float(c.z)};
+    ::Vec3 pos{float(c.x),float(c.y+box->half.y+.25),float(c.z)};
     if(player.canSee(pos,::ShapeType::Collision)){
      auto item=indicators::attach(*mob,pos);
      item.marker=true;
@@ -2674,7 +2680,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  selectedTarget=state.locked?state.id:0;
  auto* mob=find(state.id);
  highlightTarget=mob&&epic::outline::guideVisible(mob->getTypeName())&&showGuide(player,state.locked)?state.id:0;
- if(mob&&highlightTarget)prepareFocusGear(*mob,state.id,gen);
+ if(mob&&highlightTarget){surface::prepare(gen);prepareFocusGear(*mob,state.id,gen);}
  focusStage="health";
  drawHealth(player,owner,gen,state.id);
  focusStage="tracking";
@@ -5572,10 +5578,21 @@ LL_TYPE_INSTANCE_HOOK(SkillChest,ll::memory::HookPriority::Normal,LootTable,&Loo
  });
  logger().info("EPIC_CHEST table={} free={} added={}",pool->table,before,before-free);
 }
+static bool mobLootEnabled(::GameRules const& rules){
+ // The published index is not a stable key in the live rule registry.
+ for(auto const& entry:*rules.mGameRules){
+  auto const& name=*entry.mName;
+  if(name!="domobloot"&&name!="doMobLoot"&&name!="minecraft:do_mob_loot"&&name!="do_mob_loot")continue;
+  if(auto value=std::get_if<bool>(&*entry.mValue))return *value;
+ }
+ static std::atomic<bool> warned{};
+ if(!warned.exchange(true))logger().warn("Cannot resolve doMobLoot. Mob book drops suspended.");
+ return false;
+}
 LL_TYPE_INSTANCE_HOOK(SkillDrop,ll::memory::HookPriority::Normal,Mob,&Mob::$die,void,::ActorDamageSource const& cause){
- if(enabled&&hostSwordEnabled&&activeWorld()&&!isClientSide()&&!isPlayer()&&cause.isEntitySource()){
+ if(enabled&&hostSwordEnabled&&activeWorld()&&!isClientSide()&&!isPlayer()){
   auto& level=getLevel();
-  auto* killer=level.fetchEntity(cause.getEntityUniqueID(),false);
+  auto* killer=cause.isEntitySource()?level.fetchEntity(cause.getEntityUniqueID(),false):nullptr;
   if(killer&&killer->isPlayer()){
    using enum epic::skills::Id;
    auto traits=traitsOf(*killer);
@@ -5593,11 +5610,12 @@ LL_TYPE_INSTANCE_HOOK(SkillDrop,ll::memory::HookPriority::Normal,Mob,&Mob::$die,
     logger().info("EPIC_SKILL vengeance ticks={}",revenge.remaining);
    }
   }
-  ::GameRuleId loot{};
-  loot.mValue=int(::GameRules::GameRulesIndex::DoMobLoot);
-  if(killer&&killer->isPlayer()&&level.getGameRules().getBool(loot,false)){
+  // Killed-by-player credit can outlive the last direct hit. Keep this
+  // separate from the direct-kill skill triggers above.
+  if((!killer||!killer->isPlayer())&&mLastHurtByPlayerTime>0)
+   killer=level.fetchEntity(*mLastHurtByPlayerId,false);
+  if(killer&&killer->isPlayer()){
    auto& rng=level.getRandom();
-   auto chance=rng.nextFloat();
    auto grant=[&](epic::skills::Id skill){
     auto* book=epic::skills::lookup(skill);
     if(!book)return;
@@ -5606,12 +5624,7 @@ LL_TYPE_INSTANCE_HOOK(SkillDrop,ll::memory::HookPriority::Normal,Mob,&Mob::$die,
     if(!item.isNull()&&item.getTypeName()==book->book&&spawnAtLocation(item,.25f))
      logger().info("EPIC_SKILL dropped={} mob={}",book->name,getTypeName());
    };
-   auto const& type=getTypeName();
-   if(chance<.025f)grant(epic::skills::drop(type,chance,rng.nextFloat()));
-   if(type=="minecraft:wither"||type=="minecraft:evocation_illager"||type=="minecraft:evoker"){
-    auto rare=rng.nextFloat();
-    grant(epic::skills::rareDrop(type,rare,rng.nextFloat()));
-   }
+   epic::loot::generateMob(getTypeName(),true,mobLootEnabled(level.getGameRules()),rng,grant);
   }
  }
  origin(cause);
@@ -7427,6 +7440,7 @@ public:
        logger().info("EPIC_MINING start={} continue={} finish={}",startMine,continueMine,finishMine);
       }
       highlightHook=FocusHighlight::hook(true)==0;
+      if(highlightHook)outlineModelHook=OutlineModel::hook(true)==0;
       frameInstalled=AimFrame::hook(true)==0;
       shoulderInstalled=AimShoulder::hook(true)==0;
       logger().info("EPIC_CAMERA frame={} shoulder={}",frameInstalled,shoulderInstalled);
@@ -7455,6 +7469,7 @@ public:
  bool disable(){
    if(auto api=menuApi())api->unregister(modId);
    enabled=false;mobCapture=false;undeadEnabled=false;hostSwordEnabled=false;generation.fetch_add(1);bool ok=removeInput();selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;
+   if(outlineModelHook){if(OutlineModel::unhook(true))outlineModelHook=false;else ok=false;}
    if(highlightHook){if(FocusHighlight::unhook(true))highlightHook=false;else ok=false;}
    if(frameInstalled){if(AimFrame::unhook(true))frameInstalled=false;else ok=false;}
    if(shoulderInstalled){if(AimShoulder::unhook(true))shoulderInstalled=false;else ok=false;}

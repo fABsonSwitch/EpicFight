@@ -11,10 +11,9 @@ using collision::Vec;
 using Corners=std::array<Vec,8>;
 struct Point {double x{},y{};};
 using Polygon=std::array<Point,8>;
-// The camera needs an entity patch that allows outlines. Armour stands
-// have no patch and EnderDragonPatch opts out. TargetIndicator is separate.
+// Include the dragon as a Bedrock extension. Keep display stands excluded.
 inline bool guideVisible(std::string_view type){
- return type!="minecraft:armor_stand"&&type!="minecraft:ender_dragon";
+ return type!="minecraft:armor_stand";
 }
 // The client reports actor scale 1 for wither skeletons. Their scaled
 // bounds reflect the definition's 0.72 x 2.01 box. Use that ratio once,
