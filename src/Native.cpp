@@ -1,5 +1,6 @@
 #include "ll/api/Versions.h"
 #include "ll/api/event/EventBus.h"
+#include "ll/api/event/player/PlayerDisconnectEvent.h"
 #include "ll/api/event/input/KeyInputEvent.h"
 #include "ll/api/event/render/UIRenderEvent.h"
 #include "mc/client/gui/GuiData.h"
@@ -1077,7 +1078,8 @@ static std::atomic<std::int64_t> skillsPressed{},bookPressed{};
 static std::atomic<bool> holdingBook{};
 static std::atomic<epic::skills::Id> learnedGuard{},learnedMover{};
 static std::atomic<epic::skills::Id> learnedDodge{};
-static ll::event::ListenerPtr keyboardListener,mouseListener,hudListener;
+static ll::event::ListenerPtr keyboardListener,mouseListener,hudListener,leaveListener;
+static thread_local std::unordered_map<mce::UUID,epic::skills::SlotLocks> skillSessions;
 static std::int64_t hudTime{};
 static unsigned hudGeneration{};
 static epic::hud::Frame hudFrame;
@@ -1245,6 +1247,9 @@ static bool gameplayInput(){
 }
 static void listenInput(){
  auto& bus=ll::event::EventBus::getInstance();
+ leaveListener=bus.emplaceListener<ll::event::PlayerDisconnectEvent>([](ll::event::PlayerDisconnectEvent& event){
+  skillSessions.erase(event.self().getUuid());
+ });
  hudListener=bus.emplaceListener<ll::event::AfterUIRenderEvent>([](ll::event::AfterUIRenderEvent& event){
   static std::atomic<bool> fault{};
   if(!fault)try{drawBattleHud(event);}catch(...){if(!fault.exchange(true))logger().warn("Combat HUD unavailable");}
@@ -1299,8 +1304,8 @@ static bool removeInput(){
  suspendInput();
  keyEvents=false;mouseEvents=false;
  auto& bus=ll::event::EventBus::getInstance();
- for(auto* p:{&keyboardListener,&mouseListener,&hudListener})if(*p&&bus.removeListener(*p))p->reset();
- return !keyboardListener&&!mouseListener&&!hudListener;
+ for(auto* p:{&keyboardListener,&mouseListener,&hudListener,&leaveListener})if(*p&&bus.removeListener(*p))p->reset();
+ return !keyboardListener&&!mouseListener&&!hudListener&&!leaveListener;
 }
 static void sampleInput(){
  inputActive=true;
@@ -5000,6 +5005,7 @@ using namespace epic::skills;
 static Loadout read(Player& player){
  Loadout out;
  for(auto& tag:player.getTags())if(tag.starts_with("epicfight."))out.read(tag);
+ skillSessions[player.getUuid()].apply(out);
  return out;
 }
 // GreatswordItem.createGreatswordAttributes applies ADD_VALUE to the
@@ -5077,7 +5083,7 @@ static void select(Player& player,Id chosen,int bookSlot,Slot target){
  if(bookSlot>=0&&book!=chosen)return;
  if(!state.allowed(chosen,tick,player.isCreative(),book,target))return;
  auto const& old=state.get(target);
- auto equipped=Loadout::choice(*entry,tick,target);
+ auto equipped=Loadout::choice(*entry,target);
  bool learning=!state.knows(chosen);
  if(learning&&!player.addTag(learned(*entry)))return;
  if(!player.addTag(equipped)){
@@ -5093,6 +5099,7 @@ static void select(Player& player,Id chosen,int bookSlot,Slot target){
   player.setSelectedItem(ItemStack::EMPTY_ITEM());
   player.sendInventory(true);
  }
+ skillSessions[player.getUuid()].replace(target,chosen,tick);
  refresh(player,read(player));
  logger().info("EPIC_SKILL equipped={} learned={} creative={} until={}",entry->name,learning,player.isCreative(),tick+cooldown);
  player.sendMessage(std::string(entry->title)+" equipped");
@@ -5162,6 +5169,14 @@ static void tick(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
  static thread_local bool creative{};
  if(id!=last||gen!=previous||!player.isAlive())traitOwner=0;
  if(!player.isAlive())return;
+ // The integrated server can reuse the same runtime ID after quitting
+ // to the main menu. Only the first host tick of a login is a fresh join.
+ if(skillSessions.try_emplace(player.getUuid()).second){
+  traitOwner=0;
+  std::lock_guard lock(previewMutex);
+  guardState.join(false);guardHeld=false;guardView=false;
+  dodge={};dash={};clearInnate();hostSlots={};
+ }
  if(traitOwner!=id.actor||creative!=player.isCreative()){
   refresh(player,read(player));last=id;previous=gen;creative=player.isCreative();
   std::lock_guard lock(previewMutex);

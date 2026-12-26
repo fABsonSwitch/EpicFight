@@ -614,7 +614,7 @@ int main(){
   static_assert(!passive(Slot::mover));
   Loadout l;
   l.read(learned(*lookup(Id::phantom_ascent)));
-  l.read(Loadout::choice(*lookup(Id::phantom_ascent),0));
+  l.read(Loadout::choice(*lookup(Id::phantom_ascent)));
   assert(l.equipped(Slot::mover)==Id::phantom_ascent&&l.bonuses().mask==0);
   assert(!l.allowed(Id::demolition_leap,1,true,Id::none,Slot::passive1));
   State m;
@@ -675,7 +675,10 @@ int main(){
   assert(l.allowed(Id::step,99,true,Id::none));
   l.read("epicfight.equipped.step.20x");
   assert(l.get(Slot::dodge).id==Id::none);
-  l.read(Loadout::choice(*lookup(Id::roll),99));
+  l.read("epicfight.equipped.roll.6099");
+  SlotLocks session;
+  session.replace(Slot::dodge,Id::roll,99);
+  session.apply(l);
   assert(l.equipped(Slot::dodge)==Id::none);
   l.read(learned(*lookup(Id::roll)));
   assert(l.equipped(Slot::dodge)==Id::roll&&!l.allowed(Id::roll,9000,true,Id::roll));
@@ -684,6 +687,11 @@ int main(){
   assert(l.allowed(Id::step,6098,false,Id::step)&&!l.allowed(Id::step,6098,false,Id::guard));
   assert(!l.allowed(Id::step,6098,false,Id::none)&&l.allowed(Id::step,6099,false,Id::none));
   assert(l.allowed(Id::step,100,true,Id::none));
+  auto respawn=l;
+  session.apply(respawn);
+  assert(!respawn.allowed(Id::step,100,false,Id::none));
+  SlotLocks{}.apply(respawn);
+  assert(respawn.equipped(Slot::dodge)==Id::roll&&respawn.allowed(Id::step,100,false,Id::none));
   assert(l.allowed(Id::guard,100,false,Id::guard));
   assert(!l.allowed(Id::berserker,100,true,Id::none,Slot::dodge));
   l.read("epicfight.equipped.berserker.4.100");
@@ -692,7 +700,9 @@ int main(){
    auto* e=lookup(id);
    assert(l.allowed(id,100,false,id,slot));
    l.read(learned(*e));
-   l.read(Loadout::choice(*e,100,slot));
+   l.read(Loadout::choice(*e,slot));
+   session.replace(slot,id,100);
+   session.apply(l);
    assert(l.equipped(slot)==id&&!l.allowed(id,6200,true,id,Slot::passive3));
   };
   equip(Id::swordmaster,Slot::passive2);
@@ -983,7 +993,7 @@ int main(){
    skills.read(epic::skills::learned(*epic::skills::lookup(Id::guard)));
    assert(!skills.allowed(Id::parrying,0,false,Id::parrying));
    assert(!skills.allowed(Id::impact_guard,0,true,Id::impact_guard));
-   skills.read(epic::skills::Loadout::choice(*epic::skills::lookup(Id::guard),0));
+   skills.read(epic::skills::Loadout::choice(*epic::skills::lookup(Id::guard)));
    assert(skills.allowed(Id::parrying,0,false,Id::parrying));
    assert(skills.allowed(Id::impact_guard,0,false,Id::impact_guard));
    for(int age:{0,7,8,12}){

@@ -314,10 +314,25 @@ struct Loadout{
   if(book!=Id::none)return book==id&&!needsGuard(id);
   return creative||(knows(id)&&now>=get(target).until);
  }
- static std::string choice(Entry const& e,std::uint64_t tick,Slot target=Slot::count){
+ static std::string choice(Entry const& e,Slot target=Slot::count){
   if(target==Slot::count)target=e.slot;
   auto index=passive(target)?std::to_string(number(target))+".":"";
-  return "epicfight.equipped."+std::string(e.name)+"."+index+std::to_string(tick+cooldown);
+  return "epicfight.equipped."+std::string(e.name)+"."+index+"0";
+ }
+};
+// PlayerSkills.copyFrom carries locks through respawn, but write/read
+// only carry the selected skills. Ignore old saved deadlines after login.
+struct SlotLocks{
+ struct Lock{Id skill{};std::uint64_t until{};};
+ std::array<Lock,std::size_t(Slot::count)> locks{};
+ void replace(Slot slot,Id skill,std::uint64_t now){
+  locks[std::size_t(slot)]={skill,now+cooldown};
+ }
+ void apply(Loadout& state)const{
+  for(std::size_t i=0;i<locks.size();++i){
+   auto& selected=state.slots[i];
+   selected.until=selected.id==locks[i].skill?locks[i].until:0;
+  }
  }
 };
 // Keep the probability mass of other Forge drops separate. Adding a
