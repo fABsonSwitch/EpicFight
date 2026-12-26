@@ -277,6 +277,7 @@ struct Chain{
 };
 #include "mob_profiles.inc"
 struct Series{
+ std::uint64_t targetId{};
  unsigned teleportDelay{},teleportCooldown{},conversion{},gesture{};
  bool rage{},teleportReady{};
  std::string_view special{};

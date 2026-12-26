@@ -108,6 +108,15 @@ bool canBeSeen(collision::Vec eye,collision::Vec feet,double height,double limit
  return false;
 }
 
+// AttackAnimation extends the eye-to-feet distance by half the victim's
+// bounding-box diagonal. The focus indicator has a different range.
+template<class Clear>
+bool contactVisible(collision::Vec eye,collision::Vec feet,collision::Vec half,Clear clear){
+ auto delta=feet-eye;
+ double limit=std::sqrt(collision::dot(delta,delta))+std::sqrt(collision::dot(half,half));
+ return canBeSeen(eye,feet,half.y*2.,limit,clear);
+}
+
 // Java rejects boxes outside the frustum and then compares just the
 // projected horizontal centers. A tall mob can straddle the upper plane.
 struct View {

@@ -196,6 +196,11 @@ int main(){
  assert(probes==1);
  assert(!canBeSeen({0,1.6,0},{0,0,20},2.,20.,[](auto){return true;}));
  assert(!canBeSeen({0,1.6,0},{0,0,3},2.,20.,[](auto){return false;}));
+ // A head-high obstacle alone cannot block a melee hit on exposed legs.
+ assert(contactVisible({0,1.6,0},{0,0,1.5},{.3,.9,.3},[](auto p){return p.y<.4;}));
+ assert(contactVisible({0,1.6,0},{0,0,1.5},{.3,.9,.3},[](auto p){return p.y>.5&&p.y<1.;}));
+ assert(!contactVisible({0,1.6,0},{0,0,1.5},{.3,.9,.3},[](auto){return false;}));
+ assert(!contactVisible({0,.1,0},{0,0,.1},{.3,1.5,.3},[](auto p){return p.y>2.;}));
  assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{4,0,8}));
  assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{0,0,0}));
  assert(!retainsFocus({0,0,0},{0,0,0},{0,0,1},{NAN,0,1}));

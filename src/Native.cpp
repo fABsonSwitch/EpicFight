@@ -966,12 +966,17 @@ LL_TYPE_INSTANCE_HOOK(StunAttack,ll::memory::HookPriority::Normal,Mob,&Mob::$att
   logger().info("EPIC_STUN_BLOCK id={}",getRuntimeID().rawID);
   return noHostHit();
  }
- if(cause==::SharedTypes::Legacy::ActorDamageCause::EntityAttack&&target.isPlayer()&&target.hasRuntimeID()&&
-    undead.owner.actor==std::uint64_t(target.getRuntimeID().rawID)&&undead.controls(*this)){
+ if(cause==::SharedTypes::Legacy::ActorDamageCause::EntityAttack&&target.hasRuntimeID()&&undead.controls(*this)){
   auto id=std::uint64_t(getRuntimeID().rawID);
   if(undead.striking!=id){
-   undead.nearby.try_emplace(id);
-   return noHostHit();
+   if(target.isPlayer()&&undead.owner.actor==std::uint64_t(target.getRuntimeID().rawID)){
+    undead.nearby.try_emplace(id);
+    return noHostHit();
+   }
+   // Only suppress native melee on a tracked mob's actual opponent.
+   if(undead.nearby.contains(id)&&target.hasCategory(ActorCategory::Mob)&&
+      *mTargetId==target.getOrCreateUniqueID())return noHostHit();
+   return origin(target,cause);
   }
   undead.striking=0;
  }
@@ -3109,6 +3114,7 @@ static void suspendPursuit(::Mob& mob){
   nav->mNavigation->stop(*nav,mob);
  if(auto control=context.tryGetComponent<::MoveControlComponent>())control->mHasWanted=false;
 }
+static bool reactToHit(Player&,::Actor&,epic::stun::Strike,std::optional<::Vec3>);
 static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsigned gen){
  using epic::undead::Motion;
  auto data=renderAssets.load();
@@ -3117,11 +3123,10 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
  }
  if(undead.owner!=owner||undead.gen!=gen){releaseGaits(player);undead.owner=owner;undead.gen=gen;}
  auto& group=undead.nearby;
- auto feet=player.getFeetPos();
  auto& level=player.getLevel();
  ++undead.tick;
  auto serial=trackedMobs.refresh(undead);
- auto target=actorBounds(player);
+ auto observer=actorBounds(player);
  static thread_local epic::rig::Sample scratch;
  for(auto it=group.begin();it!=group.end();){
   auto id=it->first;
@@ -3131,6 +3136,20 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      !undead.controls(static_cast<::Mob&>(*entity),true)){releaseGait(player,id,action);it=group.erase(it);continue;}
   ++it;
   auto& mob=static_cast<::Mob&>(*entity);
+  // AnimatedAttackGoal and AnimatedCombatBehavior use the living target
+  // selected by the mob. The local player only receives the animation.
+  auto* enemy=level.fetchEntity(*mob.mTargetId,false);
+  bool goal=enemy&&enemy!=entity&&enemy->hasRuntimeID()&&enemy->isAlive()&&
+    int(enemy->getDimensionId())==owner.dimension&&
+    (enemy->isPlayer()?(!enemy->isCreative()&&!enemy->isSpectator()):enemy->hasCategory(ActorCategory::Mob));
+  auto target=goal?actorBounds(*enemy):observer;
+  auto feet=goal?enemy->getFeetPos():player.getFeetPos();
+  auto targetId=goal?std::uint64_t(enemy->getRuntimeID().rawID):0;
+  if(targetId!=action.targetId){
+   if(mobDiagnostics)logger().info("EPIC_MOB_TARGET id={} previous={} target={} type={}",id,action.targetId,
+       targetId,goal?enemy->getTypeName():"none");
+   action.targetId=targetId;
+  }
   if(epic::stun::fighter(mob.getTypeName()))reactions.observe(mob,id);
   // Bedrock updates walking acceleration after this callback even with
   // an empty path. Release the temporary speed modifier on every exit
@@ -3163,7 +3182,6 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto box=actorBounds(mob);
   if(!now||!target||!box){action.cancel();continue;}
   auto pos=mob.getFeetPos();
-  auto goal=*mob.mTargetId==player.getOrCreateUniqueID()&&player.isAlive()&&!player.isCreative()&&!player.isSpectator();
   auto kind=action.locomotion(now->feet,goal);
   if(riding)kind=Motion::mount;
   else if(mob.mBuiltInComponents->mStateVectorComponent->mPosDelta->y<-.55f)kind=Motion::fall;
@@ -3311,9 +3329,16 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   }
   if(action.swing()&&action.style.weapon!=epic::weapons::Family::FIST&&std::hypot(d.x,d.z)<4)localAudio.fetch_or(1u);
   epic::sweep::Samples boxes;
-  if(!action.sample(rig,clip,socket,*now,*target,scratch,boxes)||!goal||
-     !mob.canSee(player.getHeadPos(),::ShapeType::Collision))continue;
-  auto hp=preciseHealth(player);
+  if(!action.sample(rig,clip,socket,*now,*target,scratch,boxes)||!goal)continue;
+  auto eye=mob.getEyePos();
+  if(!aim::contactVisible({eye.x,eye.y,eye.z},{feet.x,feet.y,feet.z},target->half,[&](auto p){
+   return mob.canSee(::Vec3(float(p.x),float(p.y),float(p.z)),::ShapeType::Collision);
+  })){
+   action.hit=false;
+   if(mobDiagnostics)logger().info("EPIC_MOB_COVER id={} target={}",id,targetId);
+   continue;
+  }
+  auto hp=preciseHealth(*enemy);
   auto tick=action.age;
   struct End {~End(){undead.striking=0;undead.blow={};undead.blowImpact=0;}} end;
   auto struck=action.phase().clip;
@@ -3323,12 +3348,22 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   undead.striking=id;
   // NeoForge AttackAnimation scopes the damage timer to each accepted
   // phase. Guard and dodge checks still run in the ordinary attack path.
-  auto victim=player.getRuntimeID();
-  epic::targetedsword::attackContact(static_cast<::Actor&>(player),
+  auto victim=enemy->getRuntimeID();
+  auto origin=mob.getFeetPos();
+  auto result=epic::targetedsword::attackContact(*enemy,
     [&]{return level.getRuntimeEntity(victim,false);},
-    [&]{return mob.attack(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
-  if(mobDiagnostics)logger().info("EPIC_UNDEAD contact={} tick={} before={} after={} range={} radii={}",
-    id,tick,hp,preciseHealth(player),std::hypot(d.x,d.z),box->half.x+target->half.x);
+    [&]{return mob.attack(*enemy,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
+  auto* live=level.getRuntimeEntity(victim,false);
+  auto after=live?preciseHealth(*live):0.f;
+  if(result&&live&&after>0&&after<hp&&!live->isPlayer()&&group.contains(targetId)){
+   auto const& weapon=mob.getCarriedItem();
+   auto knockback=weapon.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon):0;
+   auto impact=undead.blowImpact>0?undead.blowImpact:epic::stun::impact(weapon.getTypeName(),
+      mob.getOffhandSlot().getTypeName()=="minecraft:shield",knockback,epic::stun::baseImpact(mob.getTypeName()));
+   reactToHit(player,*live,{undead.blow,impact},origin);
+  }
+  if(mobDiagnostics)logger().info("EPIC_UNDEAD contact={} tick={} before={} after={} range={} radii={} target={}",
+    id,tick,hp,after,std::hypot(d.x,d.z),box->half.x+target->half.x,targetId);
  }
 }
 static bool reactToHit(Player& player,::Actor& victim,epic::stun::Strike strike,std::optional<::Vec3> firePosition={}){
