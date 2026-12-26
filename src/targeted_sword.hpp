@@ -442,6 +442,10 @@ public:
  // adapter fails; never catch up or reuse a rejected contact.
  std::optional<Contact> tick(preview::Identity id,std::string_view weapon,worldsword::ActorPose now){
   if(!tracking_)return {};
+  // Native contact resolution is synchronous. If the preceding interval
+  // never completed, its damage outcome is unknown; cancel the action
+  // rather than allow another native hit or retain a stuck reservation.
+  if(resolving_){clear();return {};}
   issued_=false;
   if(id!=req_.attacker||weapon!=req_.weapon||!worldsword::interpolate(req_.pose,now,1,drawStep(now)||clip_==arsenal::slam)){clear();return {};}
   auto old=req_.pose;req_.pose=now;
@@ -498,7 +502,9 @@ public:
  // Record the last successful phase separately from the per-phase hit limit.
  bool claim(Contact const& c,std::uint64_t victim,ThrustHit& previous){
   previous={};
-  if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||
+  // Only one native damage call may own this state's reservation at a time.
+  // A reentrant claim for a different victim must not overwrite resolving_.
+  if(resolving_||!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.target!=req_.target||
      c.phase!=(second_?1u:contactPhase_)||c.phase>=struck_.size()||c.clip!=clip_||!victim||victim==req_.attacker.actor)return false;
   auto limit=arsenal::targets(req_.weapon,req_.kit.off,clip_);
   if(!limit||limit>struck_[0].size()||limit!=c.limit)return false;
