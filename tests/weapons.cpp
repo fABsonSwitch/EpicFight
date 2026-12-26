@@ -1,5 +1,6 @@
 #include "locomotion.hpp"
 #include "guard.hpp"
+#include "stun.hpp"
 #include "impact.hpp"
 #include "skills.hpp"
 #include "armor_damage.hpp"
@@ -915,6 +916,13 @@ int main(){
      assert(g.intercept(1.)&&g.parried&&g.clip()=="biped/skill/guard_sword_hit_active2");
     }
    }
+   epic::guard::State heavy;
+   heavy.tick(swordGuard);
+   auto impact=epic::stun::impact("minecraft:iron_sword",false,2);
+   assert(heavy.intercept(1.,Family::SWORD,Source::melee,impact));
+   assert(std::abs(heavy.stamina-(15.-.6*1.736))<.00001);
+   assert(heavy.intercept(1.,Family::SWORD,Source::melee,4.));
+   assert(std::abs(heavy.stamina-(15.-.6*1.736-1.2*4.))<.00001);
    epic::guard::State timed;
    timed.tick(swordGuard,Id::parrying);timed.tick({},Id::parrying);
    timed.tick(swordGuard,Id::parrying);

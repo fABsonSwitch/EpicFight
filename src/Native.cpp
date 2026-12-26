@@ -549,6 +549,7 @@ struct ArmorContact {
  std::optional<::ActorUniqueID> projectile;
  int negation;
  int impaling{};
+ float impact=.5f;
  bool applied{};
  bool matches(::Actor const* actor,::ActorDamageSource const& source)const{
   using Cause=::SharedTypes::Legacy::ActorDamageCause;
@@ -3701,7 +3702,11 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    if(down&&!undead.finishing)continue;
    undead.blow=(struck==epic::undead::greatsword[2].clip||struck=="iron_golem/attack1")?epic::stun::Kind::knockdown:
                struck=="enderman/knee"?epic::stun::Kind::longHit:epic::stun::Kind::shortHit;
-   undead.blowImpact=struck=="enderman/rush_kick"?4.f:0.f;
+   // Resolve once, before attack callbacks can change the held item.
+   auto const& held=mob.getCarriedItem();
+   auto kb=held.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,held):0;
+   undead.blowImpact=struck=="enderman/rush_kick"?4.f:epic::stun::impact(held.getTypeName(),
+     mob.getOffhandSlot().getTypeName()=="minecraft:shield",kb,epic::stun::baseImpact(mob.getTypeName()));
    undead.striking=id;undead.guarded=false;
    // NeoForge AttackAnimation scopes the damage timer to each accepted
    // phase. Guard and dodge checks still run in the ordinary attack path.
@@ -3723,6 +3728,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
       ArmorContact contact{candidate,mob.getOrCreateUniqueID(),std::nullopt,
         epic::armor::negation(mob.getCarriedItem().getTypeName(),
           mob.getOffhandSlot().getTypeName()=="minecraft:shield",struck)};
+      contact.impact=undead.blowImpact;
       ArmorScope scope(contact);
       if(!youngBoar)return mob.attack(*candidate,melee);
       // HoglinBase.hurtAndThrowTarget skips both the random damage
@@ -3766,11 +3772,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    }
    if(countsAsStrike(result,shield.accepted||undead.guarded))++action.victims.hits;
    if(!down&&result&&live&&after>0&&after<hp&&!live->isPlayer()&&group.contains(candidateId)){
-    auto const& weapon=mob.getCarriedItem();
-    auto knockback=weapon.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon):0;
-    auto impact=undead.blowImpact>0?undead.blowImpact:epic::stun::impact(weapon.getTypeName(),
-       mob.getOffhandSlot().getTypeName()=="minecraft:shield",knockback,epic::stun::baseImpact(mob.getTypeName()));
-    appliedStun=reactToHit(player,*live,{undead.blow,impact},origin);
+    appliedStun=reactToHit(player,*live,{undead.blow,undead.blowImpact},origin);
    }
    if(heavy&&live&&after>0&&((after<hp&&!shield.accepted)||
        (species==Body::hoglin&&shield.accepted&&after==hp))){
@@ -4669,12 +4671,19 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
      return noHostHit();
     }
    }
+   // GuardSkill uses the scoped Epic Fight damage source, falling back
+   // to 0.5 only for ordinary damage. Impact Guard substitutes blast damage.
+   float incomingImpact=.5f;
+   if(armorContact&&armorContact->matches(this,source))incomingImpact=armorContact->impact;
+   else if(kind==Kind::projectile&&attacker->isType(::ActorType::Trident))
+    incomingImpact=epic::stun::rangedHit(gear::Family::TRIDENT)->strike.impact;
+   else if(kind==Kind::explosion)incomingImpact=damage;
    if(id==localIdentity&&guardHeld&&pose==guardState.stance&&
-      guardState.intercept(d.x*look.x+d.z*look.z,gear::classify(getCarriedItem().getTypeName()),kind,kind==Kind::explosion?damage:.5)){
+      guardState.intercept(d.x*look.x+d.z*look.z,gear::classify(getCarriedItem().getTypeName()),kind,incomingImpact)){
     bool reduced=kind!=Kind::melee&&guardState.skill==epic::skills::Id::impact_guard;
     localAudio.fetch_or((1u<<4)|(guardState.broken?1u<<14:0u));
-    logger().info("EPIC_GUARD skill={} parry={} source={} incoming={} stamina={} breakTicks={}",
-                  int(guardState.skill),guardState.parried,int(kind),damage,guardState.stamina,guardState.broken);
+    logger().info("EPIC_GUARD skill={} parry={} source={} incoming={} impact={} stamina={} breakTicks={}",
+                  int(guardState.skill),guardState.parried,int(kind),damage,incomingImpact,guardState.stamina,guardState.broken);
     guardRecoil(*this,*attacker,d,guardState.parried);
     if(kind==Kind::melee)blockedAttacker(*this,getLevel().fetchEntity(source.getEntityUniqueID(),false));
     if(!reduced){
@@ -4718,7 +4727,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
       int knockback=weapon.isEnchanted()?::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon):0;
       auto impact=epic::stun::impact(weapon.getTypeName(),mob.getOffhandSlot().getTypeName()=="minecraft:shield",knockback,
                                       epic::stun::baseImpact(mob.getTypeName()));
-      if(undead.blowImpact>0)impact=undead.blowImpact;
+      if(armorContact&&armorContact->matches(this,source))impact=armorContact->impact;
       playerStun.equip(wornStunArmor(*this));
       auto reduction=playerStun.reduction;
       float resist=knockbackResistance(*this);
