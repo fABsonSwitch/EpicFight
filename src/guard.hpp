@@ -86,6 +86,10 @@ struct State {
  }
  // GuardSkill clears the accumulated penalty on DELIVER_DAMAGE_POST.
  void dealtDamage(){hits=0;penalty=0.;}
+ // A successful attack callback alone is not proof of health damage.
+ void dealtHealthDamage(bool accepted,double before,double after){
+  if(accepted&&std::isfinite(before)&&std::isfinite(after)&&after<before)dealtDamage();
+ }
  bool interrupted()const{return broken||stagger;}
  bool blocking()const{return !stance.empty()&&!interrupted();}
  void tick(std::string_view held,Id selected=Id::guard,bool inaction=false){
