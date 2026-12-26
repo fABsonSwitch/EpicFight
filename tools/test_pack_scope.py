@@ -1123,6 +1123,42 @@ class PackScope(unittest.TestCase):
         kept = thin_keys(curve, .01)
         self.assertEqual(list(kept), [str(i/60) for i in (0, 20, 21, 40)])
 
+    def test_enderman_joint_paths(self):
+        from mob_pack import ENDERMAN, enderman_model
+        model = enderman_model()["minecraft:geometry"][0]
+        bones = {b["name"]: b for b in model["bones"]}
+        names = {joint: name for name, joint, _, _ in ENDERMAN}
+        self.assertEqual(len(names), 21)
+        self.assertEqual(set(bones), set(names.values()))
+        for name, _, parent, pivot in ENDERMAN:
+            self.assertEqual(bones[name].get("parent"), names.get(parent))
+            self.assertEqual(bones[name]["pivot"], pivot)
+        self.assertTrue(all(name.startswith("ef_") for name in bones))
+        for side in ("ef_left", "ef_right"):
+            self.assertEqual(bones[side+"leg"]["parent"], "ef_root")
+            self.assertEqual(bones[side+"arm"]["parent"], side+"shoulder")
+            self.assertEqual(bones[side+"knee"]["cubes"][0]["origin"][1], 0)
+            self.assertEqual(bones[side+"elbow"]["cubes"][0]["origin"][1], 12)
+        self.assertEqual(bones["ef_hat"]["parent"], "ef_head")
+        self.assertEqual(bones["ef_hat"]["cubes"][0]["uv"], [0, 0])
+
+    def test_ravager_hinges(self):
+        from mob_rig import RAVAGER, ravager_model
+        geometry = ravager_model()["minecraft:geometry"][0]
+        self.assertEqual(geometry["description"]["identifier"], "geometry.ravager")
+        bones = {b["name"]:b for b in geometry["bones"]}
+        self.assertEqual(len(bones), 19)
+        self.assertEqual(len({row[1] for row in RAVAGER}), 19)
+        for i in range(4):
+            upper, lower, seam = (bones[f"{name}{i}"] for name in ("leg","foot","knee"))
+            self.assertEqual(lower["parent"], upper["name"])
+            self.assertEqual(seam["parent"], upper["name"])
+            self.assertEqual(lower["pivot"], seam["pivot"])
+            foot = lower["cubes"][0]
+            self.assertEqual(foot["origin"][1], 0)
+            self.assertAlmostEqual(foot["size"][1], upper["cubes"][0]["origin"][1])
+            self.assertAlmostEqual(foot["size"][1], lower["pivot"][1])
+
     def test_mob_files(self):
         for path in ("entity/cow.entity.json", "models/entity/pig.geo.json",
                      "animation_controllers/zombie.json"):

@@ -493,7 +493,7 @@ int main(int argc,char** argv){
    std::cout<<phase<<" sampled with "<<b->joints.size()<<" source joints\n";
   }
   weaponpreview::Catalog catalog;
-  for(auto const& clip:lib.clips)if(clip.name.starts_with("biped/")&&!catalog.add(*b,clip))
+  for(auto const& clip:lib.clips)if((clip.name.starts_with("biped/")||clip.name.starts_with("wither_skeleton/"))&&!catalog.add(*b,clip))
    std::cout<<"Unbound "<<clip.name<<std::endl;
   catalog.buildSequences();
   if(argc==4){
@@ -503,6 +503,31 @@ int main(int argc,char** argv){
    auto sample=[&](std::string_view path,std::string_view main,std::string_view off="",double rate=1.){
     return trail::build(registry,*b,catalog,path,main,off,.10,rate);
    };
+   // 21 mob attacks plus two shared greatsword swings. The paired strikes
+   // and the first longsword attack each emit two independent strips.
+   auto swings=[&](auto const& chain,std::string_view item,std::string_view off,std::initializer_list<unsigned> counts){
+    assert(chain.size()==counts.size());
+    unsigned i=0;
+    for(auto count:counts){
+     auto const& p=chain[i++];
+     auto shared=p.clip.starts_with("biped/combat/greatsword_auto");
+     double rate=shared?1.:std::round(p.duration*1000.)/1000.;
+     auto strips=trail::build(registry,*b,catalog,p.clip,item,off,p.blend/rate,rate);
+     assert(strips.size()==count);
+     for(auto const& strip:strips)assert(strip.keys.size()>1&&strip.keys.back().time>strip.keys.front().time);
+    }
+   };
+   swings(undead::skeleton,"minecraft:stone_sword","",{1,1,1});
+   swings(undead::oneHand,"minecraft:iron_sword","",{1,1});
+   swings(undead::dagger,"epicfight:iron_dagger","",{1,1,1});
+   swings(undead::knives,"epicfight:iron_dagger","epicfight:iron_dagger",{0,2});
+   swings(undead::paired,"minecraft:iron_sword","minecraft:iron_sword",{2,2,2});
+   swings(undead::katana,"epicfight:uchigatana","",{1,1,1});
+   swings(undead::tachi,"epicfight:iron_tachi","",{2,1,1});
+   swings(undead::greatsword,"epicfight:iron_greatsword","",{1,1,1});
+   swings(undead::polearm,"epicfight:iron_spear","",{1,1,0});
+   swings(undead::spear,"epicfight:iron_spear","minecraft:shield",{0});
+   swings(undead::axes,"minecraft:iron_axe","",{0,0,0});
    auto tachi=sample("biped/combat/tachi_auto1","epicfight:iron_tachi");
    assert(tachi.size()==1&&tachi.front().sockets.size()>=25);
    // At 459 ms the Java spline leads the actual tachi by 0.283 blocks.

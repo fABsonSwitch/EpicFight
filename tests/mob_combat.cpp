@@ -1,4 +1,5 @@
 #include "undead.hpp"
+#include "stun.hpp"
 #include <algorithm>
 #include <cassert>
 #include <iostream>
@@ -40,6 +41,51 @@ static void sweepClips(char const* rigs,char const* library){
  }
 }
 int main(int argc,char** argv){
+ static_assert(stun::baseArmor("minecraft:enderman")==8);
+ static_assert(stun::baseArmor("minecraft:piglin_brute")==8);
+ static_assert(stun::baseArmor("minecraft:wither_skeleton")==6);
+ static_assert(stun::baseArmor("minecraft:creeper")==1);
+ {
+  using namespace stun;
+  constexpr Strike sword{Kind::shortHit,1.4f};
+  MobState brute;
+  brute.observe(8,0,true);
+  brute.advance();
+  assert(std::abs(brute.reduction-.022f)<1e-6f);
+  for(int i=0;i<39;++i)brute.advance();
+  assert(brute.reduction==brute.baseline());
+  assert(brute.receive("piglin_brute",sword).ticks==4);
+  assert(brute.reduction==1.f);
+  assert(!brute.receive("piglin_brute",sword).ticks&&brute.remaining==4);
+  for(int i=0;i<100&&brute.falling;++i){
+   float r=brute.reduction;
+   brute.advance();
+   assert(std::abs(brute.reduction-std::max(0.f,r-.1f*(1.1f-r*r)*(1.f-8.f/15.5f)))<1e-6f);
+  }
+  assert(!brute.falling&&brute.reduction==0.f);
+  brute.advance();
+  assert(std::abs(brute.reduction-.022f)<1e-6f);
+  MobState ender;
+  ender.observe(8,0,false);
+  for(int i=0;i<40;++i)ender.advance();
+  assert(ender.reduction==0.f&&ender.receive("enderman",sword).ticks==10);
+  ender.advance();
+  assert(ender.reduction>.77f&&ender.reduction<.78f);
+  assert(MobState{}.receive("spider",sword).ticks==11);
+  assert(MobState{}.receive("husk",sword).ticks==8);
+  assert(MobState{}.receive("vex",sword).ticks==8);
+  MobState ravager;
+  ravager.remaining=37;
+  assert(!ravager.receive("ravager",sword).ticks&&ravager.remaining==37);
+  auto immune=State{}.apply({Kind::longHit,2.f},0,true);
+  assert(immune.kind==Kind::none&&immune.push==.1f);
+ }
+ static_assert(stun::onBlock("minecraft:ravager",false).path.empty());
+ static_assert(stun::onBlock("minecraft:vindicator",true).path.empty());
+ constexpr auto groggy=stun::onBlock("minecraft:ravager",true);
+ static_assert(groggy.path=="ravager/groggy"&&groggy.link==.16f&&groggy.ticks==60);
+ constexpr auto stopped=stun::onBlock("minecraft:vex",false);
+ static_assert(stopped.path=="vex/neutralized"&&stopped.link==.1f&&stopped.ticks==28);
  assert(argc==1||argc==3);
  {
   Series motion;
@@ -118,6 +164,10 @@ int main(int argc,char** argv){
  assert(!s.think(2.5,true,false,roll(0))&&s.think(2.1,true,false,roll(0))&&clip(s)=="spider/jump_attack");
  s.equip({Pattern::ravager});
  assert(s.think(2.3,true,false,roll(.05f))&&clip(s)=="ravager/attack3");
+ static_assert(!inRange(1.6,1.6,5.)&&inRange(1.61,1.6,5.)&&!inRange(5.,1.6,5.));
+ assert(!teleportTarget({8,0,0},2.55)&&!teleportTarget({100,0,0},2.55));
+ assert(teleportTarget({8.01,0,0},2.55)&&teleportTarget({0,0,99.99},2.55));
+ assert(!teleportTarget({9,2.55,0},2.55)&&!teleportTarget({9,-3,0},2.55));
  s.equip({Pattern::ender});assert(s.think(4.5,true,false,roll(.15f))&&clip(s)=="enderman/rush_kick");
  assert(!s.think(4.5,true,false,roll(0)));
  s.restart();s.rage=true;

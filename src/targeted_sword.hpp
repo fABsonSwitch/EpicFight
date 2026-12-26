@@ -545,13 +545,13 @@ inline bool touches(Contact const& c,rig::Rig const& r,rig::BoundClip const& cli
 }
 // TRACE_TARGET_DISTANCE for a level, one-handed dash. Reduce travel
 // according to the initial aim and combined widths, never extend reach.
-inline double dashScale(worldsword::ActorPose actor,collision::Box target,double actorWidth,double travel){
+inline double dashScale(worldsword::ActorPose actor,collision::Box target,double actorWidth,double travel,double reach=0.){
  auto delta=target.center-actor.feet;
  auto range=std::hypot(delta.x,delta.z);
  if(!std::isfinite(range)||range<1e-6||travel<=0)return 0.;
  auto yaw=actor.yawDegrees*std::numbers::pi/180.;
  auto facing=std::clamp((delta.z*std::cos(yaw)-delta.x*std::sin(yaw))/range,0.,1.);
- auto clearance=std::max(0.,range-.7*(actorWidth+2*target.half.x));
+ auto clearance=std::max(0.,range-.7*(actorWidth+2*target.half.x)-reach);
  return std::min(1.,std::lerp(1.,clearance/travel,facing));
 }
 // HostPlayerTick accepts an attack after movement and evaluates hit

@@ -126,6 +126,7 @@
 #include "mc/world/level/Spawner.h"
 #include "mc/network/MinecraftPackets.h"
 #include "mc/network/packet/AnimateEntityPacket.h"
+#include "mc/network/packet/SetActorMotionPacket.h"
 #include "first_person.hpp"
 #include "held_item.hpp"
 #include "stun.hpp"
@@ -148,6 +149,9 @@
 #include "mc/deps/audio/SoundPlayerInterface.h"
 #include "mc/deps/audio/ServerSoundHandle.h"
 #include "mc/entity/components/MoveInputComponent.h"
+#include "mc/entity/components_json_legacy/MoveControlComponent.h"
+#include "mc/entity/components_json_legacy/NavigationComponent.h"
+#include "mc/world/actor/ai/navigation/PathNavigation.h"
 #include "mc/entity/components/RawMoveInputComponent.h"
 #include "mc/world/actor/player/Inventory.h"
 #include "mc/deps/shared_types/legacy/actor/ArmorSlot.h"
@@ -827,16 +831,34 @@ static ::ActorHurtResult noHostHit(){
 struct MobReactions {
  unsigned epoch{};
  epic::preview::Identity owner{};
- std::unordered_map<std::uint64_t,epic::stun::State> victims;
+ std::unordered_map<std::uint64_t,epic::stun::MobState> victims;
+ epic::stun::MobState& observe(::Actor& mob,std::uint64_t id,double* weight=nullptr){
+  auto& state=victims[id];
+  float worn=0;
+  bool equipped=!mob.getCarriedItem().isNull()||!mob.getOffhandSlot().isNull();
+  for(int i=0;i<4;++i){
+   auto const& piece=mob.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i));
+   if(piece.isNull())continue;
+   equipped=true;
+   auto const& item=piece.getTypeName();
+   worn+=epic::stun::armorValue(item);
+   if(weight)*weight+=epic::arsenal::armor(item);
+  }
+  state.observe(epic::stun::baseArmor(mob.getTypeName()),worn,equipped);
+  return state;
+ }
  void tick(epic::preview::Identity player,unsigned gen){
   if(epoch!=gen||owner!=player||!battle){
    victims.clear();epoch=gen;owner=player;
   }
-  for(auto& entry:victims)entry.second.tick();
   std::erase_if(victims,[](auto const& entry){
    auto const& state=entry.second;
-   return !state.remaining&&!state.falling&&state.reduction>=state.baseline();
+   return !state.observed&&!state.remaining&&!state.falling;
   });
+  for(auto& [id,state]:victims){
+   state.advance();
+   state.observed=false;
+  }
  }
  bool held(std::uint64_t id,bool heavyOnly=false)const{
   auto it=victims.find(id);
@@ -1602,7 +1624,7 @@ static thread_local DodgeShape priorShape[2];
 // Ground travel reads the speed attribute after normalTick returns.
 // Keep the animation impulse and collision active, but remove walking
 // acceleration on both simulations until the first free tick.
-static void attackSpeedLock(Player& player,bool locked){
+static void attackSpeedLock(::Mob& player,bool locked){
  static auto const key=::mce::UUID::fromString("4566f2db-b97b-482a-a461-cc6fdac3ff93");
  auto ref=player.getMutableAttribute(::SharedAttributes::MOVEMENT_SPEED());
  auto* speed=ref.mInstance->mPtr;
@@ -2994,7 +3016,9 @@ static std::string animationName(std::string_view path){
  std::string name(path);std::replace(name.begin(),name.end(),'/','.');
  return "animation.epicfight."+name;
 }
-static bool playReaction(Player& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0,bool loop=false){
+using BoneMap=std::unordered_map<::SkeletalHierarchyIndex,std::vector<::BoneOrientation>>;
+#include "mob_link.inl"
+static bool playReaction(Player& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0,bool loop=false,bool attack=false){
  if(!resourcePlayback||!poses)return false;
  // Mobs have Java's elbows and knees. Other players keep the vanilla skeleton.
  if(!victim.isPlayer()&&!victim.isBaby())path=epic::undead::jointed(path);
@@ -3007,7 +3031,9 @@ static bool playReaction(Player& player,::Actor& victim,std::string_view path,fl
  *payload.mController="controller.animation.epicfight.reaction";
  *payload.mStopExpression=loop?std::string("0"):ticks?"query.anim_time >= "+std::to_string(.05f*ticks):"query.any_animation_finished";
  payload.mStopExpressionVersion=::MolangVersion::Latest;
- payload.mBlendOutTime=link;
+ bool jointed=loop&&!victim.isPlayer()&&jointplay::ready;
+ if(jointed)moblink::start(victim.getRuntimeID().rawID,*payload.mAnimation,link,attack);
+ payload.mBlendOutTime=jointed?0.f:link;
  player.sendNetworkPacket(*packet);
  return true;
 }
@@ -3031,15 +3057,29 @@ static bool teleportKick(::Mob& mob,::Vec3 feet,::Vec3 delta){
 // Looping gaits run until replaced. Hand the mob back to its own animations
 // whenever this controller stops owning it.
 static void releaseGait(ServerPlayer& player,std::uint64_t id,epic::undead::Series& action){
+ moblink::forget(id);
  if(action.trail){action.trail=false;ribbons::stopMob(id);}
+ auto* entity=player.getLevel().getRuntimeEntity(::ActorRuntimeID{id},false);
+ if(action.locked&&entity&&entity->hasCategory(::ActorCategory::Mob)&&!entity->isPlayer())
+  attackSpeedLock(static_cast<::Mob&>(*entity),false);
+ action.locked=false;
  if(!action.owned)return;
  action.owned=false;action.gaitClip={};
- auto* entity=player.getLevel().getRuntimeEntity(::ActorRuntimeID{id},false);
  if(entity&&entity->isAlive())playReaction(player,*entity,"undead/release",.15f);
 }
 static void releaseGaits(ServerPlayer& player){
  for(auto& [id,action]:undead.nearby)releaseGait(player,id,action);
  undead={};
+}
+static void blockedAttacker(Player& player,::Actor* attacker);
+// MoveCoordFunctions.MOB_ATTACK_TARGET_LOOK stops the pursuit path while
+// turning into an attack. AttackAnimation locks locomotion through recovery.
+// The displacement authored into the clip is applied separately below.
+static void suspendPursuit(::Mob& mob){
+ auto& context=mob.getEntityContext();
+ if(auto nav=context.tryGetComponent<::NavigationComponent>();nav&&nav->mNavigation)
+  nav->mNavigation->stop(*nav,mob);
+ if(auto control=context.tryGetComponent<::MoveControlComponent>())control->mHasWanted=false;
 }
 static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsigned gen){
  using epic::undead::Motion;
@@ -3063,6 +3103,16 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      !undead.controls(static_cast<::Mob&>(*entity),true)){releaseGait(player,id,action);it=group.erase(it);continue;}
   ++it;
   auto& mob=static_cast<::Mob&>(*entity);
+  if(epic::stun::fighter(mob.getTypeName()))reactions.observe(mob,id);
+  // Bedrock updates walking acceleration after this callback even with
+  // an empty path. Release the temporary speed modifier on every exit
+  // from the movement lock, including interrupts and equipment changes.
+  struct Pursuit {
+   ::Mob& actor;
+   bool& locked;
+   bool stop{};
+   ~Pursuit(){if(locked!=stop){attackSpeedLock(actor,stop);locked=stop;}}
+  } pursuit{mob,action.locked};
   // Never send a release on a transient miss. An unloaded client actor
   // loses its controllers, so replay its gait on the next appearance.
   bool visible=serial&&action.seen==serial;
@@ -3070,8 +3120,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   action.equip(epic::undead::select(mob.getTypeName(),mob.getCarriedItem().getTypeName(),mob.getOffhandSlot().getTypeName()));
   action.tick();
   // A clip holds its last frame until the next one, as Java's animator does.
-  auto play=[&](std::string_view clip,float link){
-   action.owned=visible&&playReaction(player,mob,clip,link,0,true);
+  auto play=[&](std::string_view clip,float link,bool attack=false){
+   action.owned=visible&&playReaction(player,mob,clip,link,0,true,attack);
    if(mobDiagnostics&&action.owned){
     auto delta=mob.getFeetPos()-feet;
     logger().info("EPIC_MOTION id={} clip={} link={} water={} mounted={} distance={}",
@@ -3089,7 +3139,9 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto kind=action.locomotion(now->feet,goal);
   if(riding)kind=Motion::mount;
   else if(mob.mBuiltInComponents->mStateVectorComponent->mPosDelta->y<-.55f)kind=Motion::fall;
-  if(action.active&&(!goal||riding))action.cancel();
+  // Losing a target stops further attack decisions and contacts, not
+  // the current animation. A mount actually replaces the pose.
+  if(action.active&&riding)action.cancel();
   auto d=feet-pos;
   auto yaw=std::atan2(-d.x,d.z)*180./std::numbers::pi;
   using epic::undead::Body;
@@ -3127,7 +3179,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
      continue;
     }
     // EndermanTeleportMove runs on Java's two-tick goal clock.
-    if(!action.teleportReady&&(undead.tick+id)%2==0&&std::hypot(d.x,d.y,d.z)>=8.){
+    if(!action.teleportReady&&(undead.tick+id)%2==0&&
+       epic::undead::teleportTarget({d.x,d.y,d.z},mob.getEyePos().y-pos.y)){
      bool first=random.nextFloat()<.1f,second=random.nextFloat()<.1f;
      if(first||second){
       action.next=first&&(!second||random.nextFloat()<.5f)?4:5;
@@ -3143,7 +3196,12 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   if(species==Body::evoker&&mob.getStatusFlag(::ActorFlags::Casting)){special="illager/spellcast";duration=10;}
   if(species==Body::witch&&mob.getStatusFlag(::ActorFlags::Usingitem)){special="witch/drink";duration=29;}
   if(species==Body::piglin&&mob.getStatusFlag(::ActorFlags::Admiring)){special="piglin/admire";duration=117;}
-  if(species==Body::ravager&&mob.getStatusFlag(::ActorFlags::Stunned)){special="ravager/groggy";duration=57;}
+  if(species==Body::ravager&&mob.getStatusFlag(::ActorFlags::Stunned)){
+   // A native shield stun may arrive after the damage callback. Latch it
+   // once and finish the action even when the engine clears its flag.
+   if(action.special!="ravager/groggy")blockedAttacker(player,&mob);
+   continue;
+  }
   if(!special.empty()){
    if(action.special!=special||undead.tick>=action.gesture){
     action.cancel();action.special=special;action.gesture=undead.tick+duration;
@@ -3155,7 +3213,6 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
 
   if(!action.attacking()){
    bool busy=action.busy();
-   if(!busy)action.active=false;
    auto distance=std::hypot(d.x,d.y,d.z);
    auto& rng=level.getRandom();
    if(goal&&!riding&&!action.style.phases().empty()&&(undead.tick+id)%2==0&&
@@ -3166,15 +3223,23 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     auto travel=epic::rig::attackTravel(rig,cat.entries()[*index].pose,float(phase.recovery));
     if(!travel)continue;
     now->yawDegrees=yaw;
-    action.begin(*now,epic::targetedsword::dashScale(*now,*target,2*box->half.x,*travel));
+    action.begin(*now,epic::targetedsword::dashScale(*now,*target,2*box->half.x,*travel,action.style.weaponReach()));
     auto link=phase.blend/action.speed();
-    play(epic::undead::projected(phase.clip),float(link));
+    play(epic::undead::projected(phase.clip),float(link),true);
     if(slot<=0)action.trail=ribbons::startMob(player,mob,phase.clip,animationName(epic::undead::projected(phase.clip)),link,action.speed());
     if(mobDiagnostics)logger().info("EPIC_UNDEAD id={} attack={} range={} scale={}",id,phase.clip,std::hypot(d.x,d.z),action.scale);
-   }else if(busy){
+   }else if(busy||action.awaitSelection(goal)){
+    if(goal&&action.style.pattern!=Pattern::vex&&mob.isOnGround()&&
+       distance<=action.clearance(box->half.x+target->half.x)+1.e-5){
+     pursuit.stop=true;
+     suspendPursuit(mob);
+     auto& v=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+     v.x=v.z=0;
+    }
     ++action.age;action.prior=*now;
     continue;
    }else{
+    action.active=false;
     auto gait=epic::undead::living(action.style,kind,species,action.rage,goal);
     if(visible&&action.needsGait(gait)){
      play(gait.clip,action.gaitLink(gait));
@@ -3186,6 +3251,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   auto index=cat.find(action.phase().clip);
   if(!index){action.cancel();continue;}
   auto const& clip=cat.entries()[*index].pose;
+  if(action.style.pattern!=Pattern::vex){pursuit.stop=true;suspendPursuit(mob);}
   if(action.opening()&&goal)now->yawDegrees=yaw;
   else now->yawDegrees=action.prior.yawDegrees;
   mob.setYBodyRotation(float(now->yawDegrees));
@@ -3203,10 +3269,16 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     mob.move({float(-std::sin(angle)*delta),dy.value_or(0.f),float(std::cos(angle)*delta)});
     if(mobDiagnostics&&action.swing())
      logger().info("EPIC_SPIDER id={} lift={} range={}",id,mob.getFeetPos().y-action.start.y,std::hypot(d.x,d.z));
-   }else{v.x=float(-std::sin(angle)*delta);v.z=float(std::cos(angle)*delta);}
-   if(action.style.pattern==Pattern::vex){
+   }else if(action.style.pattern==Pattern::vex){
+    v.x=float(-std::sin(angle)*delta);v.z=float(std::cos(angle)*delta);
     double height=target->center.y-box->center.y;
     v.y=float(std::clamp(height,-std::abs(delta),std::abs(delta)));
+   }else{
+    // ActionAnimation moves by the sampled displacement once. Passing
+    // it as velocity lets pathfinding and momentum add extra steps.
+    v.x=v.z=0;
+    if(delta!=0.)mob.move({float(-std::sin(angle)*delta),0.f,float(std::cos(angle)*delta)});
+    now->feet=worldPose(mob).value_or(*now).feet;
    }
   }
   if(action.swing()&&action.style.weapon!=epic::weapons::Family::FIST&&std::hypot(d.x,d.z)<4)localAudio.fetch_or(1u);
@@ -3227,45 +3299,36 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
   epic::targetedsword::attackContact(static_cast<::Actor&>(player),
     [&]{return level.getRuntimeEntity(victim,false);},
     [&]{return mob.attack(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
-  if(mobDiagnostics)logger().info("EPIC_UNDEAD contact={} tick={} before={} after={}",id,tick,hp,preciseHealth(player));
+  if(mobDiagnostics)logger().info("EPIC_UNDEAD contact={} tick={} before={} after={} range={} radii={}",
+    id,tick,hp,preciseHealth(player),std::hypot(d.x,d.z),box->half.x+target->half.x);
  }
 }
 static bool reactToHit(Player& player,::Actor& victim,epic::stun::Strike strike,std::optional<::Vec3> firePosition={}){
  using namespace epic::stun;
  auto name=std::string_view(victim.getTypeName());
  if(name.starts_with("minecraft:"))name.remove_prefix(10);
- if(!epic::stun::reacts(name)||victim.isPlayer()||!victim.hasRuntimeID()||
+ if(!epic::stun::fighter(name)||victim.isPlayer()||!victim.hasRuntimeID()||
     victim.getVehicle()||!victim.isAlive()||!victim.hasCategory(ActorCategory::Mob))return false;
  auto id=std::uint64_t(victim.getRuntimeID().rawID);
- float armor=baseArmor(name);
  double weight=bulk(name)*37.037;
- for(int i=0;i<4;++i){
-  auto const& item=victim.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName();
-  armor+=armorValue(item);weight+=epic::arsenal::armor(item);
- }
- auto [it,fresh]=reactions.victims.try_emplace(id);
- auto& state=it->second;
- state.equip(armor);
- if(fresh)state.reduction=state.baseline();
+ auto& state=reactions.observe(victim,id,&weight);
+ auto before=state.reduction;
  auto resist=victim.getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
  auto resistance=resist.mPtr?std::clamp(float(resist.mPtr->mCurrentValue),0.f,1.f):0.f;
- auto result=state.apply(strike,resistance);
- logger().info("EPIC_STUN target={} impact={} kind={} duration={} ticks={} armor={} reduction={}",
-               id,strike.impact,unsigned(result.kind),result.time,result.ticks(),armor,state.reduction);
- if(result.kind==Kind::none)return true;
+ auto [result,clip,ticks]=state.receive(name,strike,resistance);
+ logger().info("EPIC_STUN target={} impact={} kind={} duration={} ticks={} armor={} reduction={} species={} base={} prior={} clip={}",
+               id,strike.impact,unsigned(result.kind),result.time,ticks,state.armor,state.reduction,name,baseArmor(name),before,clip.path);
  auto delta=victim.getFeetPos()-firePosition.value_or(player.getFeetPos());
  auto dist=std::hypot(delta.x,delta.z);
  auto force=float(result.push*(1.f-resistance)*40./weight);
  auto& v=*victim.mBuiltInComponents->mStateVectorComponent->mPosDelta;
  v=dist>.01f?::Vec3(delta.x/dist*force,0.f,delta.z/dist*force) : ::Vec3(0.f,0.f,0.f);
+ if(!ticks)return true;
  if(dist>.01f){
   float yaw=float(std::atan2(delta.x,-delta.z)*180./std::numbers::pi);
   victim.setYHeadRot(yaw);
   static_cast<::Mob&>(victim).setYBodyRotation(yaw);
  }
- auto clip=reaction(name,result.kind);
- if(clip.ticks)state.remaining=clip.ticks;
- if(!humanoid(name))state.knocked=false;
  if(result.kind==Kind::neutralize)localAudio.fetch_or(1u<<14);
  // A mob in Java's motions waits in the last frame for its next one.
  bool hold=undead.controls(static_cast<::Mob&>(victim),true);
@@ -3273,17 +3336,22 @@ static bool reactToHit(Player& player,::Actor& victim,epic::stun::Strike strike,
  playReaction(player,victim,clip.path,clip.link,state.remaining,hold);
  return true;
 }
-// VexPatch.onAttackBlocked. A guard or a parry stops it in front of the eyes.
+// VexPatch and RavagerPatch each have a distinct onAttackBlocked.
 static void blockedAttacker(Player& player,::Actor* attacker){
- if(!attacker||attacker->getTypeName()!="minecraft:vex"||!attacker->isAlive()||!attacker->hasRuntimeID())return;
- attacker->teleport(player.getEyePos()+player.getViewVector(1.f),attacker->getDimensionId());
+ if(!attacker||!attacker->isAlive()||!attacker->hasRuntimeID())return;
+ auto clip=epic::stun::onBlock(attacker->getTypeName(),attacker->getStatusFlag(::ActorFlags::Stunned));
+ if(clip.path.empty())return;
+ if(clip.path=="vex/neutralized")
+  attacker->teleport(player.getEyePos()+player.getViewVector(1.f),attacker->getDimensionId());
+ else *attacker->mBuiltInComponents->mStateVectorComponent->mPosDelta=::Vec3(0,0,0);
  auto id=std::uint64_t(attacker->getRuntimeID().rawID);
  auto& state=reactions.victims[id];
- state.remaining=28;state.heavy=true;state.moveBlocked=state.knocked=false;
+ state.remaining=clip.ticks;state.heavy=true;state.moveBlocked=state.knocked=false;
  auto mob=undead.nearby.find(id);
  bool hold=mob!=undead.nearby.end();
- if(hold)mob->second.owned=true;
- playReaction(player,*attacker,"vex/neutralized",.1f,28,hold);
+ if(hold){mob->second.cancel();mob->second.owned=true;mob->second.special=clip.path;}
+ playReaction(player,*attacker,clip.path,clip.link,clip.ticks,hold);
+ if(mobDiagnostics)logger().info("EPIC_BLOCK_REACTION id={} clip={} ticks={}",id,clip.path,clip.ticks);
 }
 // The bolt is visual only. The host applies one scoped damage source
 // per chosen actor, never an area strike or a fire-producing server bolt.
@@ -3587,7 +3655,6 @@ static void summonThunder(ServerPlayer& player,std::uint64_t selected){
   }
  }
 }
-using BoneMap=std::unordered_map<::SkeletalHierarchyIndex,std::vector<::BoneOrientation>>;
 #include "joint_link.inl"
 
 static bool worldItemPose(::Actor& actor,::MatrixStack& stack,bool block,bool mainHand,std::string_view item){
@@ -4017,6 +4084,33 @@ static float wornStunArmor(Player const& player){
 }
 // Roll only bypasses validated melee and projectile hits. Guard checks
 // frontal melee separately. Environmental damage remains with Bedrock.
+// HurtableEntityPatch.knockBackEntity is called on the defending player.
+// The attacker's onAttackBlocked callback is a separate reaction.
+static void guardRecoil(Player& player,::Actor& offender,::Vec3 delta,bool parried){
+ bool living=offender.hasCategory(::ActorCategory::Mob)||offender.isPlayer();
+ int level=0;
+ if(living){
+  auto const& weapon=offender.getCarriedItem();
+  if(weapon.isEnchanted())level=::EnchantUtils::getEnchantLevel(::Enchant::Type::Knockback,weapon);
+ }
+ auto resist=player.getAttribute(::SharedAttributes::KNOCKBACK_RESISTANCE());
+ auto strength=epic::guard::push(living,level,parried,resist.mPtr?float(resist.mPtr->mCurrentValue):0.f);
+ if(!(strength>0))return;
+ auto& rng=player.getLevel().getRandom();
+ while(delta.x*delta.x+delta.z*delta.z<.0001f){
+  delta.x=(rng.nextFloat()-rng.nextFloat())*.01f;
+  delta.z=(rng.nextFloat()-rng.nextFloat())*.01f;
+ }
+ auto& v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
+ v=epic::guard::recoil(v,delta,strength,player.isOnGround());
+ if(auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::SetActorMotion)){
+  auto& motion=static_cast<::SetActorMotionPacket&>(*packet);
+  *motion.mRuntimeId=player.getRuntimeID();
+  *motion.mMotion=v;
+  player.sendNetworkPacket(*packet);
+ }
+ if(mobDiagnostics)logger().info("EPIC_GUARD_PUSH strength={} knockback={} parry={} x={} z={}",strength,level,parried,v.x,v.z);
+}
 LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Player::$_hurt,::ActorHurtResult,
  ::ActorDamageSource const& source,float damage,::HurtParameters const& params){
  using Cause=::SharedTypes::Legacy::ActorDamageCause;
@@ -4091,6 +4185,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
     localAudio.fetch_or((1u<<4)|(guardState.broken?1u<<14:0u));
     logger().info("EPIC_GUARD skill={} parry={} source={} incoming={} stamina={} breakTicks={}",
                   int(guardState.skill),guardState.parried,int(kind),damage,guardState.stamina,guardState.broken);
+    guardRecoil(*this,*attacker,d,guardState.parried);
     if(kind==Kind::melee)blockedAttacker(*this,getLevel().fetchEntity(source.getEntityUniqueID(),false));
     if(!reduced){
      using Defense=epic::skills::Revelation::Defense;
@@ -5627,6 +5722,13 @@ LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeleta
   }
  }
  origin(context,params,dest,weight);
+ if(enabled&&(!battle||!mobCombat||!poses||!undeadEnabled)&&weight>0&&params.mActor&&
+    params.mActor->getTypeName()=="minecraft:enderman"&&context.shouldAnimateBones(params))
+  moblink::stockEnderman(dest);
+ if(enabled&&battle&&jointplay::ready&&weight>.99f&&params.mActor&&!params.mActor->isPlayer()&&
+    params.mActor->hasRuntimeID()&&getRawName().getString().starts_with("animation.epicfight.")&&
+    context.shouldAnimateBones(params))
+  moblink::apply(params.mActor->getRuntimeID().rawID,getRawName().getString(),mAnimTime,dest);
  if(handContext)sampleHandProjection();
  if(enabled&&poses&&battle&&jointplay::ready&&weight>.99f&&params.mActor&&params.mActor->hasRuntimeID()&&
     params.mActor->getRuntimeID().rawID==jointplay::owner.load()&&params.mActor->isPlayer()&&

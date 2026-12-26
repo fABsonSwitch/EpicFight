@@ -36,15 +36,24 @@ inline constexpr float baseImpact(string_view id){
 // Width times height of the source hitbox.
 inline constexpr double bulk(string_view id){
  auto n=plain(id);
- return n=="wither_skeleton"?.7*2.4:n=="skeleton"||n=="stray"?.6*1.99:n=="enderman"?.6*2.9:
+ return n=="ravager"?1.95*2.2:n=="wither_skeleton"?.7*2.4:n=="skeleton"||n=="stray"?.6*1.99:n=="enderman"?.6*2.9:
         n=="spider"?1.4*.9:n=="cave_spider"?.7*.5:n=="vex"?.4*.8:n=="creeper"?.6*1.7:.6*1.95;
 }
 enum class Kind { none, shortHit, longHit, hold, knockdown, neutralize };
 struct Strike {Kind kind;float impact;};
 // Clip for each species, and the ticks of a stagger with a fixed length.
 struct Clip {string_view path;float link;unsigned ticks;};
+// onAttackBlocked: a Vex is always neutralized. A Ravager can only
+// enter groggy if its own stun timer is already running.
+inline constexpr Clip onBlock(string_view id,bool stunned){
+ auto n=plain(id);
+ if(n=="vex")return {"vex/neutralized",.1f,28};
+ if(n=="ravager"&&stunned)return {"ravager/groggy",.16f,60};
+ return {};
+}
 inline constexpr Clip reaction(string_view id,Kind kind){
  auto n=plain(id);
+ if(n=="ravager"||(kind==Kind::none&&n!="creeper"&&n!="vex"))return {};
  bool small=kind==Kind::shortHit||kind==Kind::hold,heavy=kind==Kind::knockdown||kind==Kind::neutralize;
  if(n=="enderman")return heavy?Clip{"enderman/neutralized",.18f,44}:small?Clip{"enderman/hit_short",.05f,0}:Clip{"enderman/hit_long",.08f,0};
  if(n=="spider"||n=="cave_spider")return heavy?Clip{"spider/neutralized",.08f,49}:Clip{"spider/hit",.08f,small?0u:5u};
@@ -77,6 +86,15 @@ struct Reaction {
   return unsigned(std::ceil(duration*20.f-1.e-5f));
  }
 };
+// HitAnimation.setLinkAnimation adds the variable part of SHORT to the
+// transition. The animation that follows has its own length for each rig.
+inline unsigned mobTicks(Clip clip,Reaction hit){
+ if(clip.path.empty())return 0;
+ if(clip.ticks)return clip.ticks;
+ if(hit.kind!=Kind::shortHit)return hit.ticks();
+ float length=clip.path=="spider/hit"?.1667f:clip.path=="enderman/hit_short"?.125f:.05f;
+ return unsigned(std::ceil((hit.time+clip.link+length)*20.f-1.e-5f));
+}
 inline float armorValue(string_view item){
  armor::Defense piece;
  if(!piece.add(item)||!piece.points)return 0;
@@ -89,7 +107,7 @@ inline float armorValue(string_view item){
  if(item.starts_with("minecraft:netherite_"))return item.ends_with("leggings")?4.5f:.75f*piece.points;
  return 0;
 }
-// Forge 20.15.2 weapon capability bonuses in material order.
+// 21.17.3.1 weapon capability bonuses in material order.
 inline float impact(string_view item,bool shield,int knockback=0,float base=.5f){
  using F=weapons::Family;
  auto family=weapons::classify(item);
@@ -165,8 +183,7 @@ struct State {
   if(falling){
    reduction-=.1f*(1.1f-reduction*reduction)*(1.f-baseline());
    if(reduction<0){reduction=0;falling=false;}
-  }
-  if(reduction<baseline())reduction=std::min(baseline(),reduction+.02f*(1.1f-reduction*reduction));
+  }else if(reduction<baseline())reduction=std::min(baseline(),reduction+.02f*(1.1f-reduction*reduction));
  }
  Reaction apply(Strike hit,float resistance=0.f,bool immune=false,float shield=0.f){
   Reaction out;
@@ -175,10 +192,10 @@ struct State {
   if(!std::isfinite(strength)||strength<0)return {};
   if(hit.kind==Kind::neutralize)out={Kind::neutralize,0.f,0.f};
   else if(hit.kind==Kind::hold)out={Kind::shortHit,strength*.25f,0.f};
-  else if(hit.kind==Kind::knockdown&&!immune)out={Kind::knockdown,2.f,std::min(strength*.05f,5.f)};
-  else if(!immune&&shield<=strength){
-   if(hit.kind==Kind::longHit)out={Kind::longHit,.83f,std::min(strength*.05f,5.f)};
-   if(hit.kind==Kind::shortHit){
+  else if(hit.kind==Kind::knockdown)out={immune?Kind::none:Kind::knockdown,2.f,std::min(strength*.05f,5.f)};
+  else if(shield<=strength){
+   if(hit.kind==Kind::longHit)out={immune?Kind::none:Kind::longHit,.83f,std::min(strength*.05f,5.f)};
+   if(!immune&&hit.kind==Kind::shortHit){
     auto time=(.25f+strength*.1f)*(1.f-reduction);
     if(time>=.075f){
      out=time>=.83f?Reaction{Kind::longHit,.83f,strength*.05f}:Reaction{Kind::shortHit,time-.1f,time};
@@ -193,6 +210,38 @@ struct State {
    remaining=out.ticks();heavy=out.heavy();moveBlocked=false;knocked=out.kind==Kind::knockdown;
   }
   return out;
+ }
+};
+// Innate stun armour slows decay from spawn. HurtableEntityPatch's
+// recovery target starts at zero until the first equipment change.
+struct MobState:State {
+ bool observed{},configured{};
+ void observe(float innate,float worn,bool equipped){
+  observed=true;
+  if(equipped||worn>0)configured=true;
+  equip(innate+worn);
+ }
+ void advance(){
+  if(configured||falling)tick();
+  else if(remaining)--remaining;
+ }
+ struct Response {Reaction result;Clip clip;unsigned ticks;};
+ Response receive(string_view name,Strike strike,float resistance=0){
+  // Even when getHitAnimation returns null the impact updates reduction
+  // and velocity. Do not cancel a previous action (e.g. Ravager groggy).
+  State next=*this;
+  auto hit=next.apply(strike,resistance);
+  reduction=next.reduction;
+  falling=next.falling;
+  auto clip=reaction(name,hit.kind);
+  auto ticks=mobTicks(clip,hit);
+  if(ticks){
+   remaining=ticks;
+   knocked=humanoid(name)&&hit.kind==Kind::knockdown;
+   heavy=hit.heavy();
+   moveBlocked=false;
+  }
+  return {hit,clip,ticks};
  }
 };
 }

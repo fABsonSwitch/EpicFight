@@ -125,7 +125,20 @@ using Family=weapons::Family;
 struct Style{
  Pattern pattern{Pattern::native};
  Family weapon{Family::unknown};
- bool wither{},caveSpider{};
+ bool wither{},caveSpider{},glove{};
+ // MoveCoordFunctions reads the capability of the attacking hand.
+ // WeaponCapability.Builder defaults to .2, with two preset overrides.
+ // An empty hand uses CapabilityItem.EMPTY, even on the fist moveset.
+ double weaponReach()const{
+  switch(weapon){
+   case Family::SPEAR:case Family::GREATSWORD:return 1.;
+   case Family::FIST:return glove?.2:0.;
+   case Family::SWORD:case Family::AXE:case Family::HOE:case Family::SHOVEL:
+   case Family::PICKAXE:case Family::UCHIGATANA:case Family::DAGGER:
+   case Family::LONGSWORD:case Family::TACHI:case Family::TRIDENT:return .2;
+   default:return 0.;
+  }
+ }
  double modelScale()const{return wither?1.2:caveSpider?.7:1.;}
  bool operator==(Style const&)const=default;
  std::span<reference::SwordPhase const> phases()const{
@@ -188,7 +201,7 @@ inline Style select(std::string_view name,std::string_view item,std::string_view
  case Family::DAGGER:return {other==Family::DAGGER?Pattern::knives:Pattern::dagger,family};
  case Family::SPEAR:return {other==Family::SHIELD?Pattern::spear:Pattern::polearm,family};
  case Family::GREATSWORD:return {Pattern::great,family};
- case Family::FIST:return {Pattern::fist,family};
+ case Family::FIST:return {Pattern::fist,family,false,false,item=="epicfight:glove"};
  case Family::SWORD:case Family::AXE:case Family::PICKAXE:case Family::HOE:case Family::SHOVEL:
   return {Pattern::tool,family};
  default:return {Pattern::native,family};
@@ -247,6 +260,14 @@ inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
 }
 // CombatBehaviors: a step is one Behavior, a chain is one BehaviorSeries.
 struct Step{double low,high;float chance;std::string_view clip;};
+// TargetInDistance uses strict comparisons at both ends. Teleport has
+// its own goal, but the same distance and eye-height predicates.
+inline constexpr bool inRange(double distance,double low,double high){
+ return low<distance&&distance<high;
+}
+inline bool teleportTarget(collision::Vec delta,double eyes){
+ return std::abs(delta.y)<eyes&&inRange(std::hypot(delta.x,delta.y,delta.z),8.,100.);
+}
 struct Chain{
  Pattern pattern;
  bool rage;
@@ -281,11 +302,12 @@ struct Series{
   else if(speed<.006){moving=0;if(quiet<4)++quiet;if(quiet==4)walking=false;}
   return !walking?Motion::idle:pursuing?Motion::chase:Motion::walk;
  }
- // Cap only the authored forward lunge. Repeated contact should not
- // force overlapping hitboxes and trigger alternating separation pushes.
+ // TRACE_TARGET_DISTANCE reserves 0.7 times both widths plus weapon reach.
+ // Recheck the remaining travel if the target moved during anticipation.
+ double clearance(double radii)const{return 1.4*radii+style.weaponReach();}
  double lunge(double delta,double separation,double radii,double facing)const{
   if(delta<=0.||facing<=0.)return delta;
-  return std::min(delta,std::max(0.,separation-radii-.06));
+  return std::min(delta,std::max(0.,separation-clearance(radii)));
  }
  void tick(){if(rest)--rest;}
  std::span<Chain const> options()const{
@@ -309,7 +331,7 @@ struct Series{
   auto step=[&](int i)->Step const&{return steps[list[i].first+slots[i].step];};
   auto allowed=[&](int i){
    auto const& s=step(i);
-   return (s.chance>=1.f||random()<s.chance)&&level&&distance>=s.low&&distance<s.high;
+   return (s.chance>=1.f||random()<s.chance)&&level&&inRange(distance,s.low,s.high);
   };
   auto choose=[&](int i){
    auto clip=step(i).clip;
@@ -360,9 +382,9 @@ struct Series{
   return false;
  }
  // The client runs one of our clips until told otherwise.
- bool owned{},trail{};
+ bool owned{},trail{},locked{};
  bool hit{},active{};
- unsigned window{};
+ unsigned window{},ended{};
  std::string_view gaitClip{};
  worldsword::ActorPose prior{};
  collision::Vec start{};
@@ -373,8 +395,12 @@ struct Series{
  // Acquiring a target during a fall or a ride does not change the clip.
  bool needsGait(Gait gait)const{return !owned||gaitClip!=gait.clip;}
  float gaitLink(Gait gait)const{return owned?gait.blend:0.f;}
- // A stun or a lost target ends the swing. The chain keeps its place.
- void cancel(){active=tracked=walking=false;gaitClip={};next=0;}
+ // Avoid replacing the held final frame with a one-tick gait before the
+ // two-tick goal selector has had an opportunity to start the next chain.
+ bool awaitSelection(bool pursuing){
+  return active&&pursuing&&style.pattern!=Pattern::vex&&ended++<2;
+ }
+ void cancel(){active=tracked=walking=false;gaitClip={};next=ended=0;}
  void restart(){slots={};current=-1;}
  void equip(Style value){
   if(value==style)return;
@@ -384,7 +410,7 @@ struct Series{
   auto size=style.phases().size();
   if(size==0)return;
   active=true;index=next;next=unsigned((next+1)%size);
-  teleportReady=false;window=0;
+  teleportReady=false;window=ended=0;
   start=origin.feet;prior=origin;scale=factor;age=0;hit=false;gaitClip={};
  }
  auto const& phase()const{return style.phases()[index];}
