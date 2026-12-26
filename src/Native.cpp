@@ -2415,7 +2415,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
  static thread_local Observation previous;
  try{
    auto g=generation.load();
-   if(!isAlive()||!hasRuntimeID()){clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};wheel::playback={};poseStart={};guardHeld=false;dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
+   if(!isAlive()||!hasRuntimeID()){clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};wheel::playback={};poseStart={};guardHeld=false;dodge={};clearInnate();guardState.join(false);guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
    auto id=static_cast<std::uint64_t>(getRuntimeID().rawID);
    auto dim=static_cast<int>(getDimensionId());auto sleeping=isSleeping();
    if(mobCombat&&battle&&undeadEnabled&&resourcePlayback&&activeWorld())
@@ -2611,7 +2611,9 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};return;
    }
    std::lock_guard lock(previewMutex);
-   if(localIdentity!=epic::preview::Identity{id,dim}){dodge={};clearInnate();guardState={};guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};wheel::playback={};}
+   if(localIdentity!=epic::preview::Identity{id,dim}){
+    guardState.join(localIdentity.actor==id);
+    dodge={};clearInnate();guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};wheel::playback={};}
    localIdentity={id,dim};
    if(battle&&enabled){
     auto snapshot=loadout(*this);
@@ -4958,7 +4960,8 @@ static void tick(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
  if(!player.isAlive())return;
  if(traitOwner!=id.actor||creative!=player.isCreative()){
   refresh(player,read(player));last=id;previous=gen;creative=player.isCreative();
-  logger().info("EPIC_SKILL load dodge={} guard={} passives={} maximum={} regen={}",int(learnedDodge.load()),int(learnedGuard.load()),hostTraits.mask,hostTraits.maximum(),hostTraits.regen());
+  std::lock_guard lock(previewMutex);
+  logger().info("EPIC_SKILL load dodge={} guard={} passives={} maximum={} regen={} stamina={}",int(learnedDodge.load()),int(learnedGuard.load()),hostTraits.mask,hostTraits.maximum(),hostTraits.regen(),guardState.stamina);
  }
  auto at=skillsPressed.exchange(0);
  if(at&&nowMillis()-at<=300&&player.isAlive()&&!player.isSpectator()&&activeWorld())open(player);
@@ -5060,6 +5063,19 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   syncShield(*this);
   trace(Trace::hostTick,"ServerPlayer::normalTick reached");
   if(!hasRuntimeID())return;
+  // A fast respawn can occur between two client frames. Invalidate the
+  // host's combat state and reload the surviving skill choices on return.
+  if(!isAlive()){
+   auto actor=std::uint64_t(getRuntimeID().rawID);
+   if(traitOwner==actor)traitOwner=0;
+   std::lock_guard lock(previewMutex);
+   if(localIdentity.actor==actor){
+    guardState.join(false);guardHeld=false;guardView=false;
+    if(auto* dead=hostSlot(localIdentity,false))dead->state.clear();
+    dodge={};dash={};clearInnate();localIdentity={};
+   }
+   return;
+  }
   auto id=epic::preview::Identity{static_cast<std::uint64_t>(getRuntimeID().rawID),static_cast<int>(getDimensionId())};
   auto gen=generation.load();
   try{readHealth(*this,id,gen);}

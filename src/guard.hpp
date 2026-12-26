@@ -76,6 +76,14 @@ struct State {
  unsigned sincePress=17,parryTick=8,motionIndex{};
  double penalty{};
  bool parried{};
+ // PlayerPatch.copyOldData transfers expanded data only on a non-death
+ // clone. A new life gets STAMINA's zero default and a fresh 30-tick wait.
+ void join(bool transfer){
+  auto saved=stamina;
+  *this={};
+  stamina=transfer?saved:0.;
+  sinceSpend=0;
+ }
  // GuardSkill clears the accumulated penalty on DELIVER_DAMAGE_POST.
  void dealtDamage(){hits=0;penalty=0.;}
  bool interrupted()const{return broken||stagger;}

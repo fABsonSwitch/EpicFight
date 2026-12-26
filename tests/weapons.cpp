@@ -888,6 +888,17 @@ int main(){
   assert(step(0.,.86,0.,false,false,true)==.86);
   assert(step(0.,.4,.5,false,false)==0.&&step(0.,-.4,0.,true,false)==-.4);
   assert(step(3.,3.5,0.,false,false)<.65&&step(3.,3.5,2.,false,true)==0.);
+  epic::guard::State life;
+  life.broken=20;life.hits=3;life.stamina=4.5;
+  life.join(true);
+  assert(!life.interrupted()&&!life.hits&&life.stamina==4.5&&life.sinceSpend==0);
+  life.join(false);
+  for(unsigned i=0;i<29;++i)life.tick({});
+  assert(life.stamina==0.);
+  life.tick({});
+  assert(std::abs(life.stamina-.15)<1.e-6);
+  for(unsigned i=0;i<100;++i)life.tick({});
+  assert(life.stamina==15.);
   epic::guard::State pool;
   pool.hits=1;pool.sinceHit=39;
   assert(spend(pool,60,false)&&pool.stamina==9.);
