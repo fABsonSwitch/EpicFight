@@ -499,8 +499,9 @@ static epic::innate::Allegiance loyaltyCharge;
 static std::atomic<bool> recallAvailable{};
 static std::atomic<std::int64_t> recallPressed{};
 static unsigned recallLock{};
-static epic::innate::TridentSkill tridentPower(::ItemStack const& item){
- if(item.getTypeName()!="minecraft:trident"||!item.isEnchanted())return epic::innate::TridentSkill::none;
+static epic::innate::TridentSkill tridentPower(::ItemStackBase const& item){
+ if(item.getTypeName()!="minecraft:trident")return epic::innate::TridentSkill::none;
+ if(!item.isEnchanted())return epic::innate::TridentSkill::spire;
  using Type=::Enchant::Type;
  auto lv=[&](Type t){return ::EnchantUtils::getEnchantLevel(t,item);};
  return epic::innate::tridentSkill(lv(Type::Riptide),lv(Type::Channeling),lv(Type::Loyalty));
@@ -828,13 +829,7 @@ LL_TYPE_INSTANCE_HOOK(WeaponTooltip,ll::memory::HookPriority::Normal,ItemStackBa
  auto ctx=[](){std::lock_guard guard(hoverMutex);return hoverContext;}();
  auto suffix=epic::tooltip::describe(name,ctx,knockback);
  if(int key=tooltipKey.load();key&&!suffix.empty()){
-  auto power=epic::innate::TridentSkill::none;
-  if(name=="minecraft:trident"&&isEnchanted()){
-   auto lv=[&](::Enchant::Type t){return ::EnchantUtils::getEnchantLevel(t,*this);};
-   using T=::Enchant::Type;
-   power=epic::innate::tridentSkill(lv(T::Riptide),lv(T::Channeling),lv(T::Loyalty));
-  }
-  auto info=epic::tooltip::skill(name,ctx.off,power);
+  auto info=epic::tooltip::skill(name,ctx.off,tridentPower(*this));
   if(!info.name.empty()){
    bool held=(GetAsyncKeyState(key)&0x8000)!=0;
    if(held)suffix.clear();
@@ -2273,10 +2268,12 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool glove=player.getCarriedItem().getTypeName()=="epicfight:glove"&&eligibleWeapon(player)&&!player.getVehicle();
  bool dance=epic::arsenal::dualSword(player.getCarriedItem().getTypeName(),gear::classify(player.getOffhandSlot().getTypeName()))&&
             eligibleWeapon(player)&&!player.getVehicle();
- bool lightning=channeling(player.getCarriedItem())&&eligibleWeapon(player)&&!player.getVehicle();
- bool tidal=riptide(player.getCarriedItem())&&eligibleWeapon(player)&&!player.getVehicle();
+ auto power=tridentPower(player.getCarriedItem());
+ bool lightning=power==epic::innate::TridentSkill::lightning&&eligibleWeapon(player)&&!player.getVehicle();
+ bool tidal=power==epic::innate::TridentSkill::tsunami&&eligibleWeapon(player)&&!player.getVehicle();
+ bool spire=(spear&&!heart)||(power==epic::innate::TridentSkill::spire&&eligibleWeapon(player)&&!player.getVehicle());
  bool call=recallAvailable.load()&&!player.getVehicle();
- bool supportsSkill=call||tidal||lightning||glove||dance||longsword||single||greatsword||sword||axe||tachi||spear||batto||rush;
+ bool supportsSkill=call||tidal||lightning||glove||dance||longsword||single||greatsword||sword||axe||tachi||heart||spire||batto||rush;
  bool tapHold=supportsSkill&&shared&&(primary!=VK_LBUTTON||mouseEvents);
  interceptAttack=aim::ownsMouseAttack(eligibleWeapon(player),epic::arsenal::combatOnly(player.getCarriedItem().getTypeName()),
                                      tile,tapHold&&primary==VK_LBUTTON,primary==VK_LBUTTON);
@@ -2299,10 +2296,10 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(call&&intent==Action::skill){recallPressed=nowMillis();return;}
  if(intent==Action::skill){
   bool sharp=longsword&&gear::classify(player.getOffhandSlot().getTypeName())==gear::Family::SHIELD;
-  auto aimed=(lightning||rush||single||sword||axe||sharp||tachi||spear||batto||glove||dance)?aimedMob():0;
+  auto aimed=(lightning||rush||single||sword||axe||sharp||tachi||heart||spire||batto||glove||dance)?aimedMob():0;
   std::lock_guard lock(previewMutex);
   if(rush&&!aimed&&targetEnabled)aimed=state.id;
-  if(owner==localIdentity)skillRequest={owner,gen,nowMillis(),single,aimed,greatsword,sword,axe,sharp,tachi,heart,glove,dance,spear&&!heart,batto,rush,lightning,tidal};
+  if(owner==localIdentity)skillRequest={owner,gen,nowMillis(),single,aimed,greatsword,sword,axe,sharp,tachi,heart,glove,dance,spire,batto,rush,lightning,tidal};
  }
  // A captured mouse edge belongs to the item at press time, even
  // if the crosshair has moved away from the block by this tick.
@@ -4727,6 +4724,7 @@ static bool creditHeld(Player& player,double amount){
   case TRIDENT:
    if(riptide(held))return credit(tidalCharge);
    if(channeling(held))return credit(lightningCharge);
+   if(tridentPower(held)==epic::innate::TridentSkill::spire)return credit(spireCharge);
    return tridentPower(held)==epic::innate::TridentSkill::allegiance&&credit(loyaltyCharge);
   default:return false;
  }
@@ -5474,7 +5472,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     activate(family==gear::Family::UCHIGATANA,cast.batto,katana,&State::battojutsu,"Battojutsu");
     activate(held=="epicfight:glove",cast.flurry,gloveCharge,&State::relentless,"Relentless Combo");
     activate(epic::arsenal::dualSword(held,off),cast.dance,danceCharge,&State::dancingEdge,"Dancing Edge");
-    activate(family==gear::Family::SPEAR&&!heart,cast.spire,spireCharge,&State::graspingSpire,"Grasping Spire");
+    activate((family==gear::Family::SPEAR&&!heart)||tridentPower(getCarriedItem())==epic::innate::TridentSkill::spire,cast.spire,spireCharge,&State::graspingSpire,"Grasping Spire");
     activate(heart,cast.heart,heartCharge,&State::heartpiercer,"Heartpiercer");
     activate(sharp,cast.sharp,sharpCharge,&State::sharpStab,"Sharp Stab");
     bool reinforced=cast.tidal&&isInWaterOrRain();
@@ -5802,7 +5800,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      hudFrame.batto=true;hudFrame.charge=float(katana.charge);
      hudFrame.executable=p&&isOnGround()&&!getVehicle()&&!guardHeld&&!guardState.interrupted()&&!attacking&&!starting&&ready(katana);
     }
-    if(family==gear::Family::SPEAR&&style==gear::Style::TWO_HAND){
+    if((family==gear::Family::SPEAR&&style==gear::Style::TWO_HAND)||tridentPower(getCarriedItem())==epic::innate::TridentSkill::spire){
      hudFrame.spire=true;hudFrame.charge=float(spireCharge.charge);
      hudFrame.executable=p&&isOnGround()&&!getVehicle()&&!guardHeld&&!guardState.interrupted()&&!attacking&&!starting&&ready(spireCharge);
     }
@@ -6228,13 +6226,14 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      }
     }
    }
-   if(static_cast<bool>(result)&&contact->family==gear::Family::SPEAR&&hp>0){
+   bool tridentSpire=contact->family==gear::Family::TRIDENT&&tridentPower(getCarriedItem())==epic::innate::TridentSkill::spire;
+   if(static_cast<bool>(result)&&(contact->family==gear::Family::SPEAR||tridentSpire)&&hp>0){
     std::lock_guard lock(previewMutex);
     if(hp>remaining&&id==localIdentity&&gen==generation.load()&&battle){
      if(hooking||piercing){
       if(auto slot=hostSlot(id,false);slot&&after)slot->state.record(*contact,victimId,after->mLastHurtTimestamp);
       if(piercing)logger().info("EPIC_HEART phase={} chained={} hpBefore={} hpAfter={}",contact->phase+1,chained,hp,remaining);
-     }else if(gear::classify(getOffhandSlot().getTypeName())==gear::Family::SHIELD)
+     }else if(!tridentSpire&&gear::classify(getOffhandSlot().getTypeName())==gear::Family::SHIELD)
       heartCharge.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));
      else if(contact->clip!=epic::arsenal::spireFinish)
       spireCharge.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));

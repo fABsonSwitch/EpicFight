@@ -290,7 +290,10 @@ public:
   return weapons::classify(req.weapon)==weapons::Family::UCHIGATANA&&beginSkill(std::move(req),clip);
  }
  bool graspingSpire(Request req){
-  return weapons::classify(req.weapon)==weapons::Family::SPEAR&&req.kit.off!=weapons::Family::SHIELD&&
+  // The trident moveset uses Spire with either offhand. The host checks
+  // for Riptide, Channeling and Loyalty before dispatching this skill.
+  auto family=weapons::classify(req.weapon);
+  return (family==weapons::Family::TRIDENT||(family==weapons::Family::SPEAR&&req.kit.off!=weapons::Family::SHIELD))&&
     beginSkill(std::move(req),arsenal::spire);
  }
  struct Pull {
@@ -302,7 +305,7 @@ public:
  Pull continueSpire(preview::Identity id,std::string_view item,weapons::Family off){
   Pull pull;
   if(!tracking_||clip_!=arsenal::spire)return pull;
-  if(req_.attacker!=id||req_.weapon!=item||off==weapons::Family::SHIELD){clear();return pull;}
+  if(req_.attacker!=id||req_.weapon!=item||(weapons::classify(item)==weapons::Family::SPEAR&&off==weapons::Family::SHIELD)){clear();return pull;}
   if(!age_||clockAt(age_)+1e-8<innate::Spire::follow||clockAt(age_-1)+1e-8>=innate::Spire::follow)return pull;
   for(auto const& h:std::span(struck_[0]).first(3))
    if(h.victim&&h.timestamp)pull.victims[pull.count++]=h.victim;

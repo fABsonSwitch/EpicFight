@@ -20,10 +20,11 @@ struct Passives {
 struct Skill {
  std::string_view name,description;
 };
-inline Skill skill(std::string_view item,Family off,innate::TridentSkill power=innate::TridentSkill::none){
+inline Skill skill(std::string_view item,Family off,innate::TridentSkill power=innate::TridentSkill::spire){
  using enum Family;
  if(item.starts_with("minecraft:copper_"))return {};
  bool shield=off==SHIELD;
+ constexpr Skill spire{"Grasping Spire","Pull targets in with the first thrust.\nThe follow-up knocks them back."};
  switch(weapons::classify(item)){
  case SWORD:
   if(arsenal::singleSword(item,off))return {"Sweeping Edge","Slash through nearby enemies."};
@@ -36,12 +37,12 @@ inline Skill skill(std::string_view item,Family off,innate::TridentSkill power=i
  case LONGSWORD:return shield?Skill{"Sharp Stab","Follow up with a guard-piercing thrust."}:
      Skill{"Liechtenauer","Deflect frontal attacks while striking.\nKills extend the stance."};
  case UCHIGATANA:return {"Battojutsu","Draw and slash. Sprint to cut forward\nthrough enemies."};
- case SPEAR:return shield?Skill{"Heartpiercer","Thrust three times in quick succession."}:
-     Skill{"Grasping Spire","Pull targets in with the first thrust.\nThe follow-up knocks them back."};
+ case SPEAR:return shield?Skill{"Heartpiercer","Thrust three times in quick succession."}:spire;
  case FIST:if(item=="epicfight:glove")return {"Relentless Combo","Strike repeatedly with both fists."};break;
  case AXE:return {"The Guillotine","Execute a weakened enemy with a heavy blow."};
  case TRIDENT:
   switch(power){
+  case innate::TridentSkill::spire:return spire;
   case innate::TridentSkill::tsunami:return {"Tsunami","Surge forward through enemies in water."};
   case innate::TridentSkill::lightning:return {"Wrathful Lightning","Call down lightning on your target."};
   case innate::TridentSkill::allegiance:return {"Everlasting Allegiance","Recall your thrown trident."};

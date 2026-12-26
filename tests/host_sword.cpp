@@ -534,7 +534,7 @@ int main(){
   static_assert(tridentSkill(1,1,1)==TridentSkill::tsunami);
   static_assert(tridentSkill(0,1,3)==TridentSkill::lightning);
   static_assert(tridentSkill(0,0,2)==TridentSkill::allegiance);
-  static_assert(tridentSkill(0,0,0)==TridentSkill::none);
+  static_assert(tridentSkill(0,0,0)==TridentSkill::spire);
   Recall flight;
   assert(!flight.start(0));
   flight.projectile=51;
@@ -820,6 +820,27 @@ int main(){
      }
     }
     assert(contact==(sprint?2u:1u)&&swing==1&&sheath==unsigned(!ready));
+   }
+   for(auto off:{F::unknown,F::SHIELD}){
+    auto fork=air;fork.weapon="minecraft:trident";fork.kit.off=off;
+    state.clear();assert(state.graspingSpire(fork));
+    bool struck=false,pulled=false,finished=false;
+    for(unsigned tick=0;tick<50;++tick){
+     auto pull=state.continueSpire(attacker,fork.weapon,off);
+     if(pull.count){
+      assert(struck&&!pulled&&pull.count==1&&pull.victims[0]==123);
+      pulled=true;
+     }
+     auto c=state.tick(attacker,fork.weapon,at);
+     if(!c)continue;
+     assert(c->family==F::TRIDENT);
+     if(c->clip==arsenal::spire&&!struck){
+      targetedsword::ThrustHit old;
+      assert(state.claim(*c,123,old));state.record(*c,123,985);struck=true;
+     }
+     if(c->clip==arsenal::spireFinish)finished=true;
+    }
+    assert(struck&&pulled&&finished);
    }
    auto spear=air;state.clear();spear.weapon="epicfight:iron_spear";
    for(unsigned landed:{0u,1u,3u}){

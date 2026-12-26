@@ -177,10 +177,10 @@ struct Recall {
   return std::min(speed(++age),distance);
  }
 };
-enum class TridentSkill { none, tsunami, lightning, allegiance };
+enum class TridentSkill { none, tsunami, lightning, allegiance, spire };
 constexpr TridentSkill tridentSkill(int riptide,int channeling,int loyalty){
  return riptide>0?TridentSkill::tsunami:channeling>0?TridentSkill::lightning:
-        loyalty>0?TridentSkill::allegiance:TridentSkill::none;
+        loyalty>0?TridentSkill::allegiance:TridentSkill::spire;
 }
 // HitEntityList.Priority.HOSTILITY keeps the encounter order within each
 // group. A selected target can be passive. Skip unrelated passive mobs.
