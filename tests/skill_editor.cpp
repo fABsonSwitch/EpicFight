@@ -1,0 +1,42 @@
+#include "skill_editor.hpp"
+#include <cassert>
+using namespace epic::skills;
+using namespace epic::skills::editor;
+int main(){
+ Loadout s;
+ auto view=[&](Slot slot,bool creative=true){return snapshot(s,12,creative,0,slot);};
+ assert(view(Slot::guard,false).count==0);
+ int total=0;
+ for(auto slot:categories){
+  auto m=view(slot);
+  assert(m.count==5);
+  for(int i=0;i<m.size;++i)assert(m.action(m.choices[i],false).slot==slot);
+  total+=m.size;
+ }
+ assert(total==23);
+ auto learn=[&](Id id,Slot slot){
+  s.read(learned(*lookup(id)));s.read(Loadout::choice(*lookup(id),slot));
+ };
+ learn(Id::guard,Slot::guard);
+ assert(view(Slot::guard,false).size==1);
+ assert(snapshot(s,12,false,bit(Id::guard),Slot::guard).size==0);
+ assert(view(Slot::guard).action(Id::guard,false).skill==Id::none);
+ assert(view(Slot::guard).action(Id::guard,true).slot==Slot::guard);
+ assert(view(Slot::guard).action(Id::step,false).skill==Id::none);
+ SlotLocks locks;
+ locks.replace(Slot::guard,Id::guard,11);locks.apply(s);
+ assert(view(Slot::guard,false).action(Id::guard,true).skill==Id::none);
+ assert(view(Slot::guard).action(Id::parrying,false).slot==Slot::guard);
+ learn(Id::technician,Slot::passive2);
+ auto p=[&]{return view(Slot::passive1);};
+ assert(p().size==14&&p().last()==8&&p().icon(Slot::passive1)==Id::technician);
+ assert(p().action(Id::technician,true).slot==Slot::passive2);
+ assert(p().action(Id::endurance,false).slot==Slot::passive1);
+ learn(Id::berserker,Slot::passive1);learn(Id::vengeance,Slot::passive3);
+ assert(p().action(Id::endurance,false).skill==Id::none);
+ s.slots[unsigned(Slot::passive1)]={};
+ locks.replace(Slot::passive1,Id::none,11);locks.apply(s);
+ s.read(learned(*lookup(Id::endurance)));
+ assert(view(Slot::passive1,false).action(Id::endurance,false).skill==Id::none);
+ assert(snapshot(s,6011,false,0,Slot::passive1).action(Id::endurance,false).slot==Slot::passive1);
+}

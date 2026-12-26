@@ -164,6 +164,7 @@
 #include "mc/world/Container.h"
 #include <mc/world/effect/MobEffectInstance.h>
 #include "skills.hpp"
+#include "skill_editor.hpp"
 #include "ll/api/form/SimpleForm.h"
 #include "mc/world/level/Tick.h"
 #include "mc/deps/shared_types/legacy/LevelSoundEvent.h"
@@ -1100,8 +1101,10 @@ static std::atomic<bool> bloodEffects{true};
 static std::atomic<bool> targetEnabled{true},targetIndicator{true},targetGuide{true},targetSnap{true};
 static std::atomic<int> mouseTravel{};
 #include "emote_wheel.inl"
+#include "skill_editor.inl"
 #include "trail_view.inl"
 static void suspendInput(){
+ skillpanel::close();skillsPressed=0;
  wheel::reset();
  inputActive=false;mouseTravel=0;interceptAttack=false;claimedMouse=false;walkRequested=false;
  for(auto& b:bindings)b.button.clear();
@@ -1114,6 +1117,18 @@ namespace indicators {static void render(::UIRenderContext&,float,float);}
 static void drawOutline(::MinecraftUIRenderContext&,float,float,int,int);
 static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
  if(!enabled||!inputActive||!resourcePlayback||!activeWorld())return;
+ if(skillpanel::opened){
+  auto name=event.screenView().getScreenName();
+  if(name=="hud_screen"||name=="hud.hud_screen"){
+   auto& ui=event.uiRenderContext();
+   auto gui=ui.mClient.getGuiData();
+   if(gui->mScreenSizeDataValid){
+    auto size=*gui->mScreenSizeData->clientUIScreenSize;
+    if(size.x>0&&size.y>0)skillpanel::render(ui,size.x,size.y);
+   }
+  }
+  return;
+ }
  if(!wheel::opened){
   auto name=event.screenView().getScreenName();
   if(name=="hud_screen"||name=="hud.hud_screen"){
@@ -1287,6 +1302,7 @@ static void listenInput(){
  keyboardListener=bus.emplaceListener<ll::event::KeyInputEvent>([](ll::event::KeyInputEvent& e){
   if(!gameplayInput())return;
   int k=e.keyCode();
+  if(k>VK_XBUTTON2&&skillpanel::key(k,e.isDown())){e.cancel();return;}
   if(tps::key(k,e.isDown())){e.cancel();return;}
   if(k==VK_MENU)k=VK_LMENU;
   if(k==VK_SHIFT)k=VK_LSHIFT;
@@ -1298,6 +1314,7 @@ static void listenInput(){
  mouseListener=bus.emplaceListener<ll::event::MouseInputEvent>([](ll::event::MouseInputEvent& e){
   if(!gameplayInput())return;
   auto action=e.actionButtonId();
+  if(skillpanel::pointer(action,e.buttonData(),e.dx(),e.dy())){e.cancel();return;}
   if(wheel::opened&&(action==0||action==7)){
    wheel::dx.fetch_add(e.dx());wheel::dy.fetch_add(e.dy());
    e.cancel();return;
@@ -2298,6 +2315,12 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  if(state.owner!=owner||state.gen!=gen){clearFocus();state.owner=owner;state.gen=gen;}
  if(!inputActive)wheel::readMovement(player.mClient.getOptions());
  sampleInput();
+ if(skillpanel::opened){
+  for(auto& b:bindings)b.button.clear();
+  guardHeld=false;releaseShield();holdingBook=false;mouseTravel=0;wheel::taps=0;
+  interceptAttack=false;walkRequested=false;
+  return;
+ }
  if(battle&&bindings[14].press()&&!wheel::opened&&!tps::editing){
   before=tps::settings();priorView=options.getPlayerViewPerspective();
   options.setPlayerViewPerspective(1);
@@ -2314,7 +2337,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  auto movementTaps=wheel::taps.exchange(0);
  holdingBook=epic::skills::fromBook(player.getCarriedItem().getTypeName())!=epic::skills::Id::none;
- if(bindings[10].press()){skillsPressed=nowMillis();return;}
+ if(bindings[10].press()&&!wheel::opened){skillsPressed=nowMillis();return;}
  if(bindings[7].press()){
   if(auto api=menuApi();api&&api->openMenu){
    clearFocus();api->openMenu(modId,1);return;
@@ -5418,6 +5441,62 @@ static void open(Player& player,Id pageId=Id::none,bool useBook=false){
  menu.sendTo(player);
  logger().info("EPIC_SKILL opened choices={} book={}",options,int(book));
 }
+static void edit(ServerPlayer& player,epic::preview::Identity id,unsigned gen,bool start,bool useBook){
+ using namespace skillpanel;
+ if(!player.isAlive()||player.isSpectator()||!activeWorld()||!inputActive){skillpanel::close();return;}
+ auto tick=std::uint64_t(player.getLevel().getCurrentTick().tickID);
+ auto& session=skillSessions[player.getUuid()];
+ auto state=read(player);
+ Request pending;
+ Slot category;
+ int held=-1;
+ Id book{};
+ {
+  std::lock_guard lock(skillpanel::mutex);
+  if(start){
+   page={};page.actor=id.actor;page.gen=gen;
+   if(useBook){
+    page.detail=fromBook(player.getCarriedItem().getTypeName());
+    if(page.detail==Id::none)return;
+    page.book=player.getSelectedItemSlot();
+   }
+  }else if(!opened||page.actor!=id.actor||page.gen!=gen){opened=false;return;}
+  held=page.book;
+  if(held>=0)book=page.detail;
+  category=page.category;
+  pending=page.pending;page.pending={};
+ }
+ auto snapshotNow=[&]{return snapshot(state,tick,player.isCreative(),session.hidden,category);};
+ auto model=snapshotNow();
+ if(held>=0){
+  if(player.getSelectedItemSlot()!=held||book!=fromBook(player.getCarriedItem().getTypeName())){
+   skillpanel::close();return;
+  }
+  if(pending.skill==book&&pending.slot!=Slot::count&&state.allowed(book,tick,player.isCreative(),book,pending.slot)){
+   select(player,book,held,pending.slot);
+   skillpanel::close();return;
+  }
+ }else if(pending.skill!=Id::none){
+  auto checked=model.action(pending.skill,pending.remove);
+  if(checked.skill==pending.skill&&checked.slot==pending.slot){
+   if(!checked.remove)select(player,checked.skill,-1,checked.slot);
+   else if(player.removeTag(state.get(checked.slot).tag)){
+    session.replace(checked.slot,Id::none,tick);
+    refresh(player,read(player));
+    logger().info("EPIC_SKILL unequipped={} slot={}",int(checked.skill),int(checked.slot));
+   }
+   state=read(player);model=snapshotNow();
+  }
+ }
+ if(start)logger().info("EPIC_SKILL editor tabs={} creative={}",model.count,player.isCreative());
+ std::lock_guard lock(skillpanel::mutex);
+ if(page.category!=category||page.actor!=id.actor||page.gen!=gen)return;
+ page.model=model;
+ if(held>=0)page.available=state.allowed(book,tick,player.isCreative(),book);
+ page.first=std::clamp(page.first,0,model.last());
+ if(page.row>=model.size)page.row=-1;
+ if(start&&inputActive)opened=true;
+}
 static void tick(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
  static thread_local epic::preview::Identity last{};
  static thread_local unsigned previous{};
@@ -5440,6 +5519,9 @@ static void tick(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
  auto key=skillsPressed.exchange(0);
  auto book=bookPressed.exchange(0);
  auto at=std::max(key,book);
+ if(skillpanel::opened||(resourcePlayback&&at&&nowMillis()-at<=300)){
+  edit(player,id,gen,!skillpanel::opened,book>key);return;
+ }
  if(at&&nowMillis()-at<=300&&player.isAlive()&&!player.isSpectator()&&activeWorld())open(player,Id::none,book>key);
 }
 }
@@ -7214,6 +7296,7 @@ class Mod{
    traceStart=0;
    jointplay::ready=std::filesystem::exists(file.parent_path()/L"jointed.flag");
    jointplay::loadAim(file.parent_path()/L"aim.txt");
+   skillpanel::load(file.parent_path()/L"skill_pages.txt");
    ribbons::loadSkin(file.parent_path()/L"jointed.flag");
    loadFocusGear(file.parent_path()/L"equipment.efob");
    traceArm=std::filesystem::exists(file.parent_path()/L"arm-calibration.flag");

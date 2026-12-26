@@ -1,0 +1,285 @@
+// Client input and rendering share only a snapshot with the integrated host.
+namespace skillpanel {
+using namespace epic::skills;
+using namespace epic::skills::editor;
+static std::atomic<bool> opened{};
+static std::mutex mutex;
+struct Description {std::string body;std::vector<std::string> stats;};
+static std::array<Description,entries.size()+1> descriptions;
+static void load(std::filesystem::path const& path){
+ std::ifstream file(path);
+ std::string line;
+ descriptions={};
+ while(std::getline(file,line)){
+  std::istringstream fields(line);
+  std::string name,stat;
+  if(!std::getline(fields,name,'\t'))continue;
+  for(auto& e:entries)if(e.name==name){
+   auto& page=descriptions[unsigned(e.id)];
+   std::getline(fields,page.body,'\t');
+   while(std::getline(fields,stat,'\t'))page.stats.push_back(stat);
+  }
+ }
+}
+struct Screen {
+ epic::skills::editor::Model model;
+ Request pending;
+ Slot category{Slot::count};
+ Id detail{};
+ int book{-1},destination{};
+ bool available{},selecting{};
+ void learn(){
+  auto* e=lookup(detail);
+  if(book<0||!available||!e)return;
+  if(passive(e->slot)&&!selecting){selecting=true;return;}
+  pending={detail,selecting?passives[destination]:e->slot};
+ }
+ unsigned gen{};
+ std::uint64_t actor{};
+ int first{},tab{-1},row{-1};
+ bool mouse{},drag{};
+ float x{},y{},scale{1};
+ void focus(int index){
+  if(!model.size)return;
+  row=std::clamp(index,0,model.size-1);
+  first=std::clamp(first,std::max(0,row-rows+1),row);
+ }
+ void choose(int index){
+  if(index<0||index>=model.count)return;
+  auto s=model.tabs[index];
+  if(!passive(s)&&model.locked(s))return;
+  tab=index;category=s;first=0;row=-1;
+  model.size=0;
+ }
+ void activate(bool details,bool remove){
+  if(row<0||row>=model.size)return;
+  auto id=model.choices[row];
+  if(details){detail=id;return;}
+  if(pending.skill==Id::none)pending=model.action(id,remove);
+ }
+ int hoverTab()const{
+  if(x< -96||x>=-78||y< -82)return -1;
+  int i=int((y+82)/18);
+  return i<model.count?i:-1;
+ }
+ int hoverRow()const{
+  if(x< -69||x>=78||y< -78||y>=78)return -1;
+  int i=int((y+78)/26);
+  return y+78-i*26<24&&first+i<model.size?first+i:-1;
+ }
+ bool overX()const{
+  float dy=y+78-(row-first)*26;
+  return x>=66&&x<75&&dy>=3&&dy<12;
+ }
+ void scroll(){first=int(std::clamp((y+72.5f)/140.f,0.f,1.f)*model.last()+.5f);}
+};
+static Screen page;
+static void close(){
+ if(opened){std::lock_guard lock(mutex);opened=false;page={};}
+}
+static bool key(int k,bool down){
+ if(!opened)return false;
+ std::lock_guard lock(mutex);
+ auto& s=page;
+ if(!down)return k==VK_ESCAPE||k==bindings[10].key;
+ if(k==VK_ESCAPE||k==bindings[10].key){
+  if(s.selecting)s.selecting=false;
+  else if(s.detail!=Id::none&&s.book<0)s.detail=Id::none;
+  else opened=false;
+  return true;
+ }
+ if(s.detail!=Id::none){
+  if(k==VK_RETURN)s.learn();
+  else if(s.selecting){
+   if(k==VK_LEFT||k==VK_RIGHT)s.destination=(s.destination+(k==VK_RIGHT?1:2))%3;
+   if(k>=49&&k<=51)s.destination=k-49;
+  }
+  return true;
+ }
+ s.mouse=false;
+ if(k==VK_LEFT)s.row=-1;
+ if(k==VK_UP||k==VK_DOWN){
+  int d=k==VK_DOWN?1:-1;
+  if(s.row>=0)s.focus(s.row+d);
+  else if(s.model.count)s.choose(s.tab<0?0:(s.tab+d+s.model.count)%s.model.count);
+ }else if(k==VK_RIGHT||k==VK_RETURN){
+  if(s.row>=0)s.activate(k==VK_RIGHT,false);
+  else if(s.tab<0)s.choose(0);
+  else s.focus(0);
+ }else if(k==VK_DELETE)s.activate(false,true);
+ else if(k>=49&&k<=53)s.choose(k-49);
+ return true;
+}
+static bool pointer(int action,int data,int dx,int dy){
+ if(!opened)return false;
+ std::lock_guard lock(mutex);
+ auto& s=page;
+ if(action==0||action==7){
+  if(!dx&&!dy)return true;
+  s.mouse=true;
+  float a=s.detail==Id::none?111.f:192.f,b=s.detail==Id::none?105.f:140.f;
+  s.x=std::clamp(s.x+dx*.25f/s.scale,-a,a);
+  s.y=std::clamp(s.y+dy*.25f/s.scale,-b,b);
+  if(s.drag)s.scroll();
+ }else if(s.detail!=Id::none){
+  if(action==2&&data&&s.book<0)s.detail=Id::none;
+  if(action==1&&data&&s.book>=0){
+   if(s.selecting){
+    for(int i=0;i<3;++i)if(s.x>=-84+60*i&&s.x< -36+60*i&&s.y>=-40&&s.y<8){
+     s.destination=i;s.learn();break;
+    }
+   }else if(s.x>=54&&s.x<121&&s.y>=90&&s.y<111)s.learn();
+  }
+  return true;
+ }else if(action==4&&data)s.first=std::clamp(s.first+(data>0?-1:1),0,s.model.last());
+ else if(action==1&&!data)s.drag=false;
+ else if((action==1||action==2)&&data){
+  s.mouse=true;
+  if(action==1&&s.x>=80&&s.x<92&&s.y>=-80&&s.y<75&&s.model.last()){
+   s.drag=true;s.scroll();
+  }else if(s.hoverTab()>=0)s.choose(s.hoverTab());
+  else{s.row=s.hoverRow();s.activate(action==2,s.overX());}
+ }
+ return true;
+}
+static std::string title(Slot slot){
+ for(unsigned i=0;i<categories.size();++i)if(categories[i]==slot)return labels[i];
+ return "Passive";
+}
+static void render(::UIRenderContext& ui,float w,float h){
+ Screen s;
+ {
+  std::lock_guard lock(mutex);
+  page.scale=std::min({1.f,w/390.f,h/284.f});
+  if(page.detail==Id::none)page.scale=std::min({1.f,w/222.f,h/212.f});
+  s=page;
+ }
+ float z=s.scale,cx=std::floor(w/2),cy=std::floor(h/2);
+ auto white=::mce::Color(1.f,1.f,1.f,1.f),black=::mce::Color(0.f,0.f,0.f,1.f);
+ static const ::HashedString material("ui_textured_and_glcolor");
+ auto box=[&](float x,float y,float a,float b){return ::RectangleArea{cx+x*z,cx+(x+a)*z,cy+y*z,cy+(y+b)*z};};
+ auto fill=[&](float x,float y,float a,float b,::mce::Color color){
+  auto rect=box(x,y,a,b);ui.fillRectangle(rect,color,1.f);
+ };
+ auto image=[&](std::string_view name,float x,float y,float a,float b,float u=0,float v=0,float du=256,float dv=256){
+  std::string path="textures/epicfight/editor/"+std::string(name);
+  auto tex=ui.getTexture(::ResourceLocation{::Core::PathView(path)},false);
+  auto* data=tex.mClientTexture.get();
+  if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes||
+     !(unsigned(data->mTextureLoadState)&unsigned(::TextureLoadState::LoadedBit)))return;
+  ui.drawImage(*data->mClientTexture,{cx+x*z,cy+y*z},{a*z,b*z},{u/256,v/256},{du/256,dv/256},false);
+  ui.flushImages(white,1.f,material);
+ };
+ auto text=[&](float x,float y,float a,std::string value,::mce::Color color,bool center=false){
+  auto rect=box(x,y,a,11);
+  auto align=center?::ui::TextAlignment::Center: ::ui::TextAlignment::Left;
+  ui.drawDebugText(rect,std::move(value),color,1.f,align,::TextMeasureData{z,0.f,false,false,false,align},::CaretMeasureData{-1,false});
+ };
+ auto wrap=[&](float x,float y,std::string_view value,unsigned chars){
+  while(!value.empty()){
+   auto n=value.size()<=chars?value.size():value.rfind(' ',chars);
+   if(n==std::string_view::npos)n=chars;
+   text(x,y,145,std::string(value.substr(0,n)),black);y+=11;
+   value.remove_prefix(n);
+   if(!value.empty()&&value.front()==' ')value.remove_prefix(1);
+  }
+ };
+ ::RectangleArea screen{0.f,w,0.f,h};
+ ui.fillRectangle(screen,black,.62f);
+ auto& m=s.model;
+ if(auto* e=lookup(s.detail)){
+  image("skillbook",-192,-140,384,279,0,0,256,186);
+  float u=e->slot==Slot::dodge?115:e->slot==Slot::guard?124:e->slot==Slot::identity?133:e->slot==Slot::mover?142:151;
+  image("skillbook",-160,-73,12,12,u,211,9,9);
+  image("skillbook",-28,-73,12,12,u+9,211,-9,9);
+  image(e->name,-122,-99,68,68);
+  text(-160,-7,144,std::string(e->title),black,true);
+  text(-160,8,144,"("+title(e->slot)+")",black,true);
+  auto& info=descriptions[unsigned(e->id)];
+  wrap(19,-99,info.body.empty()?e->summary:std::string_view(info.body),24);
+  float line=27;
+  for(auto& stat:info.stats){
+   bool cost=stat.find('+')==std::string::npos;
+   float column=stat.starts_with("Max Health")?22:stat.starts_with("Attack Damage")?52:
+    stat.starts_with("Stamina Regen")?62:stat.starts_with("Attack Speed")?72:cost?32:42;
+   image("skillbook",-158,line-2,13,13,column,cost?205:195,10,10);
+   text(-141,line,125,stat,black);line+=18;
+  }
+  if(e->id==Id::parrying||e->id==Id::impact_guard)text(-158,line,144,"Requires Guard",black);
+  if(e->id==Id::swordmaster||e->id==Id::parrying)wrap(19,52,"Sword, Longsword, Tachi, Uchigatana",24);
+  if(e->id==Id::guard)wrap(19,52,"Axe, Greatsword, Longsword, Spear, Sword, Tachi, Uchigatana",24);
+  if(e->id==Id::impact_guard)wrap(19,52,"Greatsword, Longsword, Spear, Tachi",24);
+  if(s.book>=0){
+   bool applied=m.location(e->id)!=Slot::count;
+   fill(54,90,67,21,black);
+   fill(55,91,65,19,s.available?::mce::Color(.48f,.48f,.48f,1.f): ::mce::Color(.2f,.2f,.2f,1.f));
+   text(54,96,67,applied?"Applied":s.available?"Learn":"Unusable",white,true);
+   if(s.selecting){
+    ui.flushText(0.f,std::nullopt);
+    fill(-96,-80,192,160,black);
+    text(-90,-70,180,"Select a passive slot",white,true);
+    for(int i=0;i<3;++i){
+     float x=-84.f+60*i;
+     auto* old=lookup(m.equipped[unsigned(passives[i])]);
+     fill(x,-40,48,48,i==s.destination?white: ::mce::Color(.5f,.5f,.5f,1.f));
+     image(old?old->name:"empty",x+2,-38,44,44);
+     text(x,14,48,"Passive "+std::to_string(i+1),white,true);
+     if(i==s.destination)text(-90,38,180,old?std::string(old->title):"Empty",white,true);
+    }
+   }
+  }
+ }else{
+  image("skill_edit",-104,-100,208,200,0,0,208,200);
+  if(!m.count)wrap(-65,-72,"You have not learned any skills yet! You can learn skills by acquiring skill books from looting mobs and chests.",23);
+  int hover=s.mouse?s.hoverTab():(s.row<0?s.tab:-1);
+  for(int i=0;i<m.count;++i){
+   float y=-82.f+i*18;
+   auto slot=m.tabs[i];
+   bool locked=!passive(slot)&&m.locked(slot);
+   image("skill_edit",-96,y,18,18,237,!locked&&(hover==i||s.category==slot)?35:17,18,18);
+   auto* e=lookup(m.icon(slot));
+   image(e?e->name:"empty",-95,y+1,16,16);
+   if(locked){
+    auto a=16.f*m.remaining[unsigned(slot)]/cooldown;
+    auto rect=box(-95,y+17-a,16,a);
+    ui.fillRectangle(rect,black,.47f);
+   }
+  }
+  if(m.last())image("skill_edit",80,-80+int(140.f*s.first/m.last()),12,15,231,2,12,15);
+  for(int i=s.first;i<std::min(s.first+rows,m.size);++i){
+   float y=-78.f+26*(i-s.first);
+   auto id=m.choices[i];auto* e=lookup(id);if(!e)continue;
+   bool hot=(s.mouse?s.hoverRow():s.row)==i;
+   auto slot=m.location(id);
+   bool active=slot==Slot::count;
+   image("skill_edit",-69,y,147,24,0,hot&&active?224:200,147,24);
+   image(e->name,-64,y+4,16,16);
+   text(-43,y+2,110,std::string(e->title),white);
+   if(!active){
+    std::string name=passive(slot)?"passive"+std::to_string(number(slot)):slot==Slot::mover?"mover":title(slot);
+    name[0]=char(std::tolower(name[0]));
+    text(-43,y+12,108,name,::mce::Color(1.f,.38f,.38f,1.f));
+    if(hot){
+     fill(66,y+3,9,9,s.mouse&&s.overX()?::mce::Color(1.f,.33f,.33f,1.f): ::mce::Color(0.f,0.f,0.f,.55f));
+     for(int j=-2;j<=2;++j){fill(70+j,y+7+j,1,1,white);fill(70+j,y+7-j,1,1,white);}
+    }
+   }
+  }
+  if(hover>=0&&hover<m.count){
+   auto slot=m.tabs[hover];
+   std::string label=title(slot);
+   if(passive(slot))label+=" ("+std::to_string(m.used)+"/3)";
+   else if(m.locked(slot))label+=" "+std::to_string(m.remaining[unsigned(slot)]/20)+"s";
+   float y=-94.f+hover*18;
+   float x=std::max(-cx/z+2,-100.f-6*label.size());
+   float width=6.f*label.size()+6;
+   if(x+width> -97)x=-74;
+   fill(x,y,width,15,::mce::Color(.07f,.025f,.1f,.97f));text(x+3,y+3,width,label,white);
+  }
+ }
+ ui.flushText(0.f,std::nullopt);
+ if(s.mouse){
+  for(int i=0;i<8;++i){fill(s.x,s.y+i,2+i*.65f,1,black);if(i>0&&i<7)fill(s.x+1,s.y+i,i*.65f,1,white);}
+ }
+}
+}

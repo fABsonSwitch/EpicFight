@@ -91,7 +91,11 @@ With **two daggers**, aim at a living target less than ten blocks away and use *
 
 With a **Greatsword**, hold the skill to charge **Steel Whirlwind**. Release for three sweeping cuts. The charge bar fills in 1.5 seconds and the skill releases automatically after 3 seconds. In Survival, build 60 charge through basic hits first. Creative skips the damage requirement for weapon skills.
 
-Press **K** to view your skills. In Survival, look for skill books from zombies, skeletons and spiders. Hold a book and press **K** or use it to learn and equip its skill. Learning consumes one book. Switching back to a previously learned skill has a five-minute cooldown.
+Press **K** to edit your skills. Choose a slot on the left, then click a skill to equip it. Right-click a skill to read its description. Hover over an equipped skill and click **×** to remove it. Passive skills fill the first free slot, up to three. Scroll to see more choices.
+
+With the keyboard, use **1–5** for the visible categories, **Right** to enter the list, **Up/Down** to move and **Enter** to equip. Press **Right** again for details, **Left** to return to the slots or **Delete** to unequip. **Esc** closes the page.
+
+In Survival, use a held skill book to learn and equip its skill. Learning consumes one book. Changing a slot starts a five-minute cooldown. Using another book can bypass the timer. Creative shows all 23 learnable skills and ignores the timer.
 
 You can equip three different passive skills. Choose a slot when you read the book. Swordmaster speeds up sword, longsword, tachi and uchigatana attacks. Berserker increases attack speed and damage as you lose health. Stamina Pillager restores stamina on kills. Technician refunds a successful dodge.
 

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import zipfile
 from prepare_local import prepare
+from editor_assets import editor_assets, skill_pages
 from weapon_pack import BINDING, HANDLES, OWNER, held_owner, TIERS, add_weapons, check_recipes, grip_animations
 from viewmodel import TOOLS
 import mob_rig
@@ -848,6 +849,8 @@ def add_targets(jar, archive):
     archive.writestr(PACK+"particles/epicfight_health_loss.particle.json", json.dumps(loss))
     with zipfile.ZipFile(jar) as source:
         atlas = source.read("assets/epicfight/textures/gui/battle_icons.png")
+        for path, data in editor_assets(source).items():
+            archive.writestr(PACK+path, data)
         for name in HUD_SKILLS:
             category = "identity" if name == "revelation" else "passive" if name in PASSIVE_ICONS else "weapon_innate"
             skill = source.read(f"assets/epicfight/textures/gui/skills/{category}/{name}.png")
@@ -1032,7 +1035,7 @@ def check_player_scope(archive, player=None, slim=False, art=None):
         raise ValueError("Missing player armor assets")
 
 
-def package(jar, player=None, slim=False, visuals=None, emotes=None):
+def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None):
     emotes = emotes or visuals
     if emotes and hashlib.sha256(emotes.read_bytes()).hexdigest() != (
             "8b882554cf10086398340fbdc741819ee72a801a3adce516c7f4768326a39526"):
@@ -1042,7 +1045,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
     icon = (ROOT / "icon.png").read_bytes()
     if hashlib.sha256(icon).hexdigest() != ICON:
         raise ValueError("Unexpected icon")
-    archive = ROOT / "build/EpicFight-client-windows-x64.zip"
+    archive = output or ROOT / "build/EpicFight-client-windows-x64.zip"
     archive.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=archive.parent) as work:
         stage = prepare(jar, ROOT / "bin" / MOD, Path(work) / MOD, experimental_host_sword=True)
@@ -1076,6 +1079,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
                 z.writestr(prefix+"resources/equipment.efob", equipment_bounds(z, visuals or jar))
             sword_audio(jar, z)
             add_targets(visuals or jar, z)
+            with zipfile.ZipFile(visuals or jar) as source:
+                z.writestr(prefix+"resources/skill_pages.txt", skill_pages(source))
             from impact_pack import add_impacts
             add_impacts(visuals or jar, z, PACK)
             from trail_pack import add_trails, TEXTURES as TRAIL_TEXTURES
@@ -1119,6 +1124,13 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None):
                               + len(TRAIL_TEXTURES) + len(HUD_SKILLS) + (4 if emotes else 0)
                               + len(armor_rig.HEADS)*len(armor_rig.SETS)
                               + len(armor_rig.MOB_SLOTS)*(len(armor_rig.SETS)-1))
+            with zipfile.ZipFile(visuals or jar) as source:
+                pages = editor_assets(source)
+                if any(z.read(PACK+key) != data for key, data in pages.items()):
+                    raise ValueError("Unexpected editor texture")
+                if z.read(prefix+"resources/skill_pages.txt") != skill_pages(source).encode():
+                    raise ValueError("Unexpected skill descriptions")
+                expected_count += len(pages)+1
             from fracture_pack import MATERIALS
             faces = {PACK+f"particles/fracture_{block}_{plane}.particle.json"
                      for block in MATERIALS for plane in ("xy", "xz", "yz")}
@@ -1166,9 +1178,10 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("jar", type=Path)
+    parser.add_argument("--output", type=Path, help="Destination client archive")
     parser.add_argument("--player", type=Path, help="Local player.entity.json for the jointed test build")
     parser.add_argument("--slim", action="store_true")
     parser.add_argument("--visuals", type=Path, help="Epic Fight 21.17.3.1 JAR for weapon art and emotes")
     parser.add_argument("--emotes", type=Path, help="Epic Fight 21.17.3.1 JAR for emotes only")
     args = parser.parse_args()
-    package(args.jar, args.player, args.slim, args.visuals, args.emotes)
+    package(args.jar, args.player, args.slim, args.visuals, args.emotes, args.output)

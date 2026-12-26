@@ -1,0 +1,63 @@
+#pragma once
+#include "skills.hpp"
+
+namespace epic::skills::editor {
+inline constexpr std::array categories{Slot::dodge,Slot::passive1,Slot::guard,Slot::mover,Slot::identity};
+inline constexpr std::array labels{"Dodge","Passive","Guard","Mobility","Identity"};
+inline constexpr int rows=6;
+struct Request {
+ Id skill{};
+ Slot slot{Slot::count};
+ bool remove{};
+};
+struct Model {
+ std::array<Slot,5> tabs{};
+ std::array<Id,entries.size()> choices{};
+ std::array<Id,std::size_t(Slot::count)> equipped{};
+ std::array<unsigned,std::size_t(Slot::count)> remaining{};
+ int count{},size{},used{};
+ Slot selected{Slot::count};
+ Slot location(Id id)const{
+  if(id!=Id::none)for(unsigned i=0;i<equipped.size();++i)if(equipped[i]==id)return Slot(i);
+  return Slot::count;
+ }
+ bool locked(Slot s)const{return s==Slot::count||remaining[unsigned(s)]!=0;}
+ Id icon(Slot s)const{
+  if(passive(s)){
+   for(auto p:passives)if(equipped[unsigned(p)]!=Id::none)return equipped[unsigned(p)];
+   return Id::none;
+  }
+  return equipped[unsigned(s)];
+ }
+ Request action(Id id,bool remove)const{
+  if(id==Id::none||std::find(choices.begin(),choices.begin()+size,id)==choices.begin()+size)return {};
+  auto slot=location(id);
+  if(remove)return locked(slot)?Request{}:Request{id,slot,true};
+  if(slot!=Slot::count)return {};
+  if(!passive(selected))return locked(selected)?Request{}:Request{id,selected};
+  if(used<int(passives.size()))for(auto s:passives)
+   if(!locked(s)&&equipped[unsigned(s)]==Id::none)return {id,s};
+  return {};
+ }
+ int last()const{return std::max(0,size-rows);}
+};
+inline Model snapshot(Loadout const& state,std::uint64_t tick,bool creative,unsigned hidden,Slot current){
+ Model m;
+ for(unsigned i=0;i<m.equipped.size();++i){
+  auto s=Slot(i);
+  m.equipped[i]=state.equipped(s);
+  auto end=state.get(s).until;
+  if(!creative&&end>tick)m.remaining[i]=unsigned(std::min<std::uint64_t>(cooldown,end-tick));
+  if(passive(s)&&m.equipped[i]!=Id::none)++m.used;
+ }
+ for(auto s:categories){
+  int start=m.size;
+  for(auto& e:entries)if(e.slot==s&&(creative||(state.knows(e.id)&&!(hidden&bit(e.id)))))m.choices[m.size++]=e.id;
+  bool visible=m.size>start;
+  if(visible)m.tabs[m.count++]=s;
+  if(visible&&s==current)m.selected=s;
+  else m.size=start;
+ }
+ return m;
+}
+}
