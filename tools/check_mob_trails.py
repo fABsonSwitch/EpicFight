@@ -22,7 +22,7 @@ def expected_windows(jar):
     return windows
 
 
-def check(jar, logs):
+def check(jar, logs, vindicator=False):
     expected = expected_windows(jar)
     drawn, attacks = Counter(), Counter()
     for log in logs:
@@ -38,9 +38,14 @@ def check(jar, logs):
                 if fields.get("clipClock") == "true" and int(fields["vertices"]) > 0:
                     clip = fields["clip"].split(".")[-1].replace("mob_greatsword_auto", "greatsword_auto")
                     drawn[clip, int(fields["strip"]), int(fields["hand"])] += 1
+    additions = {(f"swing_axe{i}", 0, 0) for i in range(1, 4)}
     missing = expected.difference(drawn)
-    extra = set(drawn).difference(expected)
+    extra = set(drawn).difference(expected | additions)
     print(f"{len(expected)-len(missing)}/{len(expected)} Java trail windows submitted")
+    if vindicator or additions.intersection(drawn):
+        print(f"{len(additions.intersection(drawn))}/3 additional Vindicator axe windows submitted")
+    if vindicator:
+        missing.update(additions.difference(drawn))
     for clip, index, hand in sorted(missing | extra):
         reason = "Unexpected" if (clip, index, hand) in extra else "Missing" if attacks[clip] else "Not exercised"
         print(reason, clip, index, ("right", "left")[hand])
@@ -51,5 +56,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar")
     parser.add_argument("logs", nargs="+")
+    parser.add_argument("--vindicator", action="store_true", help="Require all three extra axe trails")
     args = parser.parse_args()
-    raise SystemExit(0 if check(args.jar, args.logs) else 1)
+    raise SystemExit(0 if check(args.jar, args.logs, args.vindicator) else 1)

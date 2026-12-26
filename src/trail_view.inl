@@ -182,9 +182,15 @@ static bool startMob(::Player& player,::Mob& mob,std::string_view path,std::stri
  auto now=nowMillis();
  auto assets=renderAssets.load();
  Motion motion;
- if(assets&&!assets->trails.windows.empty())
-  motion=build(assets->trails,assets->rig,assets->catalog,path,mob.getCarriedItem().getTypeName(),
+ if(assets&&!assets->trails.windows.empty()){
+  // Illager animations are bound in the mob library, not the shared
+  // humanoid catalog used by Piglin Brutes and other tool wielders.
+  bool axe=path.starts_with("illager/swing_axe");
+  auto const& rig=axe?assets->mobRigs[0].rig:assets->rig;
+  auto const& catalog=axe?assets->mobRigs[0].catalog:assets->catalog;
+  motion=build(assets->trails,rig,catalog,path,mob.getCarriedItem().getTypeName(),
                mob.getOffhandSlot().getTypeName(),link,rate);
+ }
  std::lock_guard lock(mutex);
  cut(id,now);
  std::erase_if(mobs,[&](auto const& e){return e.action->gen!=generation||.001*double(now-e.action->start)>e.action->finish+.5;});

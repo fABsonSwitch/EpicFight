@@ -6184,6 +6184,7 @@ class Mod{
      }
      std::ifstream trailConfig(file.parent_path()/L"trails.txt");
      if(!candidate->trails.load(trailConfig))logger().warn("Weapon trail registry unavailable");
+     else candidate->trails.addVindicatorAxes(epic::undead::axes);
      logger().info("EPIC_BIPED_PLAYBACK clips={} rejected={} completeBasicSequences={} (non-sword timing provisional)",
        candidate->catalog.entries().size(),candidate->catalog.rejected,candidate->catalog.sequences().size());
      std::optional<epic::adapter::Profile> profile;
