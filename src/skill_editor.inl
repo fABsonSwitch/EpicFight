@@ -162,7 +162,7 @@ static void render(::UIRenderContext& ui,float w,float h){
   auto rect=box(x,y,a,b);ui.fillRectangle(rect,color,1.f);
  };
  auto image=[&](std::string_view name,float x,float y,float a,float b,float u=0,float v=0,float du=256,float dv=256){
-  std::string path="textures/epicfight/editor/"+std::string(name);
+  std::string path=name.starts_with("items/")?"textures/"+std::string(name):"textures/epicfight/editor/"+std::string(name);
   auto tex=ui.getTexture(::ResourceLocation{::Core::PathView(path)},false);
   auto* data=tex.mClientTexture.get();
   if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes||
@@ -198,17 +198,47 @@ static void render(::UIRenderContext& ui,float w,float h){
   auto& info=descriptions[unsigned(e->id)];
   wrap(19,-99,info.body.empty()?e->summary:std::string_view(info.body),24);
   float line=27;
+  if(e->slot==Slot::guard){
+   image("skillbook",-158,line-2,13,13,32,205,10,10);
+   text(-141,line,125,"Impact × guard penalty",black);line+=18;
+  }
   for(auto& stat:info.stats){
    bool cost=stat.find('+')==std::string::npos;
    float column=stat.starts_with("Max Health")?22:stat.starts_with("Attack Damage")?52:
     stat.starts_with("Stamina Regen")?62:stat.starts_with("Attack Speed")?72:cost?32:42;
    image("skillbook",-158,line-2,13,13,column,cost?205:195,10,10);
-   text(-141,line,125,stat,black);line+=18;
+   auto split=stat.find("  ");
+   auto label=stat.substr(0,split);
+   auto value=split==std::string::npos?std::string{}:stat.substr(split+2);
+   if(cost&&value.find('.')==std::string::npos)value+=".0";
+   if(!cost&&label=="Stamina")label="Max Stamina";
+   text(-141,line,125,value+" "+label,black);line+=18;
   }
-  if(e->id==Id::parrying||e->id==Id::impact_guard)text(-158,line,144,"Requires Guard",black);
-  if(e->id==Id::swordmaster||e->id==Id::parrying)wrap(19,52,"Sword, Longsword, Tachi, Uchigatana",24);
-  if(e->id==Id::guard)wrap(19,52,"Axe, Greatsword, Longsword, Spear, Sword, Tachi, Uchigatana",24);
-  if(e->id==Id::impact_guard)wrap(19,52,"Greatsword, Longsword, Spear, Tachi",24);
+  if(s.book>=0&&!s.available&&m.location(e->id)==Slot::count&&
+     (e->id==Id::parrying||e->id==Id::impact_guard))text(-158,line,144,"Requires Guard",black);
+  if(e->slot==Slot::guard||e->id==Id::swordmaster){
+   text(21,50,140,"Available Weapon Types",black);
+   image("skillbook",20,60,130,22,0,223,104,17);
+   int count=0;
+   auto item=[&](std::string_view texture,std::string_view label){
+    float x=24+21.25f*count++;
+    image(texture,x,63,16,16);
+    if(s.mouse&&s.x>=x&&s.x<x+19&&s.y>=61&&s.y<=81){
+     fill(x,44,6*label.size()+7,15,::mce::Color(.07f,.025f,.1f,1.f));
+     text(x+3,47,90,std::string(label),white);
+    }
+   };
+   auto tachi=[&]{item("items/epicfight/iron_tachi_gui","Tachi");};
+   auto longsword=[&]{item("items/epicfight/iron_longsword_gui","Longsword");};
+   if(e->id==Id::impact_guard){
+    longsword();tachi();item("items/epicfight/iron_spear_gui","Spear");
+   }else{
+    tachi();item("items/epicfight/uchigatana_gui","Uchigatana");
+    if(e->id==Id::guard)item("items/iron_axe","Axe");
+    longsword();item("items/iron_sword","Sword");
+   }
+   if(e->id==Id::guard||e->id==Id::impact_guard)item("items/epicfight/iron_greatsword_gui","Greatsword");
+  }
   if(s.book>=0){
    bool applied=m.location(e->id)!=Slot::count;
    fill(54,90,67,21,black);

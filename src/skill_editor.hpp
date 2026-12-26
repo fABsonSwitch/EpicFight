@@ -58,6 +58,10 @@ inline Model snapshot(Loadout const& state,std::uint64_t tick,bool creative,unsi
   if(visible&&s==current)m.selected=s;
   else m.size=start;
  }
+ // Creative lists come from the registry, independent of acquisition order.
+ if(creative)std::sort(m.choices.begin(),m.choices.begin()+m.size,[](Id a,Id b){
+  return lookup(a)->name<lookup(b)->name;
+ });
  return m;
 }
 }

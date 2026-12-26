@@ -14,6 +14,10 @@ int main(){
   total+=m.size;
  }
  assert(total==23);
+ auto guard=view(Slot::guard);
+ assert(guard.choices[0]==Id::guard&&guard.choices[1]==Id::impact_guard&&guard.choices[2]==Id::parrying);
+ auto list=view(Slot::passive1);
+ assert(list.choices[0]==Id::adaptive_skin&&list.choices[5]==Id::death_harvest);
  auto learn=[&](Id id,Slot slot){
   s.read(learned(*lookup(id)));s.read(Loadout::choice(*lookup(id),slot));
  };
