@@ -514,7 +514,27 @@ int main(int argc,char** argv){
      double rate=shared?1.:std::round(p.duration*1000.)/1000.;
      auto strips=trail::build(registry,*b,catalog,p.clip,item,off,p.blend/rate,rate);
      assert(strips.size()==count);
-     for(auto const& strip:strips)assert(strip.keys.size()>1&&strip.keys.back().time>strip.keys.front().time);
+     unsigned window=0;
+     for(auto const& w:registry.windows){
+      if(w.path!=weapons::asset(p.clip))continue;
+      assert(window<strips.size());
+      auto const& strip=strips[window++];
+      assert(strip.keys.size()>1&&strip.keys.back().time>strip.keys.front().time);
+      assert(strip.hand==(w.joint=="Tool_L"?1:0));
+      assert(near(strip.keys.front().time,(p.blend+w.start)/rate));
+      assert(near(strip.keys.back().time,(p.blend+w.end)/rate));
+      assert(!strip.sockets.empty());
+     }
+     assert(window==count);
+     if(count==2){
+      // Interrupt after the first window starts but before the second one.
+      auto first=strips[0].keys.front().time,second=strips[1].keys.front().time;
+      if(first<second){
+       double cut=(first+second)*.5;
+       assert(trail::stopEmission(strips[0],cut));
+       assert(!trail::stopEmission(strips[1],cut));
+      }
+     }
     }
    };
    swings(undead::skeleton,"minecraft:stone_sword","",{1,1,1});

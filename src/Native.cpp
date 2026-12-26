@@ -3038,6 +3038,16 @@ using BoneMap=std::unordered_map<::SkeletalHierarchyIndex,std::vector<::BoneOrie
 #include "mob_link.inl"
 static bool playReaction(Player& player,::Actor& victim,std::string_view path,float link,unsigned ticks=0,bool loop=false,bool attack=false){
  if(!resourcePlayback||!poses)return false;
+ // A stagger or special pose replaces the swing in this callback, before
+ // the next AI tick. Cut emission now, leaving the existing edges to fade.
+ if(!attack&&!victim.isPlayer()&&ribbons::mobsActive()){
+  auto id=std::uint64_t(victim.getRuntimeID().rawID);
+  auto it=undead.nearby.find(id);
+  if(it!=undead.nearby.end()&&it->second.trail){
+   it->second.trail=false;
+   ribbons::stopMob(id);
+  }
+ }
  // Mobs have Java's elbows and knees. Other players keep the vanilla skeleton.
  if(!victim.isPlayer()&&!victim.isBaby())path=epic::undead::jointed(path);
  auto packet=::MinecraftPackets::createPacket(::MinecraftPacketIds::TriggerAnimation);
