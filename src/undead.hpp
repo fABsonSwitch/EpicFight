@@ -347,6 +347,7 @@ struct SightMemory{
  }
 };
 struct Series{
+ rangedmob::Spells spells;
  rangedmob::Throw throwing;
  SightMemory sight{};
  std::uint64_t targetId{};

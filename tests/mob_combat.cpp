@@ -43,6 +43,18 @@ static void sweepClips(char const* rigs,char const* library){
 int main(int argc,char** argv){
  {
   using namespace epic::rangedmob;
+  Spells spells;
+  assert(spells.choose(0,9.,0,1)==Spell::summon);
+  assert(spells.choose(0,9.,8,8)==Spell::line);
+  assert(spells.choose(0,8.99,4,4)==Spell::rings);
+  spells.start(Spell::summon,0);
+  assert(spells.choose(100,9.,0,8)==Spell::line);
+  spells.start(Spell::line,100);
+  assert(spells.choose(199,9.,0,8)==Spell::none);
+  assert(spells.choose(200,4.,0,8)==Spell::rings);
+  spells.start(Spell::rings,300);
+  assert(spells.choose(339,9.,0,8)==Spell::none);
+  assert(spells.choose(340,9.,7,8)==Spell::summon);
   Throw shot;
   assert(shot.ready(true,true,50));
   for(int t=1;t<=23;++t)assert(shot.step()==(t==12));

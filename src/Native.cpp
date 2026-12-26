@@ -129,6 +129,11 @@
 #include "mc/world/actor/ai/goal/RangedAttackGoal.h"
 #include "mc/entity/components/PrioritizedGoal.h"
 #include "mc/entity/components/GoalSelectorComponent.h"
+#include "mc/entity/components/ActorOwnerComponent.h"
+#include "mc/entity/systems/GoalSelectorSystem.h"
+#include "mc/world/actor/ai/goal/SummonSpellStage.h"
+#include "mc/world/actor/ai/goal/SummonSpellData.h"
+#include "mc/world/actor/ai/goal/SummonActorGoal.h"
 #include "mc/network/MinecraftPackets.h"
 #include "mc/network/packet/AnimateEntityPacket.h"
 #include "mc/network/packet/SetActorMotionPacket.h"
@@ -3195,6 +3200,87 @@ static bool deferRangedAttack(::Mob& mob,bool report){
  }
  return false;
 }
+// EvokerPatch leaves the vanilla spell goals intact. Keep the Bedrock
+// spawner (ground checks, sound, damage and ownership), but present only
+// Java's eligible choice for this goal update. Restore the definition
+// immediately so other modes and unrelated summon goals are unaffected.
+LL_STATIC_HOOK(EvokerSpells,ll::memory::HookPriority::Normal,&GoalSelectorSystem::_tickGoalSelectorComponent,void,
+ ::ActorOwnerComponent& owner){
+ using epic::rangedmob::Spell;
+ auto* a=owner.mActor.get();
+ if(!a||undead.nearby.empty()||!a->hasRuntimeID())return origin(owner);
+ auto it=undead.nearby.find(std::uint64_t(a->getRuntimeID().rawID));
+ if(it==undead.nearby.end()||epic::undead::body(a->getTypeName())!=epic::undead::Body::evoker||
+    !undead.controls(static_cast<::Mob&>(*a),true))return origin(owner);
+ auto& mob=static_cast<::Mob&>(*a);
+ auto goals=mob.getEntityContext().tryGetComponent<::GoalSelectorComponent>();
+ if(!goals)return origin(owner);
+ for(auto& [id,entry]:*goals->mGoalMap){
+  if(!entry.mGoal||*entry.mGoal->mName!="minecraft:behavior.summon_entity")continue;
+  auto& goal=static_cast<::SummonActorGoal&>(*entry.mGoal);
+  auto& choices=*goal.mSpells;
+  if(choices.size()!=3||choices[0].stages->size()!=2||choices[1].stages->size()!=1||
+     choices[2].stages->size()!=1)return origin(owner);
+  auto& summon=choices[2].stages->front();
+  auto& inner=choices[0].stages->front();
+  if(*summon.entityIdentifier->mIdentifier!="vex"||*inner.entityIdentifier->mIdentifier!="evocation_fang"||
+     inner.entityCount!=5||choices[1].stages->front().entityCount!=16)return origin(owner);
+  auto& level=mob.getLevel();
+  auto tick=std::uint64_t(level.getCurrentTick().tickID);
+  auto& clock=it->second.spells;
+  auto* target=level.fetchEntity(*mob.mTargetId,false);
+  bool running=entry.mUsed;
+  // Bedrock may acquire a target in the same update that starts a
+  // summon. Leave acquisition alone and decide on the next update.
+  if(!running&&(!target||!target->isAlive())){
+   auto previous=goal.mCooldownStopTick;
+   goal.mCooldownStopTick=tick+2;
+   origin(owner);
+   goal.mCooldownStopTick=previous;
+   return;
+  }
+  int vexes=0,roll=0;
+  auto pos=mob.getFeetPos();
+  if(!running&&tick>=clock.summonAt){
+   ::Vec3 radius(16,16,16);
+   auto& region=mob.getDimension().getBlockSourceFromMainChunkSource();
+   for(::Actor* other:region.fetchEntities(&mob,::AABB(pos-radius,pos+radius),true,false)){
+    if(!other||!other->isAlive()||other->getTypeName()!="minecraft:vex")continue;
+    auto d=other->getFeetPos()-pos;
+    if(d.x*d.x+d.y*d.y+d.z*d.z<=256.f)++vexes;
+   }
+   roll=level.getRandom().nextInt(8)+1;
+  }
+  auto d=target?target->getFeetPos()-pos : ::Vec3(0,0,0);
+  auto selected=clock.choose(tick,d.x*d.x+d.y*d.y+d.z*d.z,vexes,roll);
+  auto delay=summon.baseDelay;
+  summon.baseDelay=inner.baseDelay;
+  auto cooldown=goal.mCooldownStopTick;
+  std::array<float,3> minimum{},maximum{};
+  for(unsigned i=0;i<3;++i){
+   auto& s=choices[i];
+   minimum[i]=s.minActivationRange;maximum[i]=s.maxActivationRange;
+   if(!running){
+    s.minActivationRange=int(selected)==int(i+1)?0.f:1024.f;
+    s.maxActivationRange=1024.f;
+   }
+  }
+  if(!running)goal.mCooldownStopTick=0;
+  origin(owner);
+  summon.baseDelay=delay;
+  for(unsigned i=0;i<3;++i){
+   choices[i].minActivationRange=minimum[i];choices[i].maxActivationRange=maximum[i];
+  }
+  if(!running&&!entry.mUsed)goal.mCooldownStopTick=cooldown;
+  if(!running&&entry.mUsed&&goal.mCurrentSpellIndex>=0&&goal.mCurrentSpellIndex<3){
+   clock.start(Spell(goal.mCurrentSpellIndex+1),tick);
+   if(mobDiagnostics)logger().info("EPIC_SPELL tick={} selected={} index={} vex={} roll={} warmup={} cast={}",
+    tick,int(selected),goal.mCurrentSpellIndex,vexes,roll,inner.baseDelay,goal.mCastTicksRemaining);
+  }
+  return;
+ }
+ origin(owner);
+}
 static void throwPotion(::Mob& mob,::Actor& enemy){
  using namespace epic::rangedmob;
  auto& level=mob.getLevel();
@@ -3394,7 +3480,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    continue;
   }
   if(!special.empty()){
-   if(action.special!=special||undead.tick>=action.gesture){
+   if(action.special!=special||(species!=Body::evoker&&undead.tick>=action.gesture)||!action.owned){
     action.cancel();action.special=special;action.gesture=undead.tick+duration;
     play(special,.1f);
    }
@@ -6357,6 +6443,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
 class Mod{
  bool fallInstalled=false,protectionInstalled=false,wearInstalled=false,offhandInstalled=false,offWearInstalled=false;
  bool shieldItemInstalled=false,shieldFlagsInstalled=false,shieldInstalled=false,shieldAngleInstalled=false,startMine=false,continueMine=false,finishMine=false;
+ bool spellsInstalled=false;
  bool impactInstalled=false,shotInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,pickupInstalled=false;
  bool facingInstalled=false,tooltipInstalled=false,armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
@@ -6512,7 +6599,7 @@ public:
  bool load(){logger().info("EpicFight 0.1.0-beta.226 | client combat test");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldAngleInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(spellsInstalled||facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldAngleInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -6549,6 +6636,8 @@ public:
         impactInstalled=DodgeImpact::hook(true)==0;
         logger().info("EPIC_PROJECTILE impact={}",impactInstalled);
         shotInstalled=ProjectileShot::hook(true)==0;
+        spellsInstalled=EvokerSpells::hook(true)==0;
+        logger().info("EPIC_SPELL selector={}",spellsInstalled);
         logger().info("EPIC_PROJECTILE hook={}",shotInstalled);
         pickupInstalled=TridentPickup::hook(true)==0;
         if(!pickupInstalled)logger().warn("Trident pickup callback unavailable");
@@ -6645,6 +6734,7 @@ public:
    if(tooltipInstalled){if(WeaponTooltip::unhook(true))tooltipInstalled=false;else ok=false;}
    if(impactInstalled){if(DodgeImpact::unhook(true))impactInstalled=false;else ok=false;}
    if(shotInstalled){if(ProjectileShot::unhook(true))shotInstalled=false;else ok=false;}
+   if(spellsInstalled){if(EvokerSpells::unhook(true))spellsInstalled=false;else ok=false;}
    if(pickupInstalled){if(TridentPickup::unhook(true))pickupInstalled=false;else ok=false;}
    if(hostTickInstalled){if(HostPlayerTick::unhook(true))hostTickInstalled=false;else ok=false;}
    if(skeletalInstalled){if(SkeletalPose::unhook(true))skeletalInstalled=false;else ok=false;}

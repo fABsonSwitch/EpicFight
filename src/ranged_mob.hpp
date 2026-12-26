@@ -1,8 +1,24 @@
 #pragma once
 #include <cmath>
+#include <cstdint>
 #include <string_view>
 
 namespace epic::rangedmob {
+// Evoker.registerGoals gives summons priority over fangs. Each spell
+// measures its interval from its own start, including casting time.
+enum class Spell {none, rings, line, summon};
+struct Spells {
+ std::uint64_t summonAt{},fangsAt{};
+ constexpr Spell choose(std::uint64_t tick,double distanceSq,int vexes,int roll)const{
+  if(tick>=summonAt&&roll>vexes)return Spell::summon;
+  if(tick<fangsAt)return Spell::none;
+  return distanceSq<9.?Spell::rings:Spell::line;
+ }
+ constexpr void start(Spell spell,std::uint64_t tick){
+  if(spell==Spell::summon)summonAt=tick+340;
+  else if(spell!=Spell::none)fangsAt=tick+100;
+ }
+};
 // AnimatedAttackGoal runs on the goal selector's two-tick clock. The
 // cooldown does not advance during the action. BIPED_MOB_THROW links for
 // .11 seconds, releases at .45 and finishes at 1.0 (20 Hz).

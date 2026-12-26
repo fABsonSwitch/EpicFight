@@ -277,7 +277,10 @@ def bake(jar, folder, exe):
             clip = {"animation_length":round((float(length)+lead)/speed,6),"loop":"hold_on_last_frame",
                     "override_previous_animation":True,"bones":{}}
             gait = path.split("/")[-1].removeprefix("archer_")
-            if gait in GAITS:
+            if path == "illager/spellcast":
+                # EVOKER_CAST_SPELL is a repeating, time-driven StaticAnimation.
+                clip["loop"] = True
+            elif gait in GAITS:
                 clip["loop"] = True
                 if not any(word in gait for word in STILL):
                     clip["anim_time_update"] = STRIDE
