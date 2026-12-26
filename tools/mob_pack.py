@@ -87,7 +87,8 @@ GAITS = {"idle", "walk", "chase", "crawl", "zombified_idle", "zombified_walk", "
          "idle_aggressive", "rage_idle", "rage_walk", "fall", "mount"}
 STILL = ("idle", "fall", "mount")
 # HitAnimation holds a stagger for as long as the host asks.
-STAGGERS = {"mob/combat/hit_short", "enderman/hit_short", "creeper/hit_short", "spider/hit", "vex/hit"}
+STAGGERS = {"mob/combat/hit_short": .05, "enderman/hit_short": .05, "creeper/hit_short": .05,
+            "spider/hit": .08, "vex/hit": .048}
 
 
 # EndermanMesh bind positions in texture pixels. The hips descend from
@@ -306,13 +307,15 @@ def bake(jar, folder, exe):
         if mode == "joints" and path not in ARCHERS and not path.startswith(("ravager/", "enderman/")):
             finish(clip)
         if path in STAGGERS:
-            # HitAnimation's link reaches the first pose at 50 ms, then the
-            # last 33 ms later. The host ends the hold.
+            # HitAnimation reaches the first pose at the end of this rig's
+            # transition and the last 33 ms later. The host ends the hold.
+            transition = STAGGERS[path]
             for bone in clip["bones"].values():
                 for axis, keys in bone.items():
                     if isinstance(keys, dict):
                         first, last = list(keys.values())[0], list(keys.values())[-1]
-                        bone[axis] = {"0.0": first, "0.05": first, "0.083": last, "2.5": last}
+                        bone[axis] = {"0.0": first, str(transition): first,
+                                      str(round(transition + .033, 3)): last, "2.5": last}
             clip["animation_length"] = 2.5
         if mode == "mesh":
             for name, scale in spider_scales.items():
