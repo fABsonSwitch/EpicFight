@@ -22,7 +22,19 @@ inline constexpr bool reacts(string_view id){
  auto n=plain(id);
  return humanoid(id)||n=="enderman"||n=="spider"||n=="cave_spider"||n=="vex"||n=="creeper";
 }
-inline constexpr bool fighter(string_view id){return reacts(id)||plain(id)=="ravager";}
+inline constexpr bool fighter(string_view id){return reacts(id)||plain(id)=="ravager"||plain(id)=="iron_golem"||plain(id)=="hoglin"||plain(id)=="zoglin";}
+// IronGolem.doHurtTarget and HoglinBase.throwTarget run after the hurt
+// event. Adult hoglins use one point of ATTACK_KNOCKBACK. Vec3.yRot
+// takes the sampled integer directly as radians, not degrees.
+struct Toss {float x{},y{},z{};};
+inline Toss heavyImpulse(bool golem,float resistance,float dx,float dz,int angle,float power,float lift){
+ float remaining=std::max(0.f,1.f-resistance);
+ if(golem)return {0,.4f*remaining,0};
+ auto length=std::hypot(dx,dz);
+ float scale=length<1.e-4f?0.f:remaining*(.2f+.5f*power)/length;
+ float c=std::cos(float(angle)),s=std::sin(float(angle));
+ return {scale*(dx*c+dz*s),.5f*remaining*lift,scale*(dz*c-dx*s)};
+}
 // Attribute baselines from the 1.21.1 entity builders and ArmorMaterials.
 inline constexpr float resistanceFloor(string_view id,unsigned netherite){
  auto n=plain(id);
@@ -42,13 +54,14 @@ inline constexpr float baseArmor(string_view id){
 }
 inline constexpr float baseImpact(string_view id){
  auto n=plain(id);
- return n=="ravager"?6.f:n=="piglin_brute"?3.f:n=="enderman"?1.8f:
+ return n=="ravager"||n=="iron_golem"?6.f:n=="hoglin"||n=="zoglin"?5.f:n=="piglin_brute"?3.f:n=="enderman"?1.8f:
         n=="zombie"||n=="piglin"||n=="vindicator"?1.f:.5f;
 }
 // Width times height of the source hitbox.
 inline constexpr double bulk(string_view id){
  auto n=plain(id);
- return n=="ravager"?1.95*2.2:n=="wither_skeleton"?.7*2.4:n=="skeleton"||n=="stray"?.6*1.99:n=="enderman"?.6*2.9:
+ return n=="iron_golem"?1.4*2.7:n=="hoglin"||n=="zoglin"?1.3964844*1.4:
+        n=="ravager"?1.95*2.2:n=="wither_skeleton"?.7*2.4:n=="skeleton"||n=="stray"?.6*1.99:n=="enderman"?.6*2.9:
         n=="spider"?1.4*.9:n=="cave_spider"?.7*.5:n=="vex"?.4*.8:n=="creeper"?.6*1.7:.6*1.95;
 }
 enum class Kind { none, shortHit, longHit, hold, knockdown, neutralize };
@@ -65,7 +78,7 @@ inline constexpr Clip onBlock(string_view id,bool stunned){
 }
 inline constexpr Clip reaction(string_view id,Kind kind){
  auto n=plain(id);
- if(n=="ravager"||(kind==Kind::none&&n!="creeper"&&n!="vex"))return {};
+ if(n=="ravager"||n=="iron_golem"||n=="hoglin"||n=="zoglin"||(kind==Kind::none&&n!="creeper"&&n!="vex"))return {};
  bool small=kind==Kind::shortHit||kind==Kind::hold,heavy=kind==Kind::knockdown||kind==Kind::neutralize;
  if(n=="enderman")return heavy?Clip{"enderman/neutralized",.18f,44}:small?Clip{"enderman/hit_short",.05f,0}:Clip{"enderman/hit_long",.08f,0};
  if(n=="spider"||n=="cave_spider")return heavy?Clip{"spider/neutralized",.08f,49}:Clip{"spider/hit",.08f,small?0u:5u};

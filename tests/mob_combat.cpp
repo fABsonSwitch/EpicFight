@@ -10,9 +10,9 @@ using namespace epic::undead;
 static void sweepClips(char const* rigs,char const* library){
  auto models=rig::load(rigs);
  auto clips=cache::load(library);
- for(std::string_view name:{"vindicator","enderman","spider","cave_spider","ravager","vex"}){
+ for(std::string_view name:{"vindicator","enderman","spider","cave_spider","ravager","vex","iron_golem","hoglin","zoglin"}){
   auto style=select("minecraft:"+std::string(name),"minecraft:iron_axe");
-  auto model="entity/"+std::string(name=="vindicator"?"biped":name=="cave_spider"?"spider":name);
+  auto model="entity/"+std::string(name=="vindicator"?"biped":name=="cave_spider"?"spider":name=="zoglin"?"hoglin":name);
   auto r=std::find_if(models.begin(),models.end(),[&](auto& m){return m.name==model;});
   assert(r!=models.end()&&!style.phases().empty());
   for(unsigned i=0;i<style.phases().size();++i){
@@ -42,6 +42,55 @@ static void sweepClips(char const* rigs,char const* library){
 }
 int main(int argc,char** argv){
  {
+  using namespace epic::rangedmob;
+  static_assert(tridentSpread(1)==10&&tridentSpread(2)==6&&tridentSpread(3)==2);
+  Series drowned;
+  drowned.equip(select("minecraft:drowned","minecraft:trident"));
+  assert(drowned.style.phases().front().clip=="biped/combat/mob_spear_onehand");
+  assert(gait(drowned.style,Motion::idle,true).clip=="undead/idle");
+  assert(gait(drowned.style,Motion::chase,true).clip=="undead/walk");
+  auto thrust=[&](double range){return drowned.think(range,true,false,[]{return 0.f;});};
+  assert(thrust(1.79)&&!thrust(1.8)&&!thrust(2.8));
+  assert(!inRange(5,5,10)&&inRange(5.01,5,10)&&!inRange(10,5,10));
+  assert(drowned.throwing.ready(true,true,60));
+  for(int i=1;i<=23;++i)assert(drowned.throwing.step()==(i==12));
+  for(int i=1;i<60;++i)assert(!drowned.throwing.ready(true,true,60));
+  assert(drowned.throwing.ready(true,true,60));
+  drowned.equip(select("minecraft:drowned","minecraft:air"));
+  assert(!drowned.throwing.active&&!drowned.throwing.cooldown);
+  Spells spells;
+  assert(spells.choose(0,9.,0,1)==Spell::summon);
+  assert(spells.choose(0,9.,8,8)==Spell::line);
+  assert(spells.choose(0,8.99,4,4)==Spell::rings);
+  spells.start(Spell::summon,0);
+  assert(spells.choose(100,9.,0,8)==Spell::line);
+  spells.start(Spell::line,100);
+  assert(spells.choose(199,9.,0,8)==Spell::none);
+  assert(spells.choose(200,4.,0,8)==Spell::rings);
+  spells.start(Spell::rings,300);
+  assert(spells.choose(339,9.,0,8)==Spell::none);
+  assert(spells.choose(340,9.,7,8)==Spell::summon);
+  Throw shot;
+  assert(shot.ready(true,true,50));
+  for(int t=1;t<=23;++t)assert(shot.step()==(t==12));
+  for(int i=1;i<50;++i)assert(!shot.ready(true,true,50));
+  assert(shot.ready(true,true,50));
+  static_assert(choose({8,8,false,false,false,false},0)==Potion::slow);
+  static_assert(choose({8,8,false,true,false,false},0)==Potion::poison);
+  static_assert(choose({3,7,false,false,false,false},.24f)==Potion::weak);
+  static_assert(choose({3,7,false,false,false,false},.25f)==Potion::harm);
+  static_assert(choose({8,4,true,false,false,false},0)==Potion::heal);
+  static_assert(choose({8,5,true,false,false,false},0)==Potion::regen);
+ }
+ {
+  assert(protectedAlly("minecraft:husk","minecraft:skeleton",false));
+  assert(!protectedAlly("minecraft:husk","minecraft:skeleton",true));
+  assert(!protectedAlly("minecraft:husk","minecraft:wither_skeleton",false));
+  assert(protectedAlly("minecraft:ravager","minecraft:vindicator",false));
+  assert(!protectedAlly("minecraft:ravager","minecraft:villager_v2",false));
+  assert(strikeLimit("minecraft:ravager","","")==8);
+  assert(strikeLimit("minecraft:husk","minecraft:iron_sword","")==2);
+  assert(strikeLimit("minecraft:husk","","")==1);
   SightMemory sight;
   assert(sightBudget("minecraft:vindicator","minecraft:player",false)==60);
   assert(sightBudget("minecraft:evocation_illager","minecraft:player",false)==300);
@@ -63,6 +112,14 @@ int main(int argc,char** argv){
  static_assert(stun::baseArmor("minecraft:wither_skeleton")==6);
  static_assert(stun::baseArmor("minecraft:creeper")==1);
  static_assert(stun::resistanceFloor("minecraft:iron_golem",0)==1.f);
+ {
+  auto golem=stun::heavyImpulse(true,.25f,1,0,0,0,0);
+  assert(golem.x==0&&golem.z==0&&std::abs(golem.y-.3f)<1e-6f);
+  auto blocked=stun::heavyImpulse(false,1,1,0,8,.5f,.8f);
+  assert(!blocked.x&&!blocked.y&&!blocked.z);
+  auto hoglin=stun::heavyImpulse(false,.5f,0,-2,0,.6f,.8f);
+  assert(!hoglin.x&&std::abs(hoglin.y-.2f)<1e-6f&&std::abs(hoglin.z+.25f)<1e-6f);
+ }
  static_assert(stun::resistanceFloor("minecraft:ravager",0)==.75f);
  static_assert(stun::resistanceFloor("minecraft:hoglin",0)==.6f);
  static_assert(stun::resistanceFloor("minecraft:zoglin",0)==.6f);
@@ -187,6 +244,20 @@ int main(int argc,char** argv){
  assert(!s.think(5.,true,false,roll(0))&&s.think(4.9,true,false,roll(0))&&s.next==1);
  s.equip({Pattern::spider});
  assert(!s.think(2.5,true,false,roll(0))&&s.think(2.1,true,false,roll(0))&&clip(s)=="spider/jump_attack");
+ s.equip(select("minecraft:iron_golem",""));
+ assert(!s.think(2.,true,false,roll(0)));
+ assert(s.think(1.9,true,false,roll(0))&&clip(s)=="iron_golem/attack2");
+ s.restart();
+ assert(s.think(1.9,true,false,roll(.9f))&&clip(s)=="iron_golem/attack3");
+ assert(s.think(3.1,true,true,roll(0))&&clip(s)=="iron_golem/attack4");
+ assert(s.think(1.,true,true,roll(.29f))&&clip(s)=="iron_golem/attack1");
+ for(auto name:{"minecraft:hoglin","minecraft:zoglin"}){
+  s.restart();s.equip(select(name,""));
+  assert(!s.think(2.,true,false,roll(0),0.));
+  assert(!s.think(2.,true,false,roll(0),20.));
+  assert(!s.think(4.,true,false,roll(0),15.));
+  assert(s.think(3.99,true,false,roll(0),15.)&&clip(s)=="hoglin/attack");
+ }
  s.equip({Pattern::ravager});
  assert(s.think(2.3,true,false,roll(.05f))&&clip(s)=="ravager/attack3");
  static_assert(!inRange(1.6,1.6,5.)&&inRange(1.61,1.6,5.)&&!inRange(5.,1.6,5.));

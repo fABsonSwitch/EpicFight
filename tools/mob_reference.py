@@ -42,8 +42,8 @@ def header(profiles):
                  tachi="HUMANOID_TACHI", spear="HUMANOID_SPEAR_ONEHAND", polearm="HUMANOID_SPEAR_TWOHAND",
                  dagger="HUMANOID_ONEHAND_DAGGER", knives="HUMANOID_TWOHAND_DAGGER", bones="SKELETON_SWORD",
                  axeChain="VINDICATOR_ONEHAND", spider="SPIDER", ravager="RAVAGER", ender="ENDERMAN",
-                 rage="ENDERMAN_RAGE")
-    allowed = {"animationBehavior", "withinDistance", "randomChance", "withinEyeHeight", "clip", "exact_pack_name"}
+                 rage="ENDERMAN_RAGE", golem="IRON_GOLEM", hoglin="HOGLIN")
+    allowed = {"withinAngleHorizontal", "animationBehavior", "withinDistance", "randomChance", "withinEyeHeight", "clip", "exact_pack_name"}
     steps, chains = [], []
     for pattern, name in names.items():
         series = profiles[name]
@@ -56,7 +56,11 @@ def header(profiles):
             for step in chain["steps"]:
                 if step.keys() - allowed or not step.get("withinEyeHeight") or not step["clip"]:
                     raise ValueError(step)
-                lo, hi = step["withinDistance"]
+                if name == "HOGLIN" and step["withinAngleHorizontal"] != [0.,20.]:
+                    raise ValueError("Unexpected hoglin angle")
+                if "withinDistance" not in step and step["clip"] != "iron_golem/attack4":
+                    raise ValueError(step)
+                lo, hi = step.get("withinDistance", [0.,0.])
                 chance = step.get("randomChance", [1.])[0]
                 steps.append(f' {{{lo},{hi},{chance}f,"{step["clip"]}"}},')
             flag = lambda key: "true" if chain[key][0] else "false"

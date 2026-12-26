@@ -1,5 +1,6 @@
 #pragma once
 #include "targeted_sword.hpp"
+#include "ranged_mob.hpp"
 #include "arsenal.hpp"
 #include <optional>
 
@@ -86,8 +87,19 @@ inline constexpr std::array kicks{
 inline constexpr std::array charge{
  reference::SwordPhase{"vex/charge",.11,.3,.3,.5,1.5,1.2833,1.}
 };
-enum class Body {standard,piglin,zombified,vindicator,pillager,evoker,witch,vex,enderman,spider,ravager,creeper};
+inline constexpr std::array golemAttacks{
+ reference::SwordPhase{"iron_golem/attack1",.2,.1,.2,.35,.9,1.,1.},
+ reference::SwordPhase{"iron_golem/attack2",.34,.1,.4,.6,1.3,1.4,1.},
+ reference::SwordPhase{"iron_golem/attack3",.16,.4,.4,.5,.9,.9333,1.},
+ reference::SwordPhase{"iron_golem/attack4",.16,.4,.4,.5,.9,.9333,1.}
+};
+inline constexpr std::array hoglinAttacks{
+ reference::SwordPhase{"hoglin/attack",.16,.25,.25,.45,1.,1.,1.}
+};
+enum class Body {standard,golem,hoglin,piglin,zombified,vindicator,pillager,evoker,witch,vex,enderman,spider,ravager,creeper};
 inline Body body(std::string_view n){
+ if(n=="minecraft:iron_golem")return Body::golem;
+ if(n=="minecraft:hoglin"||n=="minecraft:zoglin")return Body::hoglin;
  if(n=="minecraft:piglin"||n=="minecraft:piglin_brute")return Body::piglin;
  if(n=="minecraft:zombie_pigman"||n=="minecraft:zombified_piglin")return Body::zombified;
  if(n=="minecraft:vindicator")return Body::vindicator;
@@ -107,7 +119,33 @@ inline bool known(std::string_view n){
         n=="minecraft:zombie_villager"||n=="minecraft:zombie_villager_v2"||n=="minecraft:skeleton"||
         n=="minecraft:stray"||n=="minecraft:wither_skeleton";
 }
-enum class Pattern{native,axeChain,spider,ravager,ender,vex,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired};
+// MobPatch.isTargetInvulnerable exempts an explicitly selected opponent
+// from the same-faction filter. Unpatched animals have no mob faction.
+enum class Faction {none,undead,wither,illager,piglin,zombified,ender,neutral,villager,hoglin};
+inline Faction faction(std::string_view name){
+ if(name=="minecraft:wither_skeleton")return Faction::wither;
+ if(name=="minecraft:iron_golem")return Faction::villager;
+ if(name=="minecraft:hoglin")return Faction::hoglin;
+ if(name=="minecraft:zoglin")return Faction::zombified;
+ switch(body(name)){
+ case Body::piglin:return Faction::piglin;
+ case Body::zombified:return Faction::zombified;
+ case Body::enderman:return Faction::ender;
+ case Body::ravager:case Body::vex:case Body::vindicator:case Body::pillager:case Body::evoker:return Faction::illager;
+ case Body::witch:case Body::creeper:case Body::spider:return Faction::neutral;
+ default:return known(name)?Faction::undead:Faction::none;
+ }
+}
+inline bool protectedAlly(std::string_view source,std::string_view victim,bool opponent){
+ auto f=faction(source);
+ return !opponent&&f!=Faction::none&&f==faction(victim);
+}
+inline unsigned strikeLimit(std::string_view mob,std::string_view main,std::string_view off){
+ if(mob=="minecraft:ravager")return 8;
+ if(mob=="minecraft:iron_golem"||mob=="minecraft:hoglin"||mob=="minecraft:zoglin")return 4;
+ return arsenal::baseTargets(main,weapons::classify(off));
+}
+enum class Pattern{native,golem,hoglin,axeChain,spider,ravager,ender,vex,archer,fist,tool,bones,great,katana,longblade,tachi,spear,polearm,dagger,knives,paired};
 inline constexpr std::string_view projected(std::string_view path){
  if(path==greatsword[0].clip)return "biped/combat/mob_greatsword_auto1";
  if(path==greatsword[1].clip)return "biped/combat/mob_greatsword_auto2";
@@ -146,6 +184,8 @@ struct Style{
   switch(pattern){
    case Pattern::axeChain:return axes;
    case Pattern::spider:return arachnid;
+   case Pattern::golem:return golemAttacks;
+   case Pattern::hoglin:return hoglinAttacks;
    case Pattern::ravager:return beast;
    case Pattern::ender:return kicks;
    case Pattern::vex:return charge;
@@ -175,9 +215,12 @@ struct Style{
 inline Style select(std::string_view name,std::string_view item,std::string_view off={}){
  auto family=weapons::classify(item);
  auto type=body(name);
+ if(name=="minecraft:drowned"&&family==Family::TRIDENT)return {Pattern::spear,family};
  switch(type){
  case Body::spider:return {Pattern::spider,Family::FIST,false,name=="minecraft:cave_spider"};
  case Body::enderman:return {Pattern::ender,Family::FIST};
+ case Body::golem:return {Pattern::golem,Family::FIST};
+ case Body::hoglin:return {Pattern::hoglin,Family::FIST};
  case Body::ravager:return {Pattern::ravager,Family::FIST};
  case Body::vex:return {Pattern::vex,family};
  case Body::vindicator:if(family==Family::AXE||family==Family::SWORD)return {Pattern::axeChain,family};break;
@@ -215,6 +258,10 @@ inline bool canStart(collision::Vec delta,double eyes,double reach=1.8){
 enum class Motion{none,idle,walk,chase,fall,mount,attack};
 struct Gait{std::string_view clip;float blend=.1f;};
 inline Gait gait(Style s,Motion kind,bool aggressive=false){
+ // ZombiePatch.entityPairing maps an armed Drowned to BIPED_IDLE and
+ // BIPED_WALK, including pursuit. Only the throw raises the trident.
+ if(s.weapon==Family::TRIDENT&&s.pattern==Pattern::spear)
+  return kind==Motion::idle?Gait{"undead/idle"}:Gait{"undead/walk"};
  // Bedrock still raises and aims a ranged weapon. Leave it the arms.
  bool aims=s.pattern==Pattern::archer||s.weapon==Family::TRIDENT||s.weapon==Family::BOW||s.weapon==Family::CROSSBOW;
  if(aims&&aggressive){
@@ -233,7 +280,7 @@ inline Gait gait(Style s,Motion kind,bool aggressive=false){
 }
 inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
  bool still=kind==Motion::fall||kind==Motion::mount;
- bool biped=species!=Body::vex&&species!=Body::enderman&&species!=Body::spider&&species!=Body::ravager&&species!=Body::creeper;
+ bool biped=species!=Body::golem&&species!=Body::hoglin&&species!=Body::vex&&species!=Body::enderman&&species!=Body::spider&&species!=Body::ravager&&species!=Body::creeper;
  if(still&&biped)return {kind==Motion::fall?"undead/fall":"undead/mount"};
  bool rest=still||kind==Motion::idle;
  switch(species){
@@ -251,6 +298,8 @@ inline Gait living(Style s,Motion kind,Body species,bool rage,bool aggressive){
   return rest?Gait{"illager/idle"}:Gait{"illager/walk"};
  case Body::vex:return {"vex/idle"};
  case Body::spider:return rest?Gait{"spider/idle"}:Gait{"spider/crawl"};
+ case Body::golem:return rest?Gait{"iron_golem/idle"}:Gait{"iron_golem/walk"};
+ case Body::hoglin:return rest?Gait{"hoglin/idle"}:Gait{"hoglin/walk"};
  case Body::ravager:return rest?Gait{"ravager/idle"}:Gait{"ravager/walk"};
  case Body::enderman:
   if(rage)return rest?Gait{"enderman/rage_idle"}:Gait{"enderman/rage_walk"};
@@ -303,6 +352,8 @@ struct SightMemory{
  }
 };
 struct Series{
+ rangedmob::Spells spells;
+ rangedmob::Throw throwing;
  SightMemory sight{};
  std::uint64_t targetId{};
  // Bedrock reports the Ravager's shield stun on the following host tick.
@@ -349,7 +400,13 @@ struct Series{
  // tick, so the caller does too. Cooldowns count those runs, and only while
  // no action is playing. Returns true when next holds a new attack.
  template<class Random>
- bool think(double distance,bool level,bool busy,Random random){
+ bool think(double distance,bool level,bool busy,Random random,double angle=0.){
+  // DROWNED_TRIDENT repeats the one-handed spear thrust, but only
+  // within 1.8 blocks. The normal spear series has a longer reach.
+  if(style.pattern==Pattern::spear&&style.weapon==Family::TRIDENT){
+   next=0;
+   return !busy&&level&&inRange(distance,0.,1.8);
+  }
   if(style.pattern==Pattern::vex){
    // VexPatch.ChargeAttackGoal holds its counter for 20 runs.
    if(busy||rest||random()>=.1f||distance>=7.)return false;
@@ -361,7 +418,10 @@ struct Series{
   auto step=[&](int i)->Step const&{return steps[list[i].first+slots[i].step];};
   auto allowed=[&](int i){
    auto const& s=step(i);
-   return (s.chance>=1.f||random()<s.chance)&&level&&inRange(distance,s.low,s.high);
+   // GOLEM_ATTACK4 has only the eye-height predicate. The boar brain
+   // uses TargetInPovHorizontal with two strict angle boundaries.
+   return (s.chance>=1.f||random()<s.chance)&&level&&(!s.high||inRange(distance,s.low,s.high))&&
+          (style.pattern!=Pattern::hoglin||(angle>0.&&angle<20.));
   };
   auto choose=[&](int i){
    auto clip=step(i).clip;
@@ -413,7 +473,8 @@ struct Series{
  }
  // The client runs one of our clips until told otherwise.
  bool owned{},trail{},locked{};
- bool hit{},active{};
+ collision::StrikeLedger victims{};
+ bool active{};
  unsigned window{},ended{};
  std::string_view gaitClip{};
  worldsword::ActorPose prior{};
@@ -430,18 +491,18 @@ struct Series{
  bool awaitSelection(bool pursuing){
   return active&&pursuing&&style.pattern!=Pattern::vex&&ended++<2;
  }
- void cancel(){active=tracked=walking=false;gaitClip={};next=ended=0;}
+ void cancel(){active=tracked=walking=throwing.active=false;gaitClip={};next=ended=0;}
  void restart(){slots={};current=-1;}
  void equip(Style value){
   if(value==style)return;
-  cancel();restart();style=value;index=next=rest=0;
+  cancel();restart();throwing={};style=value;index=next=rest=0;
  }
  void begin(worldsword::ActorPose origin,double factor){
   auto size=style.phases().size();
   if(size==0)return;
   active=true;index=next;next=unsigned((next+1)%size);
   teleportReady=false;window=ended=0;
-  start=origin.feet;prior=origin;scale=factor;age=0;hit=false;gaitClip={};
+  start=origin.feet;prior=origin;scale=factor;age=0;victims.reset();gaitClip={};
  }
  auto const& phase()const{return style.phases()[index];}
  // AttackAnimation.getPlaySpeed. Mobs have no attack speed attribute, which
@@ -474,15 +535,15 @@ struct Series{
   auto p=strike(at(age));
   return at(age)<=p.preDelay+1.e-7&&at(age+1)>p.preDelay+1.e-7;
  }
- bool sample(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,worldsword::ActorPose now,
-             collision::Box target,rig::Sample& scratch,sweep::Samples& boxes){
+ bool advance(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,worldsword::ActorPose now,
+             rig::Sample& scratch,sweep::Samples& boxes){
   if(!active)return false;
   auto before=prior;prior=now;
   auto t0=at(age),t1=at(age+1);++age;
   auto p=strike(t0);
   auto current=unsigned(std::lround(p.preDelay*1000));
-  if(window!=current){window=current;hit=false;}
-  if(hit||t1<=p.preDelay+1.e-7||t0>=p.contact-1.e-7)return false;
+  if(window!=current){window=current;victims.reset();}
+  if(t1<=p.preDelay+1.e-7||t0>=p.contact-1.e-7)return false;
   auto world=[&](float,double fraction){
    auto frame=worldsword::interpolate(before,now,fraction);
    auto transform=frame?worldsword::modelToWorld(*frame):std::nullopt;
@@ -493,9 +554,14 @@ struct Series{
      transform->m[row*4+col]*=style.modelScale();
    return transform;
   };
-  if(!sweep::collect(r,clip,tool,p,t0,t1,1.,0,world,scratch,boxes,style.weapon))return false;
-  hit=targetedsword::overlaps(boxes,target);
-  return hit;
+  return sweep::collect(r,clip,tool,p,t0,t1,1.,0,world,scratch,boxes,style.weapon);
+ }
+ // Single stationary target used by the clip and armature checks.
+ bool sample(rig::Rig const& r,rig::BoundClip const& clip,std::size_t tool,worldsword::ActorPose now,
+             collision::Box target,rig::Sample& scratch,sweep::Samples& boxes){
+  if(!advance(r,clip,tool,now,scratch,boxes)||victims.hits||!targetedsword::overlaps(boxes,target))return false;
+  ++victims.hits;
+  return true;
  }
 };
 }

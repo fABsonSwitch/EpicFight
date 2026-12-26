@@ -643,7 +643,7 @@ int main(int argc,char** argv){
   using undead::select;
   using undead::Pattern;
   assert(select("minecraft:skeleton","minecraft:bow").pattern==Pattern::archer);
-  assert(select("minecraft:drowned","minecraft:trident").pattern==Pattern::native);
+  assert(select("minecraft:drowned","minecraft:trident").pattern==Pattern::spear);
   assert(select("minecraft:stray","minecraft:iron_sword").pattern==Pattern::bones);
   assert(select("minecraft:husk","minecraft:iron_hoe").pattern==Pattern::tool);
   assert(select("minecraft:drowned","minecraft:iron_pickaxe").pattern==Pattern::tool);
