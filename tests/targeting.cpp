@@ -346,6 +346,12 @@ int main(){
   CameraSettings always{2,10,5,10};
   assert(always.valid()&&always.active(false)&&!CameraSettings{}.active(false));
   auto idle=zoom.offset(1,always);
+  auto blocked=zoom.offset(1,always,.25);
+  assert(std::abs(blocked.side-idle.side*.25)<1e-6);
+  assert(std::abs((4.-blocked.forward)-(4.-idle.forward)*.25)<1e-6);
+  Zoom midway{3,0,true};
+  auto clipped=midway.offset(.5,{},.5);
+  assert(std::abs(clipped.forward-(4.-2.65*.5)*.5)<1e-6&&clipped.side==.25);
   assert(idle.side==-2.&&idle.up==1.&&idle.forward==-1.);
   assert(!(CameraSettings{1,0,-3,8}.valid()));
   assert(zoom.offset(.5).forward==0.);

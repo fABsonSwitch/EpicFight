@@ -55,11 +55,14 @@ struct Zoom {
  // EpicFightCameraAPI.setupCamera. Always keeps the full shoulder offset.
  // Bedrock already moves the camera four blocks back from this anchor.
  struct Offset {double side{},forward{},up{};};
- Offset offset(double alpha,CameraSettings cfg={})const{
+ Offset offset(double alpha,CameraSettings cfg={},double clearance=1.,bool full=false)const{
   if(!cfg.active(ticks>0))return {};
   double phase=ticks?std::clamp(ticks+(entering?alpha:-alpha),0.,7.):0.;
-  double blend=cfg.mode==2?1.:phase/7.;
-  return {-.2*cfg.horizontal*blend,blend*(4.-(.5*cfg.distance-.1*phase)),.2*cfg.vertical*blend};
+  double blend=full||cfg.mode==2?1.:phase/7.;
+  // Clip the complete TPS vector first. Only then interpolate from
+  // the four-block rear camera. The native anchor is relative to it.
+  double scale=std::clamp(clearance,0.,1.)*blend;
+  return {-.2*cfg.horizontal*scale,4.*blend-(.5*cfg.distance-.1*phase)*scale,.2*cfg.vertical*scale};
  }
  bool update(bool capable,bool aiming){
   if(ticks>0){

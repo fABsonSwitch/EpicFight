@@ -2140,12 +2140,12 @@ LL_STATIC_HOOK(AimShoulder,ll::memory::HookPriority::Normal,&VanillaOffsetSystem
  auto const& state=targetState;
  if(!state.shoulder||!enabled||!inputActive||state.gen!=generation.load()||
     !actor.hasRuntimeID()||actor.getRuntimeID().rawID!=state.owner.actor)return at;
- auto shift=state.zoom.offset(alpha,state.camera);
+ auto shift=state.zoom.offset(alpha,state.camera,state.sideClearance);
  auto view=actor.getViewVector(alpha);
  auto length=std::hypot(view.x,view.z);
  if(!(length>.001f))return at;
  auto side=::Vec3(-view.z/length,0,view.x/length);
- return at+(view*float(shift.forward)+side*float(shift.side)+::Vec3(0,float(shift.up),0))*state.sideClearance;
+ return at+view*float(shift.forward)+side*float(shift.side)+::Vec3(0,float(shift.up),0);
 }
 // The integrated client and host share the local actor runtime ID. Never
 // transfer a held shield to another player, hand, or a suspended world.
@@ -2253,6 +2253,27 @@ static bool showGuide(LocalPlayer& player,bool locked){
 }
 
 static thread_local char const* focusStage="input";
+static float cameraClearance(LocalPlayer& player,::Vec3 look,aim::Zoom const& zoom,aim::CameraSettings cfg){
+ auto length=std::hypot(look.x,look.z);
+ if(!(length>.001f))return 1.f;
+ auto offset=zoom.offset(0.,cfg,1.,true);
+ auto delta=look*float(offset.forward-4.)+::Vec3(-look.z/length,0,look.x/length)*float(offset.side)
+           +::Vec3(0,float(offset.up),0);
+ float span=std::sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);
+ auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
+ auto eye=player.getEyePos();
+ float fraction=1.f;
+ for(int i=0;span>.001f&&i<8;++i){
+  auto start=eye+::Vec3(i&1?.1f:-.1f,i&2?.1f:-.1f,i&4?.1f:-.1f);
+  auto hit=region.clip(start,start+delta,false,::ShapeType::CollisionForCamera,8,false,false,&player,
+    [](::BlockSource const&,::Block const&,bool){return true;},false);
+  if(hit.mType==HitResultType::Tile){
+   auto d=hit.mPos-start;
+   fraction=std::min(fraction,std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z)/span);
+  }
+ }
+ return fraction;
+}
 static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,bool input,bool grounded){
  targetState.tracking=false;
  targetState.shoulder=false;
@@ -2282,7 +2303,8 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   tps::apply=false;tps::cancel=false;tps::editing=true;
  }
  if(tps::editing){
-  state.camera=tps::settings();state.camera.mode=2;state.shoulder=true;state.sideClearance=1.f;
+  state.camera=tps::settings();state.camera.mode=2;state.shoulder=true;
+  state.sideClearance=cameraClearance(player,player.getViewVector(1.f),{},state.camera);
   state.zoom={};state.locked=false;state.tracking=false;state.id=0;
   selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;
   for(auto& bind:bindings)bind.button.clear();
@@ -2475,24 +2497,13 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   auto const& pos=camera.mPosition;
   ::Vec3 view{pos->x,pos->y,pos->z};
   if(state.shoulder){
-   // Clip the extra offset before Bedrock applies its own rear collision.
+   // Use the same clipped end point as the render hook.
    auto length=std::hypot(look.x,look.z);
-   state.sideClearance=1.f;
+   state.sideClearance=cameraClearance(player,look,state.zoom,state.camera);
    if(length>.001f){
-    auto offset=state.zoom.offset(0.,state.camera);
+    auto offset=state.zoom.offset(0.,state.camera,state.sideClearance);
     auto side=::Vec3(-look.z/length,0,look.x/length)*float(offset.side)+::Vec3(0,float(offset.up),0);
-    float span=std::sqrt(side.x*side.x+side.y*side.y+side.z*side.z);
-    auto& region=player.getDimension().getBlockSourceFromMainChunkSource();
-    for(int i=0;span>.001f&&i<8;++i){
-     auto start=eye+::Vec3(i&1?.1f:-.1f,i&2?.1f:-.1f,i&4?.1f:-.1f);
-     auto hit=region.clip(start,start+side,false,::ShapeType::Collision,6,false,false,&player,
-       [](::BlockSource const&,::Block const&,bool){return true;},false);
-     if(hit.mType==HitResultType::Tile){
-      auto d=hit.mPos-start;
-      state.sideClearance=std::min(state.sideClearance,std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z)/span);
-     }
-    }
-    origin=origin+(look*float(offset.forward)+side)*state.sideClearance;
+    origin=origin+look*float(offset.forward)+side;
    }
    // mPosition may be relative to the render origin. Use the same world
    // coordinates as the lock marker, including near walls.
