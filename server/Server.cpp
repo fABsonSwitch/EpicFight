@@ -43,7 +43,7 @@ static auto& log(){return ll::mod::NativeMod::current()->getLogger();}
 static epic::rig::Rig rig;
 static epic::weaponpreview::Catalog clips;
 static unsigned socketIndex{};
-struct Fighter {sword::State swing; Id last{};};
+struct Fighter {sword::State swing; Id last{}; std::string offhand;};
 static std::unordered_map<Id,Fighter> fighters;
 static thread_local sword::ReplayGate* replay{};
 static bool ready{};
@@ -121,9 +121,13 @@ static void start(Player& p,Id victim){
  if(!pose)return;
  auto id=Id(p.getRuntimeID().rawID);
  auto& f=fighters[id]; f.last=p.getLevel().getCurrentTick().tickID;
+ // Bind the offhand to the accepted action, not merely the replay tick.
+ // Changing equipment cancels the previous action and its contact ledger.
+ auto offhand=p.getOffhandSlot().getTypeName();
+ if(f.offhand!=offhand){f.swing.clear();f.offhand=offhand;}
  epic::arsenal::Loadout kit;
  kit.air=!p.isOnGround();
- kit.off=gear::classify(p.getOffhandSlot().getTypeName());
+ kit.off=gear::classify(offhand);
  for(int i=0;i<4;++i)kit.weight+=epic::arsenal::armor(p.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName());
  auto prev=f.swing.startingClip();
  if(f.swing.begin({{id,int(p.getDimensionId())},victim,p.getCarriedItem().getTypeName(),*pose,!victim,p.isSprinting(),kit})&&!prev){
@@ -163,6 +167,7 @@ LL_TYPE_INSTANCE_HOOK(Tick,ll::memory::HookPriority::Normal,ServerPlayer,&Server
  auto identity=epic::preview::Identity{me,int(getDimensionId())};
  auto mainhand=getCarriedItem().getTypeName();
  auto offhand=getOffhandSlot().getTypeName();
+ if(it->second.offhand!=offhand){fighters.erase(it);return;}
  auto contact=it->second.swing.tick(identity,mainhand,*pose);
  if(!contact||contact->clip>=epic::arsenal::phases.size())return;
  auto ix=clips.find(epic::arsenal::phases[contact->clip].clip);
