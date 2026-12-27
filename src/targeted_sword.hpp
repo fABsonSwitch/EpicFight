@@ -257,6 +257,10 @@ public:
  }
  bool pending()const{return pending_;}
  bool tracking()const{return tracking_;}
+ bool cancelIfMainhandChanged(std::string_view mainhand){
+  if(!tracking_||req_.weapon==mainhand)return false;
+  clear();return true;
+ }
  bool cancelIfOffhandChanged(std::string_view offhand){
   if(!tracking_||!req_.offhand||*req_.offhand==offhand)return false;
   clear();return true;

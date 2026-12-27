@@ -313,6 +313,21 @@ int main(){
   assert(!dispatch.startingTicket());
   dispatch.clear();assert(!dispatch.startingTicket());
  }
+ // A changed mainhand must invalidate the old action before startingClip,
+ // sound and movement dispatch (not just later in tick).
+ {
+  targetedsword::State bound;
+  assert(bound.begin(request()));
+  assert(bound.startingClip()&&!bound.cancelIfMainhandChanged("minecraft:iron_sword"));
+  assert(bound.cancelIfMainhandChanged("minecraft:diamond_sword"));
+  assert(!bound.startingClip()&&!bound.tracking()&&!bound.startsSwingSound());
+  assert(bound.begin(request()));
+  std::optional<targetedsword::Contact> issued;
+  for(unsigned tick=0;tick<30&&!issued;++tick)issued=bound.tick(attacker,"minecraft:iron_sword",at);
+  assert(issued&&bound.cancelIfMainhandChanged("minecraft:diamond_sword"));
+  targetedsword::ThrustHit previous;
+  assert(!bound.claim(*issued,1,previous));
+ }
  // The accepted exact offhand, not just its weapon family, owns the action.
  {
   targetedsword::State bound;
