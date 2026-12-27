@@ -1108,6 +1108,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
         files.extend(["resources/mob.efrg","resources/mob.efac","resources/dragon.efrg","resources/dragon.efac"])
         prefix = "mods/" + MOD + "/"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            # Keep the pre-bundle inventory stable; client_layout removes the installer.
+            z.write(ROOT / "Install.ps1", "Install.ps1")
             for name in files:
                 z.write(stage / name, prefix + name)
             if player:
