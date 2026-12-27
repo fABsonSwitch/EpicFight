@@ -160,12 +160,28 @@ LL_TYPE_INSTANCE_HOOK(Tick,ll::memory::HookPriority::Normal,ServerPlayer,&Server
  if(it==fighters.end())return;
  auto pose=worldPose(*this);
  if(!pose||!handles(*this)){fighters.erase(it);return;}
- auto& state=it->second.swing;
- auto contact=state.tick({me,int(getDimensionId())},getCarriedItem().getTypeName(),*pose);
+ auto identity=epic::preview::Identity{me,int(getDimensionId())};
+ auto mainhand=getCarriedItem().getTypeName();
+ auto offhand=getOffhandSlot().getTypeName();
+ auto contact=it->second.swing.tick(identity,mainhand,*pose);
  if(!contact||contact->clip>=epic::arsenal::phases.size())return;
  auto ix=clips.find(epic::arsenal::phases[contact->clip].clip);
  epic::rig::Sample scratch; epic::sweep::Samples samples;
  if(!ix||!sword::sample(*contact,rig,clips.entries()[*ix].pose,socketIndex,scratch,samples))return;
+ // A native replay may synchronously run other mods or remove entities.
+ // Recheck the attacker, equipment and target before every contact.
+ auto contactEligible=[&]{
+  return ready&&hasRuntimeID()&&Id(getRuntimeID().rawID)==identity.actor&&
+   int(getDimensionId())==identity.dimension&&handles(*this)&&
+   getCarriedItem().getTypeName()==mainhand&&getOffhandSlot().getTypeName()==offhand;
+ };
+ auto eligible=[&](Actor* victim,Id id){
+  if(!victim||victim==this||!victim->hasRuntimeID()||Id(victim->getRuntimeID().rawID)!=id||
+     victim->isPlayer()||!victim->isAlive()||!victim->hasCategory(ActorCategory::Mob)||
+     victim->getDimensionId()!=getDimensionId()||sword::sameVehicle<Actor>(this,victim))return false;
+  auto bounds=actorBounds(*victim);
+  return bounds&&sword::overlaps(samples,*bounds)&&canAttack(*victim)&&canSee(victim->getHeadPos(),ShapeType::Collision);
+ };
  auto& region=getDimension().getBlockSourceFromMainChunkSource();
  auto pos=getFeetPos();Vec3 half{10,8,10};
  std::vector<std::pair<double,Id>> targets;
@@ -180,11 +196,18 @@ LL_TYPE_INSTANCE_HOOK(Tick,ll::memory::HookPriority::Normal,ServerPlayer,&Server
  }
  std::sort(targets.begin(),targets.end());
  for(auto [distance,id]:targets){
+  if(!contactEligible())break;
   auto resolve=[&]{return level.getRuntimeEntity(ActorRuntimeID{id},false);};
   auto* victim=resolve();
-  if(!victim||!victim->isAlive()||!canAttack(*victim)||!canSee(victim->getHeadPos(),ShapeType::Collision))continue;
+  if(!eligible(victim,id))continue;
   sword::ThrustHit prev;
-  if(!state.claim(*contact,id,prev))continue;
+  auto owner=fighters.find(me);
+  if(owner==fighters.end()||!owner->second.swing.claim(*contact,id,prev))continue;
+  if(!contactEligible()||resolve()!=victim||!eligible(victim,id)){
+   // No native call occurred, so release the reservation as a miss.
+   if(auto current=fighters.find(me);current!=fighters.end())current->second.swing.resolve(*contact,id,false);
+   continue;
+  }
   struct ScopedReplay{
    sword::ReplayGate gate;
    sword::ReplayGate* old=replay;
@@ -192,7 +215,9 @@ LL_TYPE_INSTANCE_HOOK(Tick,ll::memory::HookPriority::Normal,ServerPlayer,&Server
    ~ScopedReplay(){replay=old;}
   } scope(this,victim);
   auto hit=sword::attackContact(*victim,resolve,[&]{return static_cast<Player&>(*this).attack(*victim,SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
-  state.resolve(*contact,id,bool(hit));
+  // Do not retain a reference into the fighter table across native damage.
+  // The ticket check rejects resolution if the action has been replaced.
+  if(auto current=fighters.find(me);current!=fighters.end())current->second.swing.resolve(*contact,id,bool(hit));
  }
 }
 LL_TYPE_INSTANCE_HOOK(SkillChest,ll::memory::HookPriority::Normal,LootTable,&LootTable::fill,void,
