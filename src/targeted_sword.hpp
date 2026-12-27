@@ -148,6 +148,12 @@ public:
   if(tracking_&&pending_&&age_==0)return clip_;
   return {};
  }
+ // A replacement can select the same clip before the first tick. Use
+ // its action ticket, rather than clip presence, to dispatch animation once.
+ std::optional<std::uint64_t> startingTicket()const{
+  if(startingClip())return serial_;
+  return {};
+ }
  bool winding(preview::Identity actor,std::string_view weapon)const{
   if(!tracking_||actor!=req_.attacker||weapon!=req_.weapon)return false;
   double at=clockAt(age_);

@@ -295,6 +295,24 @@ int main(){
  targetedsword::State state;preview::Identity attacker{99,0};
  worldsword::ActorPose at{{0,0,0},0};
  auto request=[&](std::uint64_t id=1){return targetedsword::Request{attacker,id,"minecraft:iron_sword",at};};
+ // A paired target callback retains its original dispatch ticket, but a
+ // replacement before tick one must broadcast even if the clip is identical.
+ {
+  targetedsword::State dispatch;
+  assert(!dispatch.startingTicket());
+  auto swing=request(0);swing.sweepOnly=true;
+  assert(dispatch.begin(swing));
+  auto ticket=dispatch.startingTicket();auto clip=dispatch.startingClip();
+  assert(ticket&&clip);
+  auto paired=request();
+  assert(dispatch.begin(paired)&&dispatch.startingTicket()==ticket);
+  paired.weapon="minecraft:diamond_sword";
+  assert(dispatch.begin(paired)&&dispatch.startingClip()==clip);
+  assert(dispatch.startingTicket()&&dispatch.startingTicket()!=ticket);
+  dispatch.tick(attacker,paired.weapon,at);
+  assert(!dispatch.startingTicket());
+  dispatch.clear();assert(!dispatch.startingTicket());
+ }
  // The accepted exact offhand, not just its weapon family, owns the action.
  {
   targetedsword::State bound;

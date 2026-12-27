@@ -129,8 +129,8 @@ static void start(Player& p,Id victim){
  kit.air=!p.isOnGround();
  kit.off=gear::classify(offhand);
  for(int i=0;i<4;++i)kit.weight+=epic::arsenal::armor(p.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName());
- auto prev=f.swing.startingClip();
- if(f.swing.begin({{id,int(p.getDimensionId())},victim,p.getCarriedItem().getTypeName(),*pose,!victim,p.isSprinting(),kit})&&!prev){
+ auto prev=f.swing.startingTicket();
+ if(f.swing.begin({{id,int(p.getDimensionId())},victim,p.getCarriedItem().getTypeName(),*pose,!victim,p.isSprinting(),kit})&&f.swing.startingTicket()!=prev){
   if(auto index=f.swing.startingClip())broadcast(static_cast<ServerPlayer&>(p),*index,f.swing.rate());
  }
 }
