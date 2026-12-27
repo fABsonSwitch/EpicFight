@@ -51,6 +51,8 @@ struct Request{
  worldsword::ActorPose pose;
  bool sweepOnly{},sprint{};
  arsenal::Loadout kit{};
+ // Exact item identity is optional for adapters that already bind equipment.
+ std::optional<std::string> offhand{};
 };
 // Diagnostic history for consecutive phases on a surviving target.
 struct ThrustHit {
@@ -249,6 +251,10 @@ public:
  }
  bool pending()const{return pending_;}
  bool tracking()const{return tracking_;}
+ bool cancelIfOffhandChanged(std::string_view offhand){
+  if(!tracking_||!req_.offhand||*req_.offhand==offhand)return false;
+  clear();return true;
+ }
  void clear(){invalidate();req_={};next_=clip_=age_=chargeTicks_=contactPhase_=0;tracking_=pending_=false;}
  bool stabHit(Contact const& c,std::uint64_t victim){
   if(!tracking_||pending_||issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||c.clip!=arsenal::stab||
@@ -419,6 +425,7 @@ public:
   if(stabVictim_||(tracking_&&!age_&&(arsenal::revelation(clip_)||clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||arsenal::tsunami(clip_)||clip_==arsenal::thunder||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::grapple(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){
+   if(req.offhand&&cancelIfOffhandChanged(*req.offhand))return false;
    // The swing has already selected its clip, speed and style. The paired
    // target event can narrow the query, but cannot replace the accepted
    // equipment or motion snapshot with a later observation.
