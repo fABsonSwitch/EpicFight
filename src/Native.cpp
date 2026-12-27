@@ -5782,6 +5782,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   double fractureRadius=0;bool simpleFracture=false;
   epic::collision::Vec fracturePoint{};
   std::optional<epic::targetedsword::Contact> contact;
+  std::string contactMainhand,contactOffhand;
   std::optional<unsigned> starting;
   bool localEffects=false,thunder=false,bladeSound=false,whoosh=false,sharpSound=false,sheathSound=false,quick=false,sheathing=false,holdingDash=false,wasRecovering=false;
   std::string_view rollClip;
@@ -6115,6 +6116,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     holdingDash=id==localIdentity&&dash.locked();
     wasRecovering=slot->state.recovering(id,weapon);
     contact=slot->state.tick(id,weapon,*p);
+    if(contact){contactMainhand=weapon;contactOffhand=getOffhandSlot().getTypeName();}
     thunder=id==localIdentity&&slot->state.summonsThunder();
     auto event=slot->state.groundEvent();
     using Fracture=epic::targetedsword::State::Fracture;
@@ -6532,6 +6534,16 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   if(fractureRadius>0&&battle&&gen==generation)groundImpact(*this,fracturePoint,fractureRadius,simpleFracture);
   if(thunder&&battle&&gen==generation)summonThunder(*this,selectedTarget.load());
   if(!contact)return;
+  // The contact was issued before movement, animation and mob callbacks.
+  // Do not replay it with another player's identity or newly held equipment.
+  auto contactEligible=[&](){
+   return enabled.load()&&battle.load()&&hostSwordEnabled.load()&&gen==generation.load()&&
+    hostEligible(*this)&&hasRuntimeID()&&
+    static_cast<std::uint64_t>(getRuntimeID().rawID)==id.actor&&
+    static_cast<int>(getDimensionId())==id.dimension&&
+    getCarriedItem().getTypeName()==contactMainhand&&getOffhandSlot().getTypeName()==contactOffhand;
+  };
+  if(!contactEligible())return;
   bool executing=contact->clip==epic::arsenal::execute;
   bool grabbing=contact->clip==epic::arsenal::grab;
   epic::sweep::Samples samples;
@@ -6570,7 +6582,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    {
     std::lock_guard lock(previewMutex);
     auto* slot=hostSlot(id,false);
-    if(!slot||gen!=generation.load()||!slot->state.resolveGrab(*contact,caught))return;
+    if(!slot||!contactEligible()||!slot->state.resolveGrab(*contact,caught))return;
    }
    if(caught){
     *victim->mBuiltInComponents->mStateVectorComponent->mPosDelta=::Vec3(0.f,0.f,0.f);
@@ -6597,8 +6609,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   bool dancing=contact->clip==epic::arsenal::dance;
   unsigned counted=0;
   auto applyContact=[&](std::uint64_t victimId){
+   if(!contactEligible())return;
    auto* target=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
-   if(!eligible(target)){trace(Trace::hostMiss,"Target outside blade or unavailable");return;}
+   if(!eligible(target)||static_cast<std::uint64_t>(target->getRuntimeID().rawID)!=victimId){trace(Trace::hostMiss,"Target outside blade or unavailable");return;}
    bool groundedVictim=reactions.down(victimId);
    epic::targetedsword::ThrustHit thrust;
    {
@@ -6613,7 +6626,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(finisher)thrust=slot->thrust;
     slot->thrust={};
    }
-   if(!hostEligible(*this)||!target->isAlive()||!enabled.load()||!battle.load()||!hostSwordEnabled.load()||gen!=generation.load())return;
+   // Re-resolve before dereferencing after the claim. If it no longer
+   // qualifies, leave the unresolved ticket to cancel on the next tick.
+   if(!contactEligible()||getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false)!=target||
+      !eligible(target)||static_cast<std::uint64_t>(target->getRuntimeID().rawID)!=victimId)return;
    struct Replay{
     epic::targetedsword::ReplayGate gate;
     epic::targetedsword::ReplayGate* previous;
@@ -6690,6 +6706,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     struct Restore { decltype(restore)& fn; ~Restore(){fn();} } guard{restore};
     if(fall>0.f)setFallDistance(0.f);
     InnateContact innate(!counter&&contact->clip!=epic::arsenal::slam&&epic::arsenal::phases[contact->clip].clip.starts_with("biped/skill/")?target:nullptr);
+    if(!contactEligible()||getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false)!=target||
+       !eligible(target)||static_cast<std::uint64_t>(target->getRuntimeID().rawID)!=victimId)return noHostHit();
     return epic::targetedsword::attackContact(*target,
      [&]{return getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);},
      [&]{return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
