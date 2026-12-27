@@ -5880,7 +5880,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    std::lock_guard lock(previewMutex);
    auto* slot=hostSlot(id,false);
    // Check the accepted equipment before any skill, movement or contact dispatch.
-   if(slot&&slot->state.cancelIfOffhandChanged(getOffhandSlot().getTypeName())){
+   if(slot&&(slot->state.cancelIfMainhandChanged(getCarriedItem().getTypeName())||
+             slot->state.cancelIfOffhandChanged(getOffhandSlot().getTypeName()))){
     slot->thrust={};
     if(id==localIdentity){dash={};previewClock.clear();renderMailbox.clear();activeMotion="refresh";}
    }
