@@ -77,6 +77,27 @@ class ClientLayout(unittest.TestCase):
             bundle(self.source, self.output, self.native)
         self.assertFalse(self.output.with_suffix(".zip.sha256").exists())
 
+    def test_windows_dll_alias_is_rejected(self):
+        self.entries[MOD + "FABSEPICFIGHT.DLL"] = b"stale DLL"
+        self.write_source()
+        with self.assertRaises(ValueError):
+            bundle(self.source, self.output, self.native)
+        self.assertFalse(self.output.with_suffix(".zip.sha256").exists())
+
+    def test_windows_path_aliases_are_rejected(self):
+        for alias in ("fABsEpicFight.dll.", "manifest.json ",
+                      "./manifest.json", "resources//data.txt",
+                      "manifest.json:stream"):
+            with self.subTest(alias=alias):
+                self.entries[MOD + alias] = b"alias"
+                self.write_source()
+                output = self.root / "alias.zip"
+                with self.assertRaises(ValueError):
+                    bundle(self.source, output, self.native)
+                self.assertFalse(output.with_suffix(".zip.sha256").exists())
+                output.unlink()
+                del self.entries[MOD + alias]
+
     def test_missing_required_item_is_rejected(self):
         del self.entries["behavior_packs/EpicFight/items/iron_greatsword.json"]
         self.write_source()

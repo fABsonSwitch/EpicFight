@@ -12,13 +12,19 @@ VERSION = "1.0.1"
 
 def bundle(source, output, native):
     version = [int(n) for n in VERSION.split(".")]
+    seen = set()
     with ZipFile(source) as old, ZipFile(output, "x", ZIP_DEFLATED) as new:
         for name in old.namelist():
             if name == "Install.ps1":
                 continue
             dest = MOD+name if name.startswith(("resource_packs/", "behavior_packs/")) else name
-            if not dest.startswith(MOD) or dest in new.namelist() or ".." in dest.split("/") or "\\" in dest:
+            # ZIP names are case-sensitive; the Windows install destination is not.
+            key = dest.casefold()
+            if (not dest.startswith(MOD) or key in seen or "\\" in dest or
+                any(not part or part.endswith((".", " ")) or ":" in part
+                    for part in dest.split("/"))):
                 raise ValueError(dest)
+            seen.add(key)
             data = old.read(name)
             if dest in (MOD+"manifest.json",MOD+"fABsEpicFight.dll"):
                 data = (native/dest.split("/")[-1]).read_bytes()
