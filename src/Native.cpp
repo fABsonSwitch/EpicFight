@@ -6714,6 +6714,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     InnateContact innate(!counter&&contact->clip!=epic::arsenal::slam&&epic::arsenal::phases[contact->clip].clip.starts_with("biped/skill/")?target:nullptr);
     if(!contactEligible()||getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false)!=target||
        !eligible(target)||static_cast<std::uint64_t>(target->getRuntimeID().rawID)!=victimId)return noHostHit();
+    {
+     std::lock_guard lock(previewMutex);
+     auto* slot=hostSlot(id,false);
+     if(!slot||!enabled||!battle||!hostSwordEnabled||gen!=generation.load()||
+        !slot->state.ownsClaim(*contact,victimId))return noHostHit();
+    }
     return epic::targetedsword::attackContact(*target,
      [&]{return getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);},
      [&]{return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});

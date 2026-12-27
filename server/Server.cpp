@@ -213,6 +213,10 @@ LL_TYPE_INSTANCE_HOOK(Tick,ll::memory::HookPriority::Normal,ServerPlayer,&Server
    if(auto current=fighters.find(me);current!=fighters.end())current->second.swing.resolve(*contact,id,false);
    continue;
   }
+  // Eligibility checks may reenter native hooks. Do not replay an old
+  // contact if the fighter was cleared or replaced during validation.
+  auto current=fighters.find(me);
+  if(current==fighters.end()||!current->second.swing.ownsClaim(*contact,id))continue;
   struct ScopedReplay{
    sword::ReplayGate gate;
    sword::ReplayGate* old=replay;

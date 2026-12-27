@@ -538,12 +538,17 @@ public:
   }
   return false;
  }
+ // Revalidation can call native code after a claim. Confirm the same
+ // action still owns the reservation immediately before replaying damage.
+ bool ownsClaim(Contact const& c,std::uint64_t victim)const{
+  return tracking_&&issued_&&c.attacker==req_.attacker&&c.serial==serial_&&c.interval==age_&&
+     c.phase==(second_?1u:contactPhase_)&&c.phase<struck_.size()&&c.clip==clip_&&
+     victim&&resolving_==victim&&c.target==req_.target&&c.limit==arsenal::targets(req_.weapon,req_.kit.off,clip_);
+ }
  // Reserve before calling native damage to protect against re-entry.
  // AttackResult.shouldCount is true for both successful and blocked hits.
  bool resolve(Contact const& c,std::uint64_t victim,bool counts){
-  if(!tracking_||!issued_||c.attacker!=req_.attacker||c.serial!=serial_||c.interval!=age_||
-     c.phase!=(second_?1u:contactPhase_)||c.phase>=struck_.size()||c.clip!=clip_||
-     !victim||resolving_!=victim||c.target!=req_.target||c.limit!=arsenal::targets(req_.weapon,req_.kit.off,clip_))return false;
+  if(!ownsClaim(c,victim))return false;
   for(auto& hit:struck_[c.phase])if(hit.victim==victim){
    resolving_=0;
    if(!counts){
