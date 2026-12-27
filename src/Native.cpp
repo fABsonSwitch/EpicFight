@@ -3472,7 +3472,7 @@ LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,s
   if(!enabled||!battle||!hostSwordEnabled||!swordPoses||!slot){
    lock.unlock();return origin(target,cause,parameters);
   }
-  if(slot->state.begin({id,static_cast<std::uint64_t>(target.getRuntimeID().rawID),getCarriedItem().getTypeName(),*p,false,isSprinting(),loadout(*this)}))
+  if(slot->state.begin({id,static_cast<std::uint64_t>(target.getRuntimeID().rawID),getCarriedItem().getTypeName(),*p,false,isSprinting(),loadout(*this),std::string(getOffhandSlot().getTypeName())}))
    {trace(Trace::hostQueued,"first deferred host attack queued");logger().info("EPIC_HOST_SWORD_REQUEST accepted; native damage deferred to contact");}
   return noHostHit();
  }catch(...){return noHostHit();}
@@ -3511,7 +3511,7 @@ LL_TYPE_INSTANCE_HOOK(HostSwing,ll::memory::HookPriority::Normal,ServerPlayer,&S
     }
     attackHint={};
    }
-   if(slot&&slot->state.begin({id,aimed,getCarriedItem().getTypeName(),*p,aimed==0,sprint,loadout(*this)}))
+   if(slot&&slot->state.begin({id,aimed,getCarriedItem().getTypeName(),*p,aimed==0,sprint,loadout(*this),std::string(getOffhandSlot().getTypeName())}))
     logger().info("EPIC_HOST_SWORD_REQUEST host swing");
   }
  }catch(...){}
@@ -5879,6 +5879,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   {
    std::lock_guard lock(previewMutex);
    auto* slot=hostSlot(id,false);
+   // Check the accepted equipment before any skill, movement or contact dispatch.
+   if(slot&&slot->state.cancelIfOffhandChanged(getOffhandSlot().getTypeName())){
+    slot->thrust={};
+    if(id==localIdentity){dash={};previewClock.clear();renderMailbox.clear();activeMotion="refresh";}
+   }
    if(id==localIdentity){
     auto const& held=getCarriedItem().getTypeName();
     guardState.maximum=hostTraits.maximum();
@@ -5928,7 +5933,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
       auto delta=mob->getFeetPos()-getFeetPos();
       facing.yawDegrees=std::atan2(-delta.x,delta.z)*180./std::numbers::pi;
       if(!slot)slot=hostSlot(id,true);
-      if(slot&&slot->state.revelation({id,target,held,facing,false,false,loadout(*this)})){
+      if(slot&&slot->state.revelation({id,target,held,facing,false,false,loadout(*this),std::string(getOffhandSlot().getTypeName())})){
        p->yawDegrees=facing.yawDegrees;
        revelation.active=0;cast={};skillRequest={};
        logger().info("EPIC_REVELATION counter target={} weapon={}",target,held);
@@ -5949,7 +5954,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      auto cut=bladeCharge.next;
      if(!rushWarning&&!slot)slot=hostSlot(id,true);
      bool grab=!rushWarning&&(instability.ready(target)||reactions.held(target,true))&&epic::rush::biped(mob->getTypeName());
-     bool accepted=!rushWarning&&slot&&slot->state.bladeRush({id,target,held,*p,false,false,loadout(*this)},cut,goal->feet,grab);
+     bool accepted=!rushWarning&&slot&&slot->state.bladeRush({id,target,held,*p,false,false,loadout(*this),std::string(getOffhandSlot().getTypeName())},cut,goal->feet,grab);
      if(accepted){
       route={target,goal->feet,grab?epic::rush::approach:epic::rush::cuts[cut]};
       auto freeCast=isCreative()||useVitality(bladeCharge);
@@ -5965,7 +5970,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
        !guardState.interrupted()&&!mover.state.busy()&&!dodge.locksActions()&&!dodge.request.id.actor&&ready(tempoCharge)){
      auto target=selectedTarget.load();
      if(!target)target=cast.aimed;
-     bool accepted=slot&&strikeLayer&&slot->state.rushingTempo({id,target,held,*p,!target,false,loadout(*this)});
+     bool accepted=slot&&strikeLayer&&slot->state.rushingTempo({id,target,held,*p,!target,false,loadout(*this),std::string(getOffhandSlot().getTypeName())});
      if(accepted)tempoCharge.spend(isCreative()||useVitality(tempoCharge));
      logger().info("EPIC_INNATE Rushing Tempo accepted={} stacks={} charge={}",accepted,tempoCharge.stacks,tempoCharge.charge);
     }
@@ -5982,7 +5987,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      auto target=selectedTarget.load();
      if(!target)target=cast.aimed;
      if(!slot)slot=hostSlot(id,true);
-     bool accepted=slot&&(slot->state.*start)({id,target,held,*p,!target,cast.batto&&isSprinting(),loadout(*this)});
+     bool accepted=slot&&(slot->state.*start)({id,target,held,*p,!target,cast.batto&&isSprinting(),loadout(*this),std::string(getOffhandSlot().getTypeName())});
      if(accepted&&!isCreative()&&!useVitality(meter))meter.charge=0.;
      logger().info("EPIC_INNATE {} accepted={} charge={}",name,accepted,meter.charge);
     };
@@ -6008,7 +6013,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      logger().info("EPIC_INNATE Steel Whirlwind charging");
     }else if(auto ticks=whirl.advance(bindings[9].down())){
      if(!slot)slot=hostSlot(id,true);
-     bool accepted=ready(whirl)&&slot&&slot->state.whirlwind({id,0,held,*p,true,false,loadout(*this)},ticks);
+     bool accepted=ready(whirl)&&slot&&slot->state.whirlwind({id,0,held,*p,true,false,loadout(*this),std::string(getOffhandSlot().getTypeName())},ticks);
      if(accepted&&!isCreative()&&!useVitality(whirl))whirl.charge=0.;
      logger().info("EPIC_INNATE Steel Whirlwind ticks={} accepted={}",ticks,accepted);
     }
@@ -6025,7 +6030,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
       auto target=follow?follow:selectedTarget.load();
       if(!target)target=cast.aimed;
       if(!slot)slot=hostSlot(id,true);
-      if(slot)accepted=slot->state.eviscerate({id,target,held,*p,!target,false,loadout(*this)},follow!=0);
+      if(slot)accepted=slot->state.eviscerate({id,target,held,*p,!target,false,loadout(*this),std::string(getOffhandSlot().getTypeName())},follow!=0);
       if(accepted&&!follow&&!isCreative()&&!useVitality(eviscerate))eviscerate.charge=0.;
      }
      if(follow&&!accepted&&slot)slot->state.cancelFollow();
