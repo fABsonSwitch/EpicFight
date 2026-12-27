@@ -12,9 +12,35 @@ from weapon_pack import grip_animations, first_person, solid_blade, HANDLES, HEL
 
 
 class PackScope(unittest.TestCase):
+    def test_contact_clock(self):
+        from package_client import CONTACT_CLOCKS, align_contact_clock
+        self.assertEqual(CONTACT_CLOCKS, {
+            "animation.epicfight.combat."+weapon+"_auto1"
+            for weapon in ("greatsword", "longsword", "tachi")
+        } | {"animation.epicfight.skill.sharp_stab"})
+        clip = {"anim_time_update": "q.anim_time + q.delta_time * (v.epicfight_speed ?? 1.0)"}
+        align_contact_clock(clip)
+        self.assertEqual(clip["anim_time_update"],
+                         "q.anim_time + (q.delta_time + (q.anim_time == 0.0 ? 0.05 : 0.0)) * (v.epicfight_speed ?? 1.0)")
+        with self.assertRaises(ValueError):
+            align_contact_clock(clip)
+        with self.assertRaises(ValueError):
+            align_contact_clock({"anim_time_update": "q.anim_time + q.delta_time"})
+
+    def test_launcher_dependencies(self):
+        import tomllib
+        from package_client import ROOT
+        package = tomllib.loads((ROOT / "lip.toml").read_text(encoding="utf-8"))
+        targets = [v for v in package["variants"][""]
+                   if v["side"] == "client" and v["platform"] == "win-x64"]
+        self.assertEqual(len(targets), 1)
+        deps = targets[0]["deps"]
+        self.assertEqual(deps["github.com/AFAlimru/ModMenuBE"], "0.3.0")
+        self.assertEqual(deps["github.com/LiteLDev/LeviLamina"], "26.60.14")
+
     def test_player_armor(self):
         from armor_rig import armor_assets, ACTIVE, BUILD, BUILD_CONTROL, CONTROL, CHEST_CONTROL, PIVOT, SLEEVE_CONTROL, VIEW
-        self.assertEqual(ACTIVE, "(!c.is_first_person && !q.is_in_ui && (c.owning_entity->v.ef_equipment ?? 0))")
+        self.assertEqual(ACTIVE, "(!c.is_first_person && !q.is_in_ui && c.owning_entity->v.ef_equipment)")
         assets = armor_assets()
         armor = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
         self.assertEqual(len(assets), 68)
@@ -181,12 +207,12 @@ class PackScope(unittest.TestCase):
 
     def test_first_person_armor(self):
         from armor_rig import armor_assets, CONTROL, CHEST_CONTROL, SLEEVE_CONTROL, SLEEVES, VIEW
-        self.assertEqual(VIEW, "(c.is_first_person && !q.is_in_ui && (c.owning_entity->v.epicfight_rig ?? 0))")
+        self.assertEqual(VIEW, "(c.is_first_person && !q.is_in_ui && c.owning_entity->v.epicfight_rig)")
         for slim in (True, False):
             assets = armor_assets(slim)
             controllers = assets["render_controllers/epicfight.armor.json"]["render_controllers"]
             for key, alias in ((SLEEVE_CONTROL, "sleeves"), (CHEST_CONTROL, "combat")):
-                expr = f"(c.owning_entity->v.ef_narrow ?? {int(slim)}) ? Geometry.{alias}_slim : Geometry.{alias}"
+                expr = f"c.owning_entity->v.ef_narrow ? Geometry.{alias}_slim : Geometry.{alias}"
                 self.assertEqual(controllers[key], dict(controllers[CONTROL], geometry=expr))
             models = assets["models/entity/epicfight.armor.geo.json"]["minecraft:geometry"]
             bones = {m["description"]["identifier"]: {b["name"]: b for b in m["bones"]} for m in models}
@@ -724,6 +750,11 @@ class PackScope(unittest.TestCase):
         self.assertIn("v.ef_equipment = (v.ef_combat ?? !(v.epicfight_hide_arms ?? 1)) && q.is_local_player && !q.is_spectator;", scripts)
         self.assertIn("v.ef_fallen = (v.ef_battle ?? 0) && q.is_local_player && !q.is_alive && !q.is_spectator;", scripts)
         self.assertIn("v.ef_local = v.ef_equipment && !q.is_in_ui && !(v.is_paperdoll ?? 0);", scripts)
+        glove_checks = [line for line in scripts if "'epicfight:glove'" in line]
+        self.assertEqual(len(glove_checks), 2)
+        for line in glove_checks:
+            self.assertLess(line.index("!q.is_in_ui"), line.index("q.is_item_name_any"))
+            self.assertLess(line.index("!(v.is_paperdoll ?? 0)"), line.index("q.is_item_name_any"))
         for slot, (item, _) in enumerate(entries):
             self.assertTrue(any(f"'slot.weapon.mainhand',0,'{item}') ? {slot} :" in s for s in scripts))
         self.assertFalse(any(s.startswith(("v.ef_dagger =", "v.ef_greatsword =")) for s in scripts))
@@ -804,8 +835,8 @@ class PackScope(unittest.TestCase):
         self.assertEqual(desc["animations"]["wield_first_person_riptide"],
                          "animation.trident.wield_first_person_riptide")
         self.assertEqual(desc["render_controllers"], [{"controller.render.item_default":
-                         "c.is_first_person ? !((c.owning_entity->v.ef_shield_wrist ?? 0) || (c.owning_entity->v.epicfight_rig ?? 0)) : "
-                         "(q.is_in_ui || !(c.owning_entity->v.ef_equipment ?? 0))"}])
+                         "c.is_first_person ? !(c.owning_entity->v.ef_shield_wrist || c.owning_entity->v.epicfight_rig) : "
+                         "(q.is_in_ui || !(c.owning_entity->v.ef_equipment))"}])
 
     def test_trident(self):
         from viewmodel import index_items
@@ -829,7 +860,7 @@ class PackScope(unittest.TestCase):
         from viewmodel import add_pass, index_items
         gate, = shield_attachment()["render_controllers"]
         self.assertEqual(gate["controller.render.item_default"],
-                         "!(c.owning_entity->v.ef_shield_wrist ?? 0) && (!c.is_first_person || !(c.owning_entity->v.epicfight_rig ?? 0))")
+                         "!(c.owning_entity->v.ef_shield_wrist) && (!c.is_first_person || !(c.owning_entity->v.epicfight_rig))")
         self.assertEqual(shield_attachment()["scripts"]["animate"],
                          [{"wield": gate["controller.render.item_default"]}])
         rules = add_pass(controllers(first_person()), index_items(weapon_items(), TIERS))["render_controllers"]

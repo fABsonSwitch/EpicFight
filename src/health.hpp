@@ -6,6 +6,19 @@
 #include <string_view>
 
 namespace epic::health {
+// Reserve space for the complete stack, including the second row of status
+// effects and the arrow. Coordinates are in logical UI pixels.
+struct Placement {float x,y,sx,sy;};
+inline Placement place(float w,float h,float x,float y,float top,float sx,float sy,int icons,bool marker){
+ const float left=icons>1?1.10f:icons?.80f:.5f;
+ const float rows=icons?.15f*(1+(icons-1)/2):0.f;
+ const float above=std::max(rows,marker?.32f:.05f),below=std::max(.08f,rows);
+ float ratio=std::min({1.f,(w-8)/((left+.5f)*sx),h*.35f/((above+below)*sy),h*.32f/sy});
+ sx*=ratio;sy*=ratio;
+ float pad=std::clamp(h*.012f,3.f,12.f);
+ y=std::clamp(std::min(y,top-pad-below*sy),4+above*sy,h-4-below*sy);
+ return {std::clamp(x,4+left*sx,w-4-.5f*sx),y,sx,sy};
+}
 // HealthBar.EntityAttributeTracker.AttributeState restarts each change
 // at the displayed value, even during the initial three-tick hold.
 struct Attribute {

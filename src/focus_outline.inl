@@ -312,14 +312,93 @@ static void captureOutline(aim::Id id,::DataDrivenGeometry const& geo,std::vecto
  if(actor&&id==highlightTarget.load()&&std::any_of(bones.begin(),bones.end(),[](auto const& b){
   auto const& n=b.mName->getString();return n=="rightItem"||n=="rightitem";}))
   appendFocusGear(id,bones,model,visible);
+ // Guardians use the legacy actor pass. Their poses arrive here without
+ // a V2 render request. Pair them with the world camera for that frame.
+ std::optional<indicators::Camera> world;
+ if(actor&&id==highlightTarget.load()){
+  std::lock_guard lock(indicators::mutex);
+  world=indicators::camera;
+ }
  auto& f=outlineFrame;
  std::unique_lock lock(f.mutex,std::try_to_lock);
  if(!lock)return;
  auto gen=generation.load();
  auto now=nowMillis();
- if(id==geometryTarget())f.capture(id,gen,now,model);
+ if(id==geometryTarget()){
+  if(world&&world->gen==gen&&now-world->time<75&&
+     (f.view.id!=id||f.view.gen!=gen||f.view.time<world->time)){
+   auto vec=[](auto const& v)->ol::Vec{return {v.x,v.y,v.z};};
+   auto const& box=actor->getAABB();
+   auto scale=ol::renderScale(actor->getTypeName(),actor->mScale,box.max.x-box.min.x,box.max.y-box.min.y);
+   f.update(id,{vec(actor->getInterpolatedPosition(world->alpha)-world->eye),vec(world->forward),
+             vec(world->right),vec(world->up),world->sx,world->sy,
+             actor->getInterpolatedBodyRot(world->alpha),scale},gen,world->time);
+  }
+  f.capture(id,gen,now,model);
+ }
  else for(auto& other:f.nearby)if(other.view.valid(id,gen,now)){
   other.capture(id,gen,now,model);break;
+ }
+}
+
+// Single-mesh actors can skip the per-geometry accessor entirely. Resolve
+// their submitted model at frame time, using the same skeleton as the draw.
+static bool outlineModelHook{};
+static thread_local struct SubmittedModel {
+ aim::Id id{};
+ unsigned gen{};
+ std::weak_ptr<::Model> model;
+} submittedModel;
+LL_TYPE_INSTANCE_HOOK(OutlineModel,ll::memory::HookPriority::Normal,DataDrivenRendererV2,&DataDrivenRendererV2::tryAddActor,bool,
+ ::Actor& actor,std::shared_ptr<::ActorRenderer> const& renderer,::ShadowContext shadow){
+ auto ok=origin(actor,renderer,shadow);
+ auto id=geometryTarget();
+ if(ok&&id&&renderer&&actor.hasRuntimeID()&&actor.getRuntimeID().rawID==id&&renderer->mModel.get())
+  submittedModel={id,generation.load(),renderer->mModel};
+ return ok;
+}
+#include "target_surface.inl"
+static void captureSubmitted(aim::Id id,::Actor& actor,bool missing){
+ auto* a=actor.mAnimationComponent.get();
+ if(!a)return;
+ std::shared_ptr<::Model> model;
+ if(submittedModel.id==id&&submittedModel.gen==generation.load())model=submittedModel.model.lock();
+ if(!model)model=a->mRenderParams->mModel.lock();
+ if(!model)return;
+ if(id==highlightTarget.load()){
+  static thread_local std::vector<ol::Corners> active;
+  active.clear();
+  try{
+   if(surface::collect(id,actor,*model,active)){
+    auto& f=outlineFrame;
+    std::unique_lock lock(f.mutex,std::try_to_lock);
+    if(lock&&f.view.id==id&&id==highlightTarget.load()){
+     f.boxes.swap(active);f.captured=f.frame;
+     f.pose={id,generation.load(),nowMillis()};
+     f.camera.scale=actor.mScale;
+    }
+    return;
+   }
+  }catch(...){/* An unavailable model can still use the legacy geometry path. */}
+ }
+ if(!missing)return;
+ auto const& sets=*a->mBoneOrientations;
+ for(auto const& geo:*model->mGeometries){
+  if(!geo)continue;
+  auto it=sets.find(geo->mSkeletalHierarchyIndex);
+  // Some baked models use a local geometry index. Resolve by the
+  // complete ordered bone list when the global hierarchy key differs.
+  if(it==sets.end()){
+   auto const& expected=*geo->mDefaultBoneOrientations;
+   it=std::find_if(sets.begin(),sets.end(),[&](auto const& entry){
+    auto const& rig=entry.second;
+    return rig.size()==expected.size()&&std::equal(rig.begin(),rig.end(),expected.begin(),
+     [](auto const& left,auto const& right){return left.mName->getString()==right.mName->getString();});
+   });
+  }
+  if(it==sets.end()||it->second.empty())continue;
+  captureOutline(id,*geo,it->second,false,&actor);
+  return;
  }
 }
 
@@ -335,33 +414,42 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
  auto* impl=ctx->mImpl.get();
  if(!impl||cam.projectionMatrixStack->stack->empty())return origin(data);
  auto proj=cam.getProjectionMatrix();
- if(labels){
+ static thread_local std::vector<std::uint64_t> labelIds;
+ labelIds.clear();
+ if(labels||id){
   std::lock_guard lock(indicators::mutex);
   auto point=[](auto const& v){return ::Vec3(float(v.x),float(v.y),float(v.z));};
   indicators::camera=indicators::Camera{generation.load(),nowMillis(),point(*impl->mCameraPosition),
                       point(*cam.mForward),point(*cam.mRight),point(*cam.mUp),
                       std::abs(proj[0][0]),std::abs(proj[1][1]),float(ctx->mFrameAlpha)};
+  if(labels)for(auto const& label:indicators::frame.labels)labelIds.push_back(label.id);
  }
- if(!trails&&(!id||!targetEnabled))return origin(data);
+ if(!trails&&(!id||!targetEnabled)&&labelIds.empty())return origin(data);
  auto vec=[](auto const& v)->ol::Vec{return {v.x,v.y,v.z};};
  ol::Nearby nearby;
  std::optional<ol::Camera> focus;
+ ::Actor* focusedActor=nullptr;
+ struct Caption {aim::Id key;::Actor* actor;ol::Camera camera;};
+ static thread_local std::vector<Caption> captions;
+ captions.clear();
  for(auto const& request:*mRequestedActors){
   auto* actor=request.mActor;
   if(!actor||!actor->hasRuntimeID())continue;
   auto key=aim::Id(actor->getRuntimeID().rawID);
   if(trails&&ribbons::watches(key)){ribbons::capture(*ctx,*actor);continue;}
-  if(key!=id&&(!trails||!actor->hasCategory(::ActorCategory::Mob)||actor->isPlayer()||
+  bool label=std::find(labelIds.begin(),labelIds.end(),key)!=labelIds.end();
+  if(!label&&key!=id&&(!trails||!actor->hasCategory(::ActorCategory::Mob)||actor->isPlayer()||
                !actor->isAlive()||actor->isInvisible()))continue;
   auto delta=vec(actor->getInterpolatedPosition(ctx->mFrameAlpha)-*impl->mCameraPosition);
   auto const& bounds=actor->getAABB();
   auto scale=ol::renderScale(actor->getTypeName(),actor->mScale,bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y);
   if(mobTrails)ribbons::captureMob(*ctx,*actor,key,scale);
-  if(key!=id&&epic::collision::dot(delta,delta)>=81.)continue;
+  if(!label&&key!=id&&epic::collision::dot(delta,delta)>=81.)continue;
   ol::Camera camera{delta,vec(*cam.mForward),vec(*cam.mRight),vec(*cam.mUp),
    std::abs(proj[0][0]),std::abs(proj[1][1]),actor->getInterpolatedBodyRot(ctx->mFrameAlpha),scale};
-  if(key==id){focus=camera;if(!trails)break;}
-  else nearby.offer(key,camera);
+  if(label)captions.push_back({key,actor,camera});
+  if(key==id){focus=camera;focusedActor=actor;if(!trails&&labelIds.empty())break;}
+  else if(trails)nearby.offer(key,camera);
  }
  if(focus||nearby.entries[0].id){
   auto& f=outlineFrame;
@@ -376,7 +464,52 @@ LL_TYPE_INSTANCE_HOOK(FocusHighlight,ll::memory::HookPriority::Normal,DataDriven
    }
   }
  }
- return origin(data);
+ auto result=origin(data);
+ if(focusedActor&&id==geometryTarget()){
+  auto& f=outlineFrame;
+  std::unique_lock lock(f.mutex,std::try_to_lock);
+  if(lock&&f.view.id==id){
+   bool missing=f.captured!=f.frame||f.pose.id!=id;
+   lock.unlock();
+   captureSubmitted(id,*focusedActor,missing);
+  }
+ }
+ // Project the top of the posed mesh instead of assuming that collision
+ // height includes ears, horns, raised arms or the near side of a large mob.
+ if(!labelIds.empty()){
+  static thread_local std::vector<indicators::Roof> tops;
+  static thread_local std::vector<ol::Corners> parts;
+  tops.clear();
+  for(auto const& cap:captions){
+   auto camera=cap.camera;
+   parts.clear();
+   if(cap.key==id){
+    auto& f=outlineFrame;
+    std::unique_lock lock(f.mutex,std::try_to_lock);
+    if(lock&&f.pose.valid(id,generation.load(),nowMillis())){
+     parts=f.boxes;camera=f.camera;
+    }
+   }
+   if(parts.empty()){
+    auto* anim=cap.actor->mAnimationComponent.get();
+    auto model=anim?anim->mRenderParams->mModel.lock():nullptr;
+    if(!model)continue;
+    try{
+     if(!surface::collect(cap.key,*cap.actor,*model,parts,false))continue;
+    }catch(...){continue;}
+    camera.scale=cap.actor->mScale;
+   }
+   double top=1.;
+   for(auto const& box:parts){
+    ol::Polygon poly;
+    if(camera.project(box,poly))for(auto const& p:poly)top=std::min(top,p.y);
+   }
+   if(top<1.)tops.push_back({cap.key,float(top)});
+  }
+  std::lock_guard lock(indicators::mutex);
+  indicators::roofs.swap(tops);indicators::roofTime=nowMillis();indicators::roofGen=generation.load();
+ }
+ return result;
 }
 
 static void drawOutline(::MinecraftUIRenderContext& ui,float w,float h,int width,int height){
@@ -414,7 +547,7 @@ static void drawOutline(::MinecraftUIRenderContext& ui,float w,float h,int width
   for(auto j=i;j<end;++j){
    auto const& span=spans[j];
    float x=span.x*sx,r=span.end*sx,y=span.y*sy,b=(span.y+1)*sy;
-   tess.color(span.shade.red/125.f,0.f,0.f,span.shade.alpha/4.f);
+   tess.color(std::min(1.f,.42f+span.shade.red/125.f),.025f,.015f,span.shade.alpha/4.f);
    tess.vertex(x,y,0.f);tess.vertex(x,b,0.f);tess.vertex(r,b,0.f);
    tess.vertex(x,y,0.f);tess.vertex(r,b,0.f);tess.vertex(r,y,0.f);
   }

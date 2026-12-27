@@ -3,6 +3,18 @@ namespace skillpanel {
 using namespace epic::skills;
 using namespace epic::skills::editor;
 static std::atomic<bool> opened{};
+// Input can close the panel before the next client tick. Keep its click
+// independent of the page lifetime and out of the world sound channel.
+static std::atomic<unsigned> clicks{};
+static void click(){clicks.fetch_add(1,std::memory_order_relaxed);}
+static void playClicks(LocalPlayer& player){
+ auto count=clicks.exchange(0,std::memory_order_relaxed);
+ if(!count)return;
+ try{
+  auto engine=player.getLevel().getSoundPlayer();
+  for(unsigned i=0;i<count;++i)engine->playUI("random.click",.25f,1.f);
+ }catch(...){logger().warn("Skill menu audio unavailable");}
+}
 static std::mutex mutex;
 struct Description {std::string body;std::vector<std::string> stats;};
 static std::array<Description,entries.size()+1> descriptions;
@@ -32,8 +44,9 @@ struct Screen {
  bool available{},selecting{};
  void learn(){
   auto* e=lookup(detail);
-  if(book<0||!available||!e)return;
-  if(passive(e->slot)&&!selecting){selecting=true;return;}
+  if(book<0||!available||!e||pending.skill!=Id::none)return;
+  click();
+  if(passive(e->slot)&&!selecting){destination=0;selecting=true;return;}
   pending={detail,selecting?passives[destination]:e->slot};
  }
  unsigned gen{};
@@ -46,18 +59,21 @@ struct Screen {
   row=std::clamp(index,0,model.size-1);
   first=std::clamp(first,std::max(0,row-rows+1),row);
  }
- void choose(int index){
+ void choose(int index,bool pressed=false){
   if(index<0||index>=model.count)return;
   auto s=model.tabs[index];
   if(!passive(s)&&model.locked(s))return;
+  if(pressed)click();
   tab=index;category=s;first=0;row=-1;
   model.size=0;
  }
  void activate(bool details,bool remove){
   if(row<0||row>=model.size)return;
   auto id=model.choices[row];
-  if(details){detail=id;return;}
-  if(pending.skill==Id::none)pending=model.action(id,remove);
+  if(details){click();detail=id;return;}
+  if(pending.skill!=Id::none)return;
+  pending=model.action(id,remove);
+  if(pending.skill!=Id::none)click();
  }
  int hoverTab()const{
   if(x< -96||x>=-78||y< -82)return -1;
@@ -93,6 +109,7 @@ static bool key(int k,bool down){
  if(s.detail!=Id::none){
   if(k==VK_RETURN)s.learn();
   else if(s.selecting){
+   if(k==VK_LEFT||k==VK_RIGHT||(k>=49&&k<=51))s.mouse=false;
    if(k==VK_LEFT||k==VK_RIGHT)s.destination=(s.destination+(k==VK_RIGHT?1:2))%3;
    if(k>=49&&k<=51)s.destination=k-49;
   }
@@ -106,10 +123,10 @@ static bool key(int k,bool down){
   else if(s.model.count)s.choose(s.tab<0?0:(s.tab+d+s.model.count)%s.model.count);
  }else if(k==VK_RIGHT||k==VK_RETURN){
   if(s.row>=0)s.activate(k==VK_RIGHT,false);
-  else if(s.tab<0)s.choose(0);
+  else if(s.tab<0)s.choose(0,true);
   else s.focus(0);
  }else if(k==VK_DELETE)s.activate(false,true);
- else if(k>=49&&k<=53)s.choose(k-49);
+ else if(k>=49&&k<=53)s.choose(k-49,true);
  return true;
 }
 static bool pointer(int action,int data,int dx,int dy){
@@ -127,10 +144,9 @@ static bool pointer(int action,int data,int dx,int dy){
   if(action==2&&data&&s.book<0)s.detail=Id::none;
   if(action==1&&data&&s.book>=0){
    if(s.selecting){
-    for(int i=0;i<3;++i)if(s.x>=-84+60*i&&s.x< -36+60*i&&s.y>=-40&&s.y<8){
-     s.destination=i;s.learn();break;
-    }
-   }else if(s.x>=54&&s.x<121&&s.y>=90&&s.y<111)s.learn();
+    int i=slotAt(s.x,s.y);
+    if(i>=0){s.destination=i;s.learn();}
+   }else if(overLearn(s.x,s.y))s.learn();
   }
   return true;
  }else if(action==4&&data)s.first=std::clamp(s.first+(data>0?-1:1),0,s.model.last());
@@ -139,8 +155,12 @@ static bool pointer(int action,int data,int dx,int dy){
   s.mouse=true;
   if(action==1&&s.x>=80&&s.x<92&&s.y>=-80&&s.y<75&&s.model.last()){
    s.drag=true;s.scroll();
-  }else if(s.hoverTab()>=0)s.choose(s.hoverTab());
-  else{s.row=s.hoverRow();s.activate(action==2,s.overX());}
+  }else if(s.hoverTab()>=0){if(action==1)s.choose(s.hoverTab(),true);}
+  else{
+   s.row=s.hoverRow();
+   bool equipped=s.row>=0&&s.model.location(s.model.choices[s.row])!=Slot::count;
+   s.activate(action==2,equipped&&s.overX());
+  }
  }
  return true;
 }
@@ -228,8 +248,6 @@ static void render(::UIRenderContext& ui,float w,float h){
    if(e->id==Id::demolition_leap&&cost)label="per second";
    text(-142,line,130,value+" "+label,black);line+=16;
   }
-  if(s.book>=0&&!s.available&&m.location(e->id)==Slot::count&&
-     (e->id==Id::parrying||e->id==Id::impact_guard))text(-158,line,144,"Requires Guard",black);
   if(weaponList(e->id)){
    text(21,50,140,"Available Weapon Types",black);
    image("skillbook",20,60,130,22,0,223,104,17);
@@ -262,20 +280,62 @@ static void render(::UIRenderContext& ui,float w,float h){
   }
   if(s.book>=0){
    bool applied=m.location(e->id)!=Slot::count;
-   fill(54,90,67,21,black);
-   fill(55,91,65,19,s.available?::mce::Color(.48f,.48f,.48f,1.f): ::mce::Color(.2f,.2f,.2f,1.f));
-   text(54,96,67,applied?"Applied":s.available?"Learn":"Unusable",white,true);
+   bool hover=s.mouse&&!s.selecting&&overLearn(s.x,s.y);
+   bool enabled=s.available&&!applied;
+   fill(54,90,67,21,hover&&enabled?white:black);
+   fill(55,91,65,19,enabled?::mce::Color(.48f,.48f,.48f,1.f): ::mce::Color(.2f,.2f,.2f,1.f));
+   text(54,96,67,applied?"Applied":enabled?"Learn":"Unusable",
+        enabled?white: ::mce::Color(.63f,.63f,.63f,1.f),true);
+   if(hover){
+    auto hint=bookHint(e->id,applied,enabled);
+    std::vector<std::string_view> lines;
+    int width=0;
+    wrapLines(hint,170,[&](std::string_view l){
+     int pixels=0;
+     for(char c:l)pixels+=advance(c);
+     width=std::max(width,pixels);
+     lines.push_back(l);
+    });
+    if(!lines.empty()){
+     ui.flushText(0.f,std::nullopt);
+     float height=10.f*lines.size()-2+(lines.size()>1?2:0);
+     float x=s.x+12,y=s.y-12;
+     if(x+width+4>cx/z)x=s.x-12-width;
+     y=std::min(y,cy/z-height-6);
+     fill(x-4,y-4,width+8,height+8,::mce::Color(.06f,0.f,.12f,.94f));
+     for(std::size_t i=0;i<lines.size();++i){
+      text(x,y,width+1,std::string(lines[i]),white);
+      y+=i==0?12:10;
+     }
+    }
+   }
    if(s.selecting){
     ui.flushText(0.f,std::nullopt);
-    fill(-96,-80,192,160,black);
-    text(-90,-70,180,"Select a passive slot",white,true);
-    for(int i=0;i<3;++i){
-     float x=-84.f+60*i;
+    ui.fillRectangle(screen,black,.62f);
+    auto grey=[](int n){float g=n/255.f;return ::mce::Color(g,g,g,1.f);};
+    fill(-96,-80,192,160,grey(160));
+    fill(-95,-79,190,158,::mce::Color(0.f,0.f,1.f/255,1.f));
+    text(-88,-70,176,"Choose a slot to replace the skill",grey(232));
+    int hot=s.mouse?slotAt(s.x,s.y):s.destination;
+    for(int i=0;i<int(passives.size());++i){
+     float x=float(slotLeft(i));
      auto* old=lookup(m.equipped[unsigned(passives[i])]);
-     fill(x,-40,48,48,i==s.destination?white: ::mce::Color(.5f,.5f,.5f,1.f));
+     fill(x,-40,48,48,i==hot?white:black);
+     fill(x+1,-39,46,46,grey(i==hot?87:82));
+     fill(x+1,-39,45,45,grey(i==hot?175:170));
+     fill(x+2,-38,44,44,grey(i==hot?117:111));
      image(old?old->name:"empty",x+2,-38,44,44);
-     text(x,14,48,"Passive "+std::to_string(i+1),white,true);
-     if(i==s.destination)text(-90,38,180,old?std::string(old->title):"Empty",white,true);
+    }
+    if(hot>=0){
+     auto* old=lookup(m.equipped[unsigned(passives[hot])]);
+     auto label="passive"+std::to_string(hot+1)+": "+(old?std::string(old->title):"Empty");
+     float width=0;
+     for(auto c:label)width+=advance(c);
+     float anchor=s.mouse?s.x:float(slotLeft(hot)+24);
+     float x=anchor+12,y=s.mouse?s.y-12:16;
+     if(x+width+4>w/(2*z))x=anchor-16-width;
+     fill(x-4,y-4,width+8,16,::mce::Color(.06f,0.f,.12f,.94f));
+     text(x,y,width+1,label,white);
     }
    }
   }

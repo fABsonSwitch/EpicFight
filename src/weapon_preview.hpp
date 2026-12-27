@@ -25,7 +25,10 @@ public:
   for(auto const& key:bound->coord)duration=std::max(duration,key.time);
   double recovery=duration;
   for(auto const& s:reference::swordActions)if(s.clip==clip.name){duration=s.duration;recovery=s.recovery;}
-  if(!std::isfinite(duration)||duration>60||entries_.size()>=cache::maxClips){++rejected;return false;}
+  // The Java ghost standby track is 69.7167s. It is used only by the
+  // Wither controller, never by the 60s player snapshot timeline.
+  double limit=r.name=="entity/wither"&&clip.name=="wither/ghost_stand"?70.:60.;
+  if(!std::isfinite(duration)||duration>limit||entries_.size()>=cache::maxClips){++rejected;return false;}
   // Static hold poses are valid assets; not eligible as timed attacks.
   rig::Sample scratch;
   for(unsigned i=0;i<=12;++i)if(!rig::evaluate(r,*bound,static_cast<float>(duration*i/12.),scratch)){++rejected;return false;}

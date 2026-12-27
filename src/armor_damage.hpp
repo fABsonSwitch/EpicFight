@@ -188,6 +188,7 @@ struct Defense {
   if(id.starts_with("minecraft:"))id.remove_prefix(10);
   if(id=="zombie"||id=="drowned"||id=="husk"||id=="zombie_villager"||id=="zombie_villager_v2"||
      id=="zombie_pigman"||id=="zombified_piglin")points+=2;
+  else if(id=="wither")points+=4;
   else points=std::max(points,nativePoints);
   points=std::clamp(points,0,30);
  }

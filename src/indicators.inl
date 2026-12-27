@@ -3,6 +3,7 @@
 namespace indicators {
 struct Label {
  ::Vec3 last,position;
+ std::uint64_t id{};
  epic::health::Reading hp{};
  epic::health::Art art{};
  bool marker{},flash{},damage{},goldLoss{},shieldLoss{};
@@ -22,6 +23,10 @@ static std::mutex mutex;
 static Camera camera;
 static std::atomic<bool> captureShoulder{};
 static Frame frame;
+struct Roof {std::uint64_t id;float y;};
+static std::vector<Roof> roofs;
+static std::int64_t roofTime{};
+static unsigned roofGen{};
 static std::atomic<bool> visible{};
 static void publish(Frame&& next){
  std::lock_guard lock(mutex);
@@ -30,18 +35,21 @@ static void publish(Frame&& next){
 }
 static Label attach(::Actor& actor,::Vec3 position){
  auto delta=actor.getInterpolatedPosition(0.f)-actor.getInterpolatedPosition(1.f);
- return {position+delta,position};
+ return {position+delta,position,actor.getRuntimeID().rawID};
 }
 static void render(::UIRenderContext& ui,float w,float h){
  if(!visible)return;
  Camera cam;
  static thread_local Frame scene;
+ static thread_local std::vector<Roof> tops;
  {
   std::lock_guard lock(mutex);
   auto now=nowMillis();
   if(camera.gen!=generation.load()||frame.gen!=camera.gen||
      now-camera.time>150||now-frame.time>200)return;
   cam=camera;scene=frame;
+  tops.clear();
+  if(roofGen==cam.gen&&now-roofTime<100)tops=roofs;
  }
  auto dot=[](::Vec3 a,::Vec3 b){return a.x*b.x+a.y*b.y+a.z*b.z;};
  auto location=[&](Label const& item){return item.last+(item.position-item.last)*cam.alpha-cam.eye;};
@@ -50,13 +58,23 @@ static void render(::UIRenderContext& ui,float w,float h){
  });
  static const ::HashedString material("ui_textured_and_glcolor");
  const ::mce::Color white(1.f,1.f,1.f,1.f);
+ auto marker=std::find_if(scene.labels.begin(),scene.labels.end(),[](auto const& l){return l.marker;});
  for(auto const& label:scene.labels){
   auto d=location(label);
   auto depth=dot(d,cam.forward);
   if(!(depth>.1f))continue;
   float sx=w*.5f*cam.sx/depth,sy=h*.5f*cam.sy/depth;
   float x=w*.5f+sx*dot(d,cam.right),y=h*.5f-sy*dot(d,cam.up);
-  if(!(x>=-1.2f*sx&&x<=w+1.2f*sx&&y>=-4*sy&&y<=h+4*sy))continue;
+  if(!(sx>0&&sy>0&&std::isfinite(x+y+sx+sy)&&x>=-.5f*sx&&x<=w+.5f*sx&&y<=h+.5f*sy))continue;
+  auto roof=std::find_if(tops.begin(),tops.end(),[&](auto const& roof){return roof.id==label.id;});
+  float top=roof!=tops.end()?h*roof->y:h;
+  if(y < -4*sy&&roof==tops.end())continue;
+  bool targeted=marker!=scene.labels.end()&&marker->id==label.id;
+  int count=std::popcount(label.hp.icons);
+  if(label.marker)for(auto const& other:scene.labels)if(!other.marker&&label.id==other.id)count=std::popcount(other.hp.icons);
+  auto pos=epic::health::place(w,h,x,y,top,sx,sy,count,targeted);
+  x=pos.x;y=pos.y;sx=pos.sx;sy=pos.sy;
+  if(label.marker)y-=.22f*sy;
   auto image=[&](std::string const& path,float left,float top,float width,float height,
                  float u,float v,float du,float dv,float size){
    if(!(width>0&&height>0&&du>0&&dv>0))return;
@@ -66,6 +84,14 @@ static void render(::UIRenderContext& ui,float w,float h){
    // Metadata can arrive independently of the image itself.
    if(!data||data->mIsMissingTexture==::IsMissingTexture::Yes||
       !(static_cast<unsigned>(data->mTextureLoadState)&static_cast<unsigned>(::TextureLoadState::LoadedBit)))return;
+   // The world bloom pass may be disabled. Keep this halo in HUD space
+   // and sample the same atlas region so transparent icon corners stay clear.
+   float halo=std::clamp(sy*.012f,.45f,1.4f);
+   for(float radius:{2.f*halo,halo}){
+    ui.drawImage(*data->mClientTexture,{x+left*sx-radius,y+top*sy-radius},
+                 {sx*width+radius*2,sy*height+radius*2},{u/size,v/size},{du/size,dv/size},false);
+    ui.flushImages(white,radius==halo?.23f:.10f,material);
+   }
    ui.drawImage(*data->mClientTexture,{x+left*sx,y+top*sy},{sx*width,sy*height},
                 {u/size,v/size},{du/size,dv/size},false);
    ui.flushImages(white,1.f,material);

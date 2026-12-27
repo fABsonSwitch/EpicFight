@@ -116,12 +116,9 @@ def add_mesh(avatar, models, poses, jar=None):
         bones.append(sheath_mesh(jar, left))
         from weapon_pack import shield_mesh
         bones.extend(shield_mesh(jar, wrist, left))
-        from ranged_items import ranged_assets
-        frames = ranged_assets(jar)["models/entity/epicfight.ranged.geo.json"]["minecraft:geometry"]
-        for model in frames:
-            kind = model["description"]["identifier"].split(".")[-1]
-            socket, grip = model["bones"]
-            delta = [a-b for a, b in zip(left, socket["pivot"])]
+        from ranged_items import ranged_grips
+        for kind, grip in ranged_grips(jar):
+            delta = [a-b for a, b in zip(left, [0, 24, 0])]
             grip.update(name=RANGED[kind], parent="leftItem",
                         pivot=[a+b for a, b in zip(grip["pivot"], delta)])
             for cube in grip["cubes"]:
@@ -143,6 +140,13 @@ def equip_player(player, entries, slim=False):
         "variable.ef_local": "public", "variable.ef_narrow": "public",
         "variable.ef_equipment": "public", "variable.ef_bolt": "public", "variable.ef_back": "public",
         "variable.epicfight_rig": "public", "variable.ef_worn_glove": "public"})
+    # Attachables can render before the first player animation or native update.
+    # Preserve any values already supplied by the runtime.
+    initial = desc["scripts"].setdefault("initialize", [])
+    for name in ("ef_equipment", "ef_local", "ef_narrow", "ef_back", "ef_bolt",
+                 "ef_shield_wrist", "epicfight_rig"):
+        default = int(slim) if name == "ef_narrow" else 0
+        initial.append(f"v.{name} = v.{name} ?? {default};")
     scripts = desc["scripts"]["pre_animation"]
     # Pre-animation is local to the client entity. Keep the additional
     # texture pass out of the map, spectator, menu and remote player paths.
@@ -162,7 +166,8 @@ def equip_player(player, entries, slim=False):
     scripts.append("v.ef_select = v.ef_local && (v.is_first_person || v.ef_back || v.ef_tools);")
     # In build mode the stock player animates both shoulders. Draw the
     # cuffs on those same arm tracks, outside the item renderer.
-    wear = "(v.ef_local || (!v.is_first_person && !q.is_spectator))"
+    # Skin previews have no inventory. Only the world pass has the glove joints.
+    wear = "(v.ef_local || (!v.is_first_person && !q.is_in_ui && !(v.is_paperdoll ?? 0) && !q.is_spectator))"
     for i, (item, (texture, family)) in enumerate(entries):
         desc["textures"]["ef_weapon_"+str(i)] = texture
         # The stock pole has a different grip distance. Both combat
@@ -190,7 +195,9 @@ def equip_player(player, entries, slim=False):
     for kind in RANGED:
         for i, texture in enumerate(frame_names(kind)):
             desc["textures"][f"ef_{kind}_{i}"] = texture
-        gate = ("((v.is_first_person && v.epicfight_rig && !v.ef_back) || (!v.is_first_person && v.ef_back)) && !q.is_invisible && "
+        # The local player owns Tool_L in both perspectives. A main-hand
+        # attachable cannot depend on an occupied offhand socket.
+        gate = ("((v.is_first_person && v.epicfight_rig && !v.ef_back) || (!v.is_first_person && v.ef_local)) && !q.is_invisible && "
                 f"q.is_item_name_any('slot.weapon.mainhand',0,'minecraft:{kind}')")
         view = f"controller.render.epicfight.{kind}_view"
         desc["render_controllers"].extend([

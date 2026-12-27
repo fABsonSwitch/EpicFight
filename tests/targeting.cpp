@@ -3,6 +3,7 @@
 #include "emote.hpp"
 #include "battle_hud.hpp"
 #include "outline.hpp"
+#include "silhouette.hpp"
 #include "equipment_outline.hpp"
 #include "trail_depth.hpp"
 #include <cassert>
@@ -10,6 +11,60 @@
 using namespace epic::targeting;
 
 int main(){
+ {
+  using epic::health::place;
+  auto idle=place(860,360,430,160,185,60,60,1,true);
+  assert(idle.x==430&&idle.y==160);
+  auto tall=place(860,360,430,160,119,60,60,1,true);
+  assert(tall.y+9<119&&tall.x==430);
+  auto cropped=place(860,360,17,-15,-12,600,600,4,true);
+  assert(cropped.y>=.32f*cropped.sy&&cropped.x>=1.1f*cropped.sx);
+ }
+ {
+  using namespace epic::outline;
+  assert(matchesPart("bag*","bagLeft")&&matchesPart("muleEar*","muleearr"));
+  assert(!matchesPart("bag*","body")&&matchesPart("*","anything"));
+  std::vector<unsigned char> pixels(16*16*4);
+  for(int y=0;y<16;++y)for(int x=0;x<16;++x)
+   if((x>=6&&x<10)||(y>=6&&y<10))pixels[(16*y+x)*4+3]=255;
+  Cutout alpha;
+  assert(alpha.load(16,16,pixels));
+  for(int dir:{-1,1}){
+   int rects=0;
+   double area=0;
+   assert(alpha.trace(dir<0?1:0,0,dir,1,[&](double l,double t,double r,double b){
+    assert((l>=.375&&r<=.625)||(t>=.375&&b<=.625));
+    ++rects;area+=(r-l)*(b-t);
+   }));
+   assert(rects==3&&area==.4375);
+  }
+  auto p=turnCube({1,2,2},{1,1,2},{std::numbers::pi/2,0,0});
+  assert(std::abs(p.z-3)<1.e-9&&std::abs(p.y-1)<1.e-9);
+  Corners shell;
+  for(int i=0;i<8;++i)shell[i]={i&1?6.:-6.,i&2?4.:-6.,i&4?7.:-9.};
+  auto correction=fitJoint(shell,{-6,-3,-10},{6,7,6});
+  assert(correction.x==0&&correction.y==3&&correction.z==-1);
+  for(int i=0;i<8;++i)shell[i]={i&1?9.5:-9.5,i&2?-4.:-10.,i&4?-3.:-23.};
+  auto shift=fitJoint(shell,{-9.5,0,0},{9.5,13,23},{std::numbers::pi/2,0,0});
+  assert(shift.x==0&&shift.y==14&&shift.z==26);
+  for(auto& corner:shell)corner=corner+shift;
+  auto stable=fitJoint(shell,{-9.5,0,0},{9.5,13,23},{std::numbers::pi/2,0,0});
+  assert(stable.x==0&&stable.y==0&&stable.z==0);
+ }
+ for(int width:{860,861,480,481})for(int height:{360,361,270,271}){
+  int samples=0;
+  bool seen[9][9]{};
+  crosshair(width,height,[&](int x,int y,int w,int h){
+   for(int i=x;i<x+w;++i)for(int j=y;j<y+h;++j){
+    int dx=i-(width-1)/2,dy=j-(height-1)/2;
+    assert((!dx||!dy)&&std::abs(dx)<=4&&std::abs(dy)<=4);
+    assert(!seen[dx+4][dy+4]);
+    seen[dx+4][dy+4]=true;
+    ++samples;
+   }
+  });
+  assert(samples==17);
+ }
  {
   using namespace epic::emote;
   assert(sector(0,0)==-1&&sector(0,-10)==0&&sector(10,-5)==1&&sector(10,5)==2);
@@ -43,7 +98,9 @@ int main(){
   assert(columns.size()==2&&columns[0][7].y==-2&&columns[1][7].y==-1&&columns[1][0].x==1);
   std::istringstream bad("EF_OUTLINE_1 blade rightitem ../bad 0 0 0 1 0 0 0 1 0 0 0 1");
   assert(!gear.load(bad));
-  assert(!guideVisible("minecraft:armor_stand")&&!guideVisible("minecraft:ender_dragon"));
+  assert(!guideVisible("minecraft:armor_stand"));
+  for(auto type:{"minecraft:ender_dragon","minecraft:wither","minecraft:warden","minecraft:ravager","addon:monster"})
+   assert(guideVisible(type));
   Camera camera{{0,0,10},{0,0,1},{-1,0,0},{0,1,0},1,1};
   Nearby nearby;
   auto actor=[&](std::uint64_t id,double z){
@@ -351,6 +408,7 @@ int main(){
   assert(shoulderAxis(0,0,0).x==-1.&&std::abs(shoulderAxis(0,0,90).z+1.)<1e-8);
   assert(shoulderAxis(-.5,0,0).z==-1.);
 
+  for(int n=2;n<=11;++n)assert((CameraSettings{1,0,0,n}.valid())==(n>=3&&n<=10));
   CameraSettings always{2,10,5,10};
   assert(always.valid()&&always.active(false)&&!CameraSettings{}.active(false));
   auto idle=zoom.offset(1,always);
@@ -384,6 +442,22 @@ int main(){
   assert(std::abs(track(1,true,true).pitch-angles(0,-19./36,1.8).pitch)<1.e-6);
  }
  Snap snap;
+ {
+  LockedMouse mouse;
+  int horizontal=0,vertical=0;
+  for(int i=0;i<60;++i){
+   short x=1,y=-2;
+   mouse.filter(9,false,true,x,y);
+   horizontal+=x;vertical+=y;
+  }
+  assert(horizontal==2&&vertical==-4);
+  short x=29,y=-29;
+  mouse.filter(9,false,true,x,y);assert(!x&&!y);
+  x=1;y=-1;mouse.filter(10,false,true,x,y);assert(!x&&!y);
+  x=90;y=-90;mouse.filter(10,false,false,x,y);assert(!x&&!y);
+  x=34;y=-14;mouse.filter(10,true,true,x,y);assert(x==34&&y==-14);
+  mouse.filter(0,false,false,x,y);assert(x==34&&y==-14);
+ }
  assert(std::abs(step.yaw-179.8)<1e-6);
  assert(turn({0,0},{50,120}).yaw==30.);
  assert(turn({0,0},{50,120}).pitch==20.);
@@ -398,15 +472,24 @@ int main(){
  assert(turnInput({0,0},{40,10}).pitch==-16.);
  for(int frames:{1,2,3,6,12}){
   Aim rot{0,179};
-  auto endpoint=turn(rot,{40,-179});
+  TrackingTurn tracking;
+  tracking.sample(rot,{40,-179});
   for(int i=0;i<frames;++i){
-   auto step=frameInput(rot,endpoint,.05/frames,(frames-i)*.05/frames);
+   auto step=tracking.advance(rot,.05/frames);
    assert(std::abs(step.yaw-.8/frames)<1e-6);
    rot.pitch-=step.pitch;rot.yaw+=step.yaw;
   }
   assert(std::abs(rot.pitch-16.)<1e-6&&std::abs(rot.yaw-179.8)<1e-6);
  }
- assert(std::abs(frameInput({0,0},turn({0,0},{0,150}),.025,.05).yaw-15.)<1e-6);
+ {
+  TrackingTurn tracking;
+  tracking.sample({0,0},{0,150});
+  assert(std::abs(tracking.advance({0,0},.025).yaw-15.)<1e-6);
+  assert(std::abs(tracking.advance({0,30},.010).yaw-6.)<1e-6);
+  assert(tracking.advance({0,149},.016).yaw==1.);
+  assert(tracking.advance({0,151},.016).yaw==0.);
+  assert(tracking.advance({0,0},0.).yaw==0.);
+ }
  {
   auto point=aimPoint({0,1.7,6},{0,.95,6},36);
   assert(std::abs(point.y-.95)<1e-7);
@@ -417,6 +500,14 @@ int main(){
   auto middle=launch({0,0,1},{0,0},eyes);
   assert(std::abs(dot(side,side)-1.04)<1e-7&&std::abs(dot(side,middle)-1)<1e-7);
   assert(shooterTurn({0,170},{50,-140}).yaw==200.);
+  for(auto name:{"minecraft:splash_potion","minecraft:lingering_potion","minecraft:experience_bottle",
+                 "minecraft:ender_pearl","minecraft:snowball","minecraft:egg","minecraft:wind_charge"})
+   assert(instantThrow(name));
+  assert(!instantThrow("minecraft:potion")&&!instantThrow("minecraft:bow")&&!instantThrow("custom:egg"));
+  // Preserve the throw's upward angle, including near a wall.
+  auto bottle=launch({0,.17,.47},{0,0},angles(-1,0,1));
+  assert(std::abs(bottle.x+bottle.z)<1e-6&&std::abs(bottle.y-.17)<1e-6);
+  assert(std::abs(dot(bottle,bottle)-(.17*.17+.47*.47))<1e-6);
  }
  for(int i=0;i<100;++i){
   step=turn(step,{0,double(i%2?140:-130)});

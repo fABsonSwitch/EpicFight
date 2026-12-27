@@ -76,8 +76,10 @@ def equipment_bounds(archive, jar):
     from math import sqrt
     # The standby mesh is rotated -135 degrees around Y and 90 around
     # Z. In the flipped image coordinates the long diagonal is u + v.
-    span = 16 * .8 / sqrt(2)
-    rows.append(f"minecraft:bow rightitem bow_standby -2.4 2 {-span} 0 {-span} {span} 0 {span} {span} .8 0 0")
+    # The stock 26.60 mob wrist centres the full 16 px sprite at
+    # (2, 0.67, -1). Start half a pixel behind it for the solid edge.
+    span = round(16 / sqrt(2), 6)
+    rows.append(f"minecraft:bow rightitem bow_standby 1.5 0.67 {-1-span:.6f} 0 {-span} {span} 0 {span} {span} 1 0 0")
     for name in archive.namelist():
         if not name.startswith("behavior_packs/EpicFight/items/") or not name.endswith(".json"):
             continue

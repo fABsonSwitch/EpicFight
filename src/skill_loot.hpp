@@ -4,6 +4,23 @@
 namespace epic::loot {
 using skills::Id;
 using std::string_view;
+// Add books alongside the entity's own loot. Boss and bonus rolls are
+// independent of the fallback table and never replace an existing drop.
+template<class Random,class Emit>
+void generateMob(string_view type,bool playerKill,bool mobLoot,Random& rng,Emit emit){
+ if(!playerKill||!mobLoot)return;
+ if(type=="minecraft:wither"){
+  emit(Id::death_harvest);
+  return;
+ }
+ auto books=skills::mobBooks(type);
+ if(books.table.empty())return;
+ if(rng.nextFloat()<skills::bookChance)emit(books.select(rng.nextFloat()));
+ if(books.table=="evoker"){
+  auto chance=rng.nextFloat();
+  if(chance<.1f)emit(skills::rareDrop(type,chance,rng.nextFloat()));
+ }
+}
 // Forge EpicFightLootTables adds ten independent pools. Extra selections
 // use an equal-weight SetSkillFunction after a per-roll chance test.
 struct Pool {
@@ -41,8 +58,8 @@ constexpr Pool const* pool(string_view dir){
  for(auto& p:tables)if(dir==p.table)return &p;
  return nullptr;
 }
-template<class Random,class Emit> void generate(Pool const& p,Random& rng,Emit emit,int modifier=0){
- int n=1+rng.nextInt(p.rolls);
+template<class Random,class Emit> void generate(Pool const& p,Random& rng,Emit emit,int modifier=0,bool books=true){
+ int n=books?1+rng.nextInt(p.rolls):0;
  for(int i=0;i<n;++i){
   if(rng.nextFloat()>=p.chance(modifier))continue;
   auto* e=skills::lookup(p.select(int(rng.nextFloat()*p.count())));
