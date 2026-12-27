@@ -13,18 +13,29 @@ VERSION = "1.0.1"
 def bundle(source, output, native):
     version = [int(n) for n in VERSION.split(".")]
     seen = set()
+    directories = set()
+    devices = {"con", "prn", "aux", "nul", "conin$", "conout$"}
+    devices.update(prefix + digit for prefix in ("com", "lpt")
+                   for digit in "123456789¹²³")
     with ZipFile(source) as old, ZipFile(output, "x", ZIP_DEFLATED) as new:
         for name in old.namelist():
             if name == "Install.ps1":
                 continue
             dest = MOD+name if name.startswith(("resource_packs/", "behavior_packs/")) else name
             # ZIP names are case-sensitive; the Windows install destination is not.
+            parts = dest.split("/")
             key = dest.casefold()
-            if (not dest.startswith(MOD) or key in seen or "\\" in dest or
-                any(not part or part.endswith((".", " ")) or ":" in part
-                    for part in dest.split("/"))):
+            parents = {"/".join(parts[:i]).casefold()
+                       for i in range(1, len(parts))}
+            if (not dest.startswith(MOD) or key in seen or key in directories or
+                parents.intersection(seen) or
+                any(not part or part.endswith((".", " ")) or
+                    any(ord(ch) < 32 or ch in '<>:"\\|?*' for ch in part) or
+                    part.split(".", 1)[0].rstrip(" ").casefold() in devices
+                    for part in parts)):
                 raise ValueError(dest)
             seen.add(key)
+            directories.update(parents)
             data = old.read(name)
             if dest in (MOD+"manifest.json",MOD+"fABsEpicFight.dll"):
                 data = (native/dest.split("/")[-1]).read_bytes()

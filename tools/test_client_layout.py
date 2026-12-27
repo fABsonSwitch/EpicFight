@@ -98,6 +98,35 @@ class ClientLayout(unittest.TestCase):
                 output.unlink()
                 del self.entries[MOD + alias]
 
+    def test_windows_reserved_and_invalid_names_are_rejected(self):
+        for name in ("AUX.txt", "resources/COM1/cache.bin",
+                     "resources/LPT².dat", "NUL .json", "a?b.json",
+                     'a"b.json', "a\x01b.json"):
+            with self.subTest(name=name):
+                self.entries[MOD + name] = b"invalid"
+                self.write_source()
+                with self.assertRaises(ValueError):
+                    bundle(self.source, self.output, self.native)
+                self.assertFalse(self.output.with_suffix(".zip.sha256").exists())
+                self.output.unlink()
+                del self.entries[MOD + name]
+
+    def test_file_directory_collision_is_rejected_in_both_orders(self):
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                entries = [(MOD + "resources/collision", b"file"),
+                           (MOD + "resources/COLLISION/child", b"child")]
+                if reverse:
+                    entries.reverse()
+                self.entries.update(entries)
+                self.write_source()
+                with self.assertRaises(ValueError):
+                    bundle(self.source, self.output, self.native)
+                self.assertFalse(self.output.with_suffix(".zip.sha256").exists())
+                self.output.unlink()
+                for name, _ in entries:
+                    del self.entries[name]
+
     def test_missing_required_item_is_rejected(self):
         del self.entries["behavior_packs/EpicFight/items/iron_greatsword.json"]
         self.write_source()
