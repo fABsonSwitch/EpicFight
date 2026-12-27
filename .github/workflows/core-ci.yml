@@ -163,5 +163,7 @@ jobs:
         with:
           llvm-version: 22
       - run: xmake repo -u
-      - run: xmake f -a x64 -m release -p windows --target_type=server -y
-      - run: xmake build -v -y EpicFightServer
+      # A nested xmake project must be selected explicitly; otherwise xmake
+      # discovers the root client project even with working-directory: server.
+      - run: xmake f -P . -a x64 -m release -p windows --target_type=server -y
+      - run: xmake build -P . -v -y EpicFightServer
