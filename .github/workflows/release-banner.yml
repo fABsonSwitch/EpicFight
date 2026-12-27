@@ -1,0 +1,42 @@
+name: Release banner
+
+on:
+  release:
+    types: [published, edited]
+
+permissions:
+  contents: write
+
+jobs:
+  banner:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Include the project banner above the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import json, os
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+
+          with open(os.environ["GITHUB_EVENT_PATH"]) as stream:
+              release_id = json.load(stream)["release"]["id"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          api = f"https://api.github.com/repos/{repo}/releases/{release_id}"
+          headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Content-Type": "application/json"}
+          with urlopen(Request(api, headers=headers), timeout=30) as response:
+              release = json.load(response)
+          notes = release["body"] or ""
+          if release["draft"] or "docs/banner.png" in notes:
+              raise SystemExit(0)
+          tag = quote(release["tag_name"], safe="")
+          url = f"https://raw.githubusercontent.com/{repo}/{tag}/docs/banner.png"
+          with urlopen(url, timeout=30) as image:
+              if image.read(8) != b"\x89PNG\r\n\x1a\n":
+                  raise ValueError("Expected a PNG banner in the release tag")
+          body = f"![fABs' Epic Fight]({url})\n\n{notes}"
+          update = Request(api, data=json.dumps({"body": body}).encode(), headers=headers, method="PATCH")
+          with urlopen(update, timeout=30) as result:
+              if json.load(result)["body"] != body:
+                  raise RuntimeError("Could not verify the updated release notes")
