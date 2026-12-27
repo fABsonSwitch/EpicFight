@@ -295,6 +295,27 @@ int main(){
  targetedsword::State state;preview::Identity attacker{99,0};
  worldsword::ActorPose at{{0,0,0},0};
  auto request=[&](std::uint64_t id=1){return targetedsword::Request{attacker,id,"minecraft:iron_sword",at};};
+ // The accepted exact offhand, not just its weapon family, owns the action.
+ {
+  targetedsword::State bound;
+  auto swing=request(0);swing.sweepOnly=true;
+  swing.kit.off=weapons::Family::SWORD;swing.offhand="minecraft:iron_sword";
+  assert(bound.begin(swing));
+  auto paired=swing;paired.target=1;paired.sweepOnly=false;
+  assert(bound.begin(paired)&&!bound.cancelIfOffhandChanged("minecraft:iron_sword"));
+  assert(bound.cancelIfOffhandChanged("minecraft:diamond_sword"));
+  assert(!bound.tracking()&&!bound.tick(attacker,swing.weapon,at));
+  assert(bound.begin(swing));
+  paired.offhand="minecraft:diamond_sword";
+  assert(!bound.begin(paired)&&!bound.tracking());
+  assert(bound.begin(swing));
+  std::optional<targetedsword::Contact> issued;
+  for(unsigned tick=0;tick<30&&!issued;++tick)issued=bound.tick(attacker,swing.weapon,at);
+  assert(issued&&bound.cancelIfOffhandChanged("minecraft:air"));
+  targetedsword::ThrustHit previous;
+  assert(!bound.claim(*issued,1,previous));
+ }
+
  {
   using targetedsword::skillWindowLocked;
   for(unsigned i=0;i<arsenal::phases.size();++i){
