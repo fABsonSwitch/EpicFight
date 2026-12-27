@@ -424,17 +424,21 @@ int main(){
   targetedsword::ThrustHit prior;
   assert(!a.claim(*bh,1,prior)&&!b.claim(*ah,1,prior));
   assert(a.claim(*ah,1,prior)&&b.claim(*bh,1,prior));
+  assert(a.ownsClaim(*ah,1)&&b.ownsClaim(*bh,1));
+  assert(!a.ownsClaim(*ah,2)&&!a.ownsClaim(*bh,1)&&!b.ownsClaim(*ah,1));
   assert(!a.claim(*ah,1,prior)&&!b.claim(*bh,1,prior));
   // Reentry for another victim cannot steal the active reservation.
   assert(!a.claim(*ah,2,prior));
   assert(a.resolve(*ah,1,false));
-  assert(a.claim(*ah,2,prior)&&a.resolve(*ah,2,true));
+  assert(!a.ownsClaim(*ah,1));
+  assert(a.claim(*ah,2,prior)&&a.ownsClaim(*ah,2)&&a.resolve(*ah,2,true));
+  assert(!a.ownsClaim(*ah,2));
   // An interrupted native call has no trustworthy outcome. The next
   // interval invalidates its ticket and releases the combo for a new attack.
   assert(!b.tick(other,br.weapon,at));
   assert(!b.playing()&&!b.pending());
-  assert(!b.resolve(*bh,1,true)&&!b.claim(*bh,2,prior));
-  assert(b.begin(br)&&b.startingClip());
+  assert(!b.ownsClaim(*bh,1)&&!b.resolve(*bh,1,true)&&!b.claim(*bh,2,prior));
+  assert(b.begin(br)&&b.startingClip()&&!b.ownsClaim(*bh,1));
  }
  {
   for(auto weapon:{"minecraft:iron_axe","minecraft:iron_sword"}){
