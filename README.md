@@ -4,7 +4,7 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 28 crafting recipes and 5 smithing upgrades to a locally hosted Bedrock world.
 
-**fABs’ Epic Fight v1.0.0**
+**fABs’ Epic Fight v1.0.1**
 
 Built for locally hosted worlds. Back up your world before installing. Multiplayer and exact Java parity remain unverified.
 
@@ -21,21 +21,17 @@ Open a crafting table and select **All** to see all 28 recipes. Upgrade diamond 
 
 Use Minecraft Bedrock **1.26.60.05** on Windows x64 with **LeviLamina 26.60.14**. The LeviLauncher package requests [ModMenuBE 0.3.0](https://levimc.org/mods/github.com/AFAlimru/ModMenuBE/) automatically. For a manual ZIP installation, install ModMenuBE separately for the F8 menu. F7 works independently.
 
-For a clean installation, back up a disposable world, close the game and extract the ZIP outside the instance. In PowerShell from that folder run the following with your instance path and world name.
+### LeviLauncher
 
-```powershell
-.\Install.ps1 -Instance "$env:LOCALAPPDATA\LeviLauncher\Instances\EpicFight Test" -World "My World"
-```
-
-The DLL applies to the instance. The installer activates the animation and weapon packs in the named world only. Repeat with `-Rollback` to move the installed files to backups and restore the original pack lists. Removing the behavior pack can remove its items. Restore a world backup to recover inventories. This installer expects a clean instance and a unique world name.
+Install **fABs’ Epic Fight 1.0.1** on the client and restart Minecraft. LeviLamina loads the weapon and animation packs from the mod folder when hosting a world. No per-world pack setup is required.
 
 ### Manual installation
 
-1. Close Minecraft. Move the previous mod folder (`EpicFightLeviLamina` on older builds) outside `mods`. Keep the backup and copy its `config` folder into the new mod folder after extraction.
-2. Extract `EpicFight-client-windows-x64.zip` into the instance folder. Check for `mods/fABsEpicFight/manifest.json`.
-3. Copy the extracted `resource_packs/EpicFight` folder into the instance's `com.mojang/resource_packs` folder. Activate **EpicFight** in the test world's Resource Packs screen.
-4. Copy the extracted `behavior_packs/EpicFight` folder into `com.mojang/behavior_packs` and activate **EpicFight Weapons** in the same world.
-5. Start the world with other packs disabled. No commands or experiments are required.
+1. Close Minecraft and back up your world. Download [EpicFight-client-windows-x64.zip](https://github.com/fABsonSwitch/EpicFight/releases/download/v1.0.1/EpicFight-client-windows-x64.zip).
+2. Extract the ZIP into the LeviLauncher instance folder. Check that `mods/fABsEpicFight/` contains `manifest.json`, `fABsEpicFight.dll`, `behavior_packs` and `resource_packs`.
+3. Open a local Creative world and search Equipment for **Iron Greatsword**.
+
+When upgrading, keep your existing `config` folder. Back up any worlds with manually installed copies before changing their pack lists. Disabling the mod can remove custom items from saved inventories. The dedicated server preview remains a separate download under v1.0.0.
 
 You can also [build the test ZIP locally](docs/sword-combat-quickstart.md) with an authorized reference. The CI kit contains code only.
 
