@@ -8,6 +8,15 @@ struct Key {
     int dimension{}, slot{}, item{};
     bool operator==(Key const&) const = default;
 };
+struct Prediction {
+    Key key{};
+    int start{};
+    bool active(Key now, int tick, bool valid) {
+        auto age = std::int64_t(tick) - start;
+        if (!valid || now != key || age < 0 || age >= 4) key = {};
+        return key.actor != 0;
+    }
+};
 struct Activity {
     bool attack{}, skill{}, guard{}, reaction{}, stance{};
     bool active() const { return attack || skill || guard || reaction || stance; }

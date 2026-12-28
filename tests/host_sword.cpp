@@ -1,4 +1,5 @@
 #include "host_sword.hpp"
+#include "view_handoff.hpp"
 #include "world_sword.hpp"
 #include "targeted_sword.hpp"
 #include "stun.hpp"
@@ -295,6 +296,32 @@ int main(){
  targetedsword::State state;preview::Identity attacker{99,0};
  worldsword::ActorPose at{{0,0,0},0};
  auto request=[&](std::uint64_t id=1){return targetedsword::Request{attacker,id,"minecraft:iron_sword",at};};
+ {
+  // The activity sample must come from the actual weapon clip, including
+  // follow-through, rather than the longer combo reservation window.
+  for(auto item:{"minecraft:iron_sword","minecraft:diamond_axe","epicfight:iron_spear"}){
+   targetedsword::State action;
+   auto req=request();req.weapon=item;
+   assert(action.begin(req));
+   assert(!action.playingFor({100,0},item)&&!action.playingFor({99,1},item));
+   assert(!action.playingFor(attacker,"minecraft:iron_shovel"));
+   view::Handoff hand;
+   view::Key identity{attacker.actor,1,0,1,80};
+   int tick=0;
+   while(action.playingFor(attacker,item)){
+    assert(hand.owns(identity,tick,true,{.attack=true}));
+    action.tick(attacker,item,at);
+    ++tick;
+    assert(tick<120);
+   }
+   assert(tick>0);
+   assert(hand.owns(identity,tick,true,{}));
+   assert(!hand.owns(identity,tick+1,true,{}));
+   assert(hand.owns(identity,tick+2,true,{.attack=true}));
+   ++identity.generation;
+   assert(!hand.owns(identity,tick+2,true,{}));
+  }
+ }
  {
   using targetedsword::skillWindowLocked;
   for(unsigned i=0;i<arsenal::phases.size();++i){

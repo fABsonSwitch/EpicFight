@@ -1,36 +1,65 @@
 #pragma once
 
 #include <cstdint>
+#include "weapons.hpp"
 
 namespace epic::mode {
 struct Options {
     bool enabled{true}, startInBuild{true}, enterOnAttack{true}, enterOnHit{true}, enterOnAction{true};
     bool enterAtBlock{}, exitOnTimeout{true}, switchGrace{true};
+    bool combatMiningAxesPickaxesOnly{true}, firstPersonBridge{true}, preserveNativeStances{true}, pinManualMode{};
     int seconds{7}, releaseTicks{2};
 };
+struct Tags { bool axe{}, pickaxe{}, sword{}, hoe{}, shovel{}; };
+inline bool weapon(std::string_view id, Tags tags = {}) {
+    using enum weapons::Family;
+    auto kind = weapons::classify(id);
+    if (kind == unknown || kind == BOW || kind == CROSSBOW || kind == SHIELD ||
+        kind == HOE || kind == SHOVEL || tags.hoe || tags.shovel) return false;
+    if (kind == FIST) return id == "epicfight:glove";
+    return !(kind == PICKAXE || tags.pickaxe) || tags.sword || kind == SWORD;
+}
+inline bool miningTool(std::string_view main, Tags tags = {}) {
+    using enum weapons::Family;
+    auto kind = weapons::classify(main);
+    // Maces share Epic's axe attack clips, but aren't axes for block breaking.
+    return tags.axe || tags.pickaxe || kind == PICKAXE || (kind == AXE && main != "minecraft:mace");
+}
 struct Input {
     bool battle{}, weapon{}, attack{}, blockTarget{}, incoming{}, action{}, busy{};
 };
 enum class Decision { Keep, Build, Combat };
 
-// One session per local world. A manual mode toggle stays in effect for
-// this session. Time is measured only in simulation ticks.
+// The manual key wins its own tick. Pinning for the session is optional.
 struct Session {
     std::uint64_t actor{};
     int dimension{}, lastTick{-1}, lastActivity{};
     bool manual{}, initialized{}, previousWeapon{}, switchPending{}, initialBattle{};
-    void bind(std::uint64_t next, int dim, int tick, bool battle) {
-        if (next != actor || dim != dimension || tick < lastTick) {
+    int manualTick{-1};
+    bool blocking{};
+    std::uintptr_t level{};
+    bool bind(std::uint64_t next, int dim, int tick, bool battle, std::uintptr_t world = 0) {
+        bool fresh = next != actor || dim != dimension || tick < lastTick || level != world;
+        if (fresh) {
             *this = {};
+            level = world;
             actor = next;
             dimension = dim;
             initialBattle = battle;
             lastActivity = tick;
         }
         lastTick = tick;
+        return fresh;
+    }
+    void chooseManual(bool pin, bool next) {
+        initialized = true;
+        manual = pin;
+        initialBattle = next;
+        manualTick = lastActivity = lastTick;
+        switchPending = previousWeapon = false;
     }
     Decision update(Options const& options, Input f) {
-        if (!options.enabled || !actor || manual) return Decision::Keep;
+        if (!options.enabled || !actor || manual || manualTick == lastTick) return Decision::Keep;
         auto first = !initialized;
         initialized = true;
         if (!f.battle || f.weapon || !options.switchGrace) switchPending = false;

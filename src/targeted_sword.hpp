@@ -205,6 +205,9 @@ public:
  bool playing()const{
   return tracking_&&clockAt(age_) < std::max(arsenal::phases[clip_].recovery,arsenal::phases[clip_].duration);
  }
+ bool playingFor(preview::Identity actor,std::string_view weapon)const{
+  return req_.attacker==actor&&req_.weapon==weapon&&playing();
+ }
  // An action can release movement and allow a combo well before
  // its final pose. Never replace a stationary follow-through with idle.
  bool showFollowThrough(bool moving,bool guarding)const{

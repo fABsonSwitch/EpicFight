@@ -6,6 +6,19 @@
 int main() {
     using namespace epic::view;
     Key key{77, 1, 0, 3, 21};
+    Prediction prediction{key, 12};
+    Handoff predicted;
+    for (int tick=12; tick<=17; ++tick) {
+        auto attack = prediction.active(key, tick, true);
+        assert(attack == (tick<16));
+        assert(predicted.owns(key,tick,true,{.attack=attack}) == (tick<17));
+    }
+    prediction={key, 12};
+    assert(!prediction.active(key,11,true));
+    assert(!prediction.active(key,12,true));
+    prediction={key, 12};
+    assert(!prediction.active(key,13,false));
+    assert(!prediction.active(key,14,true));
     for (auto action : {Activity{.attack=true}, Activity{.skill=true}, Activity{.guard=true},
                         Activity{.reaction=true}, Activity{.stance=true}}) {
         Handoff h;
@@ -31,6 +44,9 @@ int main() {
         Handoff h;
         assert(h.owns(key, 30, true, {.attack=true}));
         assert(!h.owns(other, 31, true, {}));
+        prediction={key,30};
+        assert(!prediction.active(other,31,true));
+        assert(!prediction.active(key,32,true));
     }
-    std::puts("PASS 90 handoff assertions including five activity types and five identity changes");
+    std::puts("PASS handoff including four prediction ticks, five activity types and five identity changes");
 }

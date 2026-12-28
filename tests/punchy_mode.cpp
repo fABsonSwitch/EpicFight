@@ -6,6 +6,27 @@ using namespace epic::mode;
 int main() {
     Options cfg;
     assert(cfg.seconds == 7 && cfg.releaseTicks == 2 && !cfg.enterAtBlock);
+    assert(!cfg.pinManualMode && cfg.combatMiningAxesPickaxesOnly && cfg.firstPersonBridge && cfg.preserveNativeStances);
+    for (auto id : {"", "minecraft:air", "minecraft:shield", "minecraft:bow", "minecraft:crossbow",
+                    "minecraft:iron_hoe", "minecraft:iron_shovel", "custom:iron_axe", "minecraft:stone"}) {
+        assert(!weapon(id) && !miningTool(id));
+    }
+    for (auto id : {"minecraft:mace", "minecraft:trident", "minecraft:iron_sword", "epicfight:iron_spear",
+                    "epicfight:glove", "epicfight:uchigatana", "epicfight:bokken"}) {
+        assert(weapon(id) && !miningTool(id));
+    }
+    for (auto tier : {"wooden", "stone", "copper", "iron", "golden", "diamond", "netherite"}) {
+        auto base = std::string("minecraft:") + tier;
+        assert(weapon(base+"_axe") && miningTool(base+"_axe"));
+        assert(!weapon(base+"_pickaxe") && miningTool(base+"_pickaxe"));
+        assert(!weapon(base+"_hoe") && !miningTool(base+"_hoe"));
+        assert(!weapon(base+"_shovel") && !miningTool(base+"_shovel"));
+    }
+    assert(miningTool("custom:hatchet", {.axe=true}));
+    assert(miningTool("custom:drill", {.pickaxe=true}));
+    assert(weapon("minecraft:iron_pickaxe", {.sword=true}));
+    assert(!weapon("minecraft:iron_sword", {.hoe=true}));
+    assert(!weapon("custom:fake", {.sword=true}));
     Session session;
     auto run = [&](int tick, Input input) {
         session.bind(1, 0, tick, input.battle);
@@ -42,14 +63,28 @@ int main() {
     cfg.enterOnAttack=cfg.enterOnHit=cfg.enterOnAction=false;
     assert(run(1602, {.weapon=true, .attack=true, .incoming=true, .action=true}) == Decision::Keep);
     cfg={};
-    session.manual=true;
+    session.chooseManual(true,false);
     assert(run(1603, {.weapon=true, .attack=true, .incoming=true, .action=true}) == Decision::Keep);
     assert(run(1900, {.battle=true}) == Decision::Keep);
     session.bind(1, 1, 1901, true);
     assert(!session.manual);
     assert(run(2000, {.incoming=true}) == Decision::Combat);
     assert(run(20, {.battle=true}) == Decision::Build);
+    session.chooseManual(cfg.pinManualMode,false);
+    assert(run(20, {.weapon=true, .attack=true}) == Decision::Keep);
+    assert(run(21, {.weapon=true, .attack=true}) == Decision::Combat);
+    session.chooseManual(false,true);
+    assert(run(160, {.battle=true}) == Decision::Keep);
+    assert(run(161, {.battle=true}) == Decision::Build);
+    // Rejoining the same dimension can reuse both runtime ID and tick count.
+    assert(session.bind(1,0,161,true,12));
+    session.chooseManual(true,true);
+    session.blocking=true;
+    assert(!session.bind(1,0,161,true,12));
+    assert(session.bind(1,0,161,true,13));
+    assert(!session.manual && !session.blocking && !session.initialized);
+    assert(session.update(cfg, {.battle=true}) == Decision::Build);
     cfg.enabled=false;
     assert(run(21, {.incoming=true}) == Decision::Keep);
-    std::puts("PASS mode defaults, action triggers, manual priority, pause, seek, world and timeout policies");
+    std::puts("PASS mode defaults, melee eligibility, mining tools, manual overrides, pause, seek, world and timeout policies");
 }

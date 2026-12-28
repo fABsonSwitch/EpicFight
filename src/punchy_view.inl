@@ -4,7 +4,21 @@ namespace handview {
 static std::atomic<unsigned> releaseTicks{2};
 static std::array<std::atomic<std::uint64_t>,4> released{};
 static std::array<epic::view::Handoff,4> clocks{};
-static std::atomic<std::uint64_t> predicted{};
+static std::array<epic::view::Prediction,4> predicted{};
+static bool bridge{true},preserveStances{true};
+static void clear(unsigned slot){
+ if(slot>=released.size())return;
+ released[slot]=0;clocks[slot]={};predicted[slot]={};
+}
+static epic::view::Key keyFor(LocalPlayer& p,unsigned epoch){
+ auto const& held=p.getCarriedItem();
+ return {std::uint64_t(p.getRuntimeID().rawID),epoch,int(p.getDimensionId()),p.getSelectedItemSlot(),held.isNull()?-1:held.getId()};
+}
+static void predict(LocalPlayer& p){
+ auto slot=unsigned(p.getClientSubId());
+ if(!bridge||slot>=released.size()||p.getItemUseDuration()>0)return;
+ predicted[slot]={keyFor(p,generation.load()),p.mTickCount};
+}
 static bool accepts(char const* main, char const* off) {
  HMODULE mod{};
  if(!GetModuleHandleExW(0,L"fABsPunchy.dll",&mod))return false;
@@ -27,28 +41,26 @@ static bool tick(LocalPlayer& p,std::uint64_t actor,int dim,unsigned epoch,bool 
  auto const& held=p.getCarriedItem();
  auto main=held.getTypeName();
  auto off=p.getOffhandSlot().getTypeName();
- bool eligible=ready&&battle&&poses&&arms&&p.mClient.getOptions().getPlayerViewPerspective()==0&&
+ bool eligible=bridge&&ready&&battle&&poses&&arms&&p.mClient.getOptions().getPlayerViewPerspective()==0&&
   !p.isSleeping()&&!p.isSpectator()&&accepts(main.c_str(),off.c_str());
  epic::view::Activity activity{};
- auto predictedActor=actor;
- bool attack=predicted.compare_exchange_strong(predictedActor,0);
+ auto key=keyFor(p,epoch);
+ bool attack=predicted[slot].active(key,p.mTickCount,eligible&&p.getItemUseDuration()==0);
  if(eligible) {
   activity.attack=attack;
   activity.guard=guardRaised(p)||p.isBlocking();
   std::lock_guard lock(previewMutex);
   if(localIdentity==epic::preview::Identity{actor,dim}) {
    for(auto const& entry:hostSlots)if(entry.identity==localIdentity) {
-    activity.attack|=entry.state.recovering(localIdentity,main);
+    activity.attack|=entry.state.playingFor(localIdentity,main);
     activity.skill|=entry.state.skillLocked(localIdentity,main);
    }
-   activity.attack|=previewClock.active()&&previewMain==main&&previewOff==off;
    activity.skill|=dodge.active()||mover.state.busy()||whirl.holding||recallLock||dash.locked();
-   activity.guard|=guardState.blocking()||guardHeld;
+   activity.guard|=guardState.blocking();
    activity.reaction=guardState.broken||guardState.stagger||bodyRecovery.remaining;
-   activity.stance=stance.active()||katana.sheathed()||katana.remaining;
+   activity.stance=preserveStances&&(stance.active()||katana.sheathed()||katana.remaining);
   }
  }
- epic::view::Key key{actor,epoch,dim,p.getSelectedItemSlot(),held.isNull()?-1:held.getId()};
  auto& clock=clocks[slot];
  bool owned=clock.owns(key,p.mTickCount,eligible,activity,releaseTicks.load());
  bool pass=eligible&&!owned;
@@ -59,6 +71,6 @@ static bool tick(LocalPlayer& p,std::uint64_t actor,int dim,unsigned epoch,bool 
 }
 }
 extern "C" __declspec(dllexport) int EpicFight_OwnsViewV1(std::uint32_t slot,std::uint64_t actor) noexcept {
- if(!enabled||!battle||!poses||!arms||!activeWorld())return 0;
+ if(!enabled||!battle||!poses||!arms||!activeWorld()||linkedWorldEnded)return 0;
  return handview::yielded(slot,actor)?0:1;
 }

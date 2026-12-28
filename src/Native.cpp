@@ -1152,7 +1152,10 @@ static void dispatchButton(int code,bool down){
 }
 namespace indicators {static void render(::UIRenderContext&,float,float);}
 static void drawOutline(::MinecraftUIRenderContext&,float,float,int,int);
+static std::atomic<std::uint64_t> linkedActor{};
+static std::atomic<bool> linkedWorldEnded{};
 static void drawBattleHud(ll::event::AfterUIRenderEvent& event){
+ if(linkedWorldEnded)return;
  if(!enabled||!inputActive||!resourcePlayback||!activeWorld())return;
  if(tps::editing||treeOpen)return;
  if(skillpanel::opened){
@@ -1333,6 +1336,9 @@ static void listenInput(){
   skillmenu::registerCommands();
  });
  leaveListener=bus.emplaceListener<ll::event::PlayerDisconnectEvent>([](ll::event::PlayerDisconnectEvent& event){
+  auto owner=linkedActor.load();
+  if(owner&&event.self().hasRuntimeID()&&std::uint64_t(event.self().getRuntimeID().rawID)==owner)
+   linkedWorldEnded=true;
   skillSessions.erase(event.self().getUuid());
  });
  tps::behindHook=tps::PreviewWorld::hook(true)==0;
@@ -2639,7 +2645,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  bool call=recallAvailable.load()&&!player.getVehicle();
  bool supportsSkill=call||tidal||lightning||glove||dance||longsword||single||greatsword||sword||axe||tachi||heart||spire||batto||rush;
  bool tapHold=supportsSkill&&shared&&(primary!=VK_LBUTTON||mouseEvents);
- interceptAttack=aim::ownsMouseAttack(eligibleWeapon(player),epic::arsenal::combatOnly(player.getCarriedItem().getTypeName()),
+ interceptAttack=aim::ownsMouseAttack(eligibleWeapon(player),automatic::restrictMining(player)||epic::arsenal::combatOnly(player.getCarriedItem().getTypeName()),
                                      tile,tapHold&&primary==VK_LBUTTON,primary==VK_LBUTTON);
  bool pressed=bindings[aim::skillKey].press();
  bool attack=bindings[aim::attackKey].press();
@@ -2841,8 +2847,13 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
  struct Observation{unsigned gen{};std::uint64_t id{};int dim{};bool ready{},sleeping{};epic::movement::Stride stride{};epic::movement::Climb climb{};bool rig{},low{};int width{-2};unsigned modeIndex{~0u},strideIndex{~0u};};
  static thread_local Observation previous;
  try{
+   if(!isAlive()||!hasRuntimeID()){
+    handview::clear(unsigned(getClientSubId()));
+    if(unsigned(getClientSubId())==0&&linkedActor)linkedWorldEnded=true;
+    clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};wheel::playback={};poseStart={};guardHeld=false;dodge={};clearInnate();guardState.join(false);guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;
+   }
+   automatic::prepare(*this);
    auto g=generation.load();
-   if(!isAlive()||!hasRuntimeID()){clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};wheel::playback={};poseStart={};guardHeld=false;dodge={};clearInnate();guardState.join(false);guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;}
    auto id=static_cast<std::uint64_t>(getRuntimeID().rawID);
    auto dim=static_cast<int>(getDimensionId());auto sleeping=isSleeping();
    if(mobCombat&&battle&&undeadEnabled&&resourcePlayback&&activeWorld())
@@ -2851,20 +2862,33 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
       logger().info("Epic Fight native lifecycle observer: dimension={} sleeping={}",dim,sleeping);
       previous={g,id,dim,true,sleeping};
    }
-   bool releaseView=handview::tick(*this,id,dim,g,resourcePlayback&&activeWorld());
-   if(resourcePlayback&&activeWorld()){
-    // Use the registered client variable indices. The script parser
-    // canonicalizes v.* names before looking them up in the actor map.
-    auto index=[](const char* name){
-     auto full=MolangVariable::getVariableIndex(HashedString(name).getHash());
-     return full!=MolangVariableIndex::Unknown?full:MolangVariable::getVariableIndex(HashedString(name+9).getHash());
+   auto index=[](const char* name){
+    auto full=MolangVariable::getVariableIndex(HashedString(name).getHash());
+    return full!=MolangVariableIndex::Unknown?full:MolangVariable::getVariableIndex(HashedString(name+9).getHash());
+   };
+   auto publishView=[&]{
+    bool ready=resourcePlayback&&activeWorld();
+    bool pass=handview::tick(*this,id,dim,g,ready);
+    if(!ready)return;
+    auto publish=[&](char const* name,bool on){
+     auto slot=index(name);
+     if(slot!=MolangVariableIndex::Unknown)mMolangVariables->setMolangVariable(slot,::MolangScriptArg(on?1.f:0.f));
     };
+    bool rig=battle&&poses&&!isSpectator();
+    auto const& held=getCarriedItem().getTypeName();
+    bool wrist=rig&&!pass&&arms&&jointplay::ready&&mClient.getOptions().getPlayerViewPerspective()==0&&
+     (held=="minecraft:shield"||melee(held)||held=="minecraft:bow"||held=="minecraft:crossbow"||
+      ((held.empty()||held=="minecraft:air")&&armLayer==2));
+    shieldWrist=wrist;
+    // The skeleton remembers the battle mode even if only the hands yield.
+    publish("variable.ef_battle",rig);
+    publish("variable.ef_shield_wrist",wrist);
+    publish("variable.ef_combat",rig&&!pass);
+   };
+   bool linked=linkedActor==id&&unsigned(getClientSubId())==0;
+   if(!linked)publishView();
+   if(resourcePlayback&&activeWorld()){
     auto stride=index("variable.ef_stride"),combat=index("variable.ef_combat");
-    // Remember the mode independently of the held item. The final
-    // inventory update can clear the selected stack before the death pose.
-    auto mode=index("variable.ef_battle");
-    if(mode!=MolangVariableIndex::Unknown)
-     mMolangVariables->setMolangVariable(mode,::MolangScriptArg(battle&&poses&&!isSpectator()?1.f:0.f));
     if(ribbons::dynamicWidth){
      auto widthIndex=index("variable.ef_slim");
      int width=-1;
@@ -2895,16 +2919,6 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     // Skeleton selection follows the mode. The held item only selects
     // its animation and renderer, never the skeleton used by armor.
     bool useRig=battle&&poses&&!isSpectator();
-    auto const& mainItem=getCarriedItem().getTypeName();
-    bool wrist=useRig&&!releaseView&&arms&&jointplay::ready&&mClient.getOptions().getPlayerViewPerspective()==0&&
-     (mainItem=="minecraft:shield"||melee(mainItem)||mainItem=="minecraft:bow"||mainItem=="minecraft:crossbow"||
-      ((mainItem.empty()||mainItem=="minecraft:air")&&armLayer==2));
-    shieldWrist=wrist;
-    auto shieldIndex=index("variable.ef_shield_wrist");
-    if(shieldIndex!=MolangVariableIndex::Unknown)
-     mMolangVariables->setMolangVariable(shieldIndex,::MolangScriptArg(wrist?1.f:0.f));
-    if(combat!=MolangVariableIndex::Unknown)
-     mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig&&!releaseView?1.f:0.f));
     // The player pass has no attachable animation-frame query. Resolve
     // charged ammunition on the same client stack as the displayed item.
     if(useRig){
@@ -3036,6 +3050,8 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    }
    try{
     updateFocus(*this,{id,dim},g,input,grounded);
+    // Local input may toggle modes or start a new predicted attack this tick.
+    if(linked){g=generation.load();publishView();}
     syncShield(*this);
     static thread_local int previousShield=-1;
     int state=shieldHand(*this)?1+2*int(isSneaking())+4*int(guardRaised(*this))+8*int(shieldWrist.load()):0;
@@ -3133,7 +3149,7 @@ LL_TYPE_INSTANCE_HOOK(OffhandSword,ll::memory::HookPriority::Normal,Player,&Play
 }
 static bool blockMining(Player& player){
  if(!activeWorld()||!enabled||!battle||!hostSwordEnabled||!player.isAlive()||player.isSpectator()||
-    !epic::arsenal::combatOnly(player.getCarriedItem().getTypeName()))return false;
+    !(automatic::restrictMining(player)||epic::arsenal::combatOnly(player.getCarriedItem().getTypeName())))return false;
  if(player.isClientSide()&&nowMillis()-lastHostTick.load()>350)return false;
  static std::atomic<bool> seen{};
  if(!seen.exchange(true))logger().info("EPIC_MINING weapon break suppressed");
@@ -3142,7 +3158,7 @@ static bool blockMining(Player& player){
 // A press aimed at a block never reaches missedSwing. Forward only the
 // initial press, once, through the ordinary local mainhand attack path.
 static void strikeAtBlock(Player& player){
- if(!player.isClientSide()||!localSword(player))return;
+ if(!player.isClientSide()||(!localSword(player)&&!automatic::restrictMining(player)))return;
  static thread_local std::int64_t previous=0;
  auto now=nowMillis();
  if(now-previous<70)return;
@@ -3152,12 +3168,19 @@ static void strikeAtBlock(Player& player){
 }
 LL_TYPE_INSTANCE_HOOK(StartMine,ll::memory::HookPriority::Normal,GameMode,&GameMode::$startDestroyBlock,bool,
  ::BlockPos const& pos,uchar face,bool& broken){
- if(blockMining(mPlayer)){broken=false;strikeAtBlock(mPlayer);return false;}
+ if(mPlayer.isClientSide()&&mPlayer.isLocalPlayer())automatic::step(static_cast<LocalPlayer&>(mPlayer),true,true);
+ if(blockMining(mPlayer)){
+  if(automatic::restrictMining(mPlayer)&&mDestroyProgress>0)stopDestroyBlock(getDestroyBlockPos());
+  broken=false;strikeAtBlock(mPlayer);return false;
+ }
  return origin(pos,face,broken);
 }
 LL_TYPE_INSTANCE_HOOK(ContinueMine,ll::memory::HookPriority::Normal,GameMode,&GameMode::$continueDestroyBlock,bool,
  ::BlockPos const& pos,uchar face,::Vec3 const& at,bool& broken){
- if(blockMining(mPlayer)){broken=false;return false;}
+ if(blockMining(mPlayer)){
+  if(automatic::restrictMining(mPlayer)&&mDestroyProgress>0)stopDestroyBlock(getDestroyBlockPos());
+  broken=false;return false;
+ }
  return origin(pos,face,at,broken);
 }
 LL_TYPE_INSTANCE_HOOK(FinishMine,ll::memory::HookPriority::Normal,GameMode,&GameMode::$destroyBlock,bool,
@@ -3396,7 +3419,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
  auto result=origin(source,hand);
  // Keep the accepted network request. The resource clip owns the local
  // mainhand pose; a second default swing would leak through its blend.
- if(sword&&result&&hasRuntimeID())handview::predicted=getRuntimeID().rawID;
+ if(sword&&result&&hasRuntimeID())handview::predict(*this);
  if(sword&&poses&&resourcePlayback&&result&&*mSwingingHand==::HandSlot::Mainhand){
   mSwingingHand->reset();mSwingTime=0;mAttackAnim=0.f;mOAttackAnim=0.f;
  }
@@ -5387,7 +5410,10 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
  if(result&&enabled&&hostSwordEnabled&&!isClientSide()&&activeWorld()&&source.isEntitySource()&&
     hasRuntimeID()&&isAlive()&&std::uint64_t(getRuntimeID().rawID)==traitOwner){
   auto* attacker=getLevel().fetchEntity(source.getEntityUniqueID(),false);
-  if(damage>0&&attacker&&attacker!=this&&traitOwner==localShieldActor.load())automatic::hit=traitOwner;
+  if(damage>0&&attacker!=this&&traitOwner==linkedActor.load()&&!linkedWorldEnded){
+   auto* direct=attacker?attacker:getLevel().fetchEntity(source.getDamagingEntityUniqueID(),false);
+   if(direct&&direct!=this)automatic::hit=traitOwner;
+  }
   if(attacker&&attacker!=this&&attacker->hasRuntimeID()&&attacker->hasCategory(ActorCategory::Mob)){
    if(hostTraits.has(epic::skills::Id::vengeance))revenge.hurt(std::uint64_t(attacker->getRuntimeID().rawID));
    auto identity=epic::preview::Identity{traitOwner,int(getDimensionId())};
