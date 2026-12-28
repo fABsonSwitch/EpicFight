@@ -1084,9 +1084,10 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
     icon = (ROOT / "icon.png").read_bytes()
     if hashlib.sha256(icon).hexdigest() != ICON:
         raise ValueError("Unexpected icon")
-    archive = output or ROOT / "build/EpicFight-client-windows-x64.zip"
-    archive.parent.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=archive.parent) as work:
+    output = output or ROOT / "build/EpicFight-client-windows-x64.zip"
+    output.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as work:
+        archive = Path(work) / "legacy.zip"
         stage = prepare(jar, ROOT / "bin" / MOD, Path(work) / MOD, experimental_host_sword=True)
         manifest = json.loads((stage / "manifest.json").read_text())
         if manifest["platform"] != "client" or manifest["modmenu"]["icon"] != "icon.png":
@@ -1108,6 +1109,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
         files.extend(["resources/mob.efrg","resources/mob.efac","resources/dragon.efrg","resources/dragon.efac"])
         prefix = "mods/" + MOD + "/"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            # Keep the pre-bundle inventory stable; client_layout removes the installer.
             z.write(ROOT / "Install.ps1", "Install.ps1")
             for name in files:
                 z.write(stage / name, prefix + name)
@@ -1226,9 +1228,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
                 raise ValueError("Missing glove inventory image")
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n")
-    print(archive, digest)
+        from client_layout import publish_bundle
+        publish_bundle(archive, output, ROOT / "bin" / MOD)
 
 
 if __name__ == "__main__":

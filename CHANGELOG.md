@@ -1,5 +1,9 @@
 # Changes
 
+## 1.0.1 · Client pack loading
+
+- Install weapons and animations inside the mod folder so LeviLamina can load both for locally hosted worlds. The client ZIP no longer requires an installer or world selection.
+
 ## 1.0.0 · fABs’ Epic Fight
 
 - Fight the Ender Dragon and Wither with new attacks, combat phases and animations.
