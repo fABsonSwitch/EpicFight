@@ -106,9 +106,16 @@ def bundle(source, output, native, *, jointed=None):
         player_files = {RP+"entity/player.entity.json", RP+"models/entity/epicfight.player.geo.json"}
         # The stock profile must not replace the player entity or model.
         # The jointed profile requires both replacements and its native flag.
+        # A differently cased path still replaces the same file on Windows.
+        # Require canonical paths for jointed packages, and reject aliases
+        # even when no canonical copy exists in a stock package.
+        profile_paths = player_files | {MOD+"resources/jointed.flag"}
+        profile_keys = {name.casefold() for name in profile_paths}
+        actual_profile = {name for name in names if name.casefold() in profile_keys}
+        expected_profile = profile_paths if has_jointed else set()
         if ((jointed is not None and jointed != has_jointed) or
-                (names & player_files) != (player_files if has_jointed else set()) or
-                (has_jointed and z.getinfo(MOD+"resources/jointed.flag").file_size == 0)):
+                actual_profile != expected_profile or
+                any(z.getinfo(name).file_size == 0 for name in actual_profile)):
             raise ValueError("Invalid client player profile")
         if (z.testzip() or mod["version"] != VERSION or mod["platform"]!="client" or
             mod.get("type") != "native" or

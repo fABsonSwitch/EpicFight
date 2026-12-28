@@ -108,6 +108,35 @@ class ClientLayout(unittest.TestCase):
             self.assertNotIn(RP + "models/entity/epicfight.player.geo.json", names)
             self.assertIn(RP + "animations/epicfight.animation.json", names)
 
+    def test_stock_profile_rejects_single_windows_alias(self):
+        paths = (MOD + "resources/jointed.flag",
+                 "resource_packs/EpicFight/entity/player.entity.json",
+                 "resource_packs/EpicFight/models/entity/epicfight.player.geo.json")
+        for name in paths:
+            del self.entries[name]
+        for alias in (MOD + "resources/JOINTED.FLAG",
+                      "resource_packs/EpicFight/Entity/PLAYER.ENTITY.JSON",
+                      "resource_packs/EpicFight/Models/entity/EPICFIGHT.PLAYER.GEO.JSON"):
+            with self.subTest(alias=alias):
+                self.entries[alias] = b"unexpected profile"
+                self.write_source()
+                with self.assertRaises(ValueError):
+                    publish_bundle(self.source, self.output, self.native, jointed=False)
+                self.assertFalse(self.output.exists())
+                del self.entries[alias]
+
+    def test_empty_jointed_player_files_are_rejected(self):
+        for name in ("resource_packs/EpicFight/entity/player.entity.json",
+                     "resource_packs/EpicFight/models/entity/epicfight.player.geo.json"):
+            with self.subTest(name=name):
+                original = self.entries[name]
+                self.entries[name] = b""
+                self.write_source()
+                with self.assertRaises(ValueError):
+                    publish_bundle(self.source, self.output, self.native, jointed=True)
+                self.assertFalse(self.output.exists())
+                self.entries[name] = original
+
     def test_partial_jointed_profile_and_missing_animations_are_rejected(self):
         for name in ("resource_packs/EpicFight/entity/player.entity.json",
                      "resource_packs/EpicFight/models/entity/epicfight.player.geo.json",
