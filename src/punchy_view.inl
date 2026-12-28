@@ -1,0 +1,63 @@
+// Local tick owns the handoff clock. The render hooks and optional API
+// consume only the published actor ID, never the host's mutable actions.
+namespace handview {
+static std::array<std::atomic<std::uint64_t>,4> released{};
+static std::array<epic::view::Handoff,4> clocks{};
+static std::atomic<std::uint64_t> predicted{};
+static bool accepts(char const* main, char const* off) {
+ HMODULE mod{};
+ if(!GetModuleHandleExW(0,L"fABsPunchy.dll",&mod))return false;
+ using Query=int(*)(char const*,char const*);
+ auto query=reinterpret_cast<Query>(GetProcAddress(mod,"Punchy_AcceptsViewV1"));
+ bool ok=query&&query(main,off)==1;
+ FreeLibrary(mod);
+ return ok;
+}
+static bool yielded(unsigned slot,std::uint64_t actor) {
+ return slot<released.size()&&actor&&released[slot].load()==actor;
+}
+static bool yielded(Actor const& actor) {
+ return actor.hasRuntimeID()&&actor.isLocalPlayer()&&
+  yielded(unsigned(static_cast<Player const&>(actor).getClientSubId()),actor.getRuntimeID().rawID);
+}
+static bool tick(LocalPlayer& p,std::uint64_t actor,int dim,unsigned epoch,bool ready) {
+ auto slot=unsigned(p.getClientSubId());
+ if(slot>=released.size())return false;
+ auto const& held=p.getCarriedItem();
+ auto main=held.getTypeName();
+ auto off=p.getOffhandSlot().getTypeName();
+ bool eligible=ready&&battle&&poses&&arms&&p.mClient.getOptions().getPlayerViewPerspective()==0&&
+  !p.isSleeping()&&!p.isSpectator()&&accepts(main.c_str(),off.c_str());
+ epic::view::Activity activity{};
+ auto predictedActor=actor;
+ bool attack=predicted.compare_exchange_strong(predictedActor,0);
+ if(eligible) {
+  activity.attack=attack;
+  activity.guard=guardRaised(p)||p.isBlocking();
+  std::lock_guard lock(previewMutex);
+  if(localIdentity==epic::preview::Identity{actor,dim}) {
+   for(auto const& entry:hostSlots)if(entry.identity==localIdentity) {
+    activity.attack|=entry.state.recovering(localIdentity,main);
+    activity.skill|=entry.state.skillLocked(localIdentity,main);
+   }
+   activity.attack|=previewClock.active()&&previewMain==main&&previewOff==off;
+   activity.skill|=dodge.active()||mover.state.busy()||whirl.holding||recallLock||dash.locked();
+   activity.guard|=guardState.blocking()||guardHeld;
+   activity.reaction=guardState.broken||guardState.stagger||bodyRecovery.remaining;
+   activity.stance=stance.active()||katana.sheathed()||katana.remaining;
+  }
+ }
+ epic::view::Key key{actor,epoch,dim,p.getSelectedItemSlot(),held.isNull()?-1:held.getId()};
+ auto& clock=clocks[slot];
+ bool owned=clock.owns(key,p.mTickCount,eligible,activity);
+ bool pass=eligible&&!owned;
+ bool prior=released[slot].exchange(pass?actor:0)!=0;
+ if(prior!=pass)logger().info("EPIC_VIEW punchy={} tick={} attack={} skill={} guard={} reaction={} stance={}",
+    pass,int(p.mTickCount),activity.attack,activity.skill,activity.guard,activity.reaction,activity.stance);
+ return pass;
+}
+}
+extern "C" __declspec(dllexport) int EpicFight_OwnsViewV1(std::uint32_t slot,std::uint64_t actor) noexcept {
+ if(!enabled||!battle||!poses||!arms||!activeWorld())return 0;
+ return handview::yielded(slot,actor)?0:1;
+}

@@ -214,6 +214,7 @@
 #include "mc/entity/components_json_legacy/ProjectileComponent.h"
 #include "targeting.hpp"
 #include "emote.hpp"
+#include "view_handoff.hpp"
 #include <fstream>
 namespace epic_native {
 namespace jointplay { static std::atomic<float> gaitSpeed{}; static std::atomic<bool> ready{}; }
@@ -2802,6 +2803,7 @@ LL_TYPE_INSTANCE_HOOK(ClientFacing,ll::memory::HookPriority::Normal,LevelRendere
  }
  origin(context,params);
 }
+#include "punchy_view.inl"
 LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$normalTick,void){
  pendingRoll.reset();
  priorShape[0].restore(*this);
@@ -2841,6 +2843,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
       logger().info("Epic Fight native lifecycle observer: dimension={} sleeping={}",dim,sleeping);
       previous={g,id,dim,true,sleeping};
    }
+   bool releaseView=handview::tick(*this,id,dim,g,resourcePlayback&&activeWorld());
    if(resourcePlayback&&activeWorld()){
     // Use the registered client variable indices. The script parser
     // canonicalizes v.* names before looking them up in the actor map.
@@ -2885,7 +2888,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     // its animation and renderer, never the skeleton used by armor.
     bool useRig=battle&&poses&&!isSpectator();
     auto const& mainItem=getCarriedItem().getTypeName();
-    bool wrist=useRig&&arms&&jointplay::ready&&mClient.getOptions().getPlayerViewPerspective()==0&&
+    bool wrist=useRig&&!releaseView&&arms&&jointplay::ready&&mClient.getOptions().getPlayerViewPerspective()==0&&
      (mainItem=="minecraft:shield"||melee(mainItem)||mainItem=="minecraft:bow"||mainItem=="minecraft:crossbow"||
       ((mainItem.empty()||mainItem=="minecraft:air")&&armLayer==2));
     shieldWrist=wrist;
@@ -2893,7 +2896,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     if(shieldIndex!=MolangVariableIndex::Unknown)
      mMolangVariables->setMolangVariable(shieldIndex,::MolangScriptArg(wrist?1.f:0.f));
     if(combat!=MolangVariableIndex::Unknown)
-     mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig?1.f:0.f));
+     mMolangVariables->setMolangVariable(combat,::MolangScriptArg(useRig&&!releaseView?1.f:0.f));
     // The player pass has no attachable animation-frame query. Resolve
     // charged ammunition on the same client stack as the displayed item.
     if(useRig){
@@ -3198,7 +3201,7 @@ static bool stockWeaponPass(Actor& actor,ItemStack const& item,ItemContextFlags 
  if(id!=actor.getCarriedItem().getTypeName())return false;
  // The HUD paper doll can reset the owner's camera variables between
  // drawing the wrist and drawing the stock item. Use the actual pass.
- if(firstDepth||(unsigned(flags)&1u))return arms&&melee(id);
+ if(firstDepth||(unsigned(flags)&1u))return !handview::yielded(actor)&&arms&&melee(id);
  return id=="minecraft:trident";
 }
 static bool stockShieldPass(Actor& actor,ItemStack const& item,ItemContextFlags flags){
@@ -3225,7 +3228,8 @@ LL_TYPE_INSTANCE_HOOK(ShieldItemPass,ll::memory::HookPriority::Normal,ItemInHand
 LL_TYPE_INSTANCE_HOOK(HandGlint,ll::memory::HookPriority::Normal,DataDrivenModel,&DataDrivenModel::render,void,
  std::shared_ptr<::DataDrivenRenderer> renderer,::ActorRenderData& data,::Vec3 const& pos,::Vec3 const& camera){
  auto draw=[&]{origin(std::move(renderer),data,pos,camera);};
- if(!enabled||!battle||!poses||!resourcePlayback||!arms||data.mIsInUI)return draw();
+ if(!enabled||!battle||!poses||!resourcePlayback||!arms||data.mIsInUI||
+    (firstDepth&&data.mActor&&handview::yielded(*data.mActor)))return draw();
  if(shieldWrist&&activeWorld()&&((data.mActor&&data.mActor->isLocalPlayer())||(firstDepth&&!data.mActor))){
   auto const& name=mName->getString();
   // Attachable weapons bypass ItemInHandRenderer's sprite hooks. Only
@@ -3312,7 +3316,7 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
  }
  // With visible arms the item must inherit the equipped hand transform.
  // A second screen-space sword arc would detach the grip during attacks.
- if(!battle||!enabled||!poses)return draw();
+ if(!battle||!enabled||!poses||((firstDepth||(unsigned(flags)&1u))&&handview::yielded(actor)))return draw();
  if(resourcePlayback&&arms){
   // A sneaking player can get a separate stock shield draw even with
   // the attachable hidden. Only suppress it when the wrist pass owns it.
@@ -3383,6 +3387,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
  auto result=origin(source,hand);
  // Keep the accepted network request. The resource clip owns the local
  // mainhand pose; a second default swing would leak through its blend.
+ if(sword&&result&&hasRuntimeID())handview::predicted=getRuntimeID().rawID;
  if(sword&&poses&&resourcePlayback&&result&&*mSwingingHand==::HandSlot::Mainhand){
   mSwingingHand->reset();mSwingTime=0;mAttackAnim=0.f;mOAttackAnim=0.f;
  }
