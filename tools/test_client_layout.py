@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from client_layout import MOD, BP, RP, VERSION, bundle
+from client_layout import MOD, BP, RP, VERSION, bundle, publish_bundle
 
 
 class ClientLayout(unittest.TestCase):
@@ -126,6 +126,22 @@ class ClientLayout(unittest.TestCase):
                 self.output.unlink()
                 for name, _ in entries:
                     del self.entries[name]
+
+    def test_failed_publication_preserves_previous_archive_and_digest(self):
+        self.write_source()
+        publish_bundle(self.source, self.output, self.native)
+        checksum = self.output.with_suffix(".zip.sha256")
+        previous = self.output.read_bytes(), checksum.read_bytes()
+        del self.entries["behavior_packs/EpicFight/items/iron_greatsword.json"]
+        self.write_source()
+        with self.assertRaises(ValueError):
+            publish_bundle(self.source, self.output, self.native)
+        self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
+        self.entries["behavior_packs/EpicFight/items/iron_greatsword.json"] = b'{"updated": true}'
+        self.write_source()
+        publish_bundle(self.source, self.output, self.native)
+        self.assertNotEqual(self.output.read_bytes(), previous[0])
+        self.assertEqual(checksum.read_text().split()[0], sha256(self.output.read_bytes()).hexdigest())
 
     def test_missing_required_item_is_rejected(self):
         del self.entries["behavior_packs/EpicFight/items/iron_greatsword.json"]
