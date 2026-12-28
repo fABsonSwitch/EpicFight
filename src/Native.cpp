@@ -5765,9 +5765,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    auto actor=std::uint64_t(getRuntimeID().rawID);
    if(traitOwner==actor)traitOwner=0;
    std::lock_guard lock(previewMutex);
+   hostSlots.retireActor(actor);
    if(localIdentity.actor==actor){
     guardState.join(false);guardHeld=false;guardView=false;
-    if(auto* dead=hostSlot(localIdentity,false))dead->state.clear();
     dodge={};dash={};clearInnate();localIdentity={};
    }
    return;

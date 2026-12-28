@@ -581,7 +581,16 @@ public:
  struct Slot {preview::Identity identity{};State state;ThrustHit thrust;Time last{};};
 private:
  std::array<Slot,Capacity> slots_{};
+ static void retire(Slot& slot){
+  slot.state.clear();slot.thrust={};slot.identity={};slot.last={};
+ }
 public:
+ // Death invalidates any outstanding action for this actor, even if
+ // the dead player is not the local client or has changed dimension.
+ void retireActor(std::uint64_t actor){
+  if(!actor)return;
+  for(auto& slot:slots_)if(slot.identity.actor==actor)retire(slot);
+ }
  Slot* find(preview::Identity id,bool create,Time now){
   if(!id.actor)return nullptr;
   Slot* free=nullptr;Slot* match=nullptr;
@@ -590,7 +599,7 @@ public:
       now-slot.last>std::chrono::seconds(5)||
       (slot.identity.actor==id.actor&&slot.identity.dimension!=id.dimension))){
     // Cancel the old ticket before making the slot available again.
-    slot.state.clear();slot.thrust={};slot.identity={};slot.last={};
+    retire(slot);
    }
    if(slot.identity==id)match=&slot;
    if(!slot.identity.actor&&!free)free=&slot;

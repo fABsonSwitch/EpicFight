@@ -1169,6 +1169,35 @@ int main(){
   assert(slots.find({102,0},true,now)==second);
   assert(!slots.find(third,false,now+std::chrono::seconds(6)));
  }
+ // Death of a remote player must immediately release their host slot
+ // and invalidate issued contacts without interrupting another player.
+ {
+  targetedsword::Slots<2> slots;
+  auto now=std::chrono::steady_clock::time_point{};
+  preview::Identity remote{100,1},joining{101,0};
+  auto* local=slots.find(attacker,true,now);
+  auto* dead=slots.find(remote,true,now);
+  assert(local&&dead&&local!=dead&&local->state.begin(request()));
+  assert(dead->state.begin({remote,1,"minecraft:iron_sword",at}));
+  auto contact=dead->state.tick(remote,"minecraft:iron_sword",at);
+  assert(contact);
+  targetedsword::ThrustHit prior;
+  assert(dead->state.claim(*contact,1,prior));
+  dead->thrust={1,42};
+  auto localContact=local->state.tick(attacker,"minecraft:iron_sword",at);
+  assert(localContact&&!slots.find(joining,true,now));
+  slots.retireActor(0);
+  assert(dead->state.ownsClaim(*contact,1));
+  slots.retireActor(remote.actor);
+  assert(!dead->state.ownsClaim(*contact,1)&&!dead->state.resolve(*contact,1,true));
+  assert(!slots.find(remote,false,now));
+  assert(slots.find(attacker,false,now)==local&&local->state.consume(*localContact));
+  auto* reused=slots.find(joining,true,now);
+  assert(reused==dead&&!reused->thrust.victim);
+  assert(reused->state.begin({joining,1,"minecraft:iron_sword",at}));
+  auto fresh=reused->state.tick(joining,"minecraft:iron_sword",at);
+  assert(fresh&&!reused->state.consume(*contact)&&reused->state.consume(*fresh));
+ }
  struct Rider {Rider* ride{};Rider* getVehicle(){return ride;}};
  Rider camel,first{&camel},second{&camel},nested{&first},other;
  assert(targetedsword::sameVehicle(&first,&camel));
