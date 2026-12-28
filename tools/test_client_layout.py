@@ -27,6 +27,20 @@ def synthetic_pe(machine=0x8664, magic=0x20b, flags=0x2002):
     pack_into("<H", data, pe+24, magic)
     return bytes(data)
 
+def synthetic_item():
+    return json.dumps({"minecraft:item": {"description": {
+        "identifier": "epicfight:iron_greatsword",
+        "menu_category": {"category": "equipment"}}}}).encode()
+
+
+def synthetic_animations():
+    return json.dumps({"animations": {
+        f"animation.epicfight.sword_{index}": {
+            "animation_length": 0.6,
+            "bones": {"rightarm": {"rotation": {"0.0": [0, 0, 0],
+                                               "0.6": [0, 90, 0]}}}}
+        for index in (1, 2, 3)}}).encode()
+
 
 class ClientLayout(unittest.TestCase):
     def setUp(self):
@@ -60,10 +74,10 @@ class ClientLayout(unittest.TestCase):
                 "header": {"uuid": self.uuid, "version": [1, 0, 0]},
                 "modules": [{"version": [1, 0, 0]}],
             }),
-            "behavior_packs/EpicFight/items/iron_greatsword.json": b"{}",
+            "behavior_packs/EpicFight/items/iron_greatsword.json": synthetic_item(),
             "resource_packs/EpicFight/entity/player.entity.json": b"{}",
             "resource_packs/EpicFight/models/entity/epicfight.player.geo.json": b"{}",
-            "resource_packs/EpicFight/animations/epicfight.animation.json": b"{}",
+            "resource_packs/EpicFight/animations/epicfight.animation.json": synthetic_animations(),
         }
 
     def write_source(self):
@@ -235,7 +249,7 @@ class ClientLayout(unittest.TestCase):
         with self.assertRaises(ValueError):
             publish_bundle(self.source, self.output, self.native)
         self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
-        self.entries["behavior_packs/EpicFight/items/iron_greatsword.json"] = b'{"updated": true}'
+        self.entries["behavior_packs/EpicFight/items/iron_greatsword.json"] = synthetic_item() + b" "
         self.write_source()
         publish_bundle(self.source, self.output, self.native)
         self.assertNotEqual(self.output.read_bytes(), previous[0])
@@ -318,6 +332,39 @@ class ClientLayout(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     publish_bundle(self.source, self.output, self.native)
                 self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
+
+
+    def test_invalid_sword_resources_preserve_previous_publication(self):
+        self.write_source()
+        publish_bundle(self.source, self.output, self.native)
+        checksum = self.output.with_suffix(".zip.sha256")
+        previous = self.output.read_bytes(), checksum.read_bytes()
+        animation = "resource_packs/EpicFight/animations/epicfight.animation.json"
+        item = "behavior_packs/EpicFight/items/iron_greatsword.json"
+        broken = [(animation, b"{}"), (animation, b"not JSON"),
+                  (item, b"{}"), (item, b""),
+                  (item, synthetic_item().replace(b"iron_greatsword", b"wooden_sword")),
+                  (item, synthetic_item().replace(b"equipment", b"items"))]
+        for index in (1, 2, 3):
+            clips = json.loads(synthetic_animations())
+            del clips["animations"][f"animation.epicfight.sword_{index}"]
+            broken.append((animation, json.dumps(clips).encode()))
+        for duration in (0, -1, "0.6", True, float("inf")):
+            clips = json.loads(synthetic_animations())
+            clips["animations"]["animation.epicfight.sword_2"]["animation_length"] = duration
+            broken.append((animation, json.dumps(clips).encode()))
+        clips = json.loads(synthetic_animations())
+        clips["animations"]["animation.epicfight.sword_3"]["bones"] = {}
+        broken.append((animation, json.dumps(clips).encode()))
+        for path, bad in broken:
+            with self.subTest(path=path, data=bad):
+                original = self.entries[path]
+                self.entries[path] = bad
+                self.write_source()
+                with self.assertRaises(ValueError):
+                    publish_bundle(self.source, self.output, self.native)
+                self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
+                self.entries[path] = original
 
     def test_missing_required_item_is_rejected(self):
         del self.entries["behavior_packs/EpicFight/items/iron_greatsword.json"]
