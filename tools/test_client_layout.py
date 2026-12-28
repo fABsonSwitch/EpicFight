@@ -47,6 +47,7 @@ class ClientLayout(unittest.TestCase):
             MOD + "manifest.json": b"old manifest",
             MOD + self.mod["entry"]: b"old DLL",
             MOD + "resources/placeholder.txt": b"native data",
+            MOD + "resources/jointed.flag": b"fixture",
             **{MOD + "resources/" + name: synthetic_cache(CACHE_RESOURCES[name])
                if name in CACHE_RESOURCES else b"synthetic fixture"
                for name in REQUIRED_RESOURCES},
@@ -61,6 +62,8 @@ class ClientLayout(unittest.TestCase):
             }),
             "behavior_packs/EpicFight/items/iron_greatsword.json": b"{}",
             "resource_packs/EpicFight/entity/player.entity.json": b"{}",
+            "resource_packs/EpicFight/models/entity/epicfight.player.geo.json": b"{}",
+            "resource_packs/EpicFight/animations/epicfight.animation.json": b"{}",
         }
 
     def write_source(self):
@@ -90,6 +93,51 @@ class ClientLayout(unittest.TestCase):
         digest = sha256(self.output.read_bytes()).hexdigest()
         self.assertEqual(self.output.with_suffix(".zip.sha256").read_text().strip(),
                          f"{digest}  {self.output.name}")
+
+    def test_stock_profile_bundles_without_player_replacements(self):
+        for name in (MOD + "resources/jointed.flag",
+                     "resource_packs/EpicFight/entity/player.entity.json",
+                     "resource_packs/EpicFight/models/entity/epicfight.player.geo.json"):
+            del self.entries[name]
+        self.write_source()
+        publish_bundle(self.source, self.output, self.native, jointed=False)
+        with ZipFile(self.output) as z:
+            names = z.namelist()
+            self.assertNotIn(MOD + "resources/jointed.flag", names)
+            self.assertNotIn(RP + "entity/player.entity.json", names)
+            self.assertNotIn(RP + "models/entity/epicfight.player.geo.json", names)
+            self.assertIn(RP + "animations/epicfight.animation.json", names)
+
+    def test_partial_jointed_profile_and_missing_animations_are_rejected(self):
+        for name in ("resource_packs/EpicFight/entity/player.entity.json",
+                     "resource_packs/EpicFight/models/entity/epicfight.player.geo.json",
+                     "resource_packs/EpicFight/animations/epicfight.animation.json",
+                     MOD + "resources/jointed.flag"):
+            with self.subTest(name=name):
+                data = self.entries.pop(name)
+                self.write_source()
+                with self.assertRaises(ValueError):
+                    publish_bundle(self.source, self.output, self.native, jointed=True)
+                self.assertFalse(self.output.exists())
+                self.entries[name] = data
+
+    def test_requested_profile_mismatch_is_rejected(self):
+        self.write_source()
+        with self.assertRaises(ValueError):
+            publish_bundle(self.source, self.output, self.native, jointed=False)
+        self.assertFalse(self.output.exists())
+
+    def test_empty_profile_marker_or_animation_rejected(self):
+        for name in (MOD + "resources/jointed.flag",
+                     "resource_packs/EpicFight/animations/epicfight.animation.json"):
+            with self.subTest(name=name):
+                data = self.entries[name]
+                self.entries[name] = b""
+                self.write_source()
+                with self.assertRaises(ValueError):
+                    publish_bundle(self.source, self.output, self.native, jointed=True)
+                self.assertFalse(self.output.exists())
+                self.entries[name] = data
 
     def test_duplicate_pack_destination_is_rejected(self):
         self.entries[BP + "items/iron_greatsword.json"] = b"duplicate"
