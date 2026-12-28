@@ -1,5 +1,6 @@
 """Place the client and both packs under LeviLamina's mod discovery root."""
 from hashlib import sha256
+from math import isfinite
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -57,6 +58,29 @@ def is_x64_dll(data):
             optional_size >= 112 and
             optional + optional_size + sections*40 <= len(data) and
             data[optional:optional+2] == b"\x0b\x02")
+
+
+def valid_sword_resources(z):
+    """Require actual resource definitions, not just nonempty placeholder files."""
+    try:
+        item = json.loads(z.read(BP + "items/iron_greatsword.json"))
+        desc = item["minecraft:item"]["description"]
+        if (desc["identifier"] != "epicfight:iron_greatsword" or
+                desc["menu_category"]["category"] != "equipment"):
+            return False
+        clips = json.loads(z.read(RP + "animations/epicfight.animation.json"))["animations"]
+        for index in (1, 2, 3):
+            clip = clips[f"animation.epicfight.sword_{index}"]
+            duration = clip["animation_length"]
+            bones = clip["bones"]
+            if (type(duration) not in (int, float) or not isfinite(duration) or
+                    duration <= 0 or not isinstance(bones, dict) or
+                    not isinstance(bones.get("rightarm"), dict) or
+                    not bones["rightarm"].get("rotation")):
+                return False
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+    return True
 
 
 def bundle(source, output, native, *, jointed=None):
@@ -127,9 +151,7 @@ def bundle(source, output, native, *, jointed=None):
             mod["entry"]!="fABsEpicFight.dll" or mod["name"]!="fABsEpicFight" or
             not is_x64_dll(z.read(MOD+mod["entry"])) or
             behavior["dependencies"] != [dict(uuid=resource["header"]["uuid"],version=version)] or
-            BP+"items/iron_greatsword.json" not in names or
-            RP+"animations/epicfight.animation.json" not in names or
-            z.getinfo(RP+"animations/epicfight.animation.json").file_size == 0):
+            not valid_sword_resources(z)):
             raise ValueError("Invalid client package")
         print(len(z.namelist()),"files under",MOD)
     digest=sha256(output.read_bytes()).hexdigest()
