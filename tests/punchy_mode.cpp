@@ -4,6 +4,35 @@
 
 using namespace epic::mode;
 int main() {
+    {
+        Perspective camera;
+        assert(camera.update(0, false) == 0 && !camera.changed);
+        assert(camera.update(0, true) == 1 && camera.changed);
+        for (int i=0; i<140; ++i) assert(camera.update(1, true) == 1);
+        assert(camera.update(1, false) == 0 && !camera.changed);
+        for (int existing : {1,2}) {
+            assert(camera.update(existing, true) == existing && !camera.changed);
+            assert(camera.update(existing, false) == existing);
+        }
+        assert(camera.update(0, true) == 1);
+        camera.observe(2); // manual cycle between player ticks
+        assert(camera.update(1, true) == 1 && !camera.changed);
+        assert(camera.update(1, false) == 1);
+        assert(camera.update(0, true) == 1);
+        assert(camera.update(0, true) == 0); // first-person override
+        assert(camera.update(0, true) == 0 && camera.update(0, false) == 0);
+        assert(camera.update(0, true) == 1 && camera.changed);
+        assert(camera.update(1, false) == 0 && !camera.active);
+        assert(camera.update(1, false) == 1); // release at most once
+        for (unsigned flags=0;flags<32;++flags)
+            assert(Perspective::claimed(flags)==bool((flags&2u)||flags>=16));
+        assert(camera.update(0, true, true) == 0);
+        assert(camera.update(0, true, false) == 0);
+        assert(camera.update(0, false) == 0);
+        assert(camera.update(0, true) == 1);
+        assert(camera.update(1, true, true) == 1 && !camera.changed);
+        assert(camera.update(1, false) == 1);
+    }
     Options cfg;
     assert(cfg.seconds == 7 && cfg.releaseTicks == 2 && !cfg.enterAtBlock);
     assert(!cfg.pinManualMode && cfg.combatMiningAxesPickaxesOnly && cfg.firstPersonBridge && cfg.preserveNativeStances);

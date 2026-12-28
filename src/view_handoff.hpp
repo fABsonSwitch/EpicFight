@@ -1,11 +1,36 @@
 #pragma once
 #include <cstdint>
+#include "innate.hpp"
+#include "weapons.hpp"
 
 namespace epic::view {
+// Only these custom attachables have an independent first-person item
+// path in weapon_pack.py. Glove cuffs are part of the paired player rig.
+inline constexpr bool supportedItem(std::string_view id, bool offhand = false) {
+    if (!id.starts_with("epicfight:")) return true; // Punchy decides vanilla compatibility.
+    using enum weapons::Family;
+    auto family = weapons::classify(id);
+    if (offhand) return family == DAGGER;
+    return family == SWORD || family == TACHI || family == LONGSWORD || family == GREATSWORD ||
+           family == SPEAR || family == DAGGER || family == UCHIGATANA;
+}
+
+struct NativePose { bool entering{}, holding{}; };
+inline NativePose nativePose(std::string_view main, std::string_view off, bool mounted, bool preserve,
+                             innate::Battojutsu const& katana, innate::Liechtenauer const& stance) {
+    // The local held items can change before the host resets the previous
+    // skill state. Match the style of the displayed weapon, not a stale flag.
+    auto style = weapons::style(weapons::classify(main), weapons::classify(off),
+                                {.mounted=mounted, .sheathed=katana.sheathed(), .ochs=stance.active()});
+    if (style == weapons::Style::SHEATH) return {katana.remaining != 0, preserve};
+    if (style == weapons::Style::OCHS) return {stance.ready != 0, preserve};
+    return {};
+}
 struct Key {
     std::uint64_t actor{};
     unsigned generation{};
     int dimension{}, slot{}, item{};
+    int offItem{-1};
     bool operator==(Key const&) const = default;
 };
 struct Prediction {

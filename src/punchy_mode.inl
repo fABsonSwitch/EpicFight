@@ -10,6 +10,7 @@ static void setup(){
  file=ll::mod::NativeMod::current()->getConfigDir()/L"punchy-mode.json";
  options={};session={};hit=0;loaded=false;
  linkedActor=0;linkedWorldEnded=false;
+ combatCamera::reset();
  handview::releaseTicks=2;handview::bridge=true;handview::preserveStances=true;
  for(unsigned i=0;i<handview::released.size();++i)handview::clear(i);
 }
@@ -61,7 +62,6 @@ static bool transition(LocalPlayer& p,bool next){
  if(next==battle.load())return false;
  releaseShield();
  changeSetting(&battle,next);
- if(autoPerspective)p.mClient.getOptions().setPlayerViewPerspective(next?1:0);
  logger().info("EPIC_AUTO combat={} tick={}",next,int(p.mTickCount));
  return true;
 }
@@ -70,6 +70,7 @@ static void prepare(LocalPlayer& p){
  bool linked=hostCombat&&hostSwordEnabled&&activeWorld()&&handview::accepts("","");
  if(linked&&!loaded)load();
  if(!linked||!options.enabled){
+  combatCamera::release(p.mClient);
   if(session.actor&&hostCombat)transition(p,session.initialBattle);
   linkedActor=0;linkedWorldEnded=false;session={};hit=0;
   return;
@@ -78,6 +79,7 @@ static void prepare(LocalPlayer& p){
  bool initial=session.actor?session.initialBattle:battle.load();
  if(linkedWorldEnded)session={};
  if(session.bind(actor,int(p.getDimensionId()),p.mTickCount,initial,reinterpret_cast<std::uintptr_t>(&p.getLevel()))){
+  combatCamera::release(p.mClient);
   // The same runtime ID and inventory can be reused on rejoining a world.
   // Invalidate both the HUD generation and the view before the first draw.
   clearFocus();hit=0;handview::clear(0);shieldWrist=false;
@@ -90,6 +92,7 @@ static void prepare(LocalPlayer& p){
   session.initialized=true;
   linkedActor=actor;linkedWorldEnded=false;
  }
+ combatCamera::sync(p,battle.load());
 }
 static epic::mode::Tags itemTags(ItemStack const& held){
  auto* item=held.mItem.get();
@@ -134,10 +137,13 @@ static bool step(LocalPlayer& p,bool attacking,bool forcedBlock=false){
  bool innate=weapon&&bindings[aim::skillKey].key!=bindings[aim::attackKey].key&&pressed(aim::skillKey);
  bool attack=!usingItem&&(attacking||pressed(aim::attackKey)||pressed(5))&&eligibleWeapon(p);
  bool incoming=hit.exchange(0)==actor;
- bool busy=blocking;
+ bool busy=blocking,enteringPose=false;
  if(battle){
+  auto const& off=p.getOffhandSlot().getTypeName();
+  bool mounted=p.getVehicle()!=nullptr;
   std::lock_guard lock(previewMutex);
   if(localIdentity==epic::preview::Identity{actor,dim}){
+   enteringPose=epic::view::nativePose(main,off,mounted,handview::preserveStances,katana,stance).entering;
    for(auto const& slot:hostSlots)if(slot.identity==localIdentity)
     busy|=slot.state.playingFor(localIdentity,main)||slot.state.skillLocked(localIdentity,main);
    busy|=guardState.blocking()||guardState.stagger||bodyRecovery.remaining||
@@ -146,7 +152,11 @@ static bool step(LocalPlayer& p,bool attacking,bool forcedBlock=false){
  }
  bool action=blockStart||(!usingItem&&(guard||dodgeKey||moverKey||innate));
  auto decision=session.update(options,{battle,weapon,attack,tile,incoming,action,busy});
+ // Do not cut a passive sheathing animation short or restart the idle timeout.
+ if(enteringPose&&decision==epic::mode::Decision::Build)return false;
  if(decision==epic::mode::Decision::Keep)return false;
- return transition(p,decision==epic::mode::Decision::Combat);
+ bool changed=transition(p,decision==epic::mode::Decision::Combat);
+ if(changed)combatCamera::sync(p,battle.load());
+ return changed;
 }
 }

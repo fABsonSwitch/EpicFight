@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(EpicFightCore LANGUAGES CXX)
 enable_testing()
-foreach(test IN ITEMS core integration collision pose cache source_track source_matrix rig preview retarget sword_sweep render_snapshot rotation_adapter host_sword mob_calibration mob_combat dragon wither hierarchy stock_preview weapons targeting skill_editor view_handoff punchy_mode)
+foreach(test IN ITEMS core integration collision pose cache source_track source_matrix rig preview retarget sword_sweep render_snapshot rotation_adapter host_sword mob_calibration mob_combat dragon wither hierarchy stock_preview weapons targeting skill_editor view_handoff punchy_mode punchy_camera)
   add_executable(${test}Tests tests/${test}.cpp)
   target_include_directories(${test}Tests PRIVATE src)
   target_compile_features(${test}Tests PRIVATE cxx_std_20)

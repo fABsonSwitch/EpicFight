@@ -30,6 +30,38 @@ struct Input {
 };
 enum class Decision { Keep, Build, Combat };
 
+// Only a first-person view that this session actually moved to rear view
+// is ours to restore. Changing perspective by hand ends that ownership.
+struct Perspective {
+    bool active{}, changed{};
+    static constexpr bool claimed(std::uint32_t flags) {
+        // PunchyMoves_ViewV1 bit 1 owns the camera. Unknown protocol bits
+        // are treated conservatively, as is a provider without a view API.
+        return (flags & 2u) || (flags & ~15u);
+    }
+    void observe(int current) {
+        if (current != 1) changed = false;
+    }
+    int update(int current, bool desired, bool otherCamera = false) {
+        observe(current);
+        bool entering = desired && !active;
+        active = desired;
+        if (otherCamera) {
+            changed = false;
+            return current;
+        }
+        if (entering && current == 0) {
+            changed = true;
+            return 1;
+        }
+        if (!desired && changed) {
+            changed = false;
+            return 0;
+        }
+        return current;
+    }
+};
+
 // The manual key wins its own tick. Pinning for the session is optional.
 struct Session {
     std::uint64_t actor{};

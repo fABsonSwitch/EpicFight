@@ -1594,7 +1594,7 @@ static void setupSettings(){
  api->addBool(modId,"battle","Host melee combat","Delay melee damage until blade contact in locally hosted worlds.",read,changeSetting,&hostCombat);
  api->addBool(modId,"undead","Mob combat","Enable supported mob melee and movement in locally hosted worlds.",read,changeSetting,&mobCombat);
  api->addBool(modId,"mob_log","Mob combat log","Log attack selections and contact damage for troubleshooting.",read,changeSetting,&mobDiagnostics);
- api->addBool(modId,"auto_view","Switch perspective","Use third person in combat and first person in vanilla mode.",read,
+ api->addBool(modId,"auto_view","Switch perspective","Switch views with combat mode. When paired with Punchy, use its combat camera setting.",read,
   [](void*,int value){autoPerspective=value!=0;},&autoPerspective);
  api->addBool(modId,"poses","Attack animations","Apply local attack poses on supported player models.",read,changeSetting,&poses);
  api->addBool(modId,"motion","Weapon movement","Play stances, walking, running, jumping and falling with supported weapons.",read,changeSetting,&gait);
@@ -2208,10 +2208,12 @@ static bool loadedCrossbow(LocalPlayer& player){
   return hostBolt.loaded;
  return chargedBolt(player.getCarriedItem());
 }
+#include "punchy_camera.inl"
 static bool frameInstalled{},shoulderInstalled{};
 static thread_local std::int64_t lastAimFrame{};
 LL_TYPE_INSTANCE_HOOK(AimFrame,ll::memory::HookPriority::Normal,ClientInstance,&ClientInstance::$update,bool,
  bool initialized,bool allowUpdate){
+ if(initialized&&enabled)combatCamera::observe(*this);
  auto& state=targetState;
  auto now=nowMillis();
  auto elapsed=now-lastAimFrame;
@@ -2440,7 +2442,8 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   automatic::manual(player);
   bool next=!battle;
   releaseShield();changeSetting(&battle,next);
-  if(autoPerspective)player.mClient.getOptions().setPlayerViewPerspective(next?1:0);
+  if(linkedActor==owner.actor)combatCamera::sync(player,next);
+  else if(autoPerspective)player.mClient.getOptions().setPlayerViewPerspective(next?1:0);
   logger().info("EPIC_MODE combat={} perspective={}",next,player.mClient.getOptions().getPlayerViewPerspective());
   state.gen=generation.load();state.gesture={};state.zoom={};
   state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;combatTarget=0;
@@ -2850,6 +2853,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    if(!isAlive()||!hasRuntimeID()){
     handview::clear(unsigned(getClientSubId()));
     if(unsigned(getClientSubId())==0&&linkedActor)linkedWorldEnded=true;
+    if(unsigned(getClientSubId())==0)combatCamera::release(mClient);
     clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};wheel::playback={};poseStart={};guardHeld=false;dodge={};clearInnate();guardState.join(false);guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;
    }
    automatic::prepare(*this);
@@ -7561,7 +7565,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("fABs Epic Fight v1.0.1 | Windows client");return true;}
+ bool load(){logger().info("fABs Epic Fight v1.0.2-dev.5 | Windows client");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(spellsInstalled||facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||proneInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldAngleInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
@@ -7674,6 +7678,7 @@ public:
    }catch(...){disable();return false;}
  }
  bool disable(){
+   combatCamera::shutdown();
    tps::editing=false;
    tps::dialog=nullptr;
    if(auto api=menuApi())api->unregister(modId);

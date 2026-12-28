@@ -297,6 +297,36 @@ int main(){
  worldsword::ActorPose at{{0,0,0},0};
  auto request=[&](std::uint64_t id=1){return targetedsword::Request{attacker,id,"minecraft:iron_sword",at};};
  {
+  // A sheath-to-draw transition must not expose the stock sword between
+  // resetting the passive state and starting the windup or dash.
+  for (bool sprint : {false,true}) {
+   innate::Battojutsu sheath;
+   for(unsigned i=0;i<100;++i)sheath.tick(false,false);
+   auto blade=request();
+   blade.weapon="epicfight:uchigatana";
+   blade.kit.sheathed=sheath.sheathed();
+   blade.sprint=sprint;
+   view::Handoff hand;
+   view::Key identity{attacker.actor,1,0,1,80};
+   auto pose=view::nativePose(blade.weapon,"",false,true,sheath,{});
+   assert(pose.holding && hand.owns(identity,100,true,{.stance=pose.holding}));
+   targetedsword::State action;
+   assert(action.battojutsu(blade));
+   sheath.tick(true,false);
+   assert(!view::nativePose(blade.weapon,"",false,true,sheath,{}).holding);
+   int tick=101;
+   while(action.playingFor(attacker,blade.weapon)){
+    assert(hand.owns(identity,tick,true,{.attack=true}));
+    action.tick(attacker,blade.weapon,at);
+    ++tick;
+    assert(tick<180);
+   }
+   assert(tick>101);
+   assert(hand.owns(identity,tick,true,{}));
+   assert(!hand.owns(identity,tick+1,true,{}));
+  }
+ }
+ {
   // The activity sample must come from the actual weapon clip, including
   // follow-through, rather than the longer combo reservation window.
   for(auto item:{"minecraft:iron_sword","minecraft:diamond_axe","epicfight:iron_spear"}){

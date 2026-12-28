@@ -12,7 +12,9 @@ static void clear(unsigned slot){
 }
 static epic::view::Key keyFor(LocalPlayer& p,unsigned epoch){
  auto const& held=p.getCarriedItem();
- return {std::uint64_t(p.getRuntimeID().rawID),epoch,int(p.getDimensionId()),p.getSelectedItemSlot(),held.isNull()?-1:held.getId()};
+ auto const& off=p.getOffhandSlot();
+ return {std::uint64_t(p.getRuntimeID().rawID),epoch,int(p.getDimensionId()),p.getSelectedItemSlot(),
+         held.isNull()?-1:held.getId(),off.isNull()?-1:off.getId()};
 }
 static void predict(LocalPlayer& p){
  auto slot=unsigned(p.getClientSubId());
@@ -42,13 +44,15 @@ static bool tick(LocalPlayer& p,std::uint64_t actor,int dim,unsigned epoch,bool 
  auto main=held.getTypeName();
  auto off=p.getOffhandSlot().getTypeName();
  bool eligible=bridge&&ready&&battle&&poses&&arms&&p.mClient.getOptions().getPlayerViewPerspective()==0&&
-  !p.isSleeping()&&!p.isSpectator()&&accepts(main.c_str(),off.c_str());
+  !p.isSleeping()&&!p.isSpectator()&&epic::view::supportedItem(main)&&epic::view::supportedItem(off,true)&&
+  accepts(main.c_str(),off.c_str());
  epic::view::Activity activity{};
  auto key=keyFor(p,epoch);
  bool attack=predicted[slot].active(key,p.mTickCount,eligible&&p.getItemUseDuration()==0);
  if(eligible) {
   activity.attack=attack;
   activity.guard=guardRaised(p)||p.isBlocking();
+  bool mounted=p.getVehicle()!=nullptr;
   std::lock_guard lock(previewMutex);
   if(localIdentity==epic::preview::Identity{actor,dim}) {
    for(auto const& entry:hostSlots)if(entry.identity==localIdentity) {
@@ -58,7 +62,9 @@ static bool tick(LocalPlayer& p,std::uint64_t actor,int dim,unsigned epoch,bool 
    activity.skill|=dodge.active()||mover.state.busy()||whirl.holding||recallLock||dash.locked();
    activity.guard|=guardState.blocking();
    activity.reaction=guardState.broken||guardState.stagger||bodyRecovery.remaining;
-   activity.stance=preserveStances&&(stance.active()||katana.sheathed()||katana.remaining);
+   auto pose=epic::view::nativePose(main,off,mounted,preserveStances,katana,stance);
+   activity.skill|=pose.entering;
+   activity.stance=pose.holding;
   }
  }
  auto& clock=clocks[slot];
