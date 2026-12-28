@@ -1229,7 +1229,7 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
         from client_layout import publish_bundle
-        publish_bundle(archive, output, ROOT / "bin" / MOD)
+        publish_bundle(archive, output, ROOT / "bin" / MOD, jointed=bool(player))
 
 
 if __name__ == "__main__":

@@ -59,7 +59,7 @@ def is_x64_dll(data):
             data[optional:optional+2] == b"\x0b\x02")
 
 
-def bundle(source, output, native):
+def bundle(source, output, native, *, jointed=None):
     version = [int(n) for n in VERSION.split(".")]
     seen = set()
     directories = set()
@@ -101,6 +101,15 @@ def bundle(source, output, native):
         mod = json.loads(z.read(MOD+"manifest.json"))
         behavior = json.loads(z.read(BP+"manifest.json"))
         resource = json.loads(z.read(RP+"manifest.json"))
+        names = set(z.namelist())
+        has_jointed = MOD+"resources/jointed.flag" in names
+        player_files = {RP+"entity/player.entity.json", RP+"models/entity/epicfight.player.geo.json"}
+        # The stock profile must not replace the player entity or model.
+        # The jointed profile requires both replacements and its native flag.
+        if ((jointed is not None and jointed != has_jointed) or
+                (names & player_files) != (player_files if has_jointed else set()) or
+                (has_jointed and z.getinfo(MOD+"resources/jointed.flag").file_size == 0)):
+            raise ValueError("Invalid client player profile")
         if (z.testzip() or mod["version"] != VERSION or mod["platform"]!="client" or
             mod.get("type") != "native" or
             any(MOD+"resources/"+name not in z.namelist() or
@@ -111,7 +120,9 @@ def bundle(source, output, native):
             mod["entry"]!="fABsEpicFight.dll" or mod["name"]!="fABsEpicFight" or
             not is_x64_dll(z.read(MOD+mod["entry"])) or
             behavior["dependencies"] != [dict(uuid=resource["header"]["uuid"],version=version)] or
-            BP+"items/iron_greatsword.json" not in z.namelist() or RP+"entity/player.entity.json" not in z.namelist()):
+            BP+"items/iron_greatsword.json" not in names or
+            RP+"animations/epicfight.animation.json" not in names or
+            z.getinfo(RP+"animations/epicfight.animation.json").file_size == 0):
             raise ValueError("Invalid client package")
         print(len(z.namelist()),"files under",MOD)
     digest=sha256(output.read_bytes()).hexdigest()
@@ -119,10 +130,10 @@ def bundle(source, output, native):
     print(digest)
 
 
-def publish_bundle(source, output, native):
+def publish_bundle(source, output, native, *, jointed=None):
     """Validate a staged client archive before replacing a prior publication."""
     with TemporaryDirectory(dir=output.parent) as work:
         target = Path(work) / output.name
-        bundle(source, target, native)
+        bundle(source, target, native, jointed=jointed)
         target.replace(output)
         target.with_suffix(".zip.sha256").replace(output.with_suffix(".zip.sha256"))
