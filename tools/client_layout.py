@@ -60,6 +60,22 @@ def is_x64_dll(data):
             data[optional:optional+2] == b"\x0b\x02")
 
 
+def valid_sampled_rotation(curve, duration):
+    """Check the numeric keyframe format emitted by package_client."""
+    if not isinstance(curve, dict) or len(curve) < 2:
+        return False
+    stamps = set()
+    for stamp, angles in curve.items():
+        time = float(stamp)
+        if (not isfinite(time) or time < 0 or time > duration + 1e-6 or
+                time in stamps or not isinstance(angles, list) or
+                len(angles) != 3 or
+                any(type(v) not in (int, float) or not isfinite(v) for v in angles)):
+            return False
+        stamps.add(time)
+    return True
+
+
 def valid_sword_resources(z):
     """Require actual resource definitions, not just nonempty placeholder files."""
     try:
@@ -76,7 +92,7 @@ def valid_sword_resources(z):
             if (type(duration) not in (int, float) or not isfinite(duration) or
                     duration <= 0 or not isinstance(bones, dict) or
                     not isinstance(bones.get("rightarm"), dict) or
-                    not bones["rightarm"].get("rotation")):
+                    not valid_sampled_rotation(bones["rightarm"].get("rotation"), duration)):
                 return False
     except (KeyError, TypeError, ValueError, OverflowError):
         return False
