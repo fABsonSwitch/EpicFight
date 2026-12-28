@@ -356,6 +356,18 @@ class ClientLayout(unittest.TestCase):
         clips = json.loads(synthetic_animations())
         clips["animations"]["animation.epicfight.sword_3"]["bones"] = {}
         broken.append((animation, json.dumps(clips).encode()))
+        for rotation in ("not a curve", [0, 90, 0], {"0": [0, 0, 0]},
+                         {"0": [0, 0, 0], "0.0": [0, 90, 0]},
+                         {"0": [0, 0, 0], "nan": [0, 90, 0]},
+                         {"0": [0, 0, 0], "-0.1": [0, 90, 0]},
+                         {"0": [0, 0, 0], "0.7": [0, 90, 0]},
+                         {"0": [0, 0, 0], "0.6": [0, 90]},
+                         {"0": [0, 0, 0], "0.6": [0, True, 0]},
+                         {"0": [0, 0, 0], "0.6": [0, float("inf"), 0]},
+                         {"0": [0, 0, 0], "0.6": [0, "90", 0]}):
+            clips = json.loads(synthetic_animations())
+            clips["animations"]["animation.epicfight.sword_2"]["bones"]["rightarm"]["rotation"] = rotation
+            broken.append((animation, json.dumps(clips).encode()))
         for path, bad in broken:
             with self.subTest(path=path, data=bad):
                 original = self.entries[path]
