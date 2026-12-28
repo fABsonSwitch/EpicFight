@@ -10,6 +10,9 @@ MOD = "mods/fABsEpicFight/"
 BP = MOD+"behavior_packs/EpicFight/"
 RP = MOD+"resource_packs/EpicFight/"
 VERSION = "1.0.1"
+# Native loadAssets needs the original motion and rig caches to leave observer mode.
+REQUIRED_RESOURCES = ("animations.efac", "armatures.efrg", "upstream-notices.json",
+                      "experimental-host-sword.flag")
 
 
 def is_x64_dll(data):
@@ -71,6 +74,10 @@ def bundle(source, output, native):
         behavior = json.loads(z.read(BP+"manifest.json"))
         resource = json.loads(z.read(RP+"manifest.json"))
         if (z.testzip() or mod["version"] != VERSION or mod["platform"]!="client" or
+            mod.get("type") != "native" or
+            any(MOD+"resources/"+name not in z.namelist() or
+                z.getinfo(MOD+"resources/"+name).file_size == 0
+                for name in REQUIRED_RESOURCES) or
             mod["entry"]!="fABsEpicFight.dll" or mod["name"]!="fABsEpicFight" or
             not is_x64_dll(z.read(MOD+mod["entry"])) or
             behavior["dependencies"] != [dict(uuid=resource["header"]["uuid"],version=version)] or
