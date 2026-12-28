@@ -1084,9 +1084,10 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
     icon = (ROOT / "icon.png").read_bytes()
     if hashlib.sha256(icon).hexdigest() != ICON:
         raise ValueError("Unexpected icon")
-    archive = output or ROOT / "build/EpicFight-client-windows-x64.zip"
-    archive.parent.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=archive.parent) as work:
+    output = output or ROOT / "build/EpicFight-client-windows-x64.zip"
+    output.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as work:
+        archive = Path(work) / "legacy.zip"
         stage = prepare(jar, ROOT / "bin" / MOD, Path(work) / MOD, experimental_host_sword=True)
         manifest = json.loads((stage / "manifest.json").read_text())
         if manifest["platform"] != "client" or manifest["modmenu"]["icon"] != "icon.png":
@@ -1227,12 +1228,8 @@ def package(jar, player=None, slim=False, visuals=None, emotes=None, output=None
                 raise ValueError("Missing glove inventory image")
             if z.testzip() or len(z.namelist()) != expected_count or len(set(z.namelist())) != expected_count or z.read(PACK+"pack_icon.png") != icon or z.read(prefix+"icon.png") != icon:
                 raise ValueError("Archive integrity check failed")
-    from client_layout import bundle
-    with tempfile.TemporaryDirectory(dir=archive.parent) as work:
-        target = Path(work) / archive.name
-        bundle(archive, target, ROOT / "bin" / MOD)
-        target.replace(archive)
-        target.with_suffix(".zip.sha256").replace(archive.with_suffix(".zip.sha256"))
+        from client_layout import publish_bundle
+        publish_bundle(archive, output, ROOT / "bin" / MOD)
 
 
 if __name__ == "__main__":
