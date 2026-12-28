@@ -3,12 +3,29 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from struct import unpack_from
 from zipfile import ZipFile, ZIP_DEFLATED
 
 MOD = "mods/fABsEpicFight/"
 BP = MOD+"behavior_packs/EpicFight/"
 RP = MOD+"resource_packs/EpicFight/"
 VERSION = "1.0.1"
+
+
+def is_x64_dll(data):
+    """Check the PE header contract, not loader compatibility or signing."""
+    if len(data) < 64 or data[:2] != b"MZ":
+        return False
+    pe = int.from_bytes(data[60:64], "little")
+    if pe < 64 or pe + 24 > len(data) or data[pe:pe+4] != b"PE\0\0":
+        return False
+    machine, sections, _, _, _, optional_size, flags = unpack_from("<HHIIIHH", data, pe+4)
+    optional = pe+24
+    return (machine == 0x8664 and 0 < sections <= 96 and
+            flags & 0x2000 != 0 and flags & 0x0002 != 0 and
+            optional_size >= 112 and
+            optional + optional_size + sections*40 <= len(data) and
+            data[optional:optional+2] == b"\x0b\x02")
 
 
 def bundle(source, output, native):
@@ -55,7 +72,7 @@ def bundle(source, output, native):
         resource = json.loads(z.read(RP+"manifest.json"))
         if (z.testzip() or mod["version"] != VERSION or mod["platform"]!="client" or
             mod["entry"]!="fABsEpicFight.dll" or mod["name"]!="fABsEpicFight" or
-            z.read(MOD+mod["entry"])[:2]!=b"MZ" or
+            not is_x64_dll(z.read(MOD+mod["entry"])) or
             behavior["dependencies"] != [dict(uuid=resource["header"]["uuid"],version=version)] or
             BP+"items/iron_greatsword.json" not in z.namelist() or RP+"entity/player.entity.json" not in z.namelist()):
             raise ValueError("Invalid client package")
