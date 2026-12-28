@@ -3,10 +3,23 @@ import json
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from struct import pack_into
 import unittest
 from zipfile import ZipFile
 
 from client_layout import MOD, BP, RP, VERSION, bundle, publish_bundle
+
+
+def synthetic_pe(machine=0x8664, magic=0x20b, flags=0x2002):
+    # Minimal header fixture, not a loadable or signed DLL.
+    pe, optional_size = 64, 240
+    data = bytearray(pe + 24 + optional_size + 40)
+    data[:2] = b"MZ"
+    pack_into("<I", data, 60, pe)
+    data[pe:pe+4] = b"PE\0\0"
+    pack_into("<HHIIIHH", data, pe+4, machine, 1, 0, 0, 0, optional_size, flags)
+    pack_into("<H", data, pe+24, magic)
+    return bytes(data)
 
 
 class ClientLayout(unittest.TestCase):
@@ -21,8 +34,7 @@ class ClientLayout(unittest.TestCase):
         self.mod = dict(name="fABsEpicFight", platform="client",
                         entry="fABsEpicFight.dll", version=VERSION)
         (self.native / "manifest.json").write_text(json.dumps(self.mod))
-        # The layout check verifies the MZ prefix, not PE validity or signing.
-        (self.native / self.mod["entry"]).write_bytes(b"MZsynthetic")
+        (self.native / self.mod["entry"]).write_bytes(synthetic_pe())
         self.uuid = "11111111-1111-4111-8111-111111111111"
         self.entries = {
             "Install.ps1": b"legacy installer",
@@ -56,7 +68,7 @@ class ClientLayout(unittest.TestCase):
             self.assertEqual(len(z.namelist()), len(self.entries) - 1)
             self.assertTrue(all(name.startswith(MOD) for name in z.namelist()))
             self.assertEqual(json.loads(z.read(MOD + "manifest.json")), self.mod)
-            self.assertEqual(z.read(MOD + self.mod["entry"]), b"MZsynthetic")
+            self.assertEqual(z.read(MOD + self.mod["entry"]), synthetic_pe())
             self.assertEqual(z.read(MOD + "resources/placeholder.txt"), b"native data")
             for pack in (BP, RP):
                 data = json.loads(z.read(pack + "manifest.json"))
@@ -142,6 +154,27 @@ class ClientLayout(unittest.TestCase):
         publish_bundle(self.source, self.output, self.native)
         self.assertNotEqual(self.output.read_bytes(), previous[0])
         self.assertEqual(checksum.read_text().split()[0], sha256(self.output.read_bytes()).hexdigest())
+
+    def test_wrong_native_binary_preserves_previous_publication(self):
+        self.write_source()
+        publish_bundle(self.source, self.output, self.native)
+        checksum = self.output.with_suffix(".zip.sha256")
+        previous = self.output.read_bytes(), checksum.read_bytes()
+        for label, bad in (
+            ("DOS prefix only", b"MZsynthetic"),
+            ("x86", synthetic_pe(machine=0x14c, magic=0x10b)),
+            ("ARM64", synthetic_pe(machine=0xaa64)),
+            ("executable", synthetic_pe(flags=0x0002)),
+            ("nonexecutable", synthetic_pe(flags=0x2000)),
+            ("wrong optional magic", synthetic_pe(magic=0x10b)),
+            ("truncated header", synthetic_pe()[:-1]),
+            ("invalid PE offset", b"MZ" + bytes(58) + b"\xff\xff\xff\xff"),
+        ):
+            with self.subTest(label=label):
+                (self.native / self.mod["entry"]).write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    publish_bundle(self.source, self.output, self.native)
+                self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
 
     def test_missing_required_item_is_rejected(self):
         del self.entries["behavior_packs/EpicFight/items/iron_greatsword.json"]
