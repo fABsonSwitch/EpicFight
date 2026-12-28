@@ -7,7 +7,7 @@ from struct import pack_into
 import unittest
 from zipfile import ZipFile
 
-from client_layout import MOD, BP, RP, VERSION, bundle, publish_bundle
+from client_layout import MOD, BP, RP, VERSION, REQUIRED_RESOURCES, bundle, publish_bundle
 
 
 def synthetic_pe(machine=0x8664, magic=0x20b, flags=0x2002):
@@ -32,7 +32,7 @@ class ClientLayout(unittest.TestCase):
         self.source = self.root / "legacy.zip"
         self.output = self.root / "client.zip"
         self.mod = dict(name="fABsEpicFight", platform="client",
-                        entry="fABsEpicFight.dll", version=VERSION)
+                        entry="fABsEpicFight.dll", version=VERSION, type="native")
         (self.native / "manifest.json").write_text(json.dumps(self.mod))
         (self.native / self.mod["entry"]).write_bytes(synthetic_pe())
         self.uuid = "11111111-1111-4111-8111-111111111111"
@@ -41,6 +41,8 @@ class ClientLayout(unittest.TestCase):
             MOD + "manifest.json": b"old manifest",
             MOD + self.mod["entry"]: b"old DLL",
             MOD + "resources/placeholder.txt": b"native data",
+            **{MOD + "resources/" + name: b"synthetic fixture"
+               for name in REQUIRED_RESOURCES},
             "behavior_packs/EpicFight/manifest.json": json.dumps({
                 "header": {"version": [1, 0, 0]},
                 "modules": [{"version": [1, 0, 0]}],
@@ -172,6 +174,41 @@ class ClientLayout(unittest.TestCase):
         ):
             with self.subTest(label=label):
                 (self.native / self.mod["entry"]).write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    publish_bundle(self.source, self.output, self.native)
+                self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
+
+    def test_missing_or_empty_native_resources_preserve_publication(self):
+        self.write_source()
+        publish_bundle(self.source, self.output, self.native)
+        checksum = self.output.with_suffix(".zip.sha256")
+        previous = self.output.read_bytes(), checksum.read_bytes()
+        for name in REQUIRED_RESOURCES:
+            key = MOD + "resources/" + name
+            original = self.entries.pop(key)
+            for empty in (False, True):
+                with self.subTest(name=name, empty=empty):
+                    if empty:
+                        self.entries[key] = b""
+                    self.write_source()
+                    with self.assertRaises(ValueError):
+                        publish_bundle(self.source, self.output, self.native)
+                    self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
+            self.entries[key] = original
+
+    def test_non_native_manifest_is_rejected(self):
+        self.write_source()
+        publish_bundle(self.source, self.output, self.native)
+        checksum = self.output.with_suffix(".zip.sha256")
+        previous = self.output.read_bytes(), checksum.read_bytes()
+        for kind in (None, "script"):
+            with self.subTest(kind=kind):
+                manifest = dict(self.mod)
+                if kind is None:
+                    del manifest["type"]
+                else:
+                    manifest["type"] = kind
+                (self.native / "manifest.json").write_text(json.dumps(manifest))
                 with self.assertRaises(ValueError):
                     publish_bundle(self.source, self.output, self.native)
                 self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
