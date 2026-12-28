@@ -1175,9 +1175,11 @@ int main(){
   targetedsword::Slots<2> slots;
   auto now=std::chrono::steady_clock::time_point{};
   preview::Identity remote{100,1},joining{101,0};
+  // An allocated but idle slot is reclaimable on the next lookup.
   auto* local=slots.find(attacker,true,now);
+  assert(local&&local->state.begin(request()));
   auto* dead=slots.find(remote,true,now);
-  assert(local&&dead&&local!=dead&&local->state.begin(request()));
+  assert(dead&&local!=dead);
   assert(dead->state.begin({remote,1,"minecraft:iron_sword",at}));
   auto contact=dead->state.tick(remote,"minecraft:iron_sword",at);
   assert(contact);
