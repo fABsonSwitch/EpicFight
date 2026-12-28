@@ -18,8 +18,12 @@ CACHE_RESOURCES = {
     **{f"{mob}.{ext}": magic for mob in ("mob", "dragon", "wither")
        for ext, magic in (("efac", b"EFAC"), ("efrg", b"EFRG"))},
 }
+# These are emitted for both stock and articulated clients. Native selects
+# resource animation playback from the marker and loads the trail and skill
+# registries separately from the original animation caches.
 REQUIRED_RESOURCES = (*CACHE_RESOURCES, "upstream-notices.json",
-                      "experimental-host-sword.flag")
+                      "experimental-host-sword.flag", "resource-playback.flag",
+                      "trails.txt", "skill_pages.txt")
 
 
 def valid_cache_header(z, name, magic):
