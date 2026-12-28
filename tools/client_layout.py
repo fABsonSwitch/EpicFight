@@ -2,6 +2,7 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 
 MOD = "mods/fABsEpicFight/"
@@ -62,3 +63,12 @@ def bundle(source, output, native):
     digest=sha256(output.read_bytes()).hexdigest()
     output.with_suffix(".zip.sha256").write_bytes(f"{digest}  {output.name}\n".encode())
     print(digest)
+
+
+def publish_bundle(source, output, native):
+    """Validate a staged client archive before replacing a prior publication."""
+    with TemporaryDirectory(dir=output.parent) as work:
+        target = Path(work) / output.name
+        bundle(source, target, native)
+        target.replace(output)
+        target.with_suffix(".zip.sha256").replace(output.with_suffix(".zip.sha256"))
