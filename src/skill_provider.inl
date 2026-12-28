@@ -112,3 +112,8 @@ static EpicFightApi const api{
 extern "C" __declspec(dllexport) EpicFightApi const* EpicFight_GetApi(uint32_t minimum){
  return minimum<=progression::api.version?&progression::api:nullptr;
 }
+
+// Optional view ownership query, independent of the progression ABI.
+extern "C" __declspec(dllexport) int EpicFight_InCombatV1() noexcept {
+ return enabled.load() && battle.load() ? 1 : 0;
+}
