@@ -7,7 +7,13 @@ from struct import pack_into
 import unittest
 from zipfile import ZipFile
 
-from client_layout import MOD, BP, RP, VERSION, REQUIRED_RESOURCES, bundle, publish_bundle
+from client_layout import (MOD, BP, RP, VERSION, CACHE_RESOURCES, REQUIRED_RESOURCES,
+                           bundle, publish_bundle)
+
+
+def synthetic_cache(magic, count=1, version=1):
+    # Header fixture only, not an original or loadable animation cache.
+    return magic + bytes((version, 0, 0, 0)) + count.to_bytes(4, "little") + b"fixture"
 
 
 def synthetic_pe(machine=0x8664, magic=0x20b, flags=0x2002):
@@ -41,7 +47,8 @@ class ClientLayout(unittest.TestCase):
             MOD + "manifest.json": b"old manifest",
             MOD + self.mod["entry"]: b"old DLL",
             MOD + "resources/placeholder.txt": b"native data",
-            **{MOD + "resources/" + name: b"synthetic fixture"
+            **{MOD + "resources/" + name: synthetic_cache(CACHE_RESOURCES[name])
+               if name in CACHE_RESOURCES else b"synthetic fixture"
                for name in REQUIRED_RESOURCES},
             "behavior_packs/EpicFight/manifest.json": json.dumps({
                 "header": {"version": [1, 0, 0]},
@@ -190,6 +197,28 @@ class ClientLayout(unittest.TestCase):
                 with self.subTest(name=name, empty=empty):
                     if empty:
                         self.entries[key] = b""
+                    self.write_source()
+                    with self.assertRaises(ValueError):
+                        publish_bundle(self.source, self.output, self.native)
+                    self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
+            self.entries[key] = original
+
+    def test_wrong_cache_header_preserves_publication(self):
+        self.write_source()
+        publish_bundle(self.source, self.output, self.native)
+        checksum = self.output.with_suffix(".zip.sha256")
+        previous = self.output.read_bytes(), checksum.read_bytes()
+        for name, magic in CACHE_RESOURCES.items():
+            key = MOD + "resources/" + name
+            original = self.entries[key]
+            other = b"EFRG" if magic == b"EFAC" else b"EFAC"
+            limit = 4096 if magic == b"EFAC" else 128
+            for bad in (synthetic_cache(other), synthetic_cache(magic, version=2),
+                        synthetic_cache(magic, count=0),
+                        synthetic_cache(magic, count=limit + 1), original[:12],
+                        b"nonempty corrupt data"):
+                with self.subTest(name=name, data=bad):
+                    self.entries[key] = bad
                     self.write_source()
                     with self.assertRaises(ValueError):
                         publish_bundle(self.source, self.output, self.native)

@@ -11,8 +11,32 @@ BP = MOD+"behavior_packs/EpicFight/"
 RP = MOD+"resource_packs/EpicFight/"
 VERSION = "1.0.1"
 # Native loadAssets needs the original motion and rig caches to leave observer mode.
-REQUIRED_RESOURCES = ("animations.efac", "armatures.efrg", "upstream-notices.json",
+# package_client emits these paired motion/rig caches for the full client.
+# Native loads them independently; losing one silently disables its path.
+CACHE_RESOURCES = {
+    "animations.efac": b"EFAC", "armatures.efrg": b"EFRG",
+    **{f"{mob}.{ext}": magic for mob in ("mob", "dragon", "wither")
+       for ext, magic in (("efac", b"EFAC"), ("efrg", b"EFRG"))},
+}
+REQUIRED_RESOURCES = (*CACHE_RESOURCES, "upstream-notices.json",
                       "experimental-host-sword.flag")
+
+
+def valid_cache_header(z, name, magic):
+    """Reject wrong format/version, impossible counts and header-only caches.
+
+    The native decoders still validate the complete payload at load time.
+    """
+    path = MOD + "resources/" + name
+    size = z.getinfo(path).file_size
+    max_size, max_count = ((64 * 1024 * 1024, 4096) if magic == b"EFAC"
+                           else (8 * 1024 * 1024, 128))
+    if not 12 < size <= max_size:
+        return False
+    with z.open(path) as stream:
+        header = stream.read(12)
+    return (len(header) == 12 and header[:8] == magic + bytes((1, 0, 0, 0))
+            and 0 < int.from_bytes(header[8:], "little") <= max_count)
 
 
 def is_x64_dll(data):
@@ -78,6 +102,8 @@ def bundle(source, output, native):
             any(MOD+"resources/"+name not in z.namelist() or
                 z.getinfo(MOD+"resources/"+name).file_size == 0
                 for name in REQUIRED_RESOURCES) or
+            any(not valid_cache_header(z, name, magic)
+                for name, magic in CACHE_RESOURCES.items()) or
             mod["entry"]!="fABsEpicFight.dll" or mod["name"]!="fABsEpicFight" or
             not is_x64_dll(z.read(MOD+mod["entry"])) or
             behavior["dependencies"] != [dict(uuid=resource["header"]["uuid"],version=version)] or
