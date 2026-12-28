@@ -7,11 +7,13 @@ from zipfile import ZipFile, ZIP_DEFLATED
 MOD = "mods/fABsEpicFight/"
 BP = MOD+"behavior_packs/EpicFight/"
 RP = MOD+"resource_packs/EpicFight/"
-VERSION = "1.0.1"
+VERSION = "1.0.2"
+# This client hotfix keeps the same linked packs as the 1.0.1 worlds.
+PACK_VERSION = (1, 0, 1)
 
 
 def bundle(source, output, native):
-    version = [int(n) for n in VERSION.split(".")]
+    version = list(PACK_VERSION)
     with ZipFile(source) as old, ZipFile(output, "x", ZIP_DEFLATED) as new:
         for name in old.namelist():
             if name == "Install.ps1":
