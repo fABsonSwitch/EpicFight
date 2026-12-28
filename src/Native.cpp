@@ -215,6 +215,8 @@
 #include "targeting.hpp"
 #include "emote.hpp"
 #include "view_handoff.hpp"
+#include "punchy_mode.hpp"
+#include <nlohmann/json.hpp>
 #include <fstream>
 namespace epic_native {
 namespace jointplay { static std::atomic<float> gaitSpeed{}; static std::atomic<bool> ready{}; }
@@ -2364,6 +2366,8 @@ static float cameraClearance(LocalPlayer& player,::Vec3 eye,::Vec3 look,aim::Zoo
  }
  return fraction;
 }
+#include "punchy_view.inl"
+#include "punchy_mode.inl"
 static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,bool input,bool grounded){
  targetState.tracking=false;
  targetState.shoulder=false;
@@ -2427,6 +2431,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   }
  }
  if(bindings[6].press()&&hostCombat){
+  automatic::manual(player);
   bool next=!battle;
   releaseShield();changeSetting(&battle,next);
   if(autoPerspective)player.mClient.getOptions().setPlayerViewPerspective(next?1:0);
@@ -2436,6 +2441,10 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   for(unsigned i=0;i<std::size(bindings);++i)if(i!=6&&i!=7)bindings[i].button.clear();
   mouseTravel=0;
   return;
+ }
+ if(automatic::step(player,false)){
+  gen=generation.load();state.gen=gen;state.gesture={};state.zoom={};
+  state.id=0;state.locked=false;state.snap={};selectedTarget=0;highlightTarget=0;combatTarget=0;
  }
  bool pole=player.getCarriedItem().getTypeName()=="minecraft:trident";
  // Java chooses the main hand's zoom capability first, then the offhand.
@@ -2803,7 +2812,6 @@ LL_TYPE_INSTANCE_HOOK(ClientFacing,ll::memory::HookPriority::Normal,LevelRendere
  }
  origin(context,params);
 }
-#include "punchy_view.inl"
 LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$normalTick,void){
  pendingRoll.reset();
  priorShape[0].restore(*this);
@@ -3371,6 +3379,7 @@ LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRend
 }
 // Exact signature observed in pinned 26.60.13 SDK LocalPlayer.h (CI run 47678436512).
 LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&LocalPlayer::$swing,bool,::ActorSwingSource source,::HandSlot hand){
+ if(source==::ActorSwingSource::Attack&&hand==::HandSlot::Mainhand)automatic::step(*this,true);
  if(source==::ActorSwingSource::Mine&&hand==::HandSlot::Mainhand){
   if(blockMining(*this))return false;
   if(activeWorld()&&everyday)digUntil=nowMillis()+300;
@@ -3442,6 +3451,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerSwing,ll::memory::HookPriority::Normal,LocalPlayer,&
  // The target reference may cease to be valid during origin; do not access
  // the actor afterward or retain its address. No attack or packet replacement.
  LL_TYPE_INSTANCE_HOOK(TargetAttack,ll::memory::HookPriority::Normal,GameMode,&GameMode::$attack,bool,::Actor& target,::Vec3 const& hitPosition){
+  if(mPlayer.isClientSide()&&mPlayer.isLocalPlayer())automatic::step(static_cast<LocalPlayer&>(mPlayer),true);
   if(enabled.load())try{trace(Trace::targetEntry,"GameMode targeted attack entered");}catch(...){}
   if(!target.isPlayer()&&mPlayer.isClientSide()&&target.hasRuntimeID()&&suppressRepeat(mPlayer,InputPath::target))return false;
   auto result=origin(target,hitPosition);
@@ -5377,6 +5387,7 @@ LL_TYPE_INSTANCE_HOOK(GuardDamage,ll::memory::HookPriority::Normal,Player,&Playe
  if(result&&enabled&&hostSwordEnabled&&!isClientSide()&&activeWorld()&&source.isEntitySource()&&
     hasRuntimeID()&&isAlive()&&std::uint64_t(getRuntimeID().rawID)==traitOwner){
   auto* attacker=getLevel().fetchEntity(source.getEntityUniqueID(),false);
+  if(damage>0&&attacker&&attacker!=this&&traitOwner==localShieldActor.load())automatic::hit=traitOwner;
   if(attacker&&attacker!=this&&attacker->hasRuntimeID()&&attacker->hasCategory(ActorCategory::Mob)){
    if(hostTraits.has(epic::skills::Id::vengeance))revenge.hurt(std::uint64_t(attacker->getRuntimeID().rawID));
    auto identity=epic::preview::Identity{traitOwner,int(getDimensionId())};
@@ -7533,6 +7544,7 @@ public:
       loadAssets();
       if(!swordPoses&&!mobCapture.load()){logger().warn("No usable rig. Vanilla combat active.");clearAssets();return true;}
       setupSettings();
+      automatic::setup();
       if(PlayerTick::hook(true)!=0){logger().error("LocalPlayer tick hook unavailable");clearAssets();return false;}
       tickInstalled=true;
       if(ClientFacing::hook(true)==0)facingInstalled=true;

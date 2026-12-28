@@ -377,6 +377,7 @@ public:
   while(!(old&held)&&!bits.compare_exchange_weak(old,held|pending)){}
  }
  bool press(){return (bits.fetch_and(~pending)&pending)!=0;}
+ bool pendingPress()const{return (bits.load()&pending)!=0;}
  bool down()const{return (bits.load()&held)!=0;}
  void clear(){bits=0;}
 };

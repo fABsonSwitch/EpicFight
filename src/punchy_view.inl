@@ -1,6 +1,7 @@
 // Local tick owns the handoff clock. The render hooks and optional API
 // consume only the published actor ID, never the host's mutable actions.
 namespace handview {
+static std::atomic<unsigned> releaseTicks{2};
 static std::array<std::atomic<std::uint64_t>,4> released{};
 static std::array<epic::view::Handoff,4> clocks{};
 static std::atomic<std::uint64_t> predicted{};
@@ -49,7 +50,7 @@ static bool tick(LocalPlayer& p,std::uint64_t actor,int dim,unsigned epoch,bool 
  }
  epic::view::Key key{actor,epoch,dim,p.getSelectedItemSlot(),held.isNull()?-1:held.getId()};
  auto& clock=clocks[slot];
- bool owned=clock.owns(key,p.mTickCount,eligible,activity);
+ bool owned=clock.owns(key,p.mTickCount,eligible,activity,releaseTicks.load());
  bool pass=eligible&&!owned;
  bool prior=released[slot].exchange(pass?actor:0)!=0;
  if(prior!=pass)logger().info("EPIC_VIEW punchy={} tick={} attack={} skill={} guard={} reaction={} stance={}",
