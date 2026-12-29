@@ -60,7 +60,7 @@ inline std::optional<Shadow> bladeMask(weapons::Family family,HandSpace const& s
  Vec pivot=heavy?Vec{0,.055341,-.599529}:Vec{0,-1.364037,-.881925};
  double angle=(heavy?50.273888:60.273888)*std::numbers::pi/180.;
  auto c=std::cos(angle),s=std::sin(angle);
- std::array<Vec,10> pts;
+ std::array<Vec,10> corners;
  unsigned n=0;
  for(double face:{-.48,.48}){
   for(auto [u,v]:std::array<std::array<double,2>,5>{{
@@ -68,23 +68,47 @@ inline std::optional<Shadow> bladeMask(weapons::Family family,HandSpace const& s
    double x=u-grip,y=v-grip;
    Vec local=pivot+Vec{face,-c*x+s*y,-s*x-c*y}*pixel;
    auto p=space.camera(pose::transformPoint(joint,local)*(1./16.));
-   if(!collision::finite(p)||p.z<=.05)return {};
-   pts[n++]={.5*width*(1.+p.x*sx/p.z),.5*height*(1.-p.y*sy/p.z),0};
-   if(!collision::finite(pts[n-1]))return {};
+   if(!collision::finite(p))return {};
+   corners[n++]=p;
   }
  }
+ // A swinging tip can cross the camera while the guard is still visible.
+ // Clip the two pentagons and their five joining edges at the same near
+ // plane as the ribbon. Only the in-front endpoint emits an intersection.
+ constexpr double nearPlane=.05;
+ std::array<Vec,25> pts;
+ int count=0;
+ auto project=[&](Vec p){
+  auto& v=pts[count++];
+  v={.5*width*(1.+p.x*sx/p.z),.5*height*(1.-p.y*sy/p.z),0};
+  return collision::finite(v);
+ };
+ for(int i=0;i<10;++i){
+  auto p=corners[i];
+  if(p.z<nearPlane)continue;
+  if(!project(p))return {};
+  if(p.z==nearPlane)continue;
+  for(int j:{i%5==0?i+4:i-1,i%5==4?i-4:i+1,i<5?i+5:i-5}){
+   auto q=corners[j];
+   if(q.z>=nearPlane)continue;
+   auto hit=p+(q-p)*((nearPlane-p.z)/(q.z-p.z));
+   hit.z=nearPlane;
+   if(!project(hit))return {};
+  }
+ }
+ if(count<3)return {};
  // Compute the silhouette after projection. Clipping directly in HUD
  // coordinates preserves the original affine UV and colour interpolation.
- std::sort(pts.begin(),pts.end(),[](Vec a,Vec b){return a.x==b.x?a.y<b.y:a.x<b.x;});
- std::array<Vec,20> hull;
+ std::sort(pts.begin(),pts.begin()+count,[](Vec a,Vec b){return a.x==b.x?a.y<b.y:a.x<b.x;});
+ std::array<Vec,50> hull;
  int k=0;
  auto add=[&](Vec p,int base){
   while(k>=base&&collision::cross(hull[k-1]-hull[k-2],p-hull[k-2]).z<=1.e-8)--k;
   hull[k++]=p;
  };
- for(auto p:pts)add(p,2);
+ for(int i=0;i<count;++i)add(pts[i],2);
  int lower=k;
- for(int i=int(pts.size())-2;i>=0;--i)add(pts[i],lower+1);
+ for(int i=count-2;i>=0;--i)add(pts[i],lower+1);
  if(k<4||k>11)return {};
  Shadow out;
  for(int i=0;i<k-1;++i){
