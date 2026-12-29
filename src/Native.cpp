@@ -2197,6 +2197,11 @@ struct LockedShot {
  bool instant{};
 };
 static LockedShot lockedShot;
+static void releaseAim(epic::preview::Identity owner,bool keepThrow=false){
+ if(!owner.actor)return;
+ std::lock_guard lock(shotMutex);
+ if(lockedShot.owner==owner&&!(keepThrow&&lockedShot.instant&&!lockedShot.target))lockedShot={};
+}
 static bool addonShooter(ItemStack const& stack){
  auto* item=stack.mItem.get();
  if(!item||stack.getTypeName().starts_with("minecraft:"))return false;
@@ -2342,7 +2347,7 @@ LL_TYPE_INSTANCE_HOOK(ShieldAngle,ll::memory::HookPriority::Normal,Player,&Playe
  contact->accepted=isBlocking()&&epic::guard::shieldFaces(getRotation().y,d.x,d.z);
  return contact->accepted;
 }
-static void clearFocus(){releaseShield();suspendInput();targetState={};selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;}
+static void clearFocus(){releaseAim(targetState.owner);releaseShield();suspendInput();targetState={};selectedTarget=0;highlightTarget=0;combatTarget=0;guardHeld=false;}
 
 static bool showGuide(LocalPlayer& player,bool locked){
  if(!targetGuide)return false;
@@ -2381,6 +2386,13 @@ static float cameraClearance(LocalPlayer& player,::Vec3 eye,::Vec3 look,aim::Zoo
 #include "punchy_view.inl"
 #include "punchy_mode.inl"
 static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsigned gen,bool input,bool grounded){
+ // A missing sample relinquishes the old shoulder ray on this tick,
+ // including F5, focus loss, free look and early editor returns.
+ struct AimSample {
+  epic::preview::Identity owner;
+  bool refreshed{},keepThrow{};
+  ~AimSample(){if(!refreshed)releaseAim(owner,keepThrow);}
+ } aimSample{owner};
  targetState.tracking=false;
  targetState.shoulder=false;
  indicators::captureShoulder=false;
@@ -2499,6 +2511,9 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  double range=targetRange.load();
  auto find=[&](aim::Id id)->Actor*{return id?level.getRuntimeEntity(::ActorRuntimeID{id},false):nullptr;};
  bool freeLook=bindings[3].down();
+ // A final thrown item can leave its slot before the host callback.
+ // Retain the existing 100 ms window only while this view still aims.
+ aimSample.keepThrow=state.shoulder&&!canShoot&&(!battle||!freeLook);
  focusStage="camera";
  auto& camera=player.mClient.getCamera();
  auto origin=eye;
@@ -2536,9 +2551,11 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
   auto desired=aim::angles(point.x-feet.x,point.y-eye.y,point.z-feet.z);
   std::lock_guard lock(shotMutex);
   auto now=nowMillis();
-  auto prior=lockedShot.owner==owner&&lockedShot.gen==gen&&lockedShot.slot==player.getSelectedItemSlot()&&now-lockedShot.time<100
+  auto prior=lockedShot.owner==owner&&lockedShot.gen==gen&&lockedShot.target==target&&
+      lockedShot.instant==instant&&lockedShot.slot==player.getSelectedItemSlot()&&now-lockedShot.time<100
       ?lockedShot.eyes:aim::Aim{rot.x,rot.y};
   lockedShot={owner,gen,target,player.getSelectedItemSlot(),now,instant?desired:aim::shooterTurn(prior,desired),instant};
+  aimSample.refreshed=true;
  };
  // Aim from the camera even if the player has turned off target selection.
  // Never publish a target or claim combat input in build mode.
@@ -7601,7 +7618,7 @@ class Mod{
  }
 public:
  static Mod& instance(){static Mod m;return m;}
- bool load(){logger().info("fABs Epic Fight v1.0.2 | Windows client");return true;}
+ bool load(){logger().info("fABs Epic Fight v1.0.3 | Windows client");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
    if(spellsInstalled||facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||proneInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldAngleInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
