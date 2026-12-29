@@ -198,8 +198,11 @@ LL_TYPE_INSTANCE_HOOK(Tick,ll::memory::HookPriority::Normal,ServerPlayer,&Server
   Id id=victim->getRuntimeID().rawID;
   auto bounds=actorBounds(*victim);
   if(!bounds||!sword::overlaps(samples,*bounds))continue;
-  auto d=bounds->center-contact->after.feet;
-  targets.emplace_back(contact->target==id?-1.:epic::collision::dot(d,d),id);
+  // HitEntityList.DISTANCE ranks basic attacks by entity positions, not
+  // AABB centers. The selected target does not outrank closer contacts.
+  auto d=sword::sweepOffset(*bounds,contact->after.feet);
+  auto distance=epic::collision::dot(d,d);
+  if(std::isfinite(distance))targets.emplace_back(distance,id);
  }
  std::sort(targets.begin(),targets.end());
  for(auto [distance,id]:targets){
