@@ -1,6 +1,8 @@
 #include "ll/api/mod/NativeMod.h"
 #include "ll/api/mod/RegisterHelper.h"
 #include "ll/api/memory/Hook.h"
+#include "ll/api/event/EventBus.h"
+#include "ll/api/event/player/PlayerDisconnectEvent.h"
 #include "mc/server/ServerPlayer.h"
 #include "mc/legacy/ActorRuntimeID.h"
 #include "mc/legacy/ActorUniqueID.h"
@@ -281,6 +283,7 @@ LL_TYPE_INSTANCE_HOOK(Drop,ll::memory::HookPriority::Normal,Mob,&Mob::$die,void,
 }
 class Server {
  bool attack{},swing{},tick{},chest{},drop{};
+ ll::event::ListenerPtr leaveListener;
 public:
  static Server& instance(){static Server s;return s;}
  bool load(){
@@ -304,16 +307,25 @@ public:
  bool enable(){
   if(!(attack=Attack::hook(true)==0)||!(swing=Swing::hook(true)==0)||!(tick=Tick::hook(true)==0)||
      !(chest=SkillChest::hook(true)==0)||!(drop=Drop::hook(true)==0)){disable();return false;}
+  // A disconnected player stops ticking. Do not let a reused runtime ID
+  // inherit an accepted swing, contact ledger or recovery window.
+  leaveListener=ll::event::EventBus::getInstance().emplaceListener<ll::event::PlayerDisconnectEvent>(
+   [](ll::event::PlayerDisconnectEvent& event){
+    auto& player=event.self();
+    if(player.hasRuntimeID())fighters.erase(Id(player.getRuntimeID().rawID));
+   });
+  if(!leaveListener){disable();return false;}
   ready=true;log().info("Dedicated melee and loot enabled");return true;
  }
  bool disable(){
   ready=false;
+  if(leaveListener&&ll::event::EventBus::getInstance().removeListener(leaveListener))leaveListener.reset();
   if(drop&&Drop::unhook(true))drop=false;
   if(chest&&SkillChest::unhook(true))chest=false;
   if(tick&&Tick::unhook(true))tick=false;
   if(swing&&Swing::unhook(true))swing=false;
   if(attack&&Attack::unhook(true))attack=false;
-  fighters.clear();return !attack&&!swing&&!tick&&!chest&&!drop;
+  fighters.clear();return !attack&&!swing&&!tick&&!chest&&!drop&&!leaveListener;
  }
 };
 }
