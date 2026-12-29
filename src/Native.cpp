@@ -1362,7 +1362,8 @@ static void listenInput(){
   if(!fault)try{drawBattleHud(event);}catch(...){if(!fault.exchange(true))logger().warn("Combat HUD unavailable");}
  });
  keyboardListener=bus.emplaceListener<ll::event::KeyInputEvent>([](ll::event::KeyInputEvent& e){
-  if(treeOpen||!gameplayInput())return;
+  // Releasing K while the skill tree dialog closes must not clear the queued editor.
+  if(treeOpen||treeScene||!gameplayInput())return;
   int k=e.keyCode();
   if(k>VK_XBUTTON2&&skillpanel::key(k,e.isDown())){e.cancel();return;}
   if(tps::key(k,e.isDown())){e.cancel();return;}
