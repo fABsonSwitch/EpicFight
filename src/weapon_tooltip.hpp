@@ -13,6 +13,7 @@ struct Passives {
  int dimension{};
  unsigned generation{};
  skills::Bonuses traits{};
+ void retireActor(std::uint64_t id){if(id&&actor==id)*this={};}
  skills::Bonuses forPlayer(std::uint64_t id,int dim,unsigned gen)const{
   return id&&actor==id&&dimension==dim&&generation==gen?traits:skills::Bonuses{};
  }

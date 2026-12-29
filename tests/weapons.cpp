@@ -113,6 +113,14 @@ int main(){
   assert(!bonuses.forPlayer(46,1,9).mask&&!bonuses.forPlayer(45,2,9).mask&&!bonuses.forPlayer(45,1,10).mask);
   auto wounded=describe("minecraft:diamond_sword",{.traits=bonuses.forPlayer(45,1,9),.hp=10,.maxHp=20},0);
   assert(wounded.find("2.00 Attack Speed")!=both.npos);
+  // A disconnected or dead actor must not lend its cached traits to a
+  // new player with the same runtime identity in the same world.
+  bonuses.retireActor(0);bonuses.retireActor(46);
+  assert(bonuses.forPlayer(45,1,9).mask);
+  bonuses.retireActor(45);
+  assert(!bonuses.forPlayer(45,1,9).mask);
+  bonuses={45,1,9,{epic::skills::bit(epic::skills::Id::berserker)}};
+  assert(bonuses.forPlayer(45,1,9).mask);
   auto weighted=describe("epicfight:diamond_greatsword",{.weight=85},0);
   assert(weighted.find("0.96 Attack Speed")!=weighted.npos);
   assert(describe("minecraft:wooden_axe",{.weight=90},0).find("0.80 Attack Speed")!=both.npos);
