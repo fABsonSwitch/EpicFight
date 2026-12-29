@@ -28,6 +28,7 @@
 #include "mc/resources/ResourcePackManager.h"
 #include "mc/deps/core/image/Image.h"
 #include "trail_depth.hpp"
+#include "trail_hand.hpp"
 #include "joint_link.hpp"
 #include "aim_pose.hpp"
 #include "mc/client/renderer/Tessellator.h"
@@ -2166,7 +2167,8 @@ struct TargetState {
  aim::TrackingTurn turn;
  bool freshGoal{};
  aim::CameraSettings camera;
- bool tracking{},shoulder{};
+ bool tracking{},shoulder{},samplingShoulder{};
+ unsigned cameraSlot{};
  float sideClearance{1.f};
  std::int64_t lastGoal{};
  epic::innate::Gesture gesture;
@@ -2245,6 +2247,8 @@ LL_STATIC_HOOK(AimShoulder,ll::memory::HookPriority::Normal,&VanillaOffsetSystem
  auto const& state=targetState;
  if(!state.shoulder||!enabled||!inputActive||state.gen!=generation.load()||
     !actor.hasRuntimeID()||actor.getRuntimeID().rawID!=state.owner.actor)return at;
+ // The other camera's clearance rays also need the native eye.
+ if(!battle&&combatCamera::movesSampling())return at;
  auto shift=state.zoom.offset(alpha,state.camera,state.sideClearance);
  auto view=actor.getViewVector(alpha);
  auto side=cameraRight(actor,view);
@@ -2407,6 +2411,7 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
  }
  auto& state=targetState;
  if(state.owner!=owner||state.gen!=gen){clearFocus();state.owner=owner;state.gen=gen;}
+ state.cameraSlot=unsigned(player.getClientSubId());
  if(!inputActive)wheel::readMovement(player.mClient.getOptions());
  sampleInput();
  if(skillpanel::opened||treeOpen||treeScene){
@@ -2474,11 +2479,16 @@ static void updateFocus(LocalPlayer& player,epic::preview::Identity owner,unsign
     (offhand?chargedBolt(player.getOffhandSlot()):loadedCrossbow(player)):player.getItemUseDuration()>0);
  auto perspective=options.getPlayerViewPerspective();
  auto look=player.getViewVector(1.f);
- // Sample before enabling AimShoulder. Actor::getEyePos is offset
- // from the actual camera pivot, even when stationary.
- auto eye=VanillaOffsetSystem::getCameraPosition(player,1.f);
+ // Announce the camera before sampling its native pivot. Either hook may
+ // run first and neither offset belongs in the clearance or launch ray.
  state.camera=tps::settings();
- state.shoulder=shoulderInstalled&&perspective==1&&state.camera.active(zoomed);
+ bool useShoulder=shoulderInstalled&&perspective==1&&state.camera.active(zoomed);
+ auto eye=[&]{
+  struct EndSample { bool& flag; ~EndSample(){flag=false;} } end{state.samplingShoulder};
+  state.samplingShoulder=useShoulder;
+  return VanillaOffsetSystem::getCameraPosition(player,1.f);
+ }();
+ state.shoulder=useShoulder;
  if(state.shoulder)state.sideClearance=cameraClearance(player,eye,look,state.zoom,state.camera);
  indicators::captureShoulder=state.shoulder;
  tps::showCrosshair=state.shoulder;
@@ -3301,7 +3311,9 @@ LL_TYPE_INSTANCE_HOOK(HandGlint,ll::memory::HookPriority::Normal,DataDrivenModel
 }
 static thread_local ::BaseActorRenderContext* handContext{};
 static thread_local double handX{},handY{};
-static void sampleHandProjection(){
+static thread_local std::optional<epic::trail::HandSpace> handSpace;
+static thread_local std::uint64_t pairedActor{};
+static void sampleHandProjection(::Actor const* actor=nullptr){
  if(!handContext)return;
  auto& camera=handContext->mScreenContext.camera;
  if(camera.projectionMatrixStack->stack->empty())return;
@@ -3309,6 +3321,11 @@ static void sampleHandProjection(){
  double sx=std::abs(p[0][0]),sy=std::abs(p[1][1]);
  if(sx>.1&&sx<10&&sy>.1&&sy<10&&std::abs(p[2][3])>.5){
   handX=sx;handY=sy;
+  if(pairedActor&&actor&&actor->hasRuntimeID()&&std::uint64_t(actor->getRuntimeID().rawID)==pairedActor&&
+     !camera.viewMatrixStack->stack->empty()&&!camera.worldMatrixStack->stack->empty()){
+   auto measured=epic::trail::HandSpace::read(p,*camera.viewMatrixStack->top()._m,*camera.worldMatrixStack->top()._m);
+   if(measured)handSpace=*measured;
+  }
  }
 }
 LL_TYPE_INSTANCE_HOOK(FirstPass,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderFirstPerson,void,
@@ -3319,16 +3336,35 @@ LL_TYPE_INSTANCE_HOOK(FirstPass,ll::memory::HookPriority::Normal,ItemInHandRende
  if(!ribbons::active())return origin(context,projection,flags);
  struct Scope{
   ::BaseActorRenderContext* previous=handContext;
-  ~Scope(){handContext=previous;}
+  std::optional<epic::trail::HandSpace> space=handSpace;
+  std::uint64_t owner=pairedActor;
+  double x=handX,y=handY;
+  ~Scope(){handContext=previous;handSpace=space;pairedActor=owner;handX=x;handY=y;}
  } scope;
  handContext=&context;
  handX=handY=0.;
+ handSpace.reset();pairedActor=0;
+ std::uint64_t firstActor{};
+ auto slot=unsigned(context.mScreenContext.subClientId);
+ if(slot<handview::pairedHands.size()&&enabled&&battle&&poses&&arms&&activeWorld()&&jointplay::ready){
+  auto actor=ribbons::actorId.load();
+  auto* player=context.mClientInstance.getLocalPlayer();
+  if(actor&&player&&player->hasRuntimeID()&&actor==std::uint64_t(player->getRuntimeID().rawID)&&
+     !context.mScreenContext.isDrawingUI&&!context.mIsRenderingOnMap){
+   firstActor=actor;
+   if(handview::pairedHands[slot].load()==actor&&!handview::yielded(slot,actor))pairedActor=actor;
+  }
+ }
  origin(context,projection,flags);
  auto const& p=*projection._m;
  double sx=std::abs(p[0][0]),sy=std::abs(p[1][1]);
  if(!(sx>0&&sy>0))return;
  auto lens=epic::trail::handLens(sx,sy,handX,handY);
- ribbons::view({nowMillis(),true,lens[0],lens[1]});
+ ribbons::View capture{nowMillis(),true,lens[0],lens[1]};
+ capture.firstActor=firstActor;
+ if(pairedActor&&handSpace&&std::abs(lens[0]-handX)+std::abs(lens[1]-handY)<1.e-4)
+  capture.hand=handSpace;
+ ribbons::view(capture);
  static bool reported{};
  if(!reported){
   reported=true;
@@ -3338,7 +3374,7 @@ LL_TYPE_INSTANCE_HOOK(FirstPass,ll::memory::HookPriority::Normal,ItemInHandRende
 static bool worldItemPose(::Actor& actor,::MatrixStack& stack,bool block,bool mainHand,std::string_view item);
 LL_TYPE_INSTANCE_HOOK(FirstSword,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderItem,void,
  ::BaseActorRenderContext& context,::Actor& actor,::ItemStack const& item,bool json,::ItemContextFlags flags,bool asIs,bool mainHand){
- if(handContext)sampleHandProjection();
+ if(handContext)sampleHandProjection(&actor);
  if(mainHand&&stockWeaponPass(actor,item,flags))return;
  auto draw=[&]{origin(context,actor,item,json,flags,asIs,mainHand);};
  if(witchPotion(actor,item)){
@@ -7072,7 +7108,7 @@ LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeleta
     params.mActor->hasRuntimeID()&&getRawName().getString().starts_with("animation.epicfight.")&&
     context.shouldAnimateBones(params))
   moblink::apply(params.mActor->getRuntimeID().rawID,getRawName().getString(),mAnimTime,dest);
- if(handContext)sampleHandProjection();
+ if(handContext)sampleHandProjection(params.mActor);
  if(enabled&&poses&&battle&&jointplay::ready&&weight>.99f&&params.mActor&&params.mActor->hasRuntimeID()&&
     params.mActor->getRuntimeID().rawID==jointplay::owner.load()&&params.mActor->isPlayer()&&
     context.shouldAnimateBones(params))
@@ -7315,8 +7351,8 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  struct Depth{unsigned& d;explicit Depth(unsigned& v):d(v){++d;}~Depth(){--d;}} guard(geometryDepth);
  auto& bones=origin(sourceGeo);
  if(geometryDepth==1&&enabled&&ribbons::visible()){
-  sampleHandProjection();
   auto* actor=(*mRenderParams).mActor;
+  sampleHandProjection(actor);
   if(actor&&actor->hasRuntimeID()&&ribbons::watches(actor->getRuntimeID().rawID)){
    auto id=actor->getRuntimeID().rawID;
    bool found=false;

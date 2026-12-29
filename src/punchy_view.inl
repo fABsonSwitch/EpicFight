@@ -3,12 +3,13 @@
 namespace handview {
 static std::atomic<unsigned> releaseTicks{2};
 static std::array<std::atomic<std::uint64_t>,4> released{};
+static std::array<std::atomic<std::uint64_t>,4> pairedHands{};
 static std::array<epic::view::Handoff,4> clocks{};
 static std::array<epic::view::Prediction,4> predicted{};
 static bool bridge{true},preserveStances{true};
 static void clear(unsigned slot){
  if(slot>=released.size())return;
- released[slot]=0;clocks[slot]={};predicted[slot]={};
+ released[slot]=0;pairedHands[slot]=0;clocks[slot]={};predicted[slot]={};
 }
 static epic::view::Key keyFor(LocalPlayer& p,unsigned epoch){
  auto const& held=p.getCarriedItem();
@@ -70,6 +71,7 @@ static bool tick(LocalPlayer& p,std::uint64_t actor,int dim,unsigned epoch,bool 
  auto& clock=clocks[slot];
  bool owned=clock.owns(key,p.mTickCount,eligible,activity,releaseTicks.load());
  bool pass=eligible&&!owned;
+ pairedHands[slot]=eligible&&owned?actor:0;
  bool prior=released[slot].exchange(pass?actor:0)!=0;
  if(prior!=pass)logger().info("EPIC_VIEW punchy={} tick={} attack={} skill={} guard={} reaction={} stance={}",
     pass,int(p.mTickCount),activity.attack,activity.skill,activity.guard,activity.reaction,activity.stance);

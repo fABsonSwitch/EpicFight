@@ -75,6 +75,7 @@ struct Strip {
  // Particle edges trace a cubic spline. The weapon itself follows the
  // armature. Use that separate path to measure retargeting error.
  std::vector<Edge> sockets;
+ weapons::Family blade=weapons::Family::unknown;
  double expiry()const{return keys.back().time+skin.life*.05;}
 };
 using Motion=std::vector<Strip>;
@@ -146,6 +147,7 @@ inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::
    auto bind=source::inverseAffine(joint->inverseGlobalBind);
    if(!bind)continue;
    strip.hand=w.joint=="Tool_L"?1:0;
+   if(!strip.hand&&item!="epicfight:bokken")strip.blade=weapons::classify(item);
    // The rendered item already includes the skin rotation. Its local
    // axis still needs the tool's rest rotation, around the grip pivot.
    auto point=[&](Vec p){
@@ -160,7 +162,15 @@ inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::
    double t=std::clamp(offset+(time-link)*rate,offset,w.end);
    if(!epic::rig::evaluate(rig,entry.pose,float(t),sample))return false;
    auto const& matrix=sample.model[id];
-   e={time,pose::transformPoint(matrix,skin.base),pose::transformPoint(matrix,skin.tip)};
+   // The exported player rig subtracts horizontal root motion from its
+   // waist and legs. Keep tool trails in the same frame, including skills
+   // whose source clips still retain travel after pose evaluation.
+   Vec travel{};
+   if(strip.hand>=0&&path.starts_with("biped/skill/")){
+    travel=pose::transformPoint(sample.model.front(),{})-pose::transformPoint(rig.joints.front().bind,{});
+    travel.y=0.;
+   }
+   e={time,pose::transformPoint(matrix,skin.base)-travel,pose::transformPoint(matrix,skin.tip)-travel};
    return collision::finite(e.base)&&collision::finite(e.tip);
   };
   Edge prev,first,mid,last;
@@ -221,7 +231,8 @@ template<class Emit> void clip(std::array<Vertex,4> const& quad,Emit emit){
  }
  for(unsigned i=2;i<n;++i)emit(polygon[0],polygon[i-1],polygon[i]);
 }
-template<class Transform,class Emit> void ribbon(Strip const& strip,double time,Transform transform,Emit emit){
+template<class Transform,class Emit> void ribbon(Strip const& strip,double time,Transform transform,Emit emit,
+                                                 std::optional<Edge> const& measured={}){
  if(strip.keys.empty()||time<=strip.keys.front().time||time>=strip.expiry())return;
  auto life=strip.skin.life*.05;
  // Java normalizes U across the live edges. V runs from the tip
@@ -249,7 +260,12 @@ template<class Transform,class Emit> void ribbon(Strip const& strip,double time,
    v.alpha=std::clamp(v.alpha,0.,1.);
    return v;
   };
-  clip({at(p,s,lo),at(q,r,lo),at(q,r,hi),at(p,s,hi)},emit);
+  auto tip=at(q,r,hi),base=at(p,s,hi);
+  if(measured&&head>a.time&&head<=b.time&&std::abs(measured->time-head)<1.e-6){
+   tip.p=measured->tip;
+   base.p=measured->base;
+  }
+  clip({at(p,s,lo),at(q,r,lo),tip,base},emit);
  }
 }
 }

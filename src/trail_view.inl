@@ -17,6 +17,8 @@ struct View {
  double yaw{};
  Vec cameraPos;
  double scale=1.;
+ std::uint64_t firstActor{};
+ std::optional<HandSpace> hand;
 };
 static std::size_t targetDepth(View const&,std::vector<Shadow>&);
 static std::mutex mutex;
@@ -247,6 +249,7 @@ static void captureMob(::BaseActorRenderContext& ctx,::Actor& actor,std::uint64_
 struct Frame {
  Travel history;
  std::vector<Attachment> attachments;
+ std::vector<HandTrail> handHistory;
  std::shared_ptr<Action const> source;
  std::int64_t stamp{};
  unsigned emitted{};
@@ -281,14 +284,32 @@ static Painted paint(::MinecraftUIRenderContext& ui,float width,float height,Vie
    if(strip.keys.empty()||age<=strip.keys.front().time-.05||age>=strip.expiry())continue;
    auto& attachment=frame.attachments[i];
    double gap=-1.;
-   if(wrists&&strip.hand>=0&&(*wrists)[strip.hand])
+   if(wrists&&strip.hand>=0&&strip.hand<2&&(*wrists)[strip.hand])
     gap=attachment.track(strip,age,*(*wrists)[strip.hand],view.first);
-   auto attached=[&](Vec p,double time,bool tip){return transform(attachment.adjust(p,time,tip),time);};
+   HandTrail* history=nullptr;
+   if(view.first&&view.firstActor&&frame.source&&frame.source->actor==view.firstActor&&
+      strip.hand>=0&&strip.hand<2){
+    // An old edge already owns its measured pose. It may finish fading
+    // after the hands have returned to Punchy, without sampling a new rig.
+    auto end=strip.keys.back().time;
+    if(age>end||(!wrists&&age==end)){
+     if(frame.handHistory.size()==motion.size()&&!frame.handHistory[i].empty())history=&frame.handHistory[i];
+    }else if(view.hand&&wrists&&(*wrists)[strip.hand]){
+     if(frame.handHistory.size()!=motion.size())frame.handHistory.resize(motion.size());
+     auto& past=frame.handHistory[i];
+     if(past.push(strip,age,*view.hand,*(*wrists)[strip.hand],gap))history=&past;
+    }
+   }
+   auto attached=[&](Vec p,double time,bool tip){
+    if(history)return history->at(strip,p,time,tip);
+    return transform(attachment.adjust(p,time,tip),time);
+   };
    static thread_local std::vector<Vertex> vertices;
    vertices.clear();
    static thread_local std::vector<epic::trail::Triangle> fragments,next;
    fragments.clear();
-   ribbon(strip,age,attached,[&](Vertex a,Vertex b,Vertex c){fragments.push_back({a,b,c});});
+   auto lead=history?history->lead(std::min(age,strip.keys.back().time)):std::nullopt;
+   ribbon(strip,age,attached,[&](Vertex a,Vertex b,Vertex c){fragments.push_back({a,b,c});},lead);
    for(auto const& shadow:shadows){
     next.clear();
     for(auto const& face:fragments){
@@ -310,6 +331,12 @@ static Painted paint(::MinecraftUIRenderContext& ui,float width,float height,Vie
     vertices.insert(vertices.end(),{a,b,c});
    };
    for(auto const& f:fragments)project(f[0],f[1],f[2]);
+   // Only a newly matched right-hand joint owns this live contact.
+   // Never clip an interrupted trail against a later weapon or stale pose.
+   if(!vertices.empty()&&lead&&view.hand&&age<=strip.keys.back().time&&strip.hand==0&&wrists&&(*wrists)[0]){
+    if(auto mask=bladeMask(strip.blade,*view.hand,*(*wrists)[0],width,height,view.sx,view.sy))
+     protectBlade(vertices,*mask);
+   }
    if(vertices.empty())continue;
    auto const& skin=strip.skin;
    ::ScreenContext& screen=ui.mScreenContext;

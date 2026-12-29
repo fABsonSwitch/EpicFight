@@ -16,6 +16,16 @@ static bool requested(){
  return enabledHere;
 }
 
+static bool movesSampling(){
+ HMODULE mod{};
+ if(!GetModuleHandleExW(0,L"fABsPunchyMoves.dll",&mod))return false;
+ using Query=std::uint32_t(*)();
+ auto query=reinterpret_cast<Query>(GetProcAddress(mod,"PunchyMoves_CameraProbeV1"));
+ bool probing=query&&query()==1;
+ FreeLibrary(mod);
+ return probing;
+}
+
 static bool claimed(LocalPlayer& player){
  HMODULE mod{};
  if(!GetModuleHandleExW(0,L"fABsPunchyMoves.dll",&mod))return false;
