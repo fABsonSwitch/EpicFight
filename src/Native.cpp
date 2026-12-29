@@ -834,6 +834,13 @@ static std::string_view keyLabel(int);
 static std::mutex hoverMutex;
 static epic::tooltip::Context hoverContext{};
 static epic::tooltip::Passives hoverPassives{};
+// Runtime identities can be reused before a new player's first skill tick.
+static void retirePlayerPassives(std::uint64_t actor){
+ if(!actor)return;
+ if(traitOwner==actor)traitOwner=0;
+ std::lock_guard guard(hoverMutex);
+ hoverPassives.retireActor(actor);
+}
 LL_TYPE_INSTANCE_HOOK(WeaponTooltip,ll::memory::HookPriority::Normal,ItemStackBase,&ItemStackBase::getFormattedHovertext,
  ::Bedrock::Safety::RedactableString,::Level& level,bool category){
  auto text=origin(level,category);
@@ -1318,6 +1325,7 @@ static void listenInput(){
   // immediately instead of reserving the slot until the inactivity timeout.
   if(player.hasRuntimeID()){
    auto actor=std::uint64_t(player.getRuntimeID().rawID);
+   retirePlayerPassives(actor);
    std::lock_guard lock(previewMutex);
    hostSlots.retireActor(actor);
   }
@@ -5774,7 +5782,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   // host's combat state and reload the surviving skill choices on return.
   if(!isAlive()){
    auto actor=std::uint64_t(getRuntimeID().rawID);
-   if(traitOwner==actor)traitOwner=0;
+   retirePlayerPassives(actor);
    std::lock_guard lock(previewMutex);
    hostSlots.retireActor(actor);
    if(localIdentity.actor==actor){
