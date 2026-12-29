@@ -1312,7 +1312,15 @@ static void listenInput(){
   skillmenu::registerCommands();
  });
  leaveListener=bus.emplaceListener<ll::event::PlayerDisconnectEvent>([](ll::event::PlayerDisconnectEvent& event){
-  skillSessions.erase(event.self().getUuid());
+  auto& player=event.self();
+  skillSessions.erase(player.getUuid());
+  // A departing player will no longer tick. Retire their pending attack
+  // immediately instead of reserving the slot until the inactivity timeout.
+  if(player.hasRuntimeID()){
+   auto actor=std::uint64_t(player.getRuntimeID().rawID);
+   std::lock_guard lock(previewMutex);
+   hostSlots.retireActor(actor);
+  }
  });
  tps::behindHook=tps::PreviewWorld::hook(true)==0;
  tps::exitHook=tps::PreviewExit::hook(true)==0;
