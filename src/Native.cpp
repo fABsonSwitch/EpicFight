@@ -3469,9 +3469,12 @@ LL_TYPE_INSTANCE_HOOK(HostTargetAttack,ll::memory::HookPriority::Normal,Player,s
   std::unique_lock lock(previewMutex);
   auto* slot=hostSlot(id,true);
   if(id==localIdentity&&(recallLock||whirl.holding||mover.state.busy()||dodge.locksActions()||guardState.interrupted()||(guardHeld&&guardState.blocking())))return noHostHit();
-  if(!enabled||!battle||!hostSwordEnabled||!swordPoses||!slot){
+  if(!enabled||!battle||!hostSwordEnabled||!swordPoses){
    lock.unlock();return origin(target,cause,parameters);
   }
+  // A full host table is not a reason to bypass animated combat.
+  // Reject the request rather than dealing an immediate vanilla hit.
+  if(!slot)return noHostHit();
   if(slot->state.begin({id,static_cast<std::uint64_t>(target.getRuntimeID().rawID),getCarriedItem().getTypeName(),*p,false,isSprinting(),loadout(*this),std::string(getOffhandSlot().getTypeName())}))
    {trace(Trace::hostQueued,"first deferred host attack queued");logger().info("EPIC_HOST_SWORD_REQUEST accepted; native damage deferred to contact");}
   return noHostHit();
