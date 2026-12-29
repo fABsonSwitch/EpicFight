@@ -1200,6 +1200,24 @@ int main(){
   auto fresh=reused->state.tick(joining,"minecraft:iron_sword",at);
   assert(fresh&&!reused->state.consume(*contact)&&reused->state.consume(*fresh));
  }
+ // Disconnect followed by a rapid reconnect with the same runtime identity
+ // must not allow a deferred contact from the departed session to resolve.
+ {
+  targetedsword::Slots<1> slots;
+  auto now=std::chrono::steady_clock::time_point{};
+  auto* departing=slots.find(attacker,true,now);
+  assert(departing&&departing->state.begin(request()));
+  auto stale=departing->state.tick(attacker,"minecraft:iron_sword",at);
+  assert(stale);
+  targetedsword::ThrustHit prior;
+  assert(departing->state.claim(*stale,stale->target,prior));
+  slots.retireActor(attacker.actor);
+  auto* returning=slots.find(attacker,true,now);
+  assert(returning==departing&&returning->state.begin(request()));
+  auto fresh=returning->state.tick(attacker,"minecraft:iron_sword",at);
+  assert(fresh&&!returning->state.resolve(*stale,stale->target,true));
+  assert(!returning->state.consume(*stale)&&returning->state.consume(*fresh));
+ }
  struct Rider {Rider* ride{};Rider* getVehicle(){return ride;}};
  Rider camel,first{&camel},second{&camel},nested{&first},other;
  assert(targetedsword::sameVehicle(&first,&camel));
