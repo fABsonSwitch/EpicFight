@@ -86,10 +86,19 @@ struct Scope {
       !change("variable.epicfight_body",sample.main?0.f:1.f)||
       !change("variable.ef_shield_wrist",sample.main?1.f:0.f))return;
    playing=true;
+   // A paused replay can reuse an already evaluated skin. In that case
+   // neither controller nor geometry lookup runs inside the hand pass.
+   // Scope the cached pose to this draw as well as any fresh evaluations.
+   prime(1);
   }
   pass=this;
  }
  unsigned source{};
+ void prime(unsigned stage){
+  if(!playing||!player||!player->mAnimationComponent.get()||firstDepth!=1)return;
+  for(auto& [key,rig]:*player->mAnimationComponent.get()->mBoneOrientations)
+   if(apply(static_cast<int>(key),rig))source=stage;
+ }
  bool observe(std::vector<::BoneOrientation> const& bones,unsigned stage){
   if(!capture||stage<source)return false;
   Pose now{};
@@ -127,7 +136,7 @@ struct Scope {
   for(auto& [key,rig]:rigs){
    if(capture){
     if(observe(rig,stage))break;
-   }else if(playing)apply(static_cast<int>(key),rig);
+   }else if(playing&&apply(static_cast<int>(key),rig))source=stage;
   }
  }
  bool geometry(::ClientAnimationComponent* component,::Actor* actor,std::vector<::BoneOrientation>& bones){
@@ -135,7 +144,9 @@ struct Scope {
   if(capture){observe(bones,3);return false;}
   if(playing)for(auto& [key,rig]:*component->mBoneOrientations){
    if(std::addressof(rig)==std::addressof(bones)){
-    return apply(static_cast<int>(key),rig);
+    if(!apply(static_cast<int>(key),rig))return false;
+    source=3;
+    return true;
    }
   }
   return false;
@@ -177,7 +188,7 @@ struct Scope {
   }catch(...){}
  }
 };
-static bool owns(Actor const& actor){return pass&&pass->playing&&pass->player==&actor&&firstDepth==1;}
+static bool owns(Actor const& actor){return pass&&pass->playing&&pass->found&&pass->player==&actor&&firstDepth==1;}
 }
 // Hand provider only. The global combat, stance and camera APIs continue
 // to describe the live game. Old recordings and mismatched items decline.
