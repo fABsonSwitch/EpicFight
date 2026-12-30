@@ -221,6 +221,11 @@
 #include "emote.hpp"
 #include "view_handoff.hpp"
 #include "punchy_mode.hpp"
+#include "attack_lens.hpp"
+#include "mc/client/options/IOptionRegistry.h"
+#include "mc/options/option_types/BoolOption.h"
+#include "mc/options/option_types/FloatOption.h"
+#include "mc/client/renderer/game/LevelRendererPlayer.h"
 #include "hand_replay_client.hpp"
 #include <nlohmann/json.hpp>
 #include <fstream>
@@ -3279,6 +3284,7 @@ LL_TYPE_INSTANCE_HOOK(MissedSword,ll::memory::HookPriority::Normal,LocalPlayer,&
  origin();
 }
 static thread_local unsigned firstDepth=0;
+#include "attack_lens.inl"
 #include "hand_replay.inl"
 static void reportShieldDraw(char const* path){
  static thread_local unsigned reports{};
@@ -7778,6 +7784,10 @@ public:
       fallInstalled=MoverFall::hook(true)==0;
       logger().info("EPIC_MOVER landing hook={}",fallInstalled);
       logger().info("EPIC_GUARD hook={}",guardAvailable.load());
+      attackview::installed=attackview::AttackFov::hook(true)==0;
+#ifdef EPIC_REPLAY_DIAGNOSTICS
+      logger().info("EPIC_ATTACK_LENS installed={}",attackview::installed);
+#endif
       missInstalled=MissedSword::hook(true)==0;
       logger().info("EPIC_INPUT missedSwing={}",missInstalled);
       passInstalled=FirstPass::hook(true)==0;
@@ -7816,6 +7826,7 @@ public:
    if(startMine){if(StartMine::unhook(true))startMine=false;else ok=false;}
    if(continueMine){if(ContinueMine::unhook(true))continueMine=false;else ok=false;}
    if(finishMine){if(FinishMine::unhook(true))finishMine=false;else ok=false;}
+   if(attackview::installed){if(attackview::AttackFov::unhook(true))attackview::installed=false;else ok=false;}
    if(missInstalled){if(MissedSword::unhook(true))missInstalled=false;else ok=false;}
    if(handInstalled){if(FirstSword::unhook(true))handInstalled=false;else ok=false;}
    if(lightSampler){if(TrailLightSnapshot::unhook(true))lightSampler=false;else ok=false;}
