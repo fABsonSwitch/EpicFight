@@ -29,6 +29,10 @@
 #include "mc/deps/core/image/Image.h"
 #include "trail_depth.hpp"
 #include "trail_hand.hpp"
+#include "trail_light.hpp"
+#include "mc/client/particlesystem/particle/ParticleSystemEngine.h"
+#include "mc/world/level/block/SculkSensorPhase.h"
+#include "mc/deps/nbt/CompoundTagVariant.h"
 #include "joint_link.hpp"
 #include "aim_pose.hpp"
 #include "mc/client/renderer/Tessellator.h"
@@ -1140,7 +1144,20 @@ static std::atomic<int> mouseTravel{};
 static std::atomic<aim::Id> selectedTarget{},highlightTarget{},combatTarget{};
 #include "emote_wheel.inl"
 #include "skill_editor.inl"
+#include "trail_light.inl"
 #include "trail_view.inl"
+LL_TYPE_INSTANCE_HOOK(TrailLightSnapshot,ll::memory::HookPriority::Normal,::ParticleSystemEngine,
+ &::ParticleSystemEngine::tick,void,float delta,bool paused){
+ origin(delta,paused);
+ if(!enabled||!battle||mBeingDestroyed||!ribbons::active())return;
+ auto const& grid=mLightTextureData.get();
+ auto const& white=grid[15][15];
+ if(white.r<=0.f&&white.g<=0.f&&white.b<=0.f)return;
+ auto snap=std::make_shared<particlelight::Snapshot>();
+ snap->engine=this;
+ snap->grid=grid;snap->epoch=generation.load();
+ particlelight::latest.store(std::move(snap));
+}
 static void suspendInput(){
  skillpanel::close();skillsPressed=0;
  wheel::reset();
@@ -2901,7 +2918,8 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    auto publishView=[&]{
     bool ready=resourcePlayback&&activeWorld();
     bool pass=handview::tick(*this,id,dim,g,ready);
-    if(!ready)return;
+    auto viewSlot=unsigned(getClientSubId());
+    if(!ready){if(viewSlot<handview::calibrated.size())handview::calibrated[viewSlot]=0;return;}
     auto publish=[&](char const* name,bool on){
      auto slot=index(name);
      if(slot!=MolangVariableIndex::Unknown)mMolangVariables->setMolangVariable(slot,::MolangScriptArg(on?1.f:0.f));
@@ -2916,6 +2934,13 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     publish("variable.ef_battle",rig);
     publish("variable.ef_shield_wrist",wrist);
     publish("variable.ef_combat",rig&&!pass);
+    if(viewSlot<handview::calibrated.size()){
+     auto key=index("variable.ef_pair_lift");
+     bool lift=key!=MolangVariableIndex::Unknown&&rig&&!pass&&arms&&jointplay::ready&&
+       handview::lift(*this,viewSlot,id);
+     if(key!=MolangVariableIndex::Unknown)mMolangVariables->setMolangVariable(key,::MolangScriptArg(lift?1.f:0.f));
+     handview::calibrated[viewSlot]=lift?id:0;
+    }
    };
    bool linked=linkedActor==id&&unsigned(getClientSubId())==0;
    if(!linked)publishView();
@@ -3380,6 +3405,8 @@ LL_TYPE_INSTANCE_HOOK(FirstPass,ll::memory::HookPriority::Normal,ItemInHandRende
  auto lens=epic::trail::handLens(sx,sy,handX,handY);
  ribbons::View capture{nowMillis(),true,lens[0],lens[1]};
  capture.firstActor=firstActor;
+ capture.pairedLift=pairedActor&&slot<handview::calibrated.size()&&handview::calibrated[slot].load()==pairedActor;
+ if(pairedActor)capture.light=particlelight::capture(context);
  if(pairedActor&&handSpace&&std::abs(lens[0]-handX)+std::abs(lens[1]-handY)<1.e-4)
   capture.hand=handSpace;
  ribbons::view(capture);
@@ -7434,6 +7461,7 @@ class Mod{
  bool impactInstalled=false,shotInstalled=false,launchInstalled=false,chestInstalled=false,bookDropInstalled=false,stunMovementInstalled=false,stunAttackInstalled=false,proneInstalled=false,pickupInstalled=false;
  bool facingInstalled=false,tooltipInstalled=false,armorInstalled=false,damageInstalled=false,tickInstalled=false,swingInstalled=false,attackInstalled=false,poseInstalled=false,geometryInstalled=false,skeletalInstalled=false,hostAttackInstalled=false,hostTickInstalled=false;
  bool missInstalled=false,handInstalled=false,passInstalled=false,glintInstalled=false;
+ bool lightSampler=false;
  bool hostSwingInstalled=false;
  bool legacyController=false;
  bool requestHostSword=false;
@@ -7622,7 +7650,7 @@ public:
  bool load(){logger().info("fABs Epic Fight v1.0.3 | Windows client");return true;}
  bool enable(){
    if(tickInstalled&&swingInstalled&&attackInstalled&&poseInstalled)return true;
-   if(spellsInstalled||facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||proneInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldAngleInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
+   if(spellsInstalled||facingInstalled||tooltipInstalled||impactInstalled||shotInstalled||stunMovementInstalled||stunAttackInstalled||proneInstalled||guardAvailable||fallInstalled||chestInstalled||bookDropInstalled||shieldItemInstalled||shieldFlagsInstalled||shieldAngleInstalled||shieldInstalled||startMine||continueMine||finishMine||offWearInstalled||offhandInstalled||wearInstalled||protectionInstalled||armorInstalled||damageInstalled||tickInstalled||swingInstalled||attackInstalled||poseInstalled||geometryInstalled||skeletalInstalled||hostAttackInstalled||hostTickInstalled||hostSwingInstalled||handInstalled||passInstalled||glintInstalled||lightSampler||missInstalled){logger().warn("Epic Fight: partial hook state; disable before retrying");return false;}
    try{
       if(!versionOK()){logger().warn("Unsupported runtime; no hooks installed");return true;}
       loadAssets();
@@ -7726,6 +7754,8 @@ public:
       passInstalled=FirstPass::hook(true)==0;
       handInstalled=FirstSword::hook(true)==0;
       glintInstalled=passInstalled&&HandGlint::hook(true)==0;
+      lightSampler=passInstalled&&TrailLightSnapshot::hook(true)==0;
+      if(!lightSampler)logger().warn("Epic Fight: particle light table unavailable");
       if(!glintInstalled)logger().warn("Epic Fight: weapon glint unavailable");
       logger().info("EPIC_FIRST_HOOK pass={} item={}",passInstalled,handInstalled);
       renderObserved.store(false);geometryObserved.store(false);acceptedSwings.store(0);acceptedTargetAttacks.store(0);combatTraceMask.store(0);generation.fetch_add(1);enabled=true;return true;
@@ -7757,6 +7787,8 @@ public:
    if(finishMine){if(FinishMine::unhook(true))finishMine=false;else ok=false;}
    if(missInstalled){if(MissedSword::unhook(true))missInstalled=false;else ok=false;}
    if(handInstalled){if(FirstSword::unhook(true))handInstalled=false;else ok=false;}
+   if(lightSampler){if(TrailLightSnapshot::unhook(true))lightSampler=false;else ok=false;}
+   particlelight::latest.store({});
    if(glintInstalled){if(HandGlint::unhook(true))glintInstalled=false;else ok=false;}
    if(passInstalled){if(FirstPass::unhook(true))passInstalled=false;else ok=false;}
    if(hostSwingInstalled){if(HostSwing::unhook(true))hostSwingInstalled=false;else ok=false;}

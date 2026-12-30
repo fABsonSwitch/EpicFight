@@ -4,12 +4,21 @@ namespace handview {
 static std::atomic<unsigned> releaseTicks{2};
 static std::array<std::atomic<std::uint64_t>,4> released{};
 static std::array<std::atomic<std::uint64_t>,4> pairedHands{};
+static std::array<std::atomic<std::uint64_t>,4> calibrated{};
+static bool lift(LocalPlayer& p,unsigned slot,std::uint64_t actor){
+ auto const& id=p.getCarriedItem().getTypeName();
+ return slot<pairedHands.size()&&actor&&pairedHands[slot].load()==actor&&
+  p.isOnGround()&&!p.isSneaking()&&!p.getVehicle()&&!p.isSwimming()&&!p.isGliding()&&!p.isFlying()&&
+  p.getOffhandSlot().isNull()&&((id.starts_with("epicfight:")&&id.ends_with("_greatsword"))||
+                                  (id.starts_with("minecraft:")&&id.ends_with("_sword")));
+}
+
 static std::array<epic::view::Handoff,4> clocks{};
 static std::array<epic::view::Prediction,4> predicted{};
 static bool bridge{true},preserveStances{true};
 static void clear(unsigned slot){
  if(slot>=released.size())return;
- released[slot]=0;pairedHands[slot]=0;clocks[slot]={};predicted[slot]={};
+ released[slot]=0;pairedHands[slot]=0;calibrated[slot]=0;clocks[slot]={};predicted[slot]={};
 }
 static epic::view::Key keyFor(LocalPlayer& p,unsigned epoch){
  auto const& held=p.getCarriedItem();
@@ -61,6 +70,9 @@ static bool tick(LocalPlayer& p,std::uint64_t actor,int dim,unsigned epoch,bool 
     activity.skill|=entry.state.skillLocked(localIdentity,main);
    }
    activity.skill|=dodge.active()||mover.state.busy()||whirl.holding||recallLock||dash.locked();
+   // Demolition Leap remains in INACTION for the full 1 s clip after
+   // its shorter input lock. Phantom Ascent releases at the 0.5 s lock.
+   activity.skill|=mover.state.equipped==epic::skills::Id::demolition_leap&&mover.state.animation;
    activity.guard|=guardState.blocking();
    activity.reaction=guardState.broken||guardState.stagger||bodyRecovery.remaining;
    auto pose=epic::view::nativePose(main,off,mounted,preserveStances,katana,stance);

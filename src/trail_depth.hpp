@@ -42,7 +42,7 @@ class Attachment {
  std::vector<Edge> offsets;
 public:
  void reset(){offsets.clear();}
- double track(Strip const& strip,double time,pose::Matrix const& joint,bool first){
+ double track(Strip const& strip,double time,pose::Matrix const& joint,bool first,bool lifted=false){
   if(strip.keys.size()<2||!std::isfinite(time)||time<strip.keys.front().time-.05||
      time>strip.keys.back().time||strip.hand<0)return -1;
   auto const& path=strip.sockets.empty()?strip.keys:strip.sockets;
@@ -53,7 +53,7 @@ public:
   double t=std::clamp((time-begin->time)/(end->time-begin->time),0.,1.);
   auto delta=[&](Vec a,Vec b,Vec local){
    auto p=pose::transformPoint(joint,local);
-   Vec point=first?Vec{p.x,24.-p.y+.8,-p.z}:Vec{-p.x,24.-p.y,p.z};
+   Vec point=first?Vec{p.x,24.-p.y+(lifted?-.8:.8),-p.z}:Vec{-p.x,24.-p.y,p.z};
    return point*(1./16.)-(a+(b-a)*t);
   };
   auto base=delta(begin->base,end->base,strip.localBase);

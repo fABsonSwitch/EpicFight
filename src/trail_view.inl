@@ -2,6 +2,7 @@ namespace ribbons {
 using namespace epic::trail;
 struct Action {
  Motion motion;
+ light::Levels ambient;
  std::string name;
  double lead{},link{},rate{};
  std::int64_t start{};
@@ -19,6 +20,8 @@ struct View {
  double scale=1.;
  std::uint64_t firstActor{};
  std::optional<HandSpace> hand;
+ bool pairedLift{};
+ std::shared_ptr<particlelight::Snapshot const> light;
 };
 static std::size_t targetDepth(View const&,std::vector<Shadow>&);
 static std::mutex mutex;
@@ -153,6 +156,7 @@ static void start(::ServerPlayer& player,std::string_view path,std::string_view 
  auto motion=build(assets->trails,assets->rig,assets->catalog,path,player.getCarriedItem().getTypeName(),
                    player.getOffhandSlot().getTypeName(),link,rate,quick?.65:0.,traitsOf(player).has(epic::skills::Id::swordmaster));
  auto action=std::make_shared<Action>();
+ if(!motion.empty())action->ambient=particlelight::atEye(player);
  action->name=name;action->lead=lead;action->rate=rate;action->link=link;
  action->gen=generation.load();action->actor=player.getRuntimeID().rawID;
  for(auto const& strip:motion)action->finish=std::max(action->finish,strip.expiry());
@@ -247,6 +251,7 @@ static void captureMob(::BaseActorRenderContext& ctx,::Actor& actor,std::uint64_
  for(auto& e:mobs)if(e.action->actor==id)e.view=*value;
 }
 struct Frame {
+ std::shared_ptr<particlelight::Snapshot const> light;
  Travel history;
  std::vector<Attachment> attachments;
  std::vector<HandTrail> handHistory;
@@ -271,6 +276,7 @@ struct Painted {size_t vertices{};double gap=-1.;unsigned strips{};};
 static Painted paint(::MinecraftUIRenderContext& ui,float width,float height,View const& view,std::vector<Shadow> const& shadows,
  Frame& frame,Motion const& motion,double age,Hands const* wrists=nullptr){
  Painted result;
+ if(view.first&&view.light&&frame.source&&view.firstActor==frame.source->actor)frame.light=view.light;
  epic::worldsword::ActorPose feet{view.origin+view.cameraPos,view.yaw};
  auto transform=[&](Vec p,double t)->Vec{
   if(view.first)return {p.x,p.y-1.67,-p.z};
@@ -283,9 +289,16 @@ static Painted paint(::MinecraftUIRenderContext& ui,float width,float height,Vie
    auto const& strip=motion[i];
    if(strip.keys.empty()||age<=strip.keys.front().time-.05||age>=strip.expiry())continue;
    auto& attachment=frame.attachments[i];
+   bool lifted=view.first&&view.pairedLift&&view.firstActor&&frame.source&&
+     frame.source->actor==view.firstActor&&
+     (frame.source->name=="animation.epicfight.combat.greatsword_auto1"||
+      frame.source->name=="animation.epicfight.combat.greatsword_auto2"||
+      frame.source->name=="animation.epicfight.sword_1"||
+      frame.source->name=="animation.epicfight.sword_2"||
+      frame.source->name=="animation.epicfight.sword_3");
    double gap=-1.;
    if(wrists&&strip.hand>=0&&strip.hand<2&&(*wrists)[strip.hand])
-    gap=attachment.track(strip,age,*(*wrists)[strip.hand],view.first);
+    gap=attachment.track(strip,age,*(*wrists)[strip.hand],view.first,lifted);
    HandTrail* history=nullptr;
    if(view.first&&view.firstActor&&frame.source&&frame.source->actor==view.firstActor&&
       strip.hand>=0&&strip.hand<2){
@@ -297,7 +310,8 @@ static Painted paint(::MinecraftUIRenderContext& ui,float width,float height,Vie
     }else if(view.hand&&wrists&&(*wrists)[strip.hand]){
      if(frame.handHistory.size()!=motion.size())frame.handHistory.resize(motion.size());
      auto& past=frame.handHistory[i];
-     if(past.push(strip,age,*view.hand,*(*wrists)[strip.hand],gap))history=&past;
+     auto space=*view.hand;space.lifted=lifted;
+     if(past.push(strip,age,space,*(*wrists)[strip.hand],gap))history=&past;
     }
    }
    auto attached=[&](Vec p,double time,bool tip){
@@ -350,8 +364,14 @@ static Painted paint(::MinecraftUIRenderContext& ui,float width,float height,Vie
    ::mce::MaterialPtr mat(::mce::RenderMaterialGroup::common(),::HashedString("ui_textured_and_glcolor"));
    ::std::variant<::std::monostate,::mce::TexturePtr,::mce::ClientTexture,::mce::ServerTexture> source(*data->mClientTexture);
    tess.begin({},::mce::PrimitiveMode::TriangleList,int(vertices.size()),false);
+   light::Tint rgb{1,1,1};
+   if(view.first&&frame.light&&view.firstActor&&frame.source&&view.firstActor==frame.source->actor){
+    auto levels=light::resolve(frame.source->ambient,strip.minimumBlock);
+    auto tint=light::lookup(*frame.light,levels);
+    if(tint)rgb=*tint;
+   }
    for(auto const& v:vertices){
-    tess.color(skin.r/255.f,skin.g/255.f,skin.b/255.f,float(v.alpha));
+    tess.color(rgb.r*(skin.r/255.f),rgb.g*(skin.g/255.f),rgb.b*(skin.b/255.f),float(v.alpha));
     *tess.mNextUV[0]=::glm::vec2{float(v.u),float(v.v)};
     tess.vertex(float(v.p.x),float(v.p.y),0.f);
    }

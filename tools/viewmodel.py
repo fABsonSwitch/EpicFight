@@ -50,6 +50,12 @@ def ground_attack(key, bones):
         if pos[1] != source[stamp]:
             pos[1] = (f"((v.is_first_person ?? 0) && (v.epicfight_rig ?? 0))"
                       f" ? {source[stamp]} : {pos[1]}")
+        # The paired Bedrock hand pass is 0.10 block below Java's eye basis.
+        # Keep the adjustment on the same blend clock as the incoming strike.
+        if key in ("animation.epicfight.combat.greatsword_auto1", "animation.epicfight.combat.greatsword_auto2",
+                   "animation.epicfight.sword_1", "animation.epicfight.sword_2", "animation.epicfight.sword_3"):
+            pos[1] = (f"((v.is_first_person ?? 0) && (v.epicfight_rig ?? 0) && (v.ef_pair_lift ?? 0))"
+                      f" ? {round(source[stamp]+1.6, 6)} : ({pos[1]})")
 
 
 def wear_glove(bones, mesh, side):

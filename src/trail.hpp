@@ -76,6 +76,7 @@ struct Strip {
  // armature. Use that separate path to measure retargeting error.
  std::vector<Edge> sockets;
  weapons::Family blade=weapons::Family::unknown;
+ unsigned minimumBlock{};
  double expiry()const{return keys.back().time+skin.life*.05;}
 };
 using Motion=std::vector<Strip>;
@@ -119,6 +120,10 @@ inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::
  auto index=catalog.find(path);
  if(!index||!(rate>.01&&rate<=32)||!(link>=0&&link<=5)||!(offset>=0&&offset<10))return result;
  auto const& entry=catalog.entries()[*index];
+ // The player exporter removes horizontal root travel even when the clip
+ // also has a Coord track. Mob rigs and root-bound effects keep their own basis.
+ bool const anchored=path.starts_with("biped/skill/")||
+                     (path.starts_with("biped/combat/")&&!path.starts_with("biped/combat/mob_"));
  for(auto const& w:registry.windows){
   if(w.path!=weapons::asset(path)||w.end<=offset)continue;
   if(path.starts_with("illager/swing_axe")&&weapons::classify(main)!=weapons::Family::AXE)continue;
@@ -127,7 +132,8 @@ inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::
   if(!skin.complete())continue;
   // Both Java versions extend the resolved particle by two ticks.
   // A phase-specific katana texture survives the passive modifier.
-  if(swordmaster&&weapons::swordmasterWeapon(weapons::classify(item))){
+  bool enhanced=swordmaster&&weapons::swordmasterWeapon(weapons::classify(item));
+  if(enhanced){
    skin.life+=2;
    if(skin.texture==0)skin.texture=2;
   }
@@ -143,6 +149,7 @@ inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::
   tick=std::min(tick,begin);
   if(end<=begin||end-tick>10.)continue;
   Strip strip{skin,w.fade>=0,{}};
+  if(enhanced)strip.minimumBlock=10;
   if(w.joint!="Root"){
    auto bind=source::inverseAffine(joint->inverseGlobalBind);
    if(!bind)continue;
@@ -166,7 +173,7 @@ inline Motion build(Registry const& registry,rig::Rig const& rig,weaponpreview::
    // waist and legs. Keep tool trails in the same frame, including skills
    // whose source clips still retain travel after pose evaluation.
    Vec travel{};
-   if(strip.hand>=0&&path.starts_with("biped/skill/")){
+   if(strip.hand>=0&&anchored){
     travel=pose::transformPoint(sample.model.front(),{})-pose::transformPoint(rig.joints.front().bind,{});
     travel.y=0.;
    }

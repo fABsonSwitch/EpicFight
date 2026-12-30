@@ -113,12 +113,12 @@ extern "C" __declspec(dllexport) EpicFightApi const* EpicFight_GetApi(uint32_t m
  return minimum<=progression::api.version?&progression::api:nullptr;
 }
 
-// Camera only. Bit 0 owns the rear pivot, bit 1 owns TPS Setup.
+// Bit 0 owns the rear pivot. Bit 1 reserves modal input or TPS Setup.
 // Actor zero is the modal input query. Never report a shoulder for it.
 extern "C" __declspec(dllexport) std::uint32_t EpicFight_CameraV1(
  std::uint32_t slot,std::uint64_t actor) noexcept {
  if(!enabled||slot>=4)return 0;
- if(!actor)return slot==0&&tps::editing?2u:0u;
+ if(!actor)return slot==0&&(tps::editing||skillpanel::opened||wheel::opened||treeOpen||treeScene)?2u:0u;
  auto const& state=targetState;
  if(state.owner.actor!=actor||state.cameraSlot!=slot||state.gen!=generation.load())return 0;
  if(tps::editing)return 2u;

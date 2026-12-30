@@ -6,6 +6,7 @@ namespace epic::trail {
 // own model and view matrices, including player scale and view bob.
 struct HandSpace {
  pose::Matrix modelView;
+ bool lifted{};
  template<class M> static std::optional<HandSpace> read(M const& projection,M const& view,M const& model){
   for(int i=0;i<4;++i)for(int j=0;j<4;++j)if(!std::isfinite(projection[i][j]))return {};
   if(!(projection[0][0]>.1&&projection[0][0]<10&&projection[1][1]>.1&&projection[1][1]<10&&
@@ -38,8 +39,8 @@ struct HandSpace {
  }
  Vec authored(Vec p)const{
   // Invert the source conversion in Attachment::track. The view basis
-  // contributes the extra 0.8 pixel of root displacement.
-  return camera({p.x,(24.+.8)/16.-p.y,-p.z});
+  // adds 0.8 pixel. Paired basic swings lift the waist by 1.6 pixels.
+  return camera({p.x,(24.+(lifted?-.8:.8))/16.-p.y,-p.z});
  }
 };
 
