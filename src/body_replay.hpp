@@ -87,10 +87,18 @@ public:
      !(s.flags&PLAYBACK_STATE_REPLAY_ACTIVE)||(s.flags&PLAYBACK_STATE_CATCHING_UP)||
      now<0||now>2147483647||now!=s.currentTick)return {};
   std::lock_guard guard(lock);
-  // A fresh sample is written each active tick. Never infer through gaps.
-  if(now!=tick||latest.actor!=s.recordedPlayerRuntimeId||!latest.packet.clip||
-     latest.packet.main!=handreplay::key(main))return {};
-  return latest.packet;
+  // Playback 0.4.4 may display the just-consumed interval with the
+  // playhead already on the next tick. Retain only that one interval,
+  // never a future, cleared, or older pose. Keep the action start stable
+  // on both snapshot boundaries while sampling the original source times.
+  if(tick<0||now<tick||now-tick>1||latest.actor!=s.recordedPlayerRuntimeId||
+     !latest.packet.clip||latest.packet.main!=handreplay::key(main))return {};
+  Packet p=latest.packet;
+  if(now!=tick){
+   if(p.age>=32768)return {};
+   ++p.age;
+  }
+  return p;
  }
 };
 inline Channel channel{};
