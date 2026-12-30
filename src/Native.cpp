@@ -7171,6 +7171,8 @@ LL_TYPE_INSTANCE_HOOK(SkeletalPose,ll::memory::HookPriority::Normal,ActorSkeleta
     context.shouldAnimateBones(params))
   jointplay::apply(getRawName().getString(),mFriendlyName->getString(),mAnimTime,dest,
                    static_cast<::Player&>(*params.mActor));
+ if(replayHands::pass&&weight>0&&params.mActor)
+  replayHands::pass->evaluated(params.mActor,dest,2);
  if(enabled&&weight>0&&ribbons::mobsActive()&&params.mActor&&params.mActor->hasRuntimeID()&&!params.mActor->isPlayer())
   ribbons::sampleMob(params.mActor->getRuntimeID().rawID,getRawName().getString(),mFriendlyName->getString(),mAnimTime);
  if(enabled&&ribbons::active()&&params.mActor&&params.mActor->hasRuntimeID()&&
@@ -7392,6 +7394,8 @@ LL_TYPE_INSTANCE_HOOK(ControllerPose,ll::memory::HookPriority::Normal,ActorAnima
   clock=epic::movement::elapsedAfterSample(elapsed,sample,clock);
  }else origin(context,params,dest,weight);
  if(controllerDepth!=1||!enabled.load(std::memory_order_acquire))return;
+ if(replayHands::pass&&weight>0&&params.mActor)
+  replayHands::pass->evaluated(params.mActor,dest,4);
  try{
   auto* actor=params.mActor;
   if(!actor||!actor->hasRuntimeID()||!actor->isAlive()||!std::isfinite(weight)||weight<=0)return;
@@ -7408,8 +7412,7 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  struct Depth{unsigned& d;explicit Depth(unsigned& v):d(v){++d;}~Depth(){--d;}} guard(geometryDepth);
  auto& bones=origin(sourceGeo);
  if(geometryDepth==1&&replayHands::pass){
-  replayHands::pass->geometry(this,(*mRenderParams).mActor,bones);
-  if(replayHands::pass->playing)return bones;
+  if(replayHands::pass->geometry(this,(*mRenderParams).mActor,bones))return bones;
  }
  if(geometryDepth==1&&enabled&&ribbons::visible()){
   auto* actor=(*mRenderParams).mActor;

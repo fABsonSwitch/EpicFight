@@ -89,36 +89,73 @@ struct Scope {
   }
   pass=this;
  }
- void geometry(::ClientAnimationComponent* component,::Actor* actor,std::vector<::BoneOrientation>& bones){
-  if(!player||actor!=player||component!=player->mAnimationComponent.get()||firstDepth!=1)return;
-  if(capture){
-   if(!found&&read(bones,sample.last)&&safe(sample.last))found=true;
-   return;
-  }
-  if(!playing)return;
-  for(auto& [key,rig]:*component->mBoneOrientations){
-   if(std::addressof(rig)!=std::addressof(bones))continue;
-   auto id=static_cast<int>(key);
-   for(unsigned i=0;i<count;++i)if(saved[i].rig==id){
-    write(bones,pose);
-    return;
-   }
-   if(count>=saved.size()||!read(bones,saved[count].pose))return;
-   saved[count++].rig=id;
+ unsigned source{};
+ bool observe(std::vector<::BoneOrientation> const& bones,unsigned stage){
+  if(!capture||stage<source)return false;
+  Pose now{};
+  if(!read(bones,now)||!safe(now))return false;
+  sample.last=now;
+  source=stage;
+  found=true;
+  return true;
+ }
+ bool apply(int id,std::vector<::BoneOrientation>& bones){
+  if(!playing)return false;
+  Pose now{};
+  if(!read(bones,now)||!safe(now))return false;
+  for(unsigned i=0;i<count;++i)if(saved[i].rig==id){
+   // A later controller can legitimately replace only part of the pose.
+   for(unsigned j=0;j<pose.size();++j)
+    for(unsigned k=0;k<pose[j].size();++k)
+     if(now[j][k]!=pose[j][k])saved[i].pose[j][k]=now[j][k];
    write(bones,pose);
-   found=true;
-   return;
+   return true;
   }
+  if(count>=saved.size())return false;
+  saved[count++]={id,now};
+  write(bones,pose);
+  found=true;
+  return true;
+ }
+ // The geometry requested for a hand can be just the sleeve or held
+ // item. The full articulated skin is present in the animation target.
+ template<class Map>
+ void evaluated(::Actor* actor,Map& rigs,unsigned stage){
+  if(!player||actor!=player||firstDepth!=1||!player->mAnimationComponent.get())return;
+  auto& local=*player->mAnimationComponent.get()->mBoneOrientations;
+  if(playing&&std::addressof(local)!=std::addressof(rigs))return;
+  for(auto& [key,rig]:rigs){
+   if(capture){
+    if(observe(rig,stage))break;
+   }else if(playing)apply(static_cast<int>(key),rig);
+  }
+ }
+ bool geometry(::ClientAnimationComponent* component,::Actor* actor,std::vector<::BoneOrientation>& bones){
+  if(!player||actor!=player||component!=player->mAnimationComponent.get()||firstDepth!=1)return false;
+  if(capture){observe(bones,3);return false;}
+  if(playing)for(auto& [key,rig]:*component->mBoneOrientations){
+   if(std::addressof(rig)==std::addressof(bones)){
+    return apply(static_cast<int>(key),rig);
+   }
+  }
+  return false;
  }
  ~Scope(){
   if(pass==this)pass=nullptr;
   if(!player)return;
   try{
+   if(capture&&!found&&player->mAnimationComponent.get())
+    evaluated(player,*player->mAnimationComponent.get()->mBoneOrientations,1);
    if(count&&player->mAnimationComponent.get()){
     for(auto& [key,rig]:*player->mAnimationComponent.get()->mBoneOrientations)
      for(unsigned i=0;i<count;++i)if(static_cast<int>(key)==saved[i].rig){
       Pose current;
-      if(read(rig,current)&&current==pose)write(rig,saved[i].pose);
+      if(read(rig,current)){
+       for(unsigned j=0;j<pose.size();++j)
+        for(unsigned k=0;k<pose[j].size();++k)
+         if(current[j][k]==pose[j][k])current[j][k]=saved[i].pose[j][k];
+       write(rig,current);
+      }
      }
    }
    while(assigned){
@@ -132,8 +169,8 @@ struct Scope {
     static thread_local std::uint64_t last=0;
     if(tick!=state.currentTick||last!=state.seekGeneration){
      tick=state.currentTick;last=state.seekGeneration;
-     logger().info("EPIC_HAND_REPLAY tick={} generation={} recording={} pose={} clip={} actor={} sequence={}",
-      tick,last,capture,found,sample.clip,player->getRuntimeID().rawID,sample.sequence);
+     logger().info("EPIC_HAND_REPLAY tick={} generation={} recording={} pose={} clip={} actor={} sequence={} source={} rigs={}",
+      tick,last,capture,found,sample.clip,player->getRuntimeID().rawID,sample.sequence,source,count);
     }
    }
 #endif
