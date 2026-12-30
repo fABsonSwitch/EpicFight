@@ -1561,7 +1561,7 @@ static void changeSetting(void* option,int value){
  guardState.stance={};guardState.reaction=0;
  attackHint={};skillRequest={};interceptAttack=false;claimedMouse=false;
  if(!battle){stance.cancel();suppressSprint=false;}
- wheel::playback={};wheel::reset();generation.fetch_add(1);hostSlots={};dash={};dodge={};mover={};captureJump=false;guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";rangedPose={};localAudio=0;impacts::clear();previewClock.clear();renderMailbox.clear();
+ wheel::playback.clear();wheel::reset();generation.fetch_add(1);hostSlots={};dash={};dodge={};mover={};captureJump=false;guardHeld=false;guardView=false;locomotion={};activeMotion="refresh";rangedPose={};localAudio=0;impacts::clear();previewClock.clear();renderMailbox.clear();
 }
 static bool writeSettings(){
  try{
@@ -2899,7 +2899,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     handview::clear(unsigned(getClientSubId()));
     if(unsigned(getClientSubId())==0&&linkedActor)linkedWorldEnded=true;
     if(unsigned(getClientSubId())==0)combatCamera::release(mClient);
-    clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};wheel::playback={};poseStart={};guardHeld=false;dodge={};clearInnate();guardState.join(false);guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;
+    clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};wheel::playback.clear();poseStart={};guardHeld=false;dodge={};clearInnate();guardState.join(false);guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;
    }
    automatic::prepare(*this);
    auto g=generation.load();
@@ -3132,7 +3132,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    std::lock_guard lock(previewMutex);
    if(localIdentity!=epic::preview::Identity{id,dim}){
     guardState.join(localIdentity.actor==id);
-    dodge={};clearInnate();guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};wheel::playback={};}
+    dodge={};clearInnate();guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};wheel::playback.clear();}
    localIdentity={id,dim};
    if(battle&&enabled){
     auto snapshot=loadout(*this);
@@ -5890,6 +5890,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   if(worldWeapons.exchange(installed)!=installed){
    std::lock_guard lock(previewMutex);
    poseStart={};
+   wheel::playback.clear();
    hostSlots={};dash={};dodge={};clearInnate();guardState={};guardHeld=false;guardView=false;locomotion={};armLayer=0;activeGrip={};activeMotion={};
    lastHostTick=0;localAudio=0;impacts::clear();previewClock.clear();renderMailbox.clear();
    logger().info("EPIC_WORLD weapons={}",installed);
@@ -5913,7 +5914,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(localIdentity.actor==actor){
     guardState.join(false);guardHeld=false;guardView=false;
     if(auto* dead=hostSlot(localIdentity,false))dead->state.clear();
-    dodge={};dash={};clearInnate();localIdentity={};
+    dodge={};dash={};clearInnate();localIdentity={};wheel::playback.clear();
    }
    return;
   }
@@ -6564,7 +6565,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
       !walkRequested&&!locomotion.moving()&&!isSprinting()&&!getItemUseDuration()&&!guarding&&
       !guardState.interrupted()&&!attacking&&!starting&&!finishing&&!stance.ready&&!katana.remaining&&
       !whirl.holding&&rollClip.empty()&&!dodge.active()&&!mover.state.busy()&&!hitTicks;
-    auto emote=wheel::playback.advance(canEmote,choice);
+    auto emote=wheel::playback.advance(canEmote,choice,id.actor);
     if(!movementEnabled||starting||attacking||finishing||!rollClip.empty()||guarding||stance.ready||katana.remaining)
      rangedPose={};
     if(starting||!rollClip.empty()||guarding)stance.ready=0;
@@ -7612,7 +7613,7 @@ class Mod{
      logger().info("Epic Fight: original biped clips bound; experimental automatic stock-rig basic attack rendering available unless disabled");
    }catch(std::exception const& e){logger().warn("Epic Fight: local armature cache rejected: {}",e.what());}
  }
- void clearAssets(){{std::lock_guard lock(previewMutex);worldProbe=false;worldWeapons=false;treeProvider=false;treeOpen=false;poseStart={};hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};dodge={};clearInnate();guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion={};rangedPose={};localAudio=0;worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
+ void clearAssets(){{std::lock_guard lock(previewMutex);wheel::playback.clear();worldProbe=false;worldWeapons=false;treeProvider=false;treeOpen=false;poseStart={};hostSwordEnabled=false;requestHostSword=false;hostSlots={};dash={};dodge={};clearInnate();guardState={};guardHeld=false;guardView=false;locomotion={};activeMotion={};rangedPose={};localAudio=0;worldLedger.reset();previousWorldPose.reset();previousWorldIdentity={};renderAssets.store({},std::memory_order_release);swordPoses.reset();resetWrittenClips();previewClock.clear();renderMailbox.clear();previewReported=false;sweepReported=false;sweepScratch.count=0;}assets.reset();}
  static inline int moduleAnchor=0;
  void loadAssets(){
    // Resolve alongside this DLL, never from the process working directory.

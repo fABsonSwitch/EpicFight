@@ -6,7 +6,7 @@ static std::atomic<bool> available{},held{};
 static std::atomic<std::int64_t> opened{};
 static std::atomic<int> dx{},dy{},request{-1};
 static std::atomic<int> slots[count]{0,1,2,3,4,5};
-static Playback playback; // previewMutex
+static BodyPlayback playback; // previewMutex
 // A short tap may arrive entirely between two host ticks. Keep the
 // down edge even if the next MoveInputComponent is already neutral.
 static std::atomic<bool> interrupted{};

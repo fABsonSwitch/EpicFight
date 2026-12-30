@@ -129,3 +129,9 @@ extern "C" __declspec(dllexport) std::uint32_t EpicFight_CameraV1(
 extern "C" __declspec(dllexport) int EpicFight_InCombatV1() noexcept {
  return enabled.load() && battle.load() ? 1 : 0;
 }
+
+// The open wheel owns modal input. This query only covers the accepted
+// body animation and its release. Actor zero asks about the local gesture.
+extern "C" __declspec(dllexport) int EpicFight_EmoteV1(std::uint64_t actor) noexcept {
+ return enabled.load() && poses.load() && wheel::playback.owns(actor) ? 1 : 0;
+}

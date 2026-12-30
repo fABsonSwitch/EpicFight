@@ -78,6 +78,26 @@ int main(){
   }
   assert(!playback.advance(true,1).empty()&&playback.advance(false,2).empty());
   assert(playback.advance(true,6).empty()&&!playback.active());
+  BodyPlayback body;
+  for(int i=0;i<count;++i){
+   auto const& e=clips[i];
+   for(unsigned tick=0;tick<(e.ticks?e.ticks:500);++tick){
+    assert(body.advance(true,tick?-1:i,42)==e.path);
+    assert(body.active()&&body.owns(42)&&body.owns(0)&&!body.owns(43));
+   }
+   for(unsigned tick=0;tick<3;++tick){
+    assert(body.advance(e.ticks!=0,-1,42).empty());
+    assert(!body.active()&&body.owns(42));
+   }
+   assert(body.advance(false,-1,42).empty()&&!body.owns(42));
+  }
+  assert(body.advance(true,1,42)==clips[1].path);
+  assert(body.advance(false,-1,42).empty()&&body.owns(42));
+  assert(body.advance(true,5,42)==clips[5].path&&body.owns(42));
+  assert(body.advance(true,-1,7).empty()&&!body.owns(42)&&!body.owns(7));
+  assert(body.advance(true,2,7)==clips[2].path&&body.owns(7));
+  body.clear();
+  assert(!body.owns(0)&&!body.active());
  }
  {
   using namespace epic::outline;
