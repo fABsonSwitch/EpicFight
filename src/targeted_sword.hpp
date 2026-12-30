@@ -180,6 +180,12 @@ public:
   if(!recovering(actor,weapon))return false;
   return !arsenal::rushing(clip_)||clockAt(age_)+1e-8<.25;
  }
+ // Equipment swaps retire an aged combo in begin(). Do not reject the
+ // fresh input at an earlier recovery gate. Keep tick-zero pairing intact.
+ bool basicLockedForEquipment(preview::Identity actor,std::string_view weapon,std::string_view offhand)const{
+  if(age_&&req_.offhand&&*req_.offhand!=offhand)return false;
+  return basicLocked(actor,weapon);
+ }
  bool canTempo(preview::Identity actor,std::string_view weapon)const{
   if(!tracking_||actor!=req_.attacker||weapon!=req_.weapon||!playing())return false;
   auto& phase=arsenal::phases[clip_];

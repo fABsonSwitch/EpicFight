@@ -3171,7 +3171,7 @@ static bool suppressRepeat(Player& p,InputPath path){
   if(id==localIdentity&&(recallLock||whirl.holding||mover.state.busy()||dodge.locksActions()||guardState.interrupted()||(guardHeld&&guardState.blocking())))return true;
   // The preview clock has only four fixed sword timings. It cannot
   // decide readiness for a different weapon or a scaled animation.
-  if(!slot||!slot->state.basicLocked(id,main))return false;
+  if(!slot||!slot->state.basicLockedForEquipment(id,main,p.getOffhandSlot().getTypeName()))return false;
   // Reject premature clicks completely, including their feedback.
   // A subsequent attack needs a fresh press after recovery.
  }
@@ -3506,7 +3506,7 @@ LL_TYPE_INSTANCE_HOOK(HostSwing,ll::memory::HookPriority::Normal,ServerPlayer,&S
   std::lock_guard lock(previewMutex);
   auto slot=hostSlot(id,false);
   if(id==localIdentity&&(recallLock||whirl.holding||mover.state.busy()||dodge.locksActions()||guardState.interrupted()||(guardHeld&&guardState.blocking())))return false;
-  if(slot&&slot->state.basicLocked(id,getCarriedItem().getTypeName())&&!slot->state.startingClip()){
+  if(slot&&slot->state.basicLockedForEquipment(id,getCarriedItem().getTypeName(),getOffhandSlot().getTypeName())&&!slot->state.startingClip()){
    noteRepeat(InputPath::host);return false;
   }
  }

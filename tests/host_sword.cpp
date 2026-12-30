@@ -368,6 +368,21 @@ int main(){
   assert(swapped.begin(changed)&&swapped.startingClip()==opener);
   assert(!swapped.cancelIfOffhandChanged(*changed.offhand));
  }
+ // Input gates run before begin(), and must not retain an aged recovery
+ // lock after an equipment change. Tick-zero pairing remains unchanged.
+ {
+  targetedsword::State gate;
+  auto first=request();first.kit.off=weapons::Family::SWORD;
+  first.offhand="minecraft:iron_sword";
+  auto changed=first;changed.offhand="minecraft:diamond_sword";
+  assert(gate.begin(first));auto opener=gate.startingClip();
+  assert(gate.basicLockedForEquipment(attacker,first.weapon,*changed.offhand));
+  gate.tick(attacker,first.weapon,at);
+  assert(gate.basicLockedForEquipment(attacker,first.weapon,*first.offhand));
+  assert(!gate.basicLockedForEquipment(attacker,first.weapon,*changed.offhand));
+  assert(gate.begin(changed)&&gate.startingClip()==opener);
+  assert(gate.basicLockedForEquipment(attacker,changed.weapon,*changed.offhand));
+ }
  // The accepted exact offhand, not just its weapon family, owns the action.
  {
   targetedsword::State bound;
