@@ -328,6 +328,24 @@ int main(){
   targetedsword::ThrustHit previous;
   assert(!bound.claim(*issued,1,previous));
  }
+ // A paired target callback cannot turn an equipment or dimension
+ // change into a new attack before the accepted sweep's first tick.
+ {
+  targetedsword::State bound;
+  auto swing=request(0);swing.sweepOnly=true;
+  for(bool changedDimension:{false,true}){
+   assert(bound.begin(swing));
+   auto paired=request();
+   if(changedDimension)paired.attacker={attacker.actor,1};
+   else paired.weapon="minecraft:diamond_sword";
+   assert(!bound.begin(paired));
+   assert(!bound.tracking()&&!bound.startingTicket());
+   assert(!bound.tick(paired.attacker,paired.weapon,at));
+   // A subsequent independent input can start normally.
+   assert(bound.begin(paired)&&bound.startingTicket());
+   bound.clear();
+  }
+ }
  // The accepted exact offhand, not just its weapon family, owns the action.
  {
   targetedsword::State bound;
