@@ -221,6 +221,7 @@
 #include "emote.hpp"
 #include "view_handoff.hpp"
 #include "punchy_mode.hpp"
+#include "hand_replay_client.hpp"
 #include <nlohmann/json.hpp>
 #include <fstream>
 namespace epic_native {
@@ -3277,11 +3278,14 @@ LL_TYPE_INSTANCE_HOOK(MissedSword,ll::memory::HookPriority::Normal,LocalPlayer,&
  origin();
 }
 static thread_local unsigned firstDepth=0;
+#include "hand_replay.inl"
 static void reportShieldDraw(char const* path){
  static thread_local unsigned reports{};
  if(reports<6){++reports;logger().info("EPIC_SHIELD skipped stock {}",path);}
 }
 static bool stockWeaponPass(Actor& actor,ItemStack const& item,ItemContextFlags flags){
+ if(replayHands::owns(actor)&&!(unsigned(flags)&4u)&&!item.isNull()&&
+    item.getTypeName()==actor.getCarriedItem().getTypeName())return true;
  if(!enabled||!battle||!poses||!resourcePlayback||!jointplay::ready||!activeWorld()||
     (unsigned(flags)&4u)||!actor.isLocalPlayer()||actor.isSleeping()||actor.isInvisible()||
     !actor.isAlive()||static_cast<Player&>(actor).isSpectator())return false;
@@ -3374,6 +3378,12 @@ static void sampleHandProjection(::Actor const* actor=nullptr){
 LL_TYPE_INSTANCE_HOOK(FirstPass,ll::memory::HookPriority::Normal,ItemInHandRenderer,&ItemInHandRenderer::renderFirstPerson,void,
  ::BaseActorRenderContext& context,::Matrix const& projection,::ItemContextFlags flags){
  struct Depth{Depth(){++firstDepth;}~Depth(){--firstDepth;}} guard;
+ std::optional<replayHands::Scope> replay;
+ if(firstDepth==1&&replayHands::ready()){
+  auto state=epic::handreplay::state();
+  if(epic::handreplay::recording(state)||epic::handreplay::watching(state))
+   replay.emplace().enter(context,flags,state);
+ }
  // The parameter is prevProj, the world camera that will be restored
  // after the arm pass. Read the hand lens while its geometry is drawn.
  if(!ribbons::active())return origin(context,projection,flags);
@@ -4918,6 +4928,7 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
   link.actor=player.getRuntimeID().rawID;
  }
  bool jointed=timed&&!view&&jointplay::ready;
+ if(jointed)replayHands::marker.start(player.getRuntimeID().rawID,path,strike);
  if(jointed){
   bool dodge=path.starts_with("biped/skill/knockdown_wakeup_")||path.starts_with("biped/skill/roll_")||path.starts_with("biped/skill/step_");
   jointplay::start(player.getRuntimeID().rawID,name,blend,strike?phase->blend:dodge?epic::dodge::link:0.);
@@ -7396,6 +7407,10 @@ LL_TYPE_INSTANCE_HOOK(GeometryPose,ll::memory::HookPriority::Normal,ClientAnimat
  ::DataDrivenGeometry const& sourceGeo){
  struct Depth{unsigned& d;explicit Depth(unsigned& v):d(v){++d;}~Depth(){--d;}} guard(geometryDepth);
  auto& bones=origin(sourceGeo);
+ if(geometryDepth==1&&replayHands::pass){
+  replayHands::pass->geometry(this,(*mRenderParams).mActor,bones);
+  if(replayHands::pass->playing)return bones;
+ }
  if(geometryDepth==1&&enabled&&ribbons::visible()){
   auto* actor=(*mRenderParams).mActor;
   sampleHandProjection(actor);
@@ -7759,10 +7774,12 @@ public:
       if(!lightSampler)logger().warn("Epic Fight: particle light table unavailable");
       if(!glintInstalled)logger().warn("Epic Fight: weapon glint unavailable");
       logger().info("EPIC_FIRST_HOOK pass={} item={}",passInstalled,handInstalled);
+      if(passInstalled&&handInstalled&&geometryInstalled)epic::handreplay::start();
       renderObserved.store(false);geometryObserved.store(false);acceptedSwings.store(0);acceptedTargetAttacks.store(0);combatTraceMask.store(0);generation.fetch_add(1);enabled=true;return true;
    }catch(...){disable();return false;}
  }
  bool disable(){
+   if(!epic::handreplay::stop())return false;
    combatCamera::shutdown();
    tps::editing=false;
    tps::dialog=nullptr;
