@@ -431,11 +431,14 @@ public:
  }
  bool begin(Request req){
   if(!req.attacker.actor||(!req.target)!=req.sweepOnly||req.target==req.attacker.actor||!arsenal::select(req.weapon,req.kit,0,req.sprint)||!worldsword::modelToWorld(req.pose)){clear();return false;}
+  const bool offhandChanged=req_.offhand&&req.offhand&&*req_.offhand!=*req.offhand;
   // A target callback for an accepted sweep cannot become a fresh action
-  // merely because the mainhand or dimension changed before tick one.
+  // merely because equipment or dimension changed before tick one.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target&&
-     (req.attacker!=req_.attacker||req.weapon!=req_.weapon)){clear();return false;}
-  if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||age_>timeout()))clear();
+     (req.attacker!=req_.attacker||req.weapon!=req_.weapon||offhandChanged)){clear();return false;}
+  // Input may arrive before the next host tick checks equipment. Retire
+  // the previous combo before a same-family offhand swap can hide it.
+  if(tracking_&&(req.attacker!=req_.attacker||req.weapon!=req_.weapon||offhandChanged||age_>timeout()))clear();
   if(stabVictim_||(tracking_&&!age_&&(arsenal::revelation(clip_)||clip_==arsenal::stab||clip_==arsenal::cut||clip_==arsenal::edge||arsenal::tsunami(clip_)||clip_==arsenal::thunder||clip_==arsenal::guillotine||clip_==arsenal::sharp||arsenal::rushing(clip_)||arsenal::bladeRush(clip_)||arsenal::grapple(clip_)||arsenal::draw(clip_)||clip_==arsenal::spire||clip_==arsenal::spireFinish||multiPhase(clip_))))return false;
   // A paired target event before tick one narrows the same action.
   if(tracking_&&!age_&&req_.sweepOnly&&req.target){

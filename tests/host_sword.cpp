@@ -346,6 +346,28 @@ int main(){
    bound.clear();
   }
  }
+ // An independent input can arrive after an exact offhand swap but before
+ // HostPlayerTick observes it. Do not inherit the old combo's next clip.
+ {
+  targetedsword::State swapped;
+  auto first=request();
+  first.kit.off=weapons::Family::SWORD;
+  first.offhand="minecraft:iron_sword";
+  assert(swapped.begin(first));
+  auto opener=swapped.startingClip();
+  assert(opener);
+  for(unsigned t=0;t<60&&swapped.basicLocked(attacker,first.weapon);++t)
+   swapped.tick(attacker,first.weapon,at);
+  assert(!swapped.basicLocked(attacker,first.weapon)&&swapped.tracking());
+  // Establish that the unchanged equipment really would chain.
+  assert(swapped.begin(first)&&swapped.startingClip()!=opener);
+  for(unsigned t=0;t<60&&swapped.basicLocked(attacker,first.weapon);++t)
+   swapped.tick(attacker,first.weapon,at);
+  assert(!swapped.basicLocked(attacker,first.weapon)&&swapped.tracking());
+  auto changed=first;changed.offhand="minecraft:diamond_sword";
+  assert(swapped.begin(changed)&&swapped.startingClip()==opener);
+  assert(!swapped.cancelIfOffhandChanged(*changed.offhand));
+ }
  // The accepted exact offhand, not just its weapon family, owns the action.
  {
   targetedsword::State bound;
