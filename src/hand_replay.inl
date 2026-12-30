@@ -23,6 +23,18 @@ static Marker marker;
 static bool ready(){
  return enabled&&poses&&arms&&resourcePlayback&&jointplay::ready&&geometryPath&&stream::running;
 }
+static epic::bodyreplay::Frame readBody(){
+ if(!enabled||!poses||!battle||!activeWorld()||!jointplay::ready||!resourcePlayback)return {};
+ // Avoid hostSlot(): it retires expired gameplay slots as a side effect.
+ std::lock_guard guard(previewMutex);
+ if(!strikeLayer||!localIdentity.actor)return {};
+ for(auto const& slot:hostSlots)if(slot.identity==localIdentity){
+  if(auto v=slot.state.visualInterval(localIdentity))
+   return {ID(localIdentity.actor),{clipKey(v->clip),key(v->main),float(v->begin),float(v->end),v->age}};
+  break;
+ }
+ return {};
+}
 struct Scope;
 static thread_local Scope* pass{};
 struct Scope {
@@ -221,9 +233,29 @@ static bool owns(Actor const& actor){return pass&&pass->playing&&pass->found&&pa
 extern "C" __declspec(dllexport) std::uint32_t EpicFight_ReplayActionV1(
  std::uint64_t actor,std::uint64_t gen,std::int64_t tick,char const* main,std::int64_t* start
 )noexcept try{
- if(!replayHands::ready()||!main||!start)return 0;
+ if(!enabled||!poses||!main||!start)return 0;
  auto s=epic::handreplay::state();
+ if(auto p=epic::bodyreplay::channel.read(s,actor,gen,tick,main)){
+  *start=tick-p->age;
+  return 1;
+ }
+ if(!replayHands::ready())return 0;
  return epic::handreplay::channel.action(s,actor,gen,tick,main,*start);
+}catch(...){return 0;}
+
+// Optional full body for stock remote rigs. Return a ten-bit authored
+// bone mask and 10*9 local deltas. No state from the first-person pass.
+extern "C" __declspec(dllexport) std::uint32_t EpicFight_ReplayBodyV1(
+ std::uint64_t actor,std::uint64_t gen,std::int64_t tick,char const* main,float* out,std::uint32_t count
+)noexcept try{
+ if(!enabled||!poses||!main||!out||count!=epic::bodyreplay::components)return 0;
+ auto s=epic::handreplay::state();
+ auto packet=epic::bodyreplay::channel.read(s,actor,gen,tick,main);
+ if(!packet)return 0;
+ auto data=renderAssets.load(std::memory_order_acquire);
+ if(!data||!data->replayBody||!data->rigidArms)return 0;
+ auto alpha=(s.flags&PLAYBACK_STATE_HAS_TICK_ALPHA)?s.tickAlpha:0.f;
+ return data->replayBody->sample(data->rig,*data->rigidArms,data->catalog,*packet,alpha,out,count);
 }catch(...){return 0;}
 
 // Hand provider only. The global combat, stance and camera APIs continue

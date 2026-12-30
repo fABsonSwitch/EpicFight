@@ -267,6 +267,7 @@ struct MobPoseAssets{
  std::size_t socket{};
 };
 struct SwordPoseAssets{
+ std::optional<epic::bodyreplay::Stock> replayBody;
  std::array<MobPoseAssets,7> mobRigs;
  MobPoseAssets dragon;
  bool dragonReady{};
@@ -7540,6 +7541,7 @@ class Mod{
      if(biped==rigs.end())throw std::runtime_error("source biped missing");
      auto tool=epic::sweep::toolIndex(*biped);if(!tool)throw std::runtime_error("source weapon socket missing");
      auto candidate=std::make_shared<SwordPoseAssets>();candidate->rig=std::move(*biped);candidate->toolIndex=*tool;candidate->rigidArms=epic::stockpreview::rigidArms(candidate->rig);
+     candidate->replayBody=epic::bodyreplay::Stock::bind(candidate->rig);
      for(auto const& joint:candidate->rig.joints)
        logger().info("Epic Fight: source joint {} id={} parent={}",joint.name,joint.sourceId,joint.parent);
      constexpr std::array<std::string_view,4> names{"biped/combat/sword_auto1","biped/combat/sword_auto2","biped/combat/sword_auto3","biped/combat/sword_dash"};

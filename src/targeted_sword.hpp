@@ -142,6 +142,17 @@ class State{
  }
  void invalidate(){missed_.clear();resolving_=0;stabVictim_=0;reserved_.reset();serial_=ticket();issued_=false;}
 public:
+ // Client recording reads the two authoritative source times of the
+ // already simulated interval. It cannot advance, cancel, or hit again.
+ struct VisualInterval{
+  std::string_view clip,main;
+  double begin{},end{};
+  unsigned age{};
+ };
+ std::optional<VisualInterval> visualInterval(preview::Identity actor)const{
+  if(!tracking_||!age_||actor!=req_.attacker||clip_>=arsenal::phases.size())return {};
+  return VisualInterval{arsenal::phases[clip_].clip,req_.weapon,clockAt(age_-1),clockAt(age_),age_-1};
+ }
  std::optional<unsigned> startingClip()const{
   if(tracking_&&pending_&&age_==0)return clip_;
   return {};

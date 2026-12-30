@@ -1,5 +1,6 @@
 #pragma once
 #include "hand_replay.hpp"
+#include "body_replay.hpp"
 #include <atomic>
 #include "ll/api/event/world/ClientLevelTickEvent.h"
 #include "ll/api/event/client/ClientExitLevelEvent.h"
@@ -7,6 +8,7 @@
 #include "ll/api/event/EventBus.h"
 #include <Windows.h>
 
+namespace epic_native::replayHands {static epic::bodyreplay::Frame readBody();}
 namespace epic::handreplay {
 // The optional DLL may be loaded after Epic Fight. Borrow one reference for
 // each SDK call and never cache its function pointers.
@@ -43,6 +45,7 @@ inline void pump() {
     if(!running)return;
     Source host;
     if(owner && owner!=host.module) {
+        bodyreplay::channel.detach(nullptr);
         channel.detach(nullptr);
         owner=nullptr;attempted=false;threadId=0;
     }
@@ -50,6 +53,7 @@ inline void pump() {
     if(!attempted) {
         attempted=true;owner=host.module;threadId=GetCurrentThreadId();
         bool ok=channel.attach(*host.api);
+        if(ok)bodyreplay::channel.attach(*host.api);
 #ifdef EPIC_REPLAY_DIAGNOSTICS
         diagnostic().info("EPIC_REPLAY registration={} thread={}",ok,threadId);
 #endif
@@ -58,6 +62,12 @@ inline void pump() {
     if(!channel.attached() || threadId!=GetCurrentThreadId())return;
     auto state=host.read();
     bool wrote=channel.publish(*host.api,state);
+    bool world=bodyreplay::channel.pump(*host.api,state,epic_native::replayHands::readBody);
+#ifdef EPIC_REPLAY_DIAGNOSTICS
+    if(world)diagnostic().info("EPIC_REPLAY_WORLD tick={} wrote=true",state.currentTick);
+#else
+    (void)world;
+#endif
 #ifdef EPIC_REPLAY_DIAGNOSTICS
     static std::uint64_t gen=~std::uint64_t{};
     static unsigned last=~0u;
@@ -75,6 +85,7 @@ inline bool disconnect(){
     if(!attempted)return true;
     Source host;
     if(owner==host.module && threadId!=GetCurrentThreadId() && channel.attached())return false;
+    bodyreplay::channel.detach(owner==host.module?host.api:nullptr);
     channel.detach(owner==host.module?host.api:nullptr);
     owner=nullptr;attempted=false;threadId=0;
     return true;
