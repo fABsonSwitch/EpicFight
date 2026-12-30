@@ -45,7 +45,7 @@ static auto& log(){return ll::mod::NativeMod::current()->getLogger();}
 static epic::rig::Rig rig;
 static epic::weaponpreview::Catalog clips;
 static unsigned socketIndex{};
-struct Fighter {sword::State swing; Id last{}; std::string offhand;};
+struct Fighter {sword::State swing; Id last{};};
 static std::unordered_map<Id,Fighter> fighters;
 static thread_local sword::ReplayGate* replay{};
 static bool ready{};
@@ -123,16 +123,18 @@ static void start(Player& p,Id victim){
  if(!pose)return;
  auto id=Id(p.getRuntimeID().rawID);
  auto& f=fighters[id]; f.last=p.getLevel().getCurrentTick().tickID;
- // Bind the offhand to the accepted action, not merely the replay tick.
- // Changing equipment cancels the previous action and its contact ledger.
+ // Let the shared state reject a paired target callback if its exact
+ // offhand differs from the already accepted swing. Clearing it first
+ // would incorrectly turn that callback into a fresh attack.
  auto offhand=p.getOffhandSlot().getTypeName();
- if(f.offhand!=offhand){f.swing.clear();f.offhand=offhand;}
+ bool paired=victim&&f.swing.startingTicket()&&!f.swing.target();
+ if(!paired)f.swing.cancelIfOffhandChanged(offhand);
  epic::arsenal::Loadout kit;
  kit.air=!p.isOnGround();
  kit.off=gear::classify(offhand);
  for(int i=0;i<4;++i)kit.weight+=epic::arsenal::armor(p.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName());
  auto prev=f.swing.startingTicket();
- if(f.swing.begin({{id,int(p.getDimensionId())},victim,p.getCarriedItem().getTypeName(),*pose,!victim,p.isSprinting(),kit})&&f.swing.startingTicket()!=prev){
+ if(f.swing.begin({{id,int(p.getDimensionId())},victim,p.getCarriedItem().getTypeName(),*pose,!victim,p.isSprinting(),kit,std::string(offhand)})&&f.swing.startingTicket()!=prev){
   if(auto index=f.swing.startingClip())broadcast(static_cast<ServerPlayer&>(p),*index,f.swing.rate());
  }
 }
@@ -169,7 +171,7 @@ LL_TYPE_INSTANCE_HOOK(Tick,ll::memory::HookPriority::Normal,ServerPlayer,&Server
  auto identity=epic::preview::Identity{me,int(getDimensionId())};
  auto mainhand=getCarriedItem().getTypeName();
  auto offhand=getOffhandSlot().getTypeName();
- if(it->second.offhand!=offhand){fighters.erase(it);return;}
+ if(it->second.swing.cancelIfOffhandChanged(offhand)){fighters.erase(it);return;}
  auto contact=it->second.swing.tick(identity,mainhand,*pose);
  if(!contact||contact->clip>=epic::arsenal::phases.size())return;
  auto ix=clips.find(epic::arsenal::phases[contact->clip].clip);
