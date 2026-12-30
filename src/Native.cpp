@@ -3320,9 +3320,14 @@ LL_TYPE_INSTANCE_HOOK(ShieldItemPass,ll::memory::HookPriority::Normal,ItemInHand
 LL_TYPE_INSTANCE_HOOK(HandGlint,ll::memory::HookPriority::Normal,DataDrivenModel,&DataDrivenModel::render,void,
  std::shared_ptr<::DataDrivenRenderer> renderer,::ActorRenderData& data,::Vec3 const& pos,::Vec3 const& camera){
  auto draw=[&]{origin(std::move(renderer),data,pos,camera);};
+ // The first-person renderer can supply its own animation component.
+ // Its hierarchy keys overlap the cached actor's but the poses do not.
+ std::optional<replayHands::Scope::Model> replayModel;
  if(replayHands::pass&&replayHands::pass->playing&&firstDepth==1&&!data.mIsInUI&&
-    data.mActor==replayHands::pass->player&&!data.mItemStack)
+    data.mActor==replayHands::pass->player&&!data.mItemStack){
   replayHands::pass->prime(5);
+  replayModel.emplace().enter(*replayHands::pass,data.mAnimationComponent);
+ }
  if(!enabled||!battle||!poses||!resourcePlayback||!arms||data.mIsInUI||
     (firstDepth&&data.mActor&&handview::yielded(*data.mActor)))return draw();
  if(shieldWrist&&activeWorld()&&((data.mActor&&data.mActor->isLocalPlayer())||(firstDepth&&!data.mActor))){

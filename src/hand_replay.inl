@@ -108,20 +108,55 @@ struct Scope {
   found=true;
   return true;
  }
- bool apply(int id,std::vector<::BoneOrientation>& bones){
+ struct Model {
+  Scope* owner{};
+  ::AnimationComponent* component{};
+  std::array<Saved,4> held{};
+  unsigned size{};
+  void enter(Scope& s,::AnimationComponent& data){
+   if(!s.playing||!s.player||s.model||firstDepth!=1||&data==s.player->mAnimationComponent.get())return;
+   component=&data;
+   owner=&s;
+   s.model=this;
+   for(auto& [key,rig]:*component->mBoneOrientations)
+    if(s.apply(static_cast<int>(key),rig,this))s.source=6;
+  }
+  ~Model(){
+   if(!owner)return;
+   owner->model=nullptr;
+   owner->restore(*component,held,size);
+  }
+ };
+ Model* model{};
+ void restore(::AnimationComponent& component,std::array<Saved,4>const& originals,unsigned n)noexcept try{
+  if(!n)return;
+  for(auto& [key,rig]:*component.mBoneOrientations)
+   for(unsigned i=0;i<n;++i)if(static_cast<int>(key)==originals[i].rig){
+    Pose current;
+    if(read(rig,current)){
+     for(unsigned j=0;j<pose.size();++j)
+      for(unsigned k=0;k<pose[j].size();++k)
+       if(current[j][k]==pose[j][k])current[j][k]=originals[i].pose[j][k];
+     write(rig,current);
+    }
+   }
+ }catch(...){}
+ bool apply(int id,std::vector<::BoneOrientation>& bones,Model* target=nullptr){
   if(!playing)return false;
+  auto& originals=target?target->held:saved;
+  auto& n=target?target->size:count;
   Pose now{};
   if(!read(bones,now)||!safe(now))return false;
-  for(unsigned i=0;i<count;++i)if(saved[i].rig==id){
+  for(unsigned i=0;i<n;++i)if(originals[i].rig==id){
    // A later controller can legitimately replace only part of the pose.
    for(unsigned j=0;j<pose.size();++j)
     for(unsigned k=0;k<pose[j].size();++k)
-     if(now[j][k]!=pose[j][k])saved[i].pose[j][k]=now[j][k];
+     if(now[j][k]!=pose[j][k])originals[i].pose[j][k]=now[j][k];
    write(bones,pose);
    return true;
   }
-  if(count>=saved.size())return false;
-  saved[count++]={id,now};
+  if(n>=originals.size())return false;
+  originals[n++]={id,now};
   write(bones,pose);
   found=true;
   return true;
@@ -132,20 +167,22 @@ struct Scope {
  void evaluated(::Actor* actor,Map& rigs,unsigned stage){
   if(!player||actor!=player||firstDepth!=1||!player->mAnimationComponent.get())return;
   auto& local=*player->mAnimationComponent.get()->mBoneOrientations;
-  if(playing&&std::addressof(local)!=std::addressof(rigs))return;
+  auto* target=model&&std::addressof(*model->component->mBoneOrientations)==std::addressof(rigs)?model:nullptr;
+  if(playing&&!target&&std::addressof(local)!=std::addressof(rigs))return;
   for(auto& [key,rig]:rigs){
    if(capture){
     if(observe(rig,stage))break;
-   }else if(playing&&apply(static_cast<int>(key),rig))source=stage;
+   }else if(playing&&apply(static_cast<int>(key),rig,target))source=target?7:stage;
   }
  }
  bool geometry(::ClientAnimationComponent* component,::Actor* actor,std::vector<::BoneOrientation>& bones){
-  if(!player||actor!=player||component!=player->mAnimationComponent.get()||firstDepth!=1)return false;
+  auto* target=model&&component==model->component?model:nullptr;
+  if(!player||actor!=player||(!target&&component!=player->mAnimationComponent.get())||firstDepth!=1)return false;
   if(capture){observe(bones,3);return false;}
   if(playing)for(auto& [key,rig]:*component->mBoneOrientations){
    if(std::addressof(rig)==std::addressof(bones)){
-    if(!apply(static_cast<int>(key),rig))return false;
-    source=3;
+    if(!apply(static_cast<int>(key),rig,target))return false;
+    source=target?8:3;
     return true;
    }
   }
@@ -157,18 +194,7 @@ struct Scope {
   try{
    if(capture&&!found&&player->mAnimationComponent.get())
     evaluated(player,*player->mAnimationComponent.get()->mBoneOrientations,1);
-   if(count&&player->mAnimationComponent.get()){
-    for(auto& [key,rig]:*player->mAnimationComponent.get()->mBoneOrientations)
-     for(unsigned i=0;i<count;++i)if(static_cast<int>(key)==saved[i].rig){
-      Pose current;
-      if(read(rig,current)){
-       for(unsigned j=0;j<pose.size();++j)
-        for(unsigned k=0;k<pose[j].size();++k)
-         if(current[j][k]==pose[j][k])current[j][k]=saved[i].pose[j][k];
-       write(rig,current);
-      }
-     }
-   }
+   if(count&&player->mAnimationComponent.get())restore(*player->mAnimationComponent.get(),saved,count);
    while(assigned){
     auto& v=vars[--assigned];
     player->mMolangVariables->setMolangVariable(v.index,v.original);
