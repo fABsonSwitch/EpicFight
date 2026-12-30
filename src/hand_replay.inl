@@ -216,6 +216,16 @@ struct Scope {
 };
 static bool owns(Actor const& actor){return pass&&pass->playing&&pass->found&&pass->player==&actor&&firstDepth==1;}
 }
+// A retained combat pose can drive a remote visual strike in Moves
+// even when Playback is in free camera. No input or combat is issued.
+extern "C" __declspec(dllexport) std::uint32_t EpicFight_ReplayActionV1(
+ std::uint64_t actor,std::uint64_t gen,std::int64_t tick,char const* main,std::int64_t* start
+)noexcept try{
+ if(!replayHands::ready()||!main||!start)return 0;
+ auto s=epic::handreplay::state();
+ return epic::handreplay::channel.action(s,actor,gen,tick,main,*start);
+}catch(...){return 0;}
+
 // Hand provider only. The global combat, stance and camera APIs continue
 // to describe the live game. Old recordings and mismatched items decline.
 extern "C" __declspec(dllexport) int EpicFight_ReplayViewV1(char const* main,char const* off)noexcept try{

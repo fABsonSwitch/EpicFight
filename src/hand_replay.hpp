@@ -116,13 +116,14 @@ class Channel {
  mutable std::mutex lock;
  Frame pending{},latest{};
  std::uint32_t handle{};
+ ID firstSample{-1};
  ID sentActor{},sentTick{-1};
  bool hadPose{},paused{};
  static void reset(void* data)noexcept try{
   if(!data)return;
   auto& self=*static_cast<Channel*>(data);
   std::lock_guard guard(self.lock);
-  self.latest={};
+  self.latest={};self.firstSample=-1;
  }catch(...){}
  static void receive(void* data,PlaybackRecord const* r)noexcept try{
   if(!data||!r||r->structSize<sizeof(*r)||r->channelVersion!=1||
@@ -132,7 +133,11 @@ class Channel {
   std::memcpy(&p,r->data,sizeof(p));
   auto& self=*static_cast<Channel*>(data);
   std::lock_guard guard(self.lock);
-  self.latest=p.valid(r->tick)?Frame{r->actorRuntimeId,r->tick,p}:Frame{};
+  if(!p.valid(r->tick)||!p.clip){self.latest={};self.firstSample=-1;return;}
+  auto const& prev=self.latest.value;
+  if(self.latest.actor!=r->actorRuntimeId||prev.sequence!=p.sequence||prev.clip!=p.clip||
+     prev.main!=p.main||prev.off!=p.off||prev.sampled>p.sampled||p.sampled-prev.sampled>3)self.firstSample=p.sampled;
+  self.latest={r->actorRuntimeId,r->tick,p};
  }catch(...){}
 public:
  bool attach(PlaybackApiV1 const& api){
@@ -147,7 +152,7 @@ public:
   handle=0;
   sentActor=0;sentTick=-1;hadPose=paused=false;
   std::lock_guard guard(lock);
-  latest=pending={};
+  latest=pending={};firstSample=-1;
  }
  // Preserve both ends of the captured tick. A seek sample and a forward
  // sample always use the same two poses, even when the editor is paused.
@@ -189,6 +194,22 @@ public:
   sentTick=s.currentTick;sentActor=f.actor;hadPose=f.value.clip!=0;
   return true;
  }
+ // V1 stores the pose tick, not an attack start. Retain the first sample of
+ // a continuous sequence, including catch-up packets supplied by the SDK.
+ // A baseline in mid-combo starts at that sample, never at a guessed offset.
+ unsigned action(PlaybackState const& s,std::uint64_t actor,std::uint64_t gen,
+                 ID tick,std::string_view main,ID& start)const{
+  if(!actor||!(s.flags&PLAYBACK_STATE_REPLAY_ACTIVE)||(s.flags&PLAYBACK_STATE_CATCHING_UP)||
+     tick<0||tick>2147483647||tick!=s.currentTick||gen!=s.seekGeneration||
+     actor!=std::uint64_t(s.recordedPlayerRuntimeId))return 0;
+  std::lock_guard guard(lock);
+  auto const& p=latest.value;
+  if(!p.clip||latest.actor!=s.recordedPlayerRuntimeId||latest.tick>tick||tick-p.sampled>3||
+     p.main!=key(main)||firstSample<0||firstSample>p.sampled)return 0;
+  start=firstSample;
+  return 1;
+ }
+
  std::optional<Packet> resolve(PlaybackState const& s,std::string_view main,std::string_view off)const{
   if(!watching(s))return {};
   std::lock_guard guard(lock);
