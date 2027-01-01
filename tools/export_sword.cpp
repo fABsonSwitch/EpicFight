@@ -19,7 +19,8 @@ static pose::Matrix backSocket(bool left){
  return pose::multiply(chest,undoHand);
 }
 int main(int argc,char** argv){
- bool joints=argc==4&&std::string_view(argv[3])=="--joints";
+ bool parcool=argc==4&&std::string_view(argv[3])=="--parcool-rolls";
+ bool joints=parcool||(argc==4&&std::string_view(argv[3])=="--joints");
  if(argc!=3&&!joints)return 1;
  auto rigs=rig::load(argv[1]);
  auto lib=cache::load(argv[2]);
@@ -169,7 +170,7 @@ int main(int argc,char** argv){
                "biped/skill/guard_longsword_hit_active1","biped/skill/guard_longsword_hit_active2",
                "biped/skill/guard_break1","biped/skill/guard_break2"})names.insert(hit);
  for(auto const& c:weapons::combos){
-  if(c.count){
+  if(c.count&&!parcool){
    std::cout<<"chain "<<weapons::living(c.family,c.style,"IDLE","idle");
    for(auto path:c.basic)if(!path.empty())std::cout<<" "<<path;
    std::cout<<"\n";
@@ -192,7 +193,9 @@ int main(int argc,char** argv){
    add(base);
   }
  }
- for(auto const& layer:layers)std::cout<<"layer "<<layer<<"\n";
+ if(parcool){
+  names={"biped/skill/roll_forward","biped/skill/roll_backward","biped/roll_left","biped/roll_right"};
+ }else for(auto const& layer:layers)std::cout<<"layer "<<layer<<"\n";
  for(auto path:names){
   if(path.empty())continue;
   auto sourceName=path=="biped/combat/player_knockdown"?"biped/combat/knockdown":
@@ -202,6 +205,8 @@ int main(int argc,char** argv){
   auto clip=std::find_if(lib.clips.begin(),lib.clips.end(),[&](auto const& c){return c.name==weapons::asset(sourceName);});
   if(clip==lib.clips.end()){std::cerr<<"Missing "<<path<<"\n";return 7;}
   auto bound=rig::bind(source,*clip);if(!bound)return 8;
+  // Epic ParCool clears Root X/Z on the animation. Dodge moves the actor.
+  if(parcool)bound->separateTravel=true;
   double duration=0;
   for(auto const& track:bound->tracks)for(auto const& key:track)duration=std::max(duration,key.time);
   auto phase=std::find_if(arsenal::phases.begin(),arsenal::phases.end(),[&](auto& p){return p.clip==path;});
@@ -225,7 +230,9 @@ int main(int argc,char** argv){
   int frames=std::max(1,int(std::round(60*duration)));
   // Evaluate quarter frames from the original joint transforms. The pack
   // builder drops redundant samples before writing the animation JSON.
-  if(joints&&melee)frames*=4;
+  // In ParCool rolls the forearm turns under a chest-fixed tool. Interpolate
+  // quarter frames so the tool tip stays on the back between samples.
+  if(joints&&(melee||parcool))frames*=4;
   std::cout<<"clip "<<path<<" "<<duration<<" "<<frames<<" "<<moving<<" "<<(melee?phase->blend:recall?(path.ends_with("_call")?.1:.05):0.)<<" "<<(melee?phase->recovery:recall?(path.ends_with("_call")?.55:.8):0.)<<"\n";
   rig::Sample sample;adapter::Result previous{};
   std::vector<adapter::Result> keys;
@@ -253,7 +260,8 @@ int main(int argc,char** argv){
     }
     continue;
    }
-   if((gesture||path=="biped/living/climb")&&joints)for(unsigned side=0;side<2;++side){
+   // Epic ParCool moves both tool sockets to the chest for all four rolls.
+   if((parcool||gesture||path=="biped/living/climb")&&joints)for(unsigned side=0;side<2;++side){
     auto const& joint=source.joints[side?offIndex:toolIndex];
     auto back=pose::multiply(sample.model[arms->chest],backs[side]);
     sample.skin[joint.sourceId]=pose::multiply(back,joint.inverseGlobalBind);
