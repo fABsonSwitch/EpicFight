@@ -5801,6 +5801,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   epic::meteor::Plan slam;
   double fractureRadius=0;bool simpleFracture=false;
   epic::collision::Vec fracturePoint{};
+  std::string effectMainhand,effectOffhand;
+  std::uint64_t thunderTarget=0;
   std::optional<epic::targetedsword::Contact> contact;
   std::string contactMainhand,contactOffhand;
   std::optional<unsigned> starting;
@@ -6155,6 +6157,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     contact=slot->state.tick(id,weapon,*p);
     if(contact){contactMainhand=weapon;contactOffhand=getOffhandSlot().getTypeName();}
     thunder=id==localIdentity&&slot->state.summonsThunder();
+    if(thunder){effectMainhand=weapon;effectOffhand=getOffhandSlot().getTypeName();thunderTarget=selectedTarget.load();}
     auto event=slot->state.groundEvent();
     using Fracture=epic::targetedsword::State::Fracture;
     simpleFracture=event==Fracture::dash;
@@ -6175,6 +6178,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
       auto tool=epic::pose::multiply(*world,collisionPoseScratch.model[swordPoses->toolIndex]);
       fracturePoint=epic::pose::transformPoint(tool,simpleFracture?epic::collision::Vec{0,-.24,-2}:epic::collision::Vec{0,-.2,-1.8});
       fractureRadius=simpleFracture?1.1:dash.meteor.radius(epic::stun::impact(weapon,getOffhandSlot().getTypeName()=="minecraft:shield"));
+      effectMainhand=weapon;effectOffhand=getOffhandSlot().getTypeName();
      }
     }
     if(contact&&contact->clip==epic::reference::dash&&id==localIdentity&&dash.id.actor){
@@ -6278,7 +6282,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
         logger().info("EPIC_SKILL emergency_escape free={} break={}",free,escapeBreak);
        }
        if(cancel){
-        contact.reset();pull={};thunder=false;strikeLayer=false;
+        contact.reset();pull={};thunder=false;fractureRadius=0;strikeLayer=false;
         previewClock.clear();renderMailbox.clear();
         if(mobDiagnostics)logger().info("EPIC_CANCEL dodge weapon={} ordinary={}",item,ordinaryCancel);
        }
@@ -6578,8 +6582,17 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    dragonfight::tick(*this,gen);
    witherfight::tick(*this,gen);
   }
-  if(fractureRadius>0&&battle&&gen==generation)groundImpact(*this,fracturePoint,fractureRadius,simpleFracture);
-  if(thunder&&battle&&gen==generation)summonThunder(*this,selectedTarget.load());
+  // These events can cause native damage even when the blade misses. Like a
+  // deferred contact, they belong to the actor, world and equipment that issued them.
+  auto effectEligible=[&](){
+   return enabled.load()&&battle.load()&&hostSwordEnabled.load()&&gen==generation.load()&&
+    hostEligible(*this)&&hasRuntimeID()&&
+    static_cast<std::uint64_t>(getRuntimeID().rawID)==id.actor&&
+    static_cast<int>(getDimensionId())==id.dimension&&
+    getCarriedItem().getTypeName()==effectMainhand&&getOffhandSlot().getTypeName()==effectOffhand;
+  };
+  if(fractureRadius>0&&effectEligible())groundImpact(*this,fracturePoint,fractureRadius,simpleFracture);
+  if(thunder&&effectEligible())summonThunder(*this,thunderTarget);
   if(!contact)return;
   // The contact was issued before movement, animation and mob callbacks.
   // Do not replay it with another player's identity or newly held equipment.
