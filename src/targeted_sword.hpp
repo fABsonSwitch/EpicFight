@@ -27,6 +27,12 @@ public:
   used_=true;return ReplayDecision::allow;
  }
 };
+// A runtime ID lookup after a native callback may resolve another actor.
+// Compare addresses without dereferencing the old pointer; never transfer
+// the original hit's reactions or bookkeeping to a replacement actor.
+template<class Actor> Actor* originalActor(Actor* original,Actor* observed){
+ return original&&original==observed?observed:nullptr;
+}
 // Forge AttackAnimation saves the victim's timer, clears it for one
 // accepted contact, then restores the saved value even when it was zero.
 // Resolve again after damage because the attack may have removed the mob.
@@ -37,7 +43,7 @@ auto attackContact(Actor& victim,Resolve resolve,Attack attack){
   int ticks;
   Resolve& find;
   ~Restore(){
-   if(auto* live=find();live==original)live->mInvulnerableTime=ticks;
+   if(auto* live=originalActor(original,find()))live->mInvulnerableTime=ticks;
   }
  } guard{&victim,victim.mInvulnerableTime,resolve};
  victim.mInvulnerableTime=0;

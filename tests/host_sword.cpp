@@ -142,6 +142,10 @@ int main(){
  {
   struct Victim {int mInvulnerableTime;};
   Victim husk{},other{7};
+  assert(targetedsword::originalActor(&husk,&husk)==&husk);
+  assert(!targetedsword::originalActor(&husk,&other));
+  assert(!targetedsword::originalActor(&husk,static_cast<Victim*>(nullptr)));
+  assert(!targetedsword::originalActor(static_cast<Victim*>(nullptr),&other));
   auto find=[&]{return &husk;};
   for(int initial:{0,1,5,10,20}){
    husk.mInvulnerableTime=initial;

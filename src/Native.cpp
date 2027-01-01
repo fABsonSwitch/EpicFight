@@ -6780,8 +6780,12 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    // A rejected damage request does not spend a strike. Effects-only
    // and absorbed hits still count even when health stays unchanged.
    bool counts=countsAsStrike(result);
-   auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
-   auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
+   auto findVictim=[&]{return getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);};
+   auto* observed=findVictim();
+   auto* after=epic::targetedsword::originalActor(target,observed);
+   // A replacement is not evidence that the original target was killed.
+   // Resolve the strike ticket, but do not grant damage credit for that ID.
+   auto remaining=after?std::max(0.,double(preciseHealth(*after))):observed?hp:0.;
    {
     std::lock_guard lock(previewMutex);
     auto* slot=hostSlot(id,false);
@@ -6801,7 +6805,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    // LivingEntityPatch.applyStun also clears the victim's previous velocity.
    if(!groundedVictim&&!executing&&static_cast<bool>(result)&&after&&remaining>0.&&remaining<hp){
     auto applied=reactToHit(*this,*after,epic::stun::strike(contact->clip,impact));
-    if(!applied&&hold)*after->mBuiltInComponents->mStateVectorComponent->mPosDelta=::Vec3(0.f,0.f,0.f);
+    after=epic::targetedsword::originalActor(target,findVictim());
+    if(!applied&&hold&&after)*after->mBuiltInComponents->mStateVectorComponent->mPosDelta=::Vec3(0.f,0.f,0.f);
    }
    if(epic::arsenal::bladeRush(contact->clip)&&static_cast<bool>(result)&&after&&remaining>0.&&hp>remaining){
     std::lock_guard lock(previewMutex);
@@ -6816,7 +6821,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(hp>remaining&&id==localIdentity&&gen==generation.load()&&battle&&
        gear::classify(getOffhandSlot().getTypeName())!=gear::Family::DAGGER){
      if(contact->clip==epic::arsenal::stab){
-      if(auto* slot=hostSlot(id,false);slot&&remaining>0.&&slot->state.stabHit(*contact,victimId)){
+      if(auto* slot=hostSlot(id,false);slot&&after&&remaining>0.&&slot->state.stabHit(*contact,victimId)){
        slot->thrust={victimId,after->mLastHurtTimestamp};
       }
      }else if(!finisher)eviscerate.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));
@@ -6918,6 +6923,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      }
     }
    }
+   after=epic::targetedsword::originalActor(target,findVictim());
    logger().info("EPIC_HOST_SWORD_CONTACT clip={} tick={} nativeAttackAccepted={} hpBefore={} hpAfter={} hurtTicks={} restoredTicks={} victim={} result={} counted={} phase={} cap={}",
      contact->clip,contact->interval,static_cast<bool>(result),hp,after?remaining:-1,cooldown,after?int(after->mInvulnerableTime):-1,
      victimId,int(result.mType),counts,contact->phase,contact->limit);
