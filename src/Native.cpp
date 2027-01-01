@@ -5796,6 +5796,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   try{readHealth(*this,id,gen);}
   catch(...){if(healthMode.exchange(0))logger().warn("Host health unavailable");}
   epic::targetedsword::State::Pull pull;
+  std::string pullMainhand,pullOffhand;
   epic::rush::Route route;
   epic::meteor::Plan slam;
   double fractureRadius=0;bool simpleFracture=false;
@@ -6072,6 +6073,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(slot&&p&&swordPoses){
     auto const& weapon=getCarriedItem().getTypeName();
     pull=slot->state.continueSpire(id,weapon,gear::classify(getOffhandSlot().getTypeName()));
+    if(pull.count){pullMainhand=weapon;pullOffhand=getOffhandSlot().getTypeName();}
     if(canSlam&&id==localIdentity&&!isOnGround()&&!getVehicle()&&getRotation().x>=40.f&&
        slot->state.startingClip()&&epic::meteor::supported(gear::classify(weapon))){
      auto eye=getEyePos();
@@ -6482,15 +6484,25 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    }
   }
   if(enabled&&gen==generation.load()){
-   if(pull.count&&battle&&p){
+   // A retained Spire hit is not permission to move an actor after the
+   // attacker changes equipment, world or combat eligibility.
+   auto pullEligible=[&](){
+    return enabled.load()&&battle.load()&&hostSwordEnabled.load()&&gen==generation.load()&&
+     hostEligible(*this)&&hasRuntimeID()&&static_cast<std::uint64_t>(getRuntimeID().rawID)==id.actor&&
+     static_cast<int>(getDimensionId())==id.dimension&&getCarriedItem().getTypeName()==pullMainhand&&
+     getOffhandSlot().getTypeName()==pullOffhand;
+   };
+   if(pull.count&&p&&pullEligible()){
     // Animations.lambda$build$359 places each victim 30% of the way
     // from a point one block ahead back to its original position.
     auto yaw=p->yawDegrees*std::numbers::pi/180.;
     auto anchor=getFeetPos()+::Vec3(float(-std::sin(yaw)),0.f,float(std::cos(yaw)));
     unsigned moved=0;
     for(auto victim:std::span(pull.victims).first(pull.count)){
+     if(!pullEligible())break;
      auto* mob=getLevel().getRuntimeEntity(::ActorRuntimeID{victim},false);
-     if(!mob||mob->isPlayer()||!mob->isAlive()||mob->getDimensionId()!=getDimensionId()||
+     if(!epic::targetedsword::validVictim<::Actor>(this,mob)||
+        static_cast<std::uint64_t>(mob->getRuntimeID().rawID)!=victim||
         !canAttack(*mob)||!canSee(mob->getHeadPos(),::ShapeType::Collision))continue;
      auto offset=anchor-mob->getFeetPos();
      if(!(offset.x*offset.x+offset.y*offset.y+offset.z*offset.z<=36.f))continue;
