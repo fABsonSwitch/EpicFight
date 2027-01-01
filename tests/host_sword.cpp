@@ -383,6 +383,21 @@ int main(){
   assert(gate.begin(changed)&&gate.startingClip()==opener);
   assert(gate.basicLockedForEquipment(attacker,changed.weapon,*changed.offhand));
  }
+ // Recall consumes an input on the eligibility tick. A stale offhand
+ // must be retired before the innate gate, not afterward.
+ {
+  targetedsword::State gate;
+  auto first=request();
+  first.offhand="minecraft:shield";
+  first.kit.off=weapons::Family::SHIELD;
+  assert(gate.begin(first));
+  assert(gate.innateLocked(attacker,first.weapon));
+  assert(!gate.cancelIfOffhandChanged(*first.offhand));
+  assert(gate.innateLocked(attacker,first.weapon));
+  assert(gate.cancelIfOffhandChanged("minecraft:air"));
+  assert(!gate.innateLocked(attacker,first.weapon));
+  assert(!gate.tracking()&&!gate.startingTicket());
+ }
  // The accepted exact offhand, not just its weapon family, owns the action.
  {
   targetedsword::State bound;
