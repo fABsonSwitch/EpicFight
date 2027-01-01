@@ -4,10 +4,10 @@ import json
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
-MOD = "mods/fABsEpicFight/"
+MOD = "fABsEpicFight/"
 BP = MOD+"behavior_packs/EpicFight/"
 RP = MOD+"resource_packs/EpicFight/"
-VERSION = "1.0.2"
+VERSION = "1.0.3-dev.9"
 # This client hotfix keeps the same linked packs as the 1.0.1 worlds.
 PACK_VERSION = (1, 0, 1)
 
@@ -18,10 +18,12 @@ def bundle(source, output, native):
         for name in old.namelist():
             if name == "Install.ps1":
                 continue
+            source_name = name
+            name = name.removeprefix("mods/")
             dest = MOD+name if name.startswith(("resource_packs/", "behavior_packs/")) else name
             if not dest.startswith(MOD) or dest in new.namelist() or ".." in dest.split("/") or "\\" in dest:
                 raise ValueError(dest)
-            data = old.read(name)
+            data = old.read(source_name)
             if dest in (MOD+"manifest.json",MOD+"fABsEpicFight.dll"):
                 data = (native/dest.split("/")[-1]).read_bytes()
             if dest in (BP+"manifest.json",RP+"manifest.json"):

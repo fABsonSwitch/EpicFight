@@ -1,5 +1,5 @@
 set_project("EpicFightLeviLamina")
-local version = "1.0.3"
+local version = "1.0.3-dev.9"
 set_version(version)
 add_rules("mode.debug", "mode.release")
 option("target_type")
