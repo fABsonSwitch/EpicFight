@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 MOD = "fABsEpicFight/"
 BP = MOD+"behavior_packs/EpicFight/"
 RP = MOD+"resource_packs/EpicFight/"
-VERSION = "1.0.3-dev.9"
+VERSION = "1.0.3"
 # This client hotfix keeps the same linked packs as the 1.0.1 worlds.
 PACK_VERSION = (1, 0, 1)
 

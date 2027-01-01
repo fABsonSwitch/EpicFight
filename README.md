@@ -4,9 +4,9 @@
 
 Equip a dagger for quick chains, keep enemies at spear range or commit to a slower greatsword swing. EpicFight adds 33 melee weapons and 28 crafting recipes and 5 smithing upgrades to a locally hosted Bedrock world.
 
-**fABs’ Epic Fight v1.0.3-dev.9**
+**fABs’ Epic Fight v1.0.3**
 
-This preview adds optional ParCool movement checks, shared dodge handling and a Traceur Gloves attack speed bonus. Use the stable 1.0.2 client if your Skill Trees package requires that exact version.
+This update adds optional ParCool movement checks, shared dodge handling and a Traceur Gloves attack speed bonus. Use [Skill Trees 1.0.3](https://github.com/fABsonSwitch/EpicFight-SkillTree/releases/tag/v1.0.3) with this client. Players on Skill Trees 1.0.2 should update both mods together.
 
 Built for locally hosted worlds. Back up your world before installing. Multiplayer and exact Java parity remain unverified.
 
@@ -25,11 +25,11 @@ Use Minecraft Bedrock **1.26.60.05** on Windows x64 with **LeviLamina 26.60.14**
 
 ### LeviLauncher
 
-Install **fABs’ Epic Fight 1.0.3-dev.9** on the client and restart Minecraft. LeviLamina loads the weapon and animation packs from the mod folder when hosting a world. No per-world pack setup is required.
+Install **fABs’ Epic Fight 1.0.3** on the client and restart Minecraft. LeviLamina loads the weapon and animation packs from the mod folder when hosting a world. No per-world pack setup is required.
 
 ### Manual installation
 
-1. Close Minecraft and back up your world. Download [EpicFight-client-windows-x64.zip](https://github.com/fABsonSwitch/EpicFight/releases/download/v1.0.3-dev.9/EpicFight-client-windows-x64.zip).
+1. Close Minecraft and back up your world. Download [EpicFight-client-windows-x64.zip](https://github.com/fABsonSwitch/EpicFight/releases/download/v1.0.3/EpicFight-client-windows-x64.zip).
 2. Extract the ZIP into the instance's `mods/` folder. Check that `mods/fABsEpicFight/` contains `manifest.json`, `fABsEpicFight.dll`, `behavior_packs` and `resource_packs`.
 3. Open a local Creative world and search Equipment for **Iron Greatsword**.
 

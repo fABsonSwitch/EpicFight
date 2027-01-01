@@ -1,12 +1,12 @@
 format = 4
 id = "github.com/fABsonSwitch/EpicFight"
-version = "1.0.3-dev.9"
+version = "1.0.3"
 
 [info]
 name = "fABs’ Epic Fight"
 description = "Melee combat, 33 weapons and configurable movement animations for locally hosted worlds. Weapon and animation packs load automatically."
 tags = ["gameplay"]
-logo = "https://raw.githubusercontent.com/fABsonSwitch/EpicFight/v1.0.3-dev.9/icon.png"
+logo = "https://raw.githubusercontent.com/fABsonSwitch/EpicFight/v1.0.3/icon.png"
 
 [[variants.""]]
 side = "client"
