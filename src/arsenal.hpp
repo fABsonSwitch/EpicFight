@@ -214,10 +214,20 @@ inline double baseSpeed(Family family,std::string_view id){
  default:return 1.6;
  }
 }
-struct Loadout {Family off{};bool air{};double weight{playerWeight};bool mounted{},ochs{},sheathed{};skills::Bonuses traits{};float hp{},maxHp{};};
+struct Loadout {
+ Family off{};bool air{};double weight{playerWeight};bool mounted{},ochs{},sheathed{};skills::Bonuses traits{};float hp{},maxHp{};
+ bool traceurGloves{};
+ void addArmor(std::string_view name,bool torso){
+  weight+=armor(name);
+  if(torso)traceurGloves=name=="parcool:traceur_gloves";
+ }
+};
 inline double equippedSpeed(std::string_view item,Loadout const& kit){
  auto family=weapons::classify(item);
- return modifiedSpeed(kit.traits.speed(family,baseSpeed(family,item),kit.hp,kit.maxHp),kit.weight);
+ // ParCool 4.0.2.0 modifies ATTACK_SPEED on the chest only. The weapon
+ // attribute is read before ModifyAttackSpeedEvent and the weight penalty.
+ auto attribute=baseSpeed(family,item)*(kit.traceurGloves?1.1:1.);
+ return modifiedSpeed(kit.traits.speed(family,attribute,kit.hp,kit.maxHp),kit.weight);
 }
 struct Move {unsigned clip{},next{};double speed{1};};
 inline std::optional<Move> select(std::string_view item,Loadout kit,unsigned next,bool sprint){

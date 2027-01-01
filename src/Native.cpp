@@ -907,8 +907,10 @@ static epic::arsenal::Loadout loadout(Player const& player){
  kit.ochs=local&&stance.active();
  kit.sheathed=local&&katana.sheathed();
  kit.air=!player.isOnGround()&&!kit.mounted;
- for(int i=0;i<4;++i)
-  kit.weight+=epic::arsenal::armor(player.getArmor(static_cast<::SharedTypes::Legacy::ArmorSlot>(i)).getTypeName());
+ for(int i=0;i<4;++i){
+  auto slot=static_cast<::SharedTypes::Legacy::ArmorSlot>(i);
+  kit.addArmor(player.getArmor(slot).getTypeName(),slot==::SharedTypes::Legacy::ArmorSlot::Torso);
+ }
  return kit;
 }
 static bool previewMovementEligible(Player const& p){
