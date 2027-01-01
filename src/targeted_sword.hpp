@@ -649,6 +649,12 @@ template<class Actor> bool sameVehicle(Actor* actor,Actor* other){
  auto* a=root(actor);auto* b=root(other);
  return !a||!b||a==b;
 }
+// Shared identity and mount gate for contact and retained skill targets.
+template<class Actor> bool validVictim(Actor* actor,Actor* other){
+ return actor&&other&&actor!=other&&other->isAlive()&&other->hasRuntimeID()&&
+        !other->isPlayer()&&other->getDimensionId()==actor->getDimensionId()&&
+        !sameVehicle(actor,other);
+}
 struct Nearest {
  std::uint64_t id{};
  double distance{};
