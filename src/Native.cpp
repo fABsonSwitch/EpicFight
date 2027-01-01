@@ -5958,8 +5958,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
        !mover.state.busy()&&!dodge.locksActions()&&!dodge.request.id.actor&&!recallLock&&!whirl.holding){
      auto target=revelation.focus;
      auto* mob=getLevel().getRuntimeEntity(::ActorRuntimeID{target},false);
-     if(mob&&mob->isAlive()&&!mob->isPlayer()&&mob->hasCategory(ActorCategory::Mob)&&
-        mob->getDimensionId()==getDimensionId()&&canAttack(*mob)&&canSee(mob->getHeadPos(),::ShapeType::Collision)){
+     if(epic::targetedsword::validVictim<::Actor>(this,mob)&&
+        static_cast<std::uint64_t>(mob->getRuntimeID().rawID)==target&&
+        mob->hasCategory(ActorCategory::Mob)&&canAttack(*mob)&&canSee(mob->getHeadPos(),::ShapeType::Collision)){
       auto facing=*p;
       auto delta=mob->getFeetPos()-getFeetPos();
       facing.yawDegrees=std::atan2(-delta.x,delta.z)*180./std::numbers::pi;
@@ -5977,7 +5978,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      auto target=selectedTarget.load();
      if(!target)target=cast.aimed;
      auto* mob=target?getLevel().getRuntimeEntity(::ActorRuntimeID{target},false):nullptr;
-     auto goal=mob&&mob->isAlive()&&!mob->isPlayer()&&mob->getDimensionId()==getDimensionId()&&
+     auto goal=epic::targetedsword::validVictim<::Actor>(this,mob)&&
+               static_cast<std::uint64_t>(mob->getRuntimeID().rawID)==target&&
                mob->hasCategory(ActorCategory::Mob)&&canAttack(*mob)&&canSee(mob->getHeadPos(),::ShapeType::Collision)?
                worldPose(*mob):std::nullopt;
      rushWarning=!goal?1:!epic::rush::inRange(p->feet,goal->feet)?2:0;
