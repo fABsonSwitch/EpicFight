@@ -4571,6 +4571,22 @@ static LoyaltyEvent updateLoyalty(ServerPlayer& player,epic::preview::Identity i
  }
  return result;
 }
+// Snapshot the original area victims, not just their reusable runtime IDs.
+struct AreaVictim {
+ std::uint64_t id;
+ ::Actor* actor;
+ ::ActorUniqueID unique;
+};
+static void rememberAreaVictim(std::vector<AreaVictim>& targets,::Actor* actor){
+ if(!actor||!actor->hasRuntimeID()||actor->isPlayer()||!actor->hasCategory(::ActorCategory::Mob))return;
+ auto id=static_cast<std::uint64_t>(actor->getRuntimeID().rawID);
+ if(std::any_of(targets.begin(),targets.end(),[&](auto const& target){return target.id==id;}))return;
+ targets.push_back({id,actor,actor->getOrCreateUniqueID()});
+}
+static bool sameAreaVictim(AreaVictim const& target,::Actor* actor){
+ return actor&&actor==target.actor&&actor->hasRuntimeID()&&
+  static_cast<std::uint64_t>(actor->getRuntimeID().rawID)==target.id&&actor->getOrCreateUniqueID()==target.unique;
+}
 static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double radius,bool simple,bool visualOnly=false){
  if(!epic::collision::finite(tip)||!(radius>=.5&&radius<=8.))return;
  auto& level=player.getLevel();
@@ -4610,16 +4626,14 @@ static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double ra
  if(visualOnly)return;
  auto extent=::Vec3(float(radius),2.f,float(radius));
  ::AABB bounds(center-extent,center+extent);
- std::vector<std::uint64_t> targets;
- for(auto a:region.fetchEntities(&player,bounds,true,false))
-  if(a&&a->hasRuntimeID()&&!a->isPlayer()&&a->hasCategory(::ActorCategory::Mob))
-   targets.push_back(std::uint64_t(a->getRuntimeID().rawID));
+ std::vector<AreaVictim> targets;
+ for(auto a:region.fetchEntities(&player,bounds,true,false))rememberAreaVictim(targets,a);
  ::ActorDamageByActorSource source(player,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);
  unsigned count=0;
- for(auto id:targets){
+ for(auto const& target:targets){
+  auto id=target.id;
   auto* mob=level.getRuntimeEntity(::ActorRuntimeID{id},false);
-  if(!mob||mob==&player||!mob->isAlive()||!mob->hasRuntimeID()||
-     static_cast<std::uint64_t>(mob->getRuntimeID().rawID)!=id||mob->isPlayer()||
+  if(!sameAreaVictim(target,mob)||mob==&player||!mob->isAlive()||mob->isPlayer()||
      !mob->hasCategory(::ActorCategory::Mob)||!player.canAttack(*mob)||
      mob->getDimensionId()!=player.getDimensionId()||mob->getOwnerId()==player.getOrCreateUniqueID())continue;
   auto d=mob->getFeetPos()-center;
@@ -4630,7 +4644,7 @@ static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double ra
   mob->hurt(source,amount,hit);
   auto* live=level.getRuntimeEntity(::ActorRuntimeID{id},false);
   // A replacement at the same runtime ID is not the damaged mob.
-  if(live&&live!=mob)continue;
+  if(live&&!sameAreaVictim(target,live))continue;
   if(!live||preciseHealth(*live)<hp){
    ++count;
    if(live&&live->isAlive())reactToHit(player,*live,{epic::stun::Kind::knockdown,.5f});
@@ -4647,13 +4661,12 @@ static void summonThunder(ServerPlayer& player,std::uint64_t selected){
  auto vec=[](auto p){return ::Vec3(float(p.x),float(p.y),float(p.z));};
  ::AABB bounds(vec(area->center-extent),vec(area->center+extent));
  auto actors=dimension.getBlockSourceFromMainChunkSource().fetchEntities(&player,bounds,true,false);
- std::vector<std::uint64_t> ids;
- for(auto a:actors)if(a&&a->hasRuntimeID()&&!a->isPlayer()&&a->hasCategory(::ActorCategory::Mob))
-  ids.push_back(static_cast<std::uint64_t>(a->getRuntimeID().rawID));
+ std::vector<AreaVictim> targets;
+ for(auto a:actors)rememberAreaVictim(targets,a);
  auto origin=player.getFeetPos();
- auto check=[&](std::uint64_t id)->::Actor*{
-  auto* a=level.getRuntimeEntity(::ActorRuntimeID{id},false);
-  if(!a||!a->isAlive()||!a->hasRuntimeID()||static_cast<std::uint64_t>(a->getRuntimeID().rawID)!=id||
+ auto check=[&](AreaVictim const& target)->::Actor*{
+  auto* a=level.getRuntimeEntity(::ActorRuntimeID{target.id},false);
+  if(!sameAreaVictim(target,a)||!a->isAlive()||
      a->isPlayer()||!a->hasCategory(::ActorCategory::Mob)||a->getDimensionId()!=player.getDimensionId()||
      a->getOwnerId()==player.getOrCreateUniqueID()||!player.canAttack(*a)||
      !player.canSee(a->getHeadPos(),::ShapeType::Collision))return nullptr;
@@ -4664,9 +4677,9 @@ static void summonThunder(ServerPlayer& player,std::uint64_t selected){
   return a;
  };
  epic::innate::ThunderTargets list;
- for(auto id:ids)if(auto* a=check(id)){
+ for(auto const& target:targets)if(auto* a=check(target)){
   auto d=a->getFeetPos()-origin;
-  list.add(id,d.x*d.x+d.y*d.y+d.z*d.z,id==selected,*a->mTargetId==player.getOrCreateUniqueID(),
+  list.add(target.id,d.x*d.x+d.y*d.y+d.z*d.z,target.id==selected,*a->mTargetId==player.getOrCreateUniqueID(),
            a->hasCategory(::ActorCategory::Monster));
  }
  using Cause=::SharedTypes::Legacy::ActorDamageCause;
@@ -4674,7 +4687,9 @@ static void summonThunder(ServerPlayer& player,std::uint64_t selected){
  unsigned count=0;
  for(unsigned i=0;i<list.size;++i){
   auto id=list.entries[i].id;
-  auto* a=check(id);if(!a)continue;
+  auto target=std::find_if(targets.begin(),targets.end(),[&](auto const& entry){return entry.id==id;});
+  if(target==targets.end())continue;
+  auto* a=check(*target);if(!a)continue;
   auto at=a->getFeetPos();
   auto hp=preciseHealth(*a);
   {
@@ -4695,14 +4710,14 @@ static void summonThunder(ServerPlayer& player,std::uint64_t selected){
   }
   auto* live=level.getRuntimeEntity(::ActorRuntimeID{id},false);
   // Do not read a replacement's health or apply this strike's effects to it.
-  auto after=live==a?preciseHealth(*live):live?hp:0.f;
-  if(live==a&&live->isAlive()){
+  auto after=sameAreaVictim(*target,live)?preciseHealth(*live):live?hp:0.f;
+  if(sameAreaVictim(*target,live)&&live->isAlive()){
    if(after<hp){
     reactToHit(player,*live,{epic::stun::Kind::knockdown,epic::stun::impact("minecraft:trident",false)});
     // Reaction callbacks can also remove or replace the victim.
     live=level.getRuntimeEntity(::ActorRuntimeID{id},false);
    }
-   if(live==a&&live->isAlive())live->onLightningHit();
+   if(sameAreaVictim(*target,live)&&live->isAlive())live->onLightningHit();
   }
   flash(player,at,count++);
   logger().info("EPIC_THUNDER target={} rank={} before={} after={}",id,list.entries[i].rank,hp,after);
