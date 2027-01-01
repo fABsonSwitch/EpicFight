@@ -181,6 +181,7 @@
 #include "skill_loot.hpp"
 #include "EpicFightApi.h"
 #include "parcool_snapshot.hpp"
+#include "parcool_dodge.hpp"
 #include "mc/world/level/storage/loot/LootTable.h"
 #include "mc/world/level/storage/loot/LootTableContext.h"
 #include "mc/world/Container.h"
@@ -505,8 +506,9 @@ struct Roll {
  std::optional<float> initialYaw;
  double previousStep[2]{};
  epic::dodge::Indicator indicator{};
- bool locksActions()const{return motion.id.actor&&epic::dodge::locksActions(motion.hostAge,motion.recovery,quick);}
- bool active()const{return motion.id.actor&&epic::dodge::moving(motion.hostAge,motion.recovery);}
+ unsigned parkourTicks{};
+ bool locksActions()const{return parkourTicks||(motion.id.actor&&epic::dodge::locksActions(motion.hostAge,motion.recovery,quick));}
+ bool active()const{return parkourTicks||(motion.id.actor&&epic::dodge::moving(motion.hostAge,motion.recovery));}
 };
 static Roll dodge;
 struct Mover {
@@ -1139,6 +1141,8 @@ static std::atomic<bool> holdingBook{};
 static std::atomic<epic::skills::Id> learnedGuard{},learnedMover{};
 static std::atomic<epic::skills::Id> learnedDodge{};
 static epic::parcool::Snapshot parcoolView;
+static epic::parcool::DodgeQueue parkourRequests;
+static void resetParkour()noexcept{parcoolView.reset();parkourRequests.reset();}
 static thread_local epic::skills::Id parcoolSlot{};
 static std::uint32_t parcoolDodge(epic::skills::Id id)noexcept{
  using enum epic::skills::Id;
@@ -1150,6 +1154,14 @@ extern "C" __declspec(dllexport) std::uint32_t EpicFight_ParcoolV1(
  auto combat=battle.load();
  bool available=enabled&&activeWorld()&&hostSwordEnabled&&guardAvailable;
  return parcoolView.read({actor,dimension,gen,nowMillis(),combat},available,bindings[8].key.load(),out);
+}
+extern "C" __declspec(dllexport) std::uint32_t EpicFight_ParcoolDodgeV1(
+ std::uint32_t operation,EpicParcoolDodgeV1 const* data)noexcept{
+ if(!data||data->structSize!=sizeof(*data)||data->apiVersion!=1)return EPC_DENIED;
+ EpicFightParcoolStateV1 snapshot{};
+ snapshot.structSize=sizeof(snapshot);
+ if(operation==EPC_OFFER&&!EpicFight_ParcoolV1(data->actor,data->dimension,&snapshot))return EPC_DENIED;
+ return parkourRequests.exchange(operation,*data,{data->actor,data->dimension,generation.load(),nowMillis(),battle.load()},&snapshot);
 }
 static ll::event::ListenerPtr keyboardListener,mouseListener,previewListener,hudListener,leaveListener,commandListener;
 namespace skillmenu { static void registerCommands(); }
@@ -1378,7 +1390,7 @@ static void listenInput(){
   auto owner=linkedActor.load();
   if(owner&&event.self().hasRuntimeID()&&std::uint64_t(event.self().getRuntimeID().rawID)==owner)
    linkedWorldEnded=true;
-  if(event.self().hasRuntimeID()&&std::uint64_t(event.self().getRuntimeID().rawID)==owner)parcoolView.reset();
+  if(event.self().hasRuntimeID()&&std::uint64_t(event.self().getRuntimeID().rawID)==owner)resetParkour();
   skillSessions.erase(event.self().getUuid());
  });
  tps::behindHook=tps::PreviewWorld::hook(true)==0;
@@ -2931,7 +2943,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
     handview::clear(unsigned(getClientSubId()));
     if(unsigned(getClientSubId())==0&&linkedActor)linkedWorldEnded=true;
     if(unsigned(getClientSubId())==0)combatCamera::release(mClient);
-    parcoolView.reset();
+    resetParkour();
     clearFocus();previous={};std::lock_guard lock(previewMutex);localIdentity={};wheel::playback.clear();poseStart={};guardHeld=false;dodge={};clearInnate();guardState.join(false);guardView=false;armLayer=0;activeGrip={};activeMotion={};previewClock.clear();renderMailbox.clear();return;
    }
    automatic::prepare(*this);
@@ -3164,7 +3176,7 @@ LL_TYPE_INSTANCE_HOOK(PlayerTick,ll::memory::HookPriority::Normal,LocalPlayer,&L
    }
    std::lock_guard lock(previewMutex);
    if(localIdentity!=epic::preview::Identity{id,dim}){
-    parcoolView.reset();
+    resetParkour();
     guardState.join(localIdentity.actor==id);
     dodge={};clearInnate();guardView=false;armLayer=0;activeGrip={};activeMotion={};locomotion={};wheel::playback.clear();}
    localIdentity={id,dim};
@@ -3722,6 +3734,7 @@ static void playSwordSound(ServerPlayer& player,std::string_view sound){
  for(unsigned i=0;i<swordAudio.size();++i)if(sound==swordAudio[i])localAudio.fetch_or(1u<<i);
 }
 static std::string animationName(std::string_view path){
+ if(path.starts_with("parcool.epic."))return "animation."+std::string(path);
  if(path=="biped/living/walk")return "animation.epicfight.walk";
  if(path=="biped/living/run")return "animation.epicfight.run";
  for(unsigned i=0;i<4;++i)if(path==epic::reference::swordActions[i].clip)
@@ -4959,6 +4972,7 @@ static void playTrack(ServerPlayer& player,std::string_view path,bool action=fal
  if(view)*payload.mController="controller.animation.epicfight.view";
  payload.mStopExpressionVersion=::MolangVersion::Latest;
  auto blend=strike?epic::movement::attackTransition(phase->blend,rate):epic::movement::transitionSeconds(path);
+ if(path.starts_with("parcool.epic."))blend=.05f;
  if(path.starts_with("biped/emote/"))
   for(auto const& e:epic::emote::clips)if(path==e.path)blend=e.link;
  if(path=="biped/skill/everlasting_allegiance_call")blend=.1f;
@@ -5829,7 +5843,7 @@ static void tick(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
  if(skillSessions.try_emplace(player.getUuid()).second){
   traitOwner=0;
   std::lock_guard lock(previewMutex);
-  parcoolView.reset();
+  resetParkour();
   guardState.join(false);guardHeld=false;guardView=false;
   dodge={};dash={};clearInnate();hostSlots={};
  }
@@ -5944,7 +5958,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    logger().info("EPIC_WORLD progression={}",stones?"tree":"books");
   }
   if(worldWeapons.exchange(installed)!=installed){
-    parcoolView.reset();
+    resetParkour();
    std::lock_guard lock(previewMutex);
    poseStart={};
    wheel::playback.clear();
@@ -5970,7 +5984,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    std::lock_guard lock(previewMutex);
    if(localIdentity.actor==actor){
     guardState.join(false);guardHeld=false;guardView=false;
-    parcoolView.reset();
+    resetParkour();
     if(auto* dead=hostSlot(localIdentity,false))dead->state.clear();
     dodge={};dash={};clearInnate();localIdentity={};wheel::playback.clear();
    }
@@ -6038,6 +6052,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    std::lock_guard lock(previewMutex);
    recallLocal=id==localIdentity;
    if(recallLocal){
+    if(dodge.parkourTicks)--dodge.parkourTicks;
     if(isOnGround()||!isAlive()||!battle||getVehicle()||!canSlam)meteorLanding={};
     vitality.tick(hostTraits,stance.active());
     auto* current=hostSlot(id,false);
@@ -6416,6 +6431,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     bool ordinaryCancel=slot&&!skillLocked&&!starting&&!contact;
     bool cancel=attacking&&(ordinaryCancel||escapeSkill.cancel(family));
     bool escapeBreak=guardState.interrupted()&&escapeSkill.ready();
+    if(request.id==id&&!playerStun.down()&&parkourRequests.sharesEmptySlot(
+        {id.actor,id.dimension,gen,nowMillis(),battle.load()},bindings[8].key.load(),parcoolSlot!=epic::skills::Id::none))
+     request={};
     if(!battle||!pose||!rollAllowed(*this)||!swordPoses)dodge={};
     else if(request.id==id&&request.generation==gen&&nowMillis()-request.time<=150&&inputActive&&
             isOnGround()&&!guardHeld&&!starting&&((!attacking&&!skillLocked)||cancel)&&!mover.state.busy()&&!dodge.locksActions()&&guardAvailable){
@@ -6464,6 +6482,23 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
       }
      }
     }
+    if(parkourRequests.waiting()){
+     bool allowed=enabled&&activeWorld()&&hostSwordEnabled&&guardAvailable&&inputActive&&battle&&pose&&
+      poses&&resourcePlayback&&jointplay::ready&&swordPoses&&rollAllowed(*this)&&isOnGround()&&
+      !isSneaking()&&!isCrawling()&&!getItemUseDuration()&&!guardHeld&&!guardState.blocking()&&!guardState.interrupted()&&
+      !starting&&!attacking&&!skillLocked&&!recallLock&&!whirl.holding&&!playerStun.down()&&!mover.state.busy()&&
+      !mover.input.press&&!mover.input.held&&!dodge.active()&&!dash.locked()&&!wheel::playback.active()&&
+      !request.id.actor&&traitOwner==id.actor&&generation.load()==gen;
+     auto parkour=parkourRequests.settle({id.actor,id.dimension,gen,nowMillis(),battle.load()},allowed,
+       bindings[8].key.load(),parcoolSlot!=epic::skills::Id::none,isCreative(),guardState.stamina,
+       epic::dodge::cost(40.,100.,false));
+     if(!parkour.empty()){
+      // Only the animation reserves the combat controller. ParCool owns
+      // the movement and its seven protected ticks, including edge clipping.
+      dodge.parkourTicks=parkour.ends_with("left")||parkour.ends_with("right")?8u:9u;
+      rollClip=parkour;stopSprint=true;suppressSprint=true;
+     }
+    }
     attacking=attacking||dodge.active()||recallLock;
     auto selectedMover=learnedMover.load();
     auto& flight=mover.state;
@@ -6502,7 +6537,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }
     if(attacking)block={};
     hitTicks=guardState.stagger?pendingStagger:0;pendingStagger=0;
-    if((hitTicks||!rollClip.empty())&&!adrenaline.remaining)guardState.sinceSpend=0;
+    if((hitTicks||(!rollClip.empty()&&!rollClip.starts_with("parcool.epic.")))&&!adrenaline.remaining)guardState.sinceSpend=0;
     bool inaction=(slot&&slot->state.playing())||dodge.active()||recallLock||
                   flight.holding||flight.animation||whirl.holding;
     // Match State::tick before it decrements stagger and broken timers.
@@ -6519,7 +6554,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      parcoolView.observeHost({{id.actor,id.dimension,gen,now,battle.load()},observedInaction,hudFrame.creative,
         parcoolDodge(parcoolSlot),parcoolDodge(learnedDodge.load()),guardState.stamina,guardState.maximum,
         epic::dodge::cost(40.,100.,false)});
-    }else parcoolView.reset();
+    }else resetParkour();
     if(item=="epicfight:glove"||epic::arsenal::dualSword(item,gear::classify(getOffhandSlot().getTypeName()))){
      hudFrame.flurry=item=="epicfight:glove";hudFrame.dance=!hudFrame.flurry;
      hudFrame.charge=float(hudFrame.flurry?gloveCharge.charge:danceCharge.charge);
@@ -6710,7 +6745,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(arms)playTrack(*this,path,true,1.,true);
    }else if(!rollClip.empty()&&battle){
     playTrack(*this,rollClip,true);
-    if(arms)playTrack(*this,rollClip,true,1.,true);
+    if(arms&&!rollClip.starts_with("parcool.epic."))playTrack(*this,rollClip,true,1.,true);
     if(rollClip.starts_with("biped/skill/step_")){
      auto& region=getDimension().getBlockSourceFromMainChunkSource();
      auto pos=getFeetBlockPos();--pos.y;
@@ -6725,7 +6760,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      auto& vars=*mMolangVariables;
      vars.setMolangVariable(size,::MolangScriptArg(movement.velocity.addHorizontal?2.f:movement.amount*.1f));
      getLevel().addParticleEffect(effect,getFeetPos()+::Vec3(0.f,movement.velocity.addHorizontal?.9f:.05f,0.f),vars);
-    }else if(movement.clip.empty())playSwordSound(*this,"epicfight.skill.roll");
+    }else if(movement.clip.empty()&&!rollClip.starts_with("parcool.epic."))playSwordSound(*this,"epicfight.skill.roll");
    }else if(starting&&battle){
     try{
      auto path=epic::arsenal::phases[*starting].clip;
