@@ -4618,7 +4618,9 @@ static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double ra
  unsigned count=0;
  for(auto id:targets){
   auto* mob=level.getRuntimeEntity(::ActorRuntimeID{id},false);
-  if(!mob||mob==&player||!mob->isAlive()||mob->isPlayer()||!player.canAttack(*mob)||
+  if(!mob||mob==&player||!mob->isAlive()||!mob->hasRuntimeID()||
+     static_cast<std::uint64_t>(mob->getRuntimeID().rawID)!=id||mob->isPlayer()||
+     !mob->hasCategory(::ActorCategory::Mob)||!player.canAttack(*mob)||
      mob->getDimensionId()!=player.getDimensionId()||mob->getOwnerId()==player.getOrCreateUniqueID())continue;
   auto d=mob->getFeetPos()-center;
   auto amount=epic::meteor::shock(radius,std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z));
@@ -4627,6 +4629,8 @@ static void groundImpact(ServerPlayer& player,epic::collision::Vec tip,double ra
   ::HurtParameters hit{};hit.mIgnition=false;hit.mKnockback=false;hit.mExtraKnockbackPower=0.f;
   mob->hurt(source,amount,hit);
   auto* live=level.getRuntimeEntity(::ActorRuntimeID{id},false);
+  // A replacement at the same runtime ID is not the damaged mob.
+  if(live&&live!=mob)continue;
   if(!live||preciseHealth(*live)<hp){
    ++count;
    if(live&&live->isAlive())reactToHit(player,*live,{epic::stun::Kind::knockdown,.5f});
@@ -4690,10 +4694,15 @@ static void summonThunder(ServerPlayer& player,std::uint64_t selected){
    a->hurt(source,8.f,hit);
   }
   auto* live=level.getRuntimeEntity(::ActorRuntimeID{id},false);
-  auto after=live?preciseHealth(*live):0.f;
-  if(live&&live->isAlive()){
-   if(after<hp)reactToHit(player,*live,{epic::stun::Kind::knockdown,epic::stun::impact("minecraft:trident",false)});
-   live->onLightningHit();
+  // Do not read a replacement's health or apply this strike's effects to it.
+  auto after=live==a?preciseHealth(*live):live?hp:0.f;
+  if(live==a&&live->isAlive()){
+   if(after<hp){
+    reactToHit(player,*live,{epic::stun::Kind::knockdown,epic::stun::impact("minecraft:trident",false)});
+    // Reaction callbacks can also remove or replace the victim.
+    live=level.getRuntimeEntity(::ActorRuntimeID{id},false);
+   }
+   if(live==a&&live->isAlive())live->onLightningHit();
   }
   flash(player,at,count++);
   logger().info("EPIC_THUNDER target={} rank={} before={} after={}",id,list.entries[i].rank,hp,after);
