@@ -5850,13 +5850,24 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }
    }
   }
+  // Retire stale equipment before checking recall: updateLoyalty
+  // consumes the pending input even when eligibility is false.
+  // Call only while holding previewMutex.
+  auto retireStaleEquipment=[&](auto* slot){
+   if(slot&&(slot->state.cancelIfMainhandChanged(getCarriedItem().getTypeName())||
+             slot->state.cancelIfOffhandChanged(getOffhandSlot().getTypeName()))){
+    slot->thrust={};
+    if(id==localIdentity){dash={};previewClock.clear();renderMailbox.clear();activeMotion="refresh";}
+   }
+  };
   {
    std::lock_guard lock(previewMutex);
    recallLocal=id==localIdentity;
+   auto* current=hostSlot(id,false);
+   retireStaleEquipment(current);
    if(recallLocal){
     if(isOnGround()||!isAlive()||!battle||getVehicle()||!canSlam)meteorLanding={};
     vitality.tick(hostTraits,stance.active());
-    auto* current=hostSlot(id,false);
     landedTidal=tidalLanding.tick(battle&&isAlive()&&!isSleeping()&&!isSpectator()&&!getVehicle()&&
        !onClimb&&!isSwimming()&&!isInWater()&&!isGliding()&&!isFlying(),isOnGround(),dash.tidal&&dash.locked());
     if(landedTidal){
@@ -5898,12 +5909,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   {
    std::lock_guard lock(previewMutex);
    auto* slot=hostSlot(id,false);
-   // Check the accepted equipment before any skill, movement or contact dispatch.
-   if(slot&&(slot->state.cancelIfMainhandChanged(getCarriedItem().getTypeName())||
-             slot->state.cancelIfOffhandChanged(getOffhandSlot().getTypeName()))){
-    slot->thrust={};
-    if(id==localIdentity){dash={};previewClock.clear();renderMailbox.clear();activeMotion="refresh";}
-   }
+   // Native callbacks above may change equipment again. Recheck before
+   // any subsequent skill, movement or contact dispatch.
+   retireStaleEquipment(slot);
    if(id==localIdentity){
     auto const& held=getCarriedItem().getTypeName();
     guardState.maximum=hostTraits.maximum();
