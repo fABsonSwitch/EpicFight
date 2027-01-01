@@ -73,7 +73,12 @@ def valid_sampled_rotation(curve, duration):
                 any(type(v) not in (int, float) or not isfinite(v) for v in angles)):
             return False
         stamps.add(time)
-    return True
+    # An incomplete or frozen sword clip is not a playable motion. The
+    # exporter writes both endpoints, rounded to six decimal places.
+    if min(stamps) > 1e-6 or abs(max(stamps) - duration) > 1e-6:
+        return False
+    poses = {tuple(angles) for angles in curve.values()}
+    return len(poses) > 1
 
 
 def valid_sword_resources(z):
