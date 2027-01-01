@@ -79,7 +79,7 @@ static int change(ServerPlayer* p,char const* key,int n){
  }
  return skillmenu::read(*p).equipped(slot)==(n<0?Id::none:e->id);
 }
-static EpicFightApi const api{
+static constexpr EpicFightApi api{
  1,sizeof(EpicFightApi),has,grant,revoke,
  []()->int{if(!enabled||!activeWorld())return 0;skillsPressed=nowMillis();return 1;},
  [](EpicFightHostTick fn){

@@ -34,6 +34,17 @@ EPIC_V1_FIELD(104, providerActive, int (*)());
 EPIC_V1_FIELD(112, treeRequested, int (*)());
 #undef EPIC_V1_FIELD
 
+// Skill Trees checks this prefix before it replaces book progression.
+// Appended fields are optional for a v1 consumer.
+constexpr bool available(EpicFightApi const& api) {
+    constexpr auto prefixSize = offsetof(EpicFightApi, treeRequested) + sizeof(api.treeRequested);
+    return api.version >= 1 && api.structSize >= prefixSize && api.structSize <= sizeof(api)
+        && api.hasSkill && api.grantSkill && api.revokeSkill && api.openEditor
+        && api.setHostTick && api.setPlayerKill && api.acceptsInput && api.setTreeOpen
+        && api.equipped && api.changeSlot && api.treeScreen && api.passiveSlot
+        && api.providerActive && api.treeRequested;
+}
+
 // Check the names the provider actually resolves and the slots used by saved
 // trees. Extra skills and extra slots are allowed.
 using skills::Id;

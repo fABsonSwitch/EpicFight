@@ -5865,6 +5865,9 @@ static void tick(ServerPlayer& player,epic::preview::Identity id,unsigned gen){
 }
 }
 #include "skill_provider.inl"
+static_assert(std::is_same_v<decltype(&EpicFight_GetApi), EpicFightGetApiFn>);
+static_assert(epic::skill_tree_contract::available(progression::api),
+              "Skill Trees requires the complete progression API v1");
 LL_TYPE_INSTANCE_HOOK(SkillChest,ll::memory::HookPriority::Normal,LootTable,&LootTable::fill,void,
  ::Container& container,::Random& random,::LootTableContext& context){
  origin(container,random,context);
