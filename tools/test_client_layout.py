@@ -55,7 +55,7 @@ class ClientLayout(unittest.TestCase):
                         entry="fABsEpicFight.dll", version=VERSION, type="native")
         (self.native / "manifest.json").write_text(json.dumps(self.mod))
         (self.native / self.mod["entry"]).write_bytes(synthetic_pe())
-        self.uuid = "11111111-1111-4111-8111-111111111111"
+        self.uuid = "a1111111-1111-4111-8111-111111111111"
         self.entries = {
             "Install.ps1": b"legacy installer",
             MOD + "manifest.json": b"old manifest",
@@ -66,13 +66,19 @@ class ClientLayout(unittest.TestCase):
                if name in CACHE_RESOURCES else b"synthetic fixture"
                for name in REQUIRED_RESOURCES},
             "behavior_packs/EpicFight/manifest.json": json.dumps({
-                "header": {"version": [1, 0, 0]},
-                "modules": [{"version": [1, 0, 0]}],
+                "format_version": 2,
+                "header": {"uuid": "22222222-2222-4222-8222-222222222222",
+                           "version": [1, 0, 0], "min_engine_version": [1, 21, 90]},
+                "modules": [{"type": "data", "uuid": "33333333-3333-4333-8333-333333333333",
+                             "version": [1, 0, 0]}],
                 "dependencies": [{"uuid": self.uuid, "version": [1, 0, 0]}],
             }),
             "resource_packs/EpicFight/manifest.json": json.dumps({
-                "header": {"uuid": self.uuid, "version": [1, 0, 0]},
-                "modules": [{"version": [1, 0, 0]}],
+                "format_version": 2,
+                "header": {"uuid": self.uuid, "version": [1, 0, 0],
+                           "min_engine_version": [1, 21, 0]},
+                "modules": [{"type": "resources", "uuid": "44444444-4444-4444-8444-444444444444",
+                             "version": [1, 0, 0]}],
             }),
             "behavior_packs/EpicFight/items/iron_greatsword.json": synthetic_item(),
             "resource_packs/EpicFight/entity/player.entity.json": b"{}",
@@ -333,6 +339,41 @@ class ClientLayout(unittest.TestCase):
                     publish_bundle(self.source, self.output, self.native)
                 self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
 
+
+    def test_invalid_pack_identity_preserves_previous_publication(self):
+        self.write_source()
+        publish_bundle(self.source, self.output, self.native)
+        checksum = self.output.with_suffix(".zip.sha256")
+        previous = self.output.read_bytes(), checksum.read_bytes()
+        bp = "behavior_packs/EpicFight/manifest.json"
+        rp = "resource_packs/EpicFight/manifest.json"
+        for path, label, edit in (
+            (bp, "missing header UUID", lambda p: p["header"].pop("uuid")),
+            (bp, "duplicate pack UUID", lambda p: p["header"].update(uuid=self.uuid.upper())),
+            (bp, "bad header UUID", lambda p: p["header"].update(uuid="not-a-uuid")),
+            (bp, "nil UUID", lambda p: p["header"].update(uuid="00000000-0000-0000-0000-000000000000")),
+            (bp, "missing engine", lambda p: p["header"].pop("min_engine_version")),
+            (rp, "invalid engine", lambda p: p["header"].update(min_engine_version=[1, True, 0])),
+            (bp, "wrong module type", lambda p: p["modules"][0].update(type="resources")),
+            (rp, "wrong module type", lambda p: p["modules"][0].update(type="data")),
+            (rp, "missing module UUID", lambda p: p["modules"][0].pop("uuid")),
+            (rp, "duplicate module UUID", lambda p: p["modules"][0].update(uuid=self.uuid)),
+            (rp, "duplicate cross-pack module", lambda p: p["modules"][0].update(
+                uuid=json.loads(self.entries[bp])["modules"][0]["uuid"])),
+            (bp, "missing modules", lambda p: p.update(modules=[])),
+            (rp, "unexpected module count", lambda p: p["modules"].append(dict(p["modules"][0]))),
+            (bp, "wrong format version", lambda p: p.update(format_version=1)),
+        ):
+            with self.subTest(label=label):
+                original = self.entries[path]
+                pack = json.loads(original)
+                edit(pack)
+                self.entries[path] = json.dumps(pack)
+                self.write_source()
+                with self.assertRaises(ValueError):
+                    publish_bundle(self.source, self.output, self.native)
+                self.assertEqual((self.output.read_bytes(), checksum.read_bytes()), previous)
+                self.entries[path] = original
 
     def test_invalid_sword_resources_preserve_previous_publication(self):
         self.write_source()

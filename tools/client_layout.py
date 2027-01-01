@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from struct import unpack_from
+from uuid import UUID
 from zipfile import ZipFile, ZIP_DEFLATED
 
 MOD = "mods/fABsEpicFight/"
@@ -99,6 +100,42 @@ def valid_sword_resources(z):
     return True
 
 
+def pack_identity(pack, module_type):
+    """Return the two distinct UUIDs of a generated Bedrock v2 pack.
+
+    A dependency can match the resource header even if the behavior header
+    is missing or reuses that UUID. Likewise, an empty or wrong-type module
+    cannot load the corresponding items or animations.
+    """
+    if type(pack.get("format_version")) is not int or pack["format_version"] != 2:
+        raise ValueError("Expected a Bedrock v2 pack manifest")
+    header = pack["header"]
+    modules = pack["modules"]
+    if not isinstance(modules, list) or len(modules) != 1 or modules[0]["type"] != module_type:
+        raise ValueError("Invalid pack module type or count")
+    engine = header["min_engine_version"]
+    if (not isinstance(engine, list) or len(engine) != 3 or
+            any(type(v) is not int or v < 0 for v in engine)):
+        raise ValueError("Invalid pack minimum engine version")
+    identities = []
+    for raw in (header["uuid"], modules[0]["uuid"]):
+        if not isinstance(raw, str):
+            raise ValueError("Invalid pack UUID")
+        identity = UUID(raw)
+        if identity.int == 0 or str(identity) != raw.lower():
+            raise ValueError("Invalid pack UUID")
+        identities.append(identity)
+    return identities
+
+
+def valid_pack_pair(behavior, resource):
+    try:
+        identities = pack_identity(behavior, "data") + pack_identity(resource, "resources")
+        return len(set(identities)) == 4
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def bundle(source, output, native, *, jointed=None):
     version = [int(n) for n in VERSION.split(".")]
     seen = set()
@@ -166,6 +203,7 @@ def bundle(source, output, native, *, jointed=None):
                 for name, magic in CACHE_RESOURCES.items()) or
             mod["entry"]!="fABsEpicFight.dll" or mod["name"]!="fABsEpicFight" or
             not is_x64_dll(z.read(MOD+mod["entry"])) or
+            not valid_pack_pair(behavior, resource) or
             behavior["dependencies"] != [dict(uuid=resource["header"]["uuid"],version=version)] or
             not valid_sword_resources(z)):
             raise ValueError("Invalid client package")
