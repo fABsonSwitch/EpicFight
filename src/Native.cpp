@@ -6052,7 +6052,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      auto* victim=follow?getLevel().getRuntimeEntity(::ActorRuntimeID{follow},false):nullptr;
      bool valid=single&&p&&swordPoses&&isOnGround()&&!getVehicle()&&inputActive&&!guardHeld&&
                 !guardState.interrupted()&&!mover.state.busy()&&!dodge.locksActions()&&!dodge.request.id.actor&&
-                (follow?(victim&&victim->isAlive()):ready(eviscerate));
+                (follow?(epic::targetedsword::validVictim<::Actor>(this,victim)&&
+                         static_cast<std::uint64_t>(victim->getRuntimeID().rawID)==follow&&canAttack(*victim)):
+                        ready(eviscerate));
      bool accepted=false;
      if(valid){
       auto target=follow?follow:selectedTarget.load();
@@ -6590,8 +6592,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
       swordPoses->toolIndex,collisionPoseScratch,samples))return;
   }
   auto eligible=[&](::Actor* a){
-   if(!a||a==this||!a->isAlive()||!a->hasRuntimeID()||a->isPlayer()||a->getDimensionId()!=getDimensionId())return false;
-   if(epic::targetedsword::sameVehicle<::Actor>(this,a))return false;
+   if(!epic::targetedsword::validVictim<::Actor>(this,a))return false;
    auto box=actorBounds(*a);
    if(!box||!canAttack(*a)||!canSee(a->getHeadPos(),::ShapeType::Collision))return false;
    if(grabbing||executing){

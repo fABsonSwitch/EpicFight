@@ -1288,12 +1288,31 @@ int main(){
   assert(fresh&&!returning->state.resolve(*stale,stale->target,true));
   assert(!returning->state.consume(*stale)&&returning->state.consume(*fresh));
  }
- struct Rider {Rider* ride{};Rider* getVehicle(){return ride;}};
+ struct Rider {
+  Rider* ride{};int dimension{};bool alive{true},runtime{true},player{};
+  Rider* getVehicle(){return ride;}
+  bool isAlive()const{return alive;}
+  bool hasRuntimeID()const{return runtime;}
+  bool isPlayer()const{return player;}
+  int getDimensionId()const{return dimension;}
+ };
  Rider camel,first{&camel},second{&camel},nested{&first},other;
  assert(targetedsword::sameVehicle(&first,&camel));
  assert(targetedsword::sameVehicle(&first,&second));
  assert(targetedsword::sameVehicle(&nested,&second));
  assert(!targetedsword::sameVehicle(&first,&other));
+ // A retained skill victim may disappear, change dimension, die or mount
+ // the attacker's vehicle before the next animation is scheduled.
+ assert(targetedsword::validVictim(&first,&other));
+ assert(!targetedsword::validVictim<Rider>(&first,nullptr));
+ assert(!targetedsword::validVictim(&first,&first));
+ assert(!targetedsword::validVictim(&first,&second));
+ other.dimension=1;assert(!targetedsword::validVictim(&first,&other));other.dimension=0;
+ other.alive=false;assert(!targetedsword::validVictim(&first,&other));other.alive=true;
+ other.runtime=false;assert(!targetedsword::validVictim(&first,&other));other.runtime=true;
+ other.player=true;assert(!targetedsword::validVictim(&first,&other));other.player=false;
+ other.ride=&camel;assert(!targetedsword::validVictim(&first,&other));other.ride=nullptr;
+ assert(targetedsword::validVictim(&first,&other));
  targetedsword::Nearest byFeet;
  byFeet.consider(1,targetedsword::sweepOffset({{0,.25,2.1},{.3,.25,.3}},{}));
  byFeet.consider(2,targetedsword::sweepOffset({{0,1.5,2},{.3,1.5,.3}},{}));

@@ -708,6 +708,14 @@ template<class Actor> bool sameVehicle(Actor* actor,Actor* other){
  auto* a=root(actor);auto* b=root(other);
  return !a||!b||a==b;
 }
+// The retained Eviscerate victim must still satisfy the identity and
+// mount rules shared with native contact. Range and visibility are tested
+// at contact, not when the second animation is scheduled.
+template<class Actor> bool validVictim(Actor* actor,Actor* other){
+ return actor&&other&&actor!=other&&other->isAlive()&&other->hasRuntimeID()&&
+        !other->isPlayer()&&other->getDimensionId()==actor->getDimensionId()&&
+        !sameVehicle(actor,other);
+}
 struct Nearest {
  std::uint64_t id{};
  double distance{};
