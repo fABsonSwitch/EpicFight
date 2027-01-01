@@ -141,8 +141,19 @@ int main(){
  assert(!targetedsword::spentImpulse(0,1.,0.,1.));
  assert(!targetedsword::spentImpulse(0,0.,0.,0.));
  {
-  struct Victim {int mInvulnerableTime;};
-  Victim husk{},other{7};
+  struct Victim {int mInvulnerableTime;int unique;};
+  Victim husk{0,11},other{7,12};
+  auto identity=[](Victim const& actor){return actor.unique;};
+  auto original=[&](Victim* observed){return targetedsword::originalActor(&husk,observed,11,identity);};
+  assert(original(&husk)==&husk);
+  assert(!original(&other));
+  assert(!original(nullptr));
+  targetedsword::attackContact(husk,[&]{return original(&husk);},[&]{
+   // Simulate identity reuse at the same address inside the native callback.
+   husk.unique=13;husk.mInvulnerableTime=9;return true;
+  });
+  assert(husk.mInvulnerableTime==9&&!original(&husk));
+  husk.unique=11;
   auto find=[&]{return &husk;};
   for(int initial:{0,1,5,10,20}){
    husk.mInvulnerableTime=initial;

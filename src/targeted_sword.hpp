@@ -27,6 +27,12 @@ public:
   used_=true;return ReplayDecision::allow;
  }
 };
+// Match the captured address and persistent actor identity. Never dereference
+// the original pointer: a synchronous attack callback may have destroyed it.
+template<class Actor,class Identity,class ReadIdentity>
+Actor* originalActor(Actor* original,Actor* observed,Identity const& identity,ReadIdentity read){
+ return original&&original==observed&&read(*observed)==identity?observed:nullptr;
+}
 // Forge AttackAnimation saves the victim's timer, clears it for one
 // accepted contact, then restores the saved value even when it was zero.
 // Resolve again after damage because the attack may have removed the mob.

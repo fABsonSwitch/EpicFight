@@ -6931,6 +6931,11 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    }
    int cooldown=target->mInvulnerableTime;
    bool chained=executing||((spinning||punching||dancing||piercing||finisher)&&thrust.matches(victimId,target->mLastHurtTimestamp,cooldown));
+   auto targetUnique=target->getOrCreateUniqueID();
+   auto findVictim=[&]{return getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);};
+   auto originalVictim=[&](::Actor* observed){
+    return epic::targetedsword::originalActor(target,observed,targetUnique,[](auto& actor){return actor.getOrCreateUniqueID();});
+   };
    auto result=[&]{
     // Forge PlayerPatch.attack clears fall distance for the strike so
     // an animated leap cannot add a second, vanilla critical multiplier.
@@ -6942,7 +6947,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(fall>0.f)setFallDistance(0.f);
     InnateContact innate(!counter&&contact->clip!=epic::arsenal::slam&&epic::arsenal::phases[contact->clip].clip.starts_with("biped/skill/")?target:nullptr);
     return epic::targetedsword::attackContact(*target,
-     [&]{return getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);},
+     [&]{return originalVictim(findVictim());},
      [&]{return static_cast<Player&>(*this).attack(*target,::SharedTypes::Legacy::ActorDamageCause::EntityAttack);});
    }();
    // A rejected damage request does not spend a strike. Effects-only
@@ -6958,8 +6963,10 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    if(!executing&&result&&hitBounds){
     impacts::submit({effect.particle,*hitBounds,contact->after.yawDegrees,id.actor,id.dimension,gen,nowMillis(),effect.bluntSound,effect.criticals});
    }
-   auto* after=getLevel().getRuntimeEntity(::ActorRuntimeID{victimId},false);
-   auto remaining=after?std::max(0.,double(preciseHealth(*after))):0.;
+   auto* observed=findVictim();
+   auto* after=originalVictim(observed);
+   // A reused runtime ID is not evidence of a kill or health loss.
+   auto remaining=after?std::max(0.,double(preciseHealth(*after))):observed?hp:0.;
    if(result&&remaining<hp){
     if(bones)fractures.hit(victimId);
     if(revenge.mark==victimId)revenge.age=0;
@@ -6968,7 +6975,8 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
    // LivingEntityPatch.applyStun also clears the victim's previous velocity.
    if(!groundedVictim&&!executing&&static_cast<bool>(result)&&after&&remaining>0.&&remaining<hp){
     auto applied=reactToHit(*this,*after,epic::stun::strike(contact->clip,impact));
-    if(!applied&&hold)*after->mBuiltInComponents->mStateVectorComponent->mPosDelta=::Vec3(0.f,0.f,0.f);
+    after=originalVictim(findVictim());
+    if(!applied&&hold&&after)*after->mBuiltInComponents->mStateVectorComponent->mPosDelta=::Vec3(0.f,0.f,0.f);
    }
    if(epic::arsenal::bladeRush(contact->clip)&&static_cast<bool>(result)&&after&&remaining>0.&&hp>remaining){
     std::lock_guard lock(previewMutex);
@@ -6983,7 +6991,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     if(hp>remaining&&id==localIdentity&&gen==generation.load()&&battle&&
        gear::classify(getOffhandSlot().getTypeName())!=gear::Family::DAGGER){
      if(contact->clip==epic::arsenal::stab){
-      if(auto* slot=hostSlot(id,false);slot&&remaining>0.&&slot->state.stabHit(*contact,victimId)){
+      if(auto* slot=hostSlot(id,false);slot&&after&&remaining>0.&&slot->state.stabHit(*contact,victimId)){
        slot->thrust={victimId,after->mLastHurtTimestamp};
       }
      }else if(!finisher)eviscerate.credit(remaining>0?hp-remaining:std::max(double(hp),double(measuredDamage)));
@@ -7085,6 +7093,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      }
     }
    }
+   after=originalVictim(findVictim());
    logger().info("EPIC_HOST_SWORD_CONTACT clip={} tick={} nativeAttackAccepted={} hpBefore={} hpAfter={} hurtTicks={} restoredTicks={} victim={} result={} counted={} phase={} cap={}",
      contact->clip,contact->interval,static_cast<bool>(result),hp,after?remaining:-1,cooldown,after?int(after->mInvulnerableTime):-1,
      victimId,int(result.mType),counts,contact->phase,contact->limit);
