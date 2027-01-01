@@ -12,6 +12,8 @@ python tools/package_client.py reference/epic-fight-20.15.2-mc1.20.1-forge.jar
 Get-FileHash build/EpicFight-client-windows-x64.zip
 ```
 
+Skill Trees 1.0.3 requests progression API v1. Keep the existing callbacks in order and append new ones after `treeRequested`. The client build checks the interface and all 23 skill bindings. Packaging uses `llvm-readobj` or Visual Studio's `dumpbin` to check that the DLL in the ZIP exports `EpicFight_GetApi`. Before publishing a new client, open both trees and confirm that a newly equipped skill survives a world reload.
+
 To build the jointed player locally, add `--player path/to/player.entity.json` to the packaging command with a matching vanilla client definition. Add `--slim` for three-pixel arms. Keep the generated client definition local. The default command builds the stock profile.
 
 To compare the weapon art from Minecraft 1.21.1, add `--visuals path/to/epic-fight-21.17.3.1-mc1.21.1-neoforge.jar`. The packager verifies the second JAR and uses its inventory art, held sprites and display dimensions. This also includes the six emotes. Use `--emotes path/to/epic-fight-21.17.3.1-mc1.21.1-neoforge.jar` for emotes with Forge weapon art. Either profile works with stock or jointed players. The Forge JAR still supplies the gameplay data.
