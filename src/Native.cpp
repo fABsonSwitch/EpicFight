@@ -4649,9 +4649,14 @@ static void summonThunder(ServerPlayer& player,std::uint64_t selected){
  auto origin=player.getFeetPos();
  auto check=[&](std::uint64_t id)->::Actor*{
   auto* a=level.getRuntimeEntity(::ActorRuntimeID{id},false);
-  if(!a||!a->isAlive()||a->isPlayer()||!a->hasCategory(::ActorCategory::Mob)||a->getDimensionId()!=player.getDimensionId()||
+  if(!a||!a->isAlive()||!a->hasRuntimeID()||static_cast<std::uint64_t>(a->getRuntimeID().rawID)!=id||
+     a->isPlayer()||!a->hasCategory(::ActorCategory::Mob)||a->getDimensionId()!=player.getDimensionId()||
      a->getOwnerId()==player.getOrCreateUniqueID()||!player.canAttack(*a)||
      !player.canSee(a->getHeadPos(),::ShapeType::Collision))return nullptr;
+  // Earlier lightning hits may move later targets. Recheck the original
+  // cast radius before each strike rather than trusting the retained list.
+  auto delta=a->getFeetPos()-origin;
+  if(!epic::innate::ThunderTargets::inRange(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z))return nullptr;
   return a;
  };
  epic::innate::ThunderTargets list;

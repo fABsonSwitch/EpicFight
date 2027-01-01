@@ -687,6 +687,10 @@ int main(){
   loyalty.credit(39.99);assert(!loyalty.ready(false));
   loyalty.credit(1);assert(loyalty.ready(false));
   ThunderTargets list;
+  assert(ThunderTargets::inRange(0.)&&ThunderTargets::inRange(100.));
+  assert(!ThunderTargets::inRange(100.1)&&!ThunderTargets::inRange(-1.));
+  // A ranked target moved outside the original cast radius is no longer eligible.
+  assert(ThunderTargets::inRange(81.)&&!ThunderTargets::inRange(121.));
   list.add(1,100.1,true,true,true);list.add(2,1,false,false,false);assert(!list.size);
   for(auto v:{3,4,5,6})list.add(v,100,false,false,true);
   list.add(4,10,false,false,true);list.add(7,16,false,true,true);list.add(8,81,true,false,false);

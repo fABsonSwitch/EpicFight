@@ -188,8 +188,9 @@ struct ThunderTargets {
  struct Entry {std::uint64_t id;int rank;};
  std::array<Entry,3> entries{};
  unsigned size{};
+ static constexpr bool inRange(double distanceSquared){return distanceSquared>=0&&distanceSquared<=100;}
  void add(std::uint64_t id,double distanceSquared,bool selected,bool attacking,bool hostile){
-  if(!id||!(distanceSquared>=0&&distanceSquared<=100)||(!selected&&!attacking&&!hostile))return;
+  if(!id||!inRange(distanceSquared)||(!selected&&!attacking&&!hostile))return;
   int rank=selected?0:attacking?1:2;
   unsigned index=0;
   for(unsigned i=0;i<size;++i){
