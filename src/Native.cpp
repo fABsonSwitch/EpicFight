@@ -179,7 +179,7 @@
 #include "dodge.hpp"
 #include "mover.hpp"
 #include "skill_loot.hpp"
-#include "EpicFightApi.h"
+#include "skill_tree_contract.hpp"
 #include "parcool_snapshot.hpp"
 #include "parcool_dodge.hpp"
 #include "mc/world/level/storage/loot/LootTable.h"
