@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+from uuid import UUID
 from zipfile import ZipFile, ZIP_DEFLATED
 
 MOD = "fABsEpicFight/"
@@ -40,6 +41,37 @@ def check_progression_export(dll):
         raise ValueError("Skill Trees requires the exported function EpicFight_GetApi")
 
 
+
+def pack_identity(pack, module_type):
+    """Validate the generated Bedrock v2 pack and return its UUID pair."""
+    if type(pack.get("format_version")) is not int or pack["format_version"] != 2:
+        raise ValueError("Expected a Bedrock v2 manifest")
+    header, modules = pack["header"], pack["modules"]
+    if not isinstance(modules, list) or len(modules) != 1 or modules[0]["type"] != module_type:
+        raise ValueError("Invalid pack module type or count")
+    engine = header["min_engine_version"]
+    if (not isinstance(engine, list) or len(engine) != 3 or
+            any(type(v) is not int or v < 0 for v in engine)):
+        raise ValueError("Invalid pack minimum engine version")
+    ids = []
+    for raw in (header["uuid"], modules[0]["uuid"]):
+        if not isinstance(raw, str):
+            raise ValueError("Invalid pack UUID")
+        identity = UUID(raw)
+        if identity.int == 0 or str(identity) != raw.lower():
+            raise ValueError("Invalid pack UUID")
+        ids.append(identity)
+    return ids
+
+
+def valid_pack_pair(behavior, resource):
+    try:
+        ids = pack_identity(behavior, "data") + pack_identity(resource, "resources")
+        return len(set(ids)) == 4
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def bundle(source, output, native):
     version = list(PACK_VERSION)
     with ZipFile(source) as old, ZipFile(output, "x", ZIP_DEFLATED) as new:
@@ -70,6 +102,7 @@ def bundle(source, output, native):
         if (z.testzip() or mod["version"] != VERSION or mod["platform"]!="client" or
             mod["entry"]!="fABsEpicFight.dll" or mod["name"]!="fABsEpicFight" or
             z.read(MOD+mod["entry"])[:2]!=b"MZ" or
+            not valid_pack_pair(behavior, resource) or
             behavior["dependencies"] != [dict(uuid=resource["header"]["uuid"],version=version)] or
             BP+"items/iron_greatsword.json" not in z.namelist() or RP+"entity/player.entity.json" not in z.namelist()):
             raise ValueError("Invalid client package")

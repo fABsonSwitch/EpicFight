@@ -1211,5 +1211,42 @@ class PackScope(unittest.TestCase):
                        {"render_controllers": {"controller.render.pig": {}}})
 
 
+    def test_client_pack_identities(self):
+        from copy import deepcopy
+        from client_layout import valid_pack_pair, PACK_VERSION
+        from package_client import UUID as rp_id
+        from weapon_pack import BP_ID
+        def pack(header_id, module_id, kind, engine):
+            return {"format_version": 2,
+                    "header": {"uuid": header_id, "version": list(PACK_VERSION),
+                               "min_engine_version": engine},
+                    "modules": [{"uuid": module_id, "type": kind,
+                                 "version": list(PACK_VERSION)}]}
+        bp = pack(BP_ID, "a8e553b3-c09a-422f-bccf-2cc89ec95be1", "data", [1, 21, 90])
+        rp = pack(rp_id, "dd0d82b4-e2bf-4430-adf7-c48196675a49", "resources", [1, 21, 0])
+        bp["dependencies"] = [{"uuid": rp_id, "version": list(PACK_VERSION)}]
+        self.assertTrue(valid_pack_pair(bp, rp))
+        for side, label, edit in (
+            (0, "missing header UUID", lambda p: p["header"].pop("uuid")),
+            (0, "duplicate header UUID", lambda p: p["header"].update(uuid=rp_id.upper())),
+            (0, "invalid UUID", lambda p: p["header"].update(uuid="not-a-uuid")),
+            (0, "nil UUID", lambda p: p["header"].update(uuid="00000000-0000-0000-0000-000000000000")),
+            (0, "missing engine", lambda p: p["header"].pop("min_engine_version")),
+            (1, "invalid engine", lambda p: p["header"].update(min_engine_version=[1, True, 0])),
+            (0, "wrong module", lambda p: p["modules"][0].update(type="resources")),
+            (1, "wrong module", lambda p: p["modules"][0].update(type="data")),
+            (1, "missing module UUID", lambda p: p["modules"][0].pop("uuid")),
+            (1, "same pack UUID", lambda p: p["modules"][0].update(uuid=rp_id)),
+            (1, "shared module UUID", lambda p: p["modules"][0].update(uuid=bp["modules"][0]["uuid"])),
+            (0, "no modules", lambda p: p.update(modules=[])),
+            (1, "extra module", lambda p: p["modules"].append(dict(p["modules"][0]))),
+            (0, "wrong manifest format", lambda p: p.update(format_version=1)),
+        ):
+            with self.subTest(label=label):
+                pair = deepcopy([bp, rp])
+                edit(pair[side])
+                self.assertFalse(valid_pack_pair(*pair))
+
+
 if __name__ == "__main__":
     unittest.main()
