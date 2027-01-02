@@ -154,6 +154,18 @@ int main(){
   });
   assert(husk.mInvulnerableTime==9&&!original(&husk));
   husk.unique=11;
+  // A successful mob contact may be followed by a reaction callback.
+  // Re-resolve the captured victim before applying the heavy impulse.
+  Victim* observed=&husk;
+  auto resolve=[&]{return original(observed);};
+  assert(targetedsword::attackContact(husk,resolve,[]{return true;}));
+  assert(resolve()==&husk);
+  observed=&other;
+  assert(!resolve());
+  observed=&husk;
+  husk.unique=13;
+  assert(!resolve());
+  husk.unique=11;
   auto find=[&]{return &husk;};
   for(int initial:{0,1,5,10,20}){
    husk.mInvulnerableTime=initial;

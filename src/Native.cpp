@@ -4452,6 +4452,11 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    // NeoForge AttackAnimation scopes the damage timer to each accepted
    // phase. Guard and dodge checks still run in the ordinary attack path.
    auto victim=candidate->getRuntimeID();
+   auto victimUnique=candidate->getOrCreateUniqueID();
+   auto findVictim=[&]{return level.getRuntimeEntity(victim,false);};
+   auto originalVictim=[&](::Actor* observed){
+    return epic::targetedsword::originalActor(candidate,observed,victimUnique,[](auto& actor){return actor.getOrCreateUniqueID();});
+   };
    auto origin=mob.getFeetPos();
    bool checkShield=candidate==&player&&controlsShield(player);
    bool groundedPlayer=candidate==&player&&player.isOnGround();
@@ -4462,7 +4467,7 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    auto attackerVelocity=*mob.mBuiltInComponents->mStateVectorComponent->mPosDelta;
    ShieldContact shield(player,mob,checkShield);
    auto result=epic::targetedsword::attackContact(*candidate,
-     [&]{return level.getRuntimeEntity(victim,false);},
+     [&]{return originalVictim(findVictim());},
      [&]{
       constexpr auto melee=::SharedTypes::Legacy::ActorDamageCause::EntityAttack;
       // MobPatch uses the same armour split as player attacks. Keep
@@ -4480,8 +4485,10 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
       ::HurtParameters hit{};hit.mIgnition=false;hit.mKnockback=false;hit.mExtraKnockbackPower=0.f;
       return candidate->hurt(source,.5f,hit);
      });
-   auto* live=level.getRuntimeEntity(victim,false);
-   auto after=live?preciseHealth(*live):0.f;
+   auto* observed=findVictim();
+   auto* live=originalVictim(observed);
+   // A replacement actor's health is not evidence of damage to this victim.
+   auto after=live?preciseHealth(*live):observed?hp:0.f;
    if(epic::impact::damagingContact(bool(result),shield.accepted,undead.guarded)){
     impacts::submit({fx.particle,*contactBox,now->yawDegrees,owner.actor,owner.dimension,gen,nowMillis(),fx.bluntSound,fx.criticals});
    }
@@ -4512,6 +4519,8 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
     if(species!=Body::hoglin||youngBoar)sendDefenderMotion(player,v);
     blockedAttacker(player,&mob);
    }
+   // Re-resolve after native recoil/guard callbacks before using the victim.
+   live=originalVictim(findVictim());
    if(checkShield&&mobDiagnostics&&live==&player){
     auto v=*player.mBuiltInComponents->mStateVectorComponent->mPosDelta;
     logger().info("EPIC_SHIELD_CONTACT mob={} raised={} accepted={} yaw={} dx={} dz={} hp={} after={} vx={} vy={} vz={} stunned={}",
@@ -4520,8 +4529,9 @@ static void tickUndead(ServerPlayer& player,epic::preview::Identity owner,unsign
    if(countsAsStrike(result,shield.accepted||undead.guarded))++action.victims.hits;
    if(!down&&result&&live&&after>0&&after<hp&&!live->isPlayer()&&group.contains(candidateId)){
     appliedStun=reactToHit(player,*live,{undead.blow,undead.blowImpact},origin);
+    live=originalVictim(findVictim());
    }
-   if(heavy&&live&&after>0&&((after<hp&&!shield.accepted)||
+   if(heavy&&live&&live->isAlive()&&after>0&&((after<hp&&!shield.accepted)||
        (species==Body::hoglin&&shield.accepted&&after==hp))){
     auto& velocity=*live->mBuiltInComponents->mStateVectorComponent->mPosDelta;
     // Replace any native throw instead of adding the same launch twice.
