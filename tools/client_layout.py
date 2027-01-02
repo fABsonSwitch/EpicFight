@@ -1,6 +1,7 @@
 """Place the client and both packs under LeviLamina's mod discovery root."""
 from hashlib import sha256
 import json
+from math import isfinite
 from pathlib import Path
 import re
 import shutil
@@ -72,6 +73,34 @@ def valid_pack_pair(behavior, resource):
         return False
 
 
+def valid_sword_resources(z):
+    """Check the final exported body tracks, not just the source cache."""
+    try:
+        clips = json.loads(z.read(RP+"animations/epicfight.animation.json"))["animations"]
+        for strike in (1, 2, 3):
+            clip = clips[f"animation.epicfight.sword_{strike}"]
+            duration = clip["animation_length"]
+            curve = clip["bones"]["rightarm"]["rotation"]
+            if (type(duration) not in (int, float) or not isfinite(duration) or duration <= 0
+                    or not isinstance(curve, dict) or len(curve) < 2):
+                return False
+            stamps, poses = set(), set()
+            for key, angles in curve.items():
+                time = float(key)
+                if (not isfinite(time) or time < 0 or time > duration+1e-6 or time in stamps
+                        or not isinstance(angles, list) or len(angles) != 3
+                        or any(type(v) not in (int, float) or not isfinite(v) for v in angles)):
+                    return False
+                stamps.add(time)
+                poses.add(tuple(angles))
+            # The exporter writes both endpoints rounded to six decimal places.
+            if min(stamps) > 1e-6 or abs(max(stamps)-duration) > 1e-6 or len(poses) < 2:
+                return False
+        return True
+    except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+        return False
+
+
 def bundle(source, output, native):
     version = list(PACK_VERSION)
     with ZipFile(source) as old, ZipFile(output, "x", ZIP_DEFLATED) as new:
@@ -103,6 +132,7 @@ def bundle(source, output, native):
             mod["entry"]!="fABsEpicFight.dll" or mod["name"]!="fABsEpicFight" or
             z.read(MOD+mod["entry"])[:2]!=b"MZ" or
             not valid_pack_pair(behavior, resource) or
+            not valid_sword_resources(z) or
             behavior["dependencies"] != [dict(uuid=resource["header"]["uuid"],version=version)] or
             BP+"items/iron_greatsword.json" not in z.namelist() or RP+"entity/player.entity.json" not in z.namelist()):
             raise ValueError("Invalid client package")
