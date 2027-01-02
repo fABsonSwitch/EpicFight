@@ -29,6 +29,9 @@ typedef struct EpicFightParcoolStateV1 {
  double weightedRollCost; /* Ordinary native Roll estimate using local armor. */
 } EpicFightParcoolStateV1;
 typedef uint32_t (*EpicFightParcoolFnV1)(uint64_t actor,int32_t dimension,EpicFightParcoolStateV1* out);
+/* Optional EpicFight_ParcoolFlipV1. Use the observed generation and direction
+ * 1 (forward) or 2 (backward). A return of 1 means queued for host validation. */
+typedef uint32_t (*EpicFightParcoolFlipFnV1)(uint64_t actor,int32_t dimension,uint32_t generation,uint32_t direction);
 /* Resolve EpicFight_ParcoolV1 from fABsEpicFight.dll. Return 1 on a matched
  * host and client observation. Zero is unavailable, never permission. */
 #ifdef __cplusplus
