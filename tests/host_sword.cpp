@@ -1132,6 +1132,29 @@ int main(){
  assert(targetedsword::sameVehicle(&first,&second));
  assert(targetedsword::sameVehicle(&nested,&second));
  assert(!targetedsword::sameVehicle(&first,&other));
+ {
+  struct Candidate {
+   Candidate* ride{};
+   bool alive{true},runtime{true},player{};
+   int dimension{};
+   Candidate* getVehicle(){return ride;}
+   bool isAlive()const{return alive;}
+   bool hasRuntimeID()const{return runtime;}
+   bool isPlayer()const{return player;}
+   int getDimensionId()const{return dimension;}
+  };
+  Candidate source,victim,mount;
+  assert(targetedsword::validVictim(&source,&victim));
+  assert(!targetedsword::validVictim(&source,&source));
+  assert(!targetedsword::validVictim(&source,static_cast<Candidate*>(nullptr)));
+  victim.alive=false;assert(!targetedsword::validVictim(&source,&victim));victim.alive=true;
+  victim.runtime=false;assert(!targetedsword::validVictim(&source,&victim));victim.runtime=true;
+  victim.player=true;assert(!targetedsword::validVictim(&source,&victim));victim.player=false;
+  victim.dimension=1;assert(!targetedsword::validVictim(&source,&victim));victim.dimension=0;
+  source.ride=&mount;victim.ride=&mount;
+  assert(!targetedsword::validVictim(&source,&victim));
+  victim.ride=nullptr;assert(targetedsword::validVictim(&source,&victim));
+ }
  targetedsword::Nearest byFeet;
  byFeet.consider(1,targetedsword::sweepOffset({{0,.25,2.1},{.3,.25,.3}},{}));
  byFeet.consider(2,targetedsword::sweepOffset({{0,1.5,2},{.3,1.5,.3}},{}));
