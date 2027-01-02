@@ -182,6 +182,7 @@
 #include "skill_tree_contract.hpp"
 #include "parcool_snapshot.hpp"
 #include "parcool_dodge.hpp"
+#include "parcool_flip.hpp"
 #include "mc/world/level/storage/loot/LootTable.h"
 #include "mc/world/level/storage/loot/LootTableContext.h"
 #include "mc/world/Container.h"
@@ -1144,7 +1145,8 @@ static std::atomic<epic::skills::Id> learnedGuard{},learnedMover{};
 static std::atomic<epic::skills::Id> learnedDodge{};
 static epic::parcool::Snapshot parcoolView;
 static epic::parcool::DodgeQueue parkourRequests;
-static void resetParkour()noexcept{parcoolView.reset();parkourRequests.reset();}
+static epic::parcool::FlipQueue parkourFlips;
+static void resetParkour()noexcept{parcoolView.reset();parkourRequests.reset();parkourFlips.reset();}
 static thread_local epic::skills::Id parcoolSlot{};
 static std::uint32_t parcoolDodge(epic::skills::Id id)noexcept{
  using enum epic::skills::Id;
@@ -1156,6 +1158,13 @@ extern "C" __declspec(dllexport) std::uint32_t EpicFight_ParcoolV1(
  auto combat=battle.load();
  bool available=enabled&&activeWorld()&&hostSwordEnabled&&guardAvailable;
  return parcoolView.read({actor,dimension,gen,nowMillis(),combat},available,bindings[8].key.load(),out);
+}
+extern "C" __declspec(dllexport) std::uint32_t EpicFight_ParcoolFlipV1(
+ std::uint64_t actor,std::int32_t dimension,std::uint32_t gen,std::uint32_t direction)noexcept{
+ EpicFightParcoolStateV1 snapshot{};
+ snapshot.structSize=sizeof(snapshot);
+ if(!EpicFight_ParcoolV1(actor,dimension,&snapshot)||gen!=generation.load())return 0;
+ return parkourFlips.offer({actor,dimension,gen,nowMillis(),battle.load()},direction,snapshot);
 }
 extern "C" __declspec(dllexport) std::uint32_t EpicFight_ParcoolDodgeV1(
  std::uint32_t operation,EpicParcoolDodgeV1 const* data)noexcept{
@@ -6008,6 +6017,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
   std::optional<unsigned> starting;
   bool localEffects=false,thunder=false,bladeSound=false,whoosh=false,sharpSound=false,sheathSound=false,quick=false,sheathing=false,holdingDash=false,wasRecovering=false;
   std::string_view rollClip;
+  bool parkourFlip=false;
   epic::mover::Event movement{};
   bool enterStance=false,stopSprint=false;
   double rate=1.;
@@ -6530,7 +6540,18 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      logger().info("EPIC_MOVER {} ticks={} stamina={}",rollClip,flight.charge,guardState.stamina);
     }
     if(wasCharging&&!flight.holding&&!movement.launch){viewTransition="release";activeMotion="refresh";}
-    if(starting||dodge.active())flight.animation=0;
+    if(parkourFlips.waiting()){
+     bool allowed=canMove&&enabled&&activeWorld()&&hostSwordEnabled&&guardAvailable&&poses&&
+       resourcePlayback&&jointplay::ready&&swordPoses&&!flight.busy()&&!movement.launch&&!movement.jump&&
+       rollClip.empty()&&!whirl.holding&&!playerStun.down()&&!dash.locked()&&!wheel::playback.active()&&
+       !getItemUseDuration()&&generation.load()==gen&&traitOwner==id.actor;
+     auto flip=parkourFlips.take({id.actor,id.dimension,gen,nowMillis(),battle.load()},allowed);
+     if(!flip.empty()){
+      rollClip=flip;parkourFlip=true;
+      flight.startTrick();
+     }
+    }
+    if(starting||dodge.active()){flight.animation=0;flight.trick=false;}
     attacking=attacking||flight.holding||flight.animation;
     if(family==gear::Family::UCHIGATANA&&battle&&isAlive()&&!isSpectator()&&!getVehicle()){
      sheathing=katana.tick(starting||!rollClip.empty()||guardHeld,attacking||getItemUseDuration()>0||!inputActive);
@@ -6545,9 +6566,9 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
     }
     if(attacking)block={};
     hitTicks=guardState.stagger?pendingStagger:0;pendingStagger=0;
-    if((hitTicks||(!rollClip.empty()&&!rollClip.starts_with("parcool.epic.")))&&!adrenaline.remaining)guardState.sinceSpend=0;
+    if((hitTicks||(!rollClip.empty()&&!parkourFlip&&!rollClip.starts_with("parcool.epic.")))&&!adrenaline.remaining)guardState.sinceSpend=0;
     bool inaction=(slot&&slot->state.playing())||dodge.active()||recallLock||
-                  flight.holding||flight.animation||whirl.holding;
+                  flight.inaction()||whirl.holding;
     // Match State::tick before it decrements stagger and broken timers.
     bool const observedInaction=inaction||guardState.interrupted();
     guardState.tick(block,learnedGuard.load(),inaction);
@@ -6768,7 +6789,7 @@ LL_TYPE_INSTANCE_HOOK(HostPlayerTick,ll::memory::HookPriority::Normal,ServerPlay
      auto& vars=*mMolangVariables;
      vars.setMolangVariable(size,::MolangScriptArg(movement.velocity.addHorizontal?2.f:movement.amount*.1f));
      getLevel().addParticleEffect(effect,getFeetPos()+::Vec3(0.f,movement.velocity.addHorizontal?.9f:.05f,0.f),vars);
-    }else if(movement.clip.empty()&&!rollClip.starts_with("parcool.epic."))playSwordSound(*this,"epicfight.skill.roll");
+    }else if(!parkourFlip&&movement.clip.empty()&&!rollClip.starts_with("parcool.epic."))playSwordSound(*this,"epicfight.skill.roll");
    }else if(starting&&battle){
     try{
      auto path=epic::arsenal::phases[*starting].clip;

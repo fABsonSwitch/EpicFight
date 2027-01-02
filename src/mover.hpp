@@ -34,7 +34,11 @@ struct State{
  Id equipped{},protection{};
  innate::Gesture key{};
  unsigned charge{},amount{},lock{},animation{},cooldown{};
- bool holding{},released{},spent{},wasJumping{},airborne{};
+ bool holding{},released{},spent{},wasJumping{},airborne{},trick{};
+ // Epic ParCool uses the 0.7 s Phantom Ascent clip with 0.5 s inaction
+ // but without the skill's impulse, spending, cooldown or fall protection.
+ void startTrick(){animation=14;lock=10;trick=true;}
+ bool inaction()const{return holding||(trick?lock:animation);}
  bool busy()const{return holding||lock;}
  // Bedrock can evaluate the same landing twice. Keep protection until
  // the grounded tick and scale the rounded loss, not the fall distance.
@@ -47,7 +51,7 @@ struct State{
             guard::State& stamina,bool creative,skills::Bonuses traits={},double hp=0.,Pay pay=nullptr,double weight=40.){
   if(skill!=equipped){*this={};equipped=skill;}
   if(lock)--lock;
-  if(animation)--animation;
+  if(animation && --animation==0)trick=false;
   if(cooldown)--cooldown;
   if(ground){
    spent=false;
@@ -64,7 +68,7 @@ struct State{
    if(!ground&&jump&&!spent&&!cooldown){
     auto d=dodge::direction(in.forward,in.left);
     auto push=(in.forward||in.left)?(d.backward?-.15:.15):0.;
-    spent=true;cooldown=4;lock=10;animation=14;protection=skill;
+    spent=true;cooldown=4;lock=10;animation=14;trick=false;protection=skill;
     return {d.backward?"biped/skill/phantom_ascent_backward":"biped/skill/phantom_ascent_forward",
             vector(yaw+d.offset,push,.6+boost,true),true};
    }
@@ -102,7 +106,7 @@ struct State{
   if(std::min(40u,charge)%5==0&&amount<40&&chargeCost(.6))amount+=5;
   if(!in.held)released=true;
   if(!released||charge<=12)return {};
-  holding=false;lock=8;animation=20;protection=skill;
+  holding=false;lock=8;animation=20;trick=false;protection=skill;
   return {"biped/skill/demolition_leap",leap(amount,pitch,yaw),true,false,amount};
  }
 };
